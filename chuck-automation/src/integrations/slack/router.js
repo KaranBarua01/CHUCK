@@ -213,7 +213,7 @@ export async function handleSlackEvent(payload, env, testHooks = null, runtime =
   context.executionIdentity = buildMessageFingerprint(event) || context.eventId || requestIdentity(context);
   ensureRequestId(context);
   Object.assign(context, pickLifecycleIdentity(initializeRequestLifecycle(context, payload)));
-  await markRequestProcessing(context);
+  await markRequestProcessing(context, { persist: !context.__requestPipelineExecution });
   context.isMention = relevance.isMention;
   context.threadAnswerContinuation = threadAnswerContinuation;
   context.isCleanerContinuation = cleanerContinuation;
