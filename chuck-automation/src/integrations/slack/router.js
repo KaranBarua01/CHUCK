@@ -87,7 +87,7 @@ const recentDedupClaims = new Map();
 const fallbackTrustedBotBudgets = new Map();
 const DEDUP_TTL_MS = 10 * 60 * 1000;
 
-export async function handleSlackEvent(payload, env, testHooks = null) {
+export async function handleSlackEvent(payload, env, testHooks = null, runtime = null) {
   const event = payload?.event;
   if (!event) return;
 
@@ -193,6 +193,8 @@ export async function handleSlackEvent(payload, env, testHooks = null) {
   }
 
   const context = createSlackContext(event, env, payload);
+  context.__requestPipelineExecution = Boolean(runtime?.requestPipelineExecution);
+  context.executionCtx = runtime?.executionCtx || null;
   // Test-only network boundary injection. Production never supplies testHooks;
   // this lets release tests traverse the real Slack router + feature registry
   // without posting into operational channels.
@@ -440,22 +442,18 @@ export async function isDuplicateEvent(payload, env, { requireDurable = false } 
   // cross-isolate claims. If any identity is already claimed, this delivery is
   // a duplicate and must not execute.
   try {
-    for (const key of dedupKeys) {
-      const result = await claimRuntimeKey(env, `slack:${key}`, DEDUP_TTL_MS / 1000, {
+    const claims = await Promise.all(dedupKeys.map(key =>
+      claimRuntimeKey(env, `slack:${key}`, DEDUP_TTL_MS / 1000, {
         requestId: eventId ? `slack-event:${eventId}` : key,
         claimOwner: eventId || buildMessageFingerprint(payload?.event || {}) || key
-      });
-      if (!result) {
-        if (requireDurable) {
-          const failure = new Error("CONVERSATION_STATE is required for cross-isolate Slack idempotency.");
-          failure.code = "SLACK_DEDUP_UNAVAILABLE";
-          throw failure;
-        }
-        continue;
-      }
-      if (result.duplicate) return true;
+      })
+    ));
+    if (requireDurable && claims.some(result => !result)) {
+      const failure = new Error("CONVERSATION_STATE is required for cross-isolate Slack idempotency.");
+      failure.code = "SLACK_DEDUP_UNAVAILABLE";
+      throw failure;
     }
-    return false;
+    return claims.some(result => Boolean(result?.duplicate));
   } catch (error) {
     if (!requireDurable) {
       console.warn("Slack durable de-duplication unavailable in non-production/test path; using isolate memory:", error);
