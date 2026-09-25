@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+const { CHUCK_VERSION, PHASE_1_BASELINE_VERSION } = await import('../src/config.js');
+const pkg=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'));
+const lock=JSON.parse(await readFile(new URL('../package-lock.json',import.meta.url),'utf8'));
+assert.equal(CHUCK_VERSION,'3.9.99.2');
+assert.equal(PHASE_1_BASELINE_VERSION,'3.9.99.2');
+assert.equal(pkg.version,'3.9.99.2');
+assert.equal(lock.version,'3.9.99.2');
+assert.equal(lock.packages[''].version,'3.9.99.2');
+assert.equal(pkg.scripts.test,'npm run test:3.9.99.2');
+assert.equal(pkg.scripts.check,'npm run check:3.9.99.2');
+assert.equal(pkg.scripts['package:3.9.99.2-clean'],'node scripts/build-clean-3.9.99.2-release.mjs');
+console.log('3.9.99.2 release metadata PASS');

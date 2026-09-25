@@ -1,0 +1,176 @@
+Chuck 3.9.99.5 - Final Local Verification Report
+=================================================
+Base: Chuck 3.9.99.3-CURRENT-CLEAN.zip
+Target: Chuck 3.9.99.5
+
+Release gate
+------------
+Command: npm run check:3.9.99.5
+Result: PASS (exit 0)
+- syntax integrity: PASS (399 JS/MJS files)
+- relative import integrity: PASS
+- Cleaner architecture guard: PASS
+- 3.9.99.5 release configuration: PASS
+- 3.9.99.3 Mapping Admin focused regression: 10/10 PASS
+- 3.9.99.5 foundation: 3/3 PASS
+- D1 appearance-only duplicate behavior: PASS
+- COE data auth/password gate: PASS
+- Cleaner removal gate: PASS
+- DB_Upsert preview/auth flow: PASS
+- COE data audit lifecycle completion/failure: PASS
+- COE_Reuse: PASS
+- Outreach_Update: PASS
+- Bridge_To_COE_Master: PASS
+- integration routing/queue wiring: PASS
+- channel Chuck mention normalization/help routing: PASS
+- help/status: PASS
+- focused 3.9.99.5 acceptance: PASS
+- release metadata: PASS
+
+Retained targeted regressions
+-----------------------------
+Command: node tests/release-3.9.92-ph1-notification-checkpoint.mjs
+Result: 4/4 PASS
+- Send Notification to Team remains the Cleaner checkpoint.
+- team notification occurs before D1 enqueue.
+- D1 does not start when team notification fails.
+- D1 enqueue retry does not duplicate the team notification.
+
+Command: node tests/release-3.9.99.2.mjs
+Result: 5/5 PASS
+- natural Mapping Admin owner commands remain reserved from Jarvis/analytics.
+- canonical account/role-specific owner edit routing remains intact.
+
+Database migration/index verification
+-------------------------------------
+Local in-memory SQLite execution:
+- migrations/3.9.99.5-coe-data-jobs.sql: PASS
+- migrations/3.9.99.5-injcoedb-indexes.sql: PASS
+
+EXPLAIN QUERY PLAN verification:
+- QBO prospect_email candidate lookup: SEARCH qbo_records USING INDEX idx_qbo_records_prospect_email_norm
+- COE_MASTER normalized email candidate lookup: SEARCH COE_MASTER USING INDEX idx_coe_master_email_norm
+- candidate-only query-plan index check: PASS
+
+3.9.99.5 invariants verified
+----------------------------
+- Existing Cleaner transformation rules remain before the new Removal Gate.
+- Removal Gate occurs after internal artifact generation and before Slack file delivery.
+- QBO exclusion reads qbo_records.prospect_email only.
+- QBO removal affects CALL_DATA + EMAIL_DATA + CALL_DATA CSV.
+- Wrong Number suppression affects CALL_DATA/CALL CSV only.
+- Undelivered Email suppression/replacement affects EMAIL_DATA only.
+- Cleaner review and team notification carry the same QBO/Wrong Number/Undelivered counts.
+- Existing Cleaner notification -> D1 checkpoint is preserved.
+- DB_Upsert / COE_Reuse / Outreach_Update / Bridge_To_COE_Master use preview + password authorization before mutation.
+- Bridge -> Master limit is 10,000 rows with logical 1,000-row batches.
+- Duplicate contact handling updates appearance history only; stored contact fields are not overwritten.
+- write budget: 40,000 warning / 50,000 hard stop.
+- read engineering budget: 3,000,000 warning / 3,500,000 high warning / 4,000,000 hard ceiling for authorized COE data jobs.
+- hot QBO/Master lookup query plans use indexes rather than full table scans.
+- COE data audit jobs now transition from PROCESSING to COMPLETED/FAILED with final audit handling when the Cleaner D1 pipeline terminates.
+
+Historical note
+---------------
+The old 3.9.99 exact architecture snapshot intentionally expected the original feature registry and therefore is not used as the 3.9.99.5 release gate: 3.9.99.5 is an approved feature expansion adding COE_Reuse, Outreach_Update and Bridge_To_COE_Master. The preserved 3.9.99.3 Mapping Admin focused regression and current 3.9.99.5 architecture/config checks are the applicable gates.
+
+Production validation
+---------------------
+No production D1 writes were executed during this build.
+No Cloudflare deployment was performed by this build.
+The two 3.9.99.5 migrations must be applied to their named D1 databases before live use of the new data features.
+
+Exact final release command output
+----------------------------------
+
+> chuck-automation-conversation-engine@3.9.99.5 check:3.9.99.5
+> node scripts/check-syntax.mjs && node scripts/check-imports.mjs && node scripts/check-bridge-release-config.mjs && node scripts/check-release-3.9.99.5.mjs && npm run test:3.9.99.5
+
+PASS syntax integrity (399 JS/MJS files)
+PASS relative import integrity
+PASS Cleaner architecture guard - active Cleaner is QFR/D1-only; historical Bridge workbook state is not in the runtime path
+3.9.99.5 release configuration PASS
+
+> chuck-automation-conversation-engine@3.9.99.5 test:3.9.99.5
+> node tests/release-3.9.99.3.mjs && node tests/release-3.9.99.5-foundation.mjs && node tests/release-3.9.99.5-d1-appearance.mjs && node tests/release-3.9.99.5-auth.mjs && node tests/release-3.9.99.5-cleaner-removal.mjs && node tests/release-3.9.99.5-db-upsert.mjs && node tests/release-3.9.99.5-job-lifecycle.mjs && node tests/release-3.9.99.5-reuse.mjs && node tests/release-3.9.99.5-outreach.mjs && node tests/release-3.9.99.5-bridge-master.mjs && node tests/release-3.9.99.5-integration.mjs && node tests/release-3.9.99.5-channel-help.mjs && node tests/release-3.9.99.5-help-status.mjs && node tests/release-3.9.99.5.mjs && node tests/release-3.9.99.5-metadata.mjs
+
+{"event":"request_pipeline_stage","request_id":"mapping:C-ADD-SOHOM","pipeline_stage":"MAPPING_ADMIN_WRITE_DEFER","outcome":"queued","elapsed_ms":0,"error":""}
+PASS mapping admin queue preserves complete before and after snapshots
+PASS invalid person add is rejected before queue send
+PASS authenticated pending mutation remains until queued D1 write succeeds
+PASS successful Mapping Admin write consumes pending mutation only after D1 handler succeeds
+{"event":"request_pipeline_stage","request_id":"mapping:bad","pipeline_stage":"MAPPING_ADMIN_WRITE","outcome":"error","elapsed_ms":0,"error":"Organization member name is required."}
+{"event":"request_pipeline_stage","request_id":"mapping:bad","pipeline_stage":"MAPPING_ADMIN_WRITE","outcome":"error","elapsed_ms":0,"error":"Organization member name is required."}
+{"event":"request_pipeline_stage","request_id":"mapping:bad","pipeline_stage":"MAPPING_ADMIN_WRITE","outcome":"terminal_error","elapsed_ms":1,"error":"Organization member name is required."}
+PASS permanent Mapping Admin validation error is acknowledged without retry
+{"event":"request_pipeline_stage","request_id":"mapping:transient","pipeline_stage":"MAPPING_ADMIN_WRITE","outcome":"error","elapsed_ms":0,"error":"D1 temporarily unavailable"}
+{"event":"request_pipeline_stage","request_id":"mapping:transient","pipeline_stage":"MAPPING_ADMIN_WRITE","outcome":"error","elapsed_ms":0,"error":"D1 temporarily unavailable"}
+PASS transient Mapping Admin infrastructure error still retries
+PASS failed request-pipeline stage never logs complete for the same failed attempt
+{"event":"request_pipeline_stage","request_id":"mapping-admin:C-ADD-SOHOM","pipeline_stage":"MAPPING_ADMIN_WRITE_DEFER","outcome":"queued","elapsed_ms":0,"error":""}
+{"event":"request_pipeline_stage","request_id":"mapping-admin:C-ACT","pipeline_stage":"MAPPING_ADMIN_WRITE_DEFER","outcome":"queued","elapsed_ms":0,"error":""}
+{"event":"request_pipeline_stage","request_id":"mapping-admin:C-PROMOTE","pipeline_stage":"MAPPING_ADMIN_WRITE_DEFER","outcome":"queued","elapsed_ms":0,"error":""}
+{"event":"request_pipeline_stage","request_id":"mapping-admin:C-MGR","pipeline_stage":"MAPPING_ADMIN_WRITE_DEFER","outcome":"queued","elapsed_ms":0,"error":""}
+{"event":"request_pipeline_stage","request_id":"mapping-admin:C-OWN","pipeline_stage":"MAPPING_ADMIN_WRITE_DEFER","outcome":"queued","elapsed_ms":0,"error":""}
+PASS canonical person and owner mutation families keep before/after through queue serialization
+{"event":"request_pipeline_stage","request_id":"mapping-admin:C-ADD-SOHOM","pipeline_stage":"MAPPING_ADMIN_WRITE_DEFER","outcome":"queued","elapsed_ms":0,"error":""}
+(node:29594) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"event":"request_pipeline_stage","request_id":"mapping-admin:C-ADD-SOHOM","pipeline_stage":"MAPPING_ADMIN_WRITE","outcome":"complete","elapsed_ms":2,"error":""}
+PASS full serialized Add SDR queue path writes Sohom to org_people and then clears pending
+{"event":"request_pipeline_stage","request_id":"mapping-admin:C-OWNER-LIVE","pipeline_stage":"MAPPING_ADMIN_WRITE_DEFER","outcome":"queued","elapsed_ms":0,"error":""}
+{"event":"request_pipeline_stage","request_id":"mapping-admin:C-OWNER-LIVE","pipeline_stage":"MAPPING_ADMIN_WRITE","outcome":"complete","elapsed_ms":4,"error":""}
+PASS full serialized account-owner queue path changes owner instead of silently no-oping
+
+3.9.99.3 focused: 10/10 PASS
+(node:29606) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS contact identity normalizes placeholders headers appearances and phones
+PASS job store creates jobs and enforces write plus 4M read engineering budgets
+PASS shared eligibility uses prospect_email only and dedicated wrong/undelivered sources
+
+3.9.99.5 foundation: 3/3 PASS
+(node:29618) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+3.9.99.5 D1 appearance PASS
+3.9.99.5 auth PASS
+3.9.99.5 cleaner removal PASS
+(node:29654) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+3.9.99.5 DB_Upsert PASS
+(node:29666) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+Cleaner D1 queue message failed permanently: Error: Unknown Cleaner D1 queue message type: UNKNOWN_3995_FAILURE.
+    at handleCleanerDatabaseQueueMessage (file:///mnt/data/chuck3995-work/src/data/db/cleaner/d1Pipeline.js:272:9)
+    at handleCleanerDatabaseQueue (file:///mnt/data/chuck3995-work/src/data/db/cleaner/d1Pipeline.js:234:13)
+    at file:///mnt/data/chuck3995-work/tests/release-3.9.99.5-job-lifecycle.mjs:71:9
+3.9.99.5 COE data audit lifecycle PASS
+3.9.99.5 reuse PASS
+(node:29690) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+3.9.99.5 outreach PASS
+(node:29702) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+3.9.99.5 bridge-master PASS
+3.9.99.5 integration PASS
+3.9.99.5 channel mention normalization PASS
+3.9.99.5 help/status PASS
+3.9.99.5 focused acceptance PASS
+3.9.99.5 release metadata PASS
+
+DEPLOYMENT CONFIG HOTFIX — CLOUDFLARE FREE VARIABLE CAP
+=======================================================
+Observed live deployment error: Workers Free allows 64 text variables + secrets; the attempted 3.9.99.5 deployment reported 72.
+Root cause: 3.9.99.5 added eight COE_DATA_* non-secret defaults to wrangler.jsonc on top of the already-full 3.9.99.3 variable/secrets budget.
+Fix: removed the eight COE_DATA_* defaults from wrangler.jsonc. Runtime behavior is unchanged because every value already has the same in-code fallback:
+- write warning 40000
+- write hard limit 50000
+- max rows 10000
+- batch size 1000
+- lookup chunk 80
+- read warning 3000000
+- read high warning 3500000
+- read ceiling 4000000
+Added release-3.9.99.5-free-var-budget.mjs to prevent regression.
+Full npm run check:3.9.99.5: PASS after hotfix.
+Live Cloudflare deployment was not performed from the build environment.

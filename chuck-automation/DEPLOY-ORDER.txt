@@ -1,0 +1,11 @@
+CHUCK 3.9.99.5 TWO-WORKER DEPLOYMENT
+
+1. Slack: pause the cleaning
+2. chuck-data-engine: add/copy secret SLACK_BOT_TOKEN
+3. Deploy Chuck-Data-Engine-3.9.99.5-TWO-WORKER.zip
+4. Deploy Chuck-Automation-3.9.99.5-TWO-WORKER.zip
+5. Verify DATA_ENGINE -> chuck-data-engine
+6. Delete moved/obsolete chuck-automation variables listed in TWO-WORKER-MIGRATION.md
+7. Slack: Resume Cleaning
+
+Rollback: redeploy the original Chuck-3.9.99.5-CURRENT-CLEAN.zip.

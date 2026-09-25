@@ -1,0 +1,46 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "chuck-data-engine",
+  "main": "src/data-engine-worker.js",
+  "workers_dev": false,
+  "preview_urls": false,
+  "compatibility_date": "2026-08-17",
+
+  // Keep manually-added SLACK_BOT_TOKEN and any optional engine overrides.
+  "keep_vars": true,
+
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "persist": true, "invocation_logs": true }
+  },
+
+  "d1_databases": [
+    {
+      "binding": "COE_CLEANER_DB",
+      "database_name": "coecleanerdb",
+      "database_id": "69a21184-01c2-4ede-9d7c-be1ea7bdd56e"
+    },
+    {
+      "binding": "CHUCK_DATA_DB",
+      "database_name": "injcoedb",
+      "database_id": "c1de84d1-1068-44e5-a59a-39a22cba4a84"
+    }
+  ],
+
+  "queues": {
+    "producers": [
+      { "binding": "COE_CLEANER_PIPELINE", "queue": "chuck-cleaner-d1-pipeline" },
+      { "binding": "CHUCK_REQUEST_PIPELINE", "queue": "chuck-request-pipeline" }
+    ],
+    "consumers": [
+      {
+        "queue": "chuck-cleaner-d1-pipeline",
+        "max_batch_size": 1,
+        "max_batch_timeout": 1,
+        "max_retries": 100,
+        "max_concurrency": 1
+      }
+    ]
+  }
+}

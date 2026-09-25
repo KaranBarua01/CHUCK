@@ -1,0 +1,8 @@
+import { readRuntimeValue, writeRuntimeValue, deleteRuntimeValue } from '../../../infrastructure/durableRuntimeState.js';
+const TTL_SECONDS=30*60; const PREFIX='coe-reuse:';
+export async function getReuseSession(contextOrEvent,env){const k=key(contextOrEvent?.channelId||contextOrEvent?.channel,contextOrEvent?.userId||contextOrEvent?.user);if(!k)return null;return await readRuntimeValue(env,k)||null;}
+export async function startReuseSession(context,extra={}){const value={mode:'coe_reuse',stage:'waiting_for_file',channelId:context.channelId,userId:context.userId,teamId:context.teamId||'',threadTs:context.threadTs||'',startedAt:new Date().toISOString(),...extra};await saveReuseSession(context,value);return value;}
+export async function saveReuseSession(context,session){const k=key(context.channelId,context.userId);if(!k)throw new Error('COE_Reuse session requires channel and user.');const value={...session,mode:'coe_reuse',channelId:context.channelId,userId:context.userId,updatedAt:new Date().toISOString()};const ok=await writeRuntimeValue(context.env,k,value,TTL_SECONDS);if(!ok)throw new Error('COE_Reuse requires CONVERSATION_STATE.');return value;}
+export async function clearReuseSession(context){const k=key(context.channelId,context.userId);if(k)await deleteRuntimeValue(context.env,k);}
+export async function hasActiveReuseSessionForEvent(event,env){if(event?.type!=='message'||!event?.channel||!event?.user)return false;const s=await getReuseSession(event,env);return Boolean(s?.mode==='coe_reuse');}
+function key(c,u){c=String(c||'').trim();u=String(u||'').trim();return c&&u?`${PREFIX}${c}:${u}`:'';}

@@ -1,0 +1,7 @@
+
+> chuck-automation-conversation-engine@3.9.99.5 check:two-worker
+> node scripts/check-syntax.mjs && node scripts/check-imports.mjs && node tests/two-worker-boundary.mjs
+
+PASS syntax integrity (402 JS/MJS files)
+PASS relative import integrity
+PASS chuck-data-engine two-worker boundary

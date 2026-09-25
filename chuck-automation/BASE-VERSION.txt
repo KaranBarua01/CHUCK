@@ -1,0 +1,4 @@
+Base architecture: 3.9.99
+Routing stabilization: 3.9.99.2
+Mapping admin repair: 3.9.99.3
+Current build: 3.9.99.5

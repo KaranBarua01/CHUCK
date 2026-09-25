@@ -12,4 +12,3 @@ Each Worker retains its own `package.json`, `wrangler.jsonc`, source, tests, mig
 Install dependencies separately in each Worker folder with `npm ci`. Local dependencies, Wrangler state, generated bundles, credentials, and operational data are intentionally excluded from Git. Configure Cloudflare secrets in Cloudflare rather than in this repository.
 
 This repository is a source snapshot. It does not itself deploy either Worker or migrate a production database.
-

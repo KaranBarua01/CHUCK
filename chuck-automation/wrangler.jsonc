@@ -1,0 +1,106 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "chuck-automation",
+  "main": "src/worker.js",
+  "workers_dev": true,
+  "preview_urls": false,
+  "compatibility_date": "2026-08-17",
+
+  // Preserve existing dashboard secrets such as Slack/Microsoft/Google credentials.
+  // Moved COE/CAR text variables are listed in TWO-WORKER-MIGRATION.md for manual deletion.
+  "keep_vars": true,
+
+  "ai": { "binding": "AI" },
+
+  "services": [
+    {
+      "binding": "DATA_ENGINE",
+      "service": "chuck-data-engine"
+    }
+  ],
+
+  "durable_objects": {
+    "bindings": [
+      { "name": "CONVERSATION_STATE", "class_name": "ConversationStateDO" }
+    ]
+  },
+
+  "migrations": [
+    {
+      "tag": "v3.1.4-conversation-state",
+      "new_sqlite_classes": ["ConversationStateDO"]
+    }
+  ],
+
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": { "enabled": true, "head_sampling_rate": 1, "persist": true, "invocation_logs": true },
+    "traces": { "enabled": false, "persist": true, "head_sampling_rate": 1 }
+  },
+
+  "vars": {
+    "GOOGLE_DRIVE_FOLDER_ID": "14WJg8syQCy5dCZaj-MMTsFwDnr1ncClT",
+    "CHUCK_DEFAULT_TIMEZONE": "America/Chicago",
+    "CHUCK_AI_ENABLED": "true",
+    "CHUCK_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "CHUCK_CONVERSATION_TTL_SECONDS": "21600",
+    "CHUCK_MAX_EVIDENCE_ROWS": "25",
+    "CHUCK_INTELLIGENCE_MAX_REPLANS": "1",
+    "CHUCK_INTELLIGENCE_MAX_DATA_ROWS": "10000",
+    "CHUCK_INTELLIGENCE_MAX_PIPELINES": "8",
+    "CHUCK_INTELLIGENCE_MAX_TOOL_CALLS": "6",
+    "CHUCK_SLACK_BOT_ID": "B0BQ47ZB58T",
+    "CHUCK_SLACK_BOT_USER_ID": "U0BQ8FXEX0E",
+    "CHUCK_TRUSTED_BOT_IDS": "B0BHBQPHM33,U0BH7T7Q7K8,B0BVAHNA1C7,U0C0FJBDRGC",
+    "CHUCK_TRUSTED_BOT_MAX_THREAD_TURNS": "0",
+    "CHUCK_TRUSTED_BOT_MAX_PER_MINUTE": "30",
+    "CHUCK_TRUSTED_BOT_MAX_PER_HOUR": "300",
+    "CHUCK_TRUSTED_BOT_ACCEPT_MESSAGE_EVENTS": "false",
+    "CHUCK_TRUSTED_BOT_MESSAGE_EVENT_IDS": "B0BVAHNA1C7,U0C0FJBDRGC,B0BHBQPHM33,U0BH7T7Q7K8",
+    "CHUCK_AGENT_PUSH_ON_QBO_POST": "false",
+    "QFR_SITE_ID": "insidejobsales.sharepoint.com,97adca1c-6c11-4c1f-b694-3c62b0a996d3,8b36c311-a837-49f5-b9c7-bb3723793292",
+    "QFR_FILE_PATH": "1_General/QBO Form Results.xlsx",
+    "QFR_TABLE_NAME": "tbl_QBO_Form_Results",
+    "QFR_SLOT_MINUTES": "30",
+    "QFR_MAX_MEETINGS_PER_SLOT": "3",
+    "QFR_DEFAULT_BUSINESS_START": "9:00 am",
+    "QFR_DEFAULT_BUSINESS_END": "5:00 pm",
+    "QFR_CACHE_CHECK_SECONDS": "30",
+    "QFR_CACHE_TTL_SECONDS": "3600",
+    "QFR_CAPACITY_APPROVED_ONLY": "false",
+    "CLEANER_NEW_SHEET_CHANNEL_ID": "C0BH3BWNQE9",
+    "CLEANER_TIMEZONE_MAPPING_ENABLED": "true",
+    "CLEANER_TIMEZONE_MAPPING_REQUIRED": "false",
+    "CLEANER_TIMEZONE_FILE_PATH": "1_General/Timezone_Mapping.xlsx",
+    "CLEANER_TIMEZONE_SHEET": "Timezone Mapping",
+    "CLEANER_TIMEZONE_TRACE_ENABLED": "true"
+  },
+
+  "d1_databases": [
+    {
+      "binding": "CHUCK_DATA_DB",
+      "database_name": "injcoedb",
+      "database_id": "c1de84d1-1068-44e5-a59a-39a22cba4a84"
+    }
+  ],
+
+  "queues": {
+    "producers": [
+      { "binding": "CHUCK_REQUEST_PIPELINE", "queue": "chuck-request-pipeline" }
+    ],
+    "consumers": [
+      {
+        "queue": "chuck-request-pipeline",
+        "max_batch_size": 1,
+        "max_batch_timeout": 1,
+        "max_retries": 6,
+        "max_concurrency": 8
+      }
+    ]
+  },
+
+  "kv_namespaces": [
+    { "id": "dc73a19f9aca4c69bd8baf230d430907", "binding": "CHUCK_CACHE" }
+  ]
+}
