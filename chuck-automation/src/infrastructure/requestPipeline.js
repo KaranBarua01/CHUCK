@@ -117,7 +117,7 @@ export async function handleRequestPipelineMessage(body, env, ctx, hooks = {}) {
 
     if (["BUSINESS_PLAN", "BUSINESS_ANALYZE", "BUSINESS_PRESENT"].includes(type)) {
       const runStage = hooks.runJarvisPipelineStage || (await import("../features/jarvis.js")).runJarvisPipelineStage;
-      const context = buildContextFromMeta(body.meta, env, requestId);
+      const context = buildContextFromMeta(body.meta, env, requestId, ctx);
 
       if (type === "BUSINESS_PLAN") {
         const outcome = await runStage("PLAN", context, {});
@@ -178,7 +178,7 @@ export function buildBusinessMeta(context, requestId = "") {
   };
 }
 
-export function buildContextFromMeta(meta = {}, env, requestId = "") {
+export function buildContextFromMeta(meta = {}, env, requestId = "", executionCtx = null) {
   const event = {
     type: meta.eventType || (String(meta.channelId || "").startsWith("D") ? "message" : "app_mention"),
     text: String(meta.text || ""),
@@ -199,6 +199,7 @@ export function buildContextFromMeta(meta = {}, env, requestId = "") {
   ensureRequestId(context);
   context.requestContext = buildRequestContext(context, envelope);
   context.__requestPipelineExecution = true;
+  context.executionCtx = executionCtx || null;
   return context;
 }
 

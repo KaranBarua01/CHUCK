@@ -371,12 +371,15 @@ async function runJarvisBusinessTurn(context, options = {}) {
     if (stage === "ANALYZE") return { status: "analyzed", plan: structuredCloneSafe(plan), result: structuredCloneSafe(result) };
     }
 
+    const presentTimingStarted = Date.now();
+    const composeStarted = Date.now();
     const baseResponse = await withinDeadline(composeBusinessResponse(
       result,
       plan,
       context.env,
       context
     ), "response-composition");
+    const composeMs = Date.now() - composeStarted;
 
     const quality = buildQualityResponse({ baseText: baseResponse, result, plan });
     const nextDialogue = buildNextDialogue(result, plan, config);
@@ -414,6 +417,7 @@ _${nextDialogue.question}_`
     // Commit the conversation state before posting the Slack response. This
     // removes the race where a user can answer a visible Chuck message before
     // the prior turn has finished saving its context.
+    const stateCommitStarted = Date.now();
     await withinDeadline(saveConversationMemory(
       context,
       {
@@ -438,14 +442,29 @@ _${nextDialogue.question}_`
       },
       config.conversationTtlSeconds
     ), "conversation-state-commit");
+    const stateCommitMs = Date.now() - stateCommitStarted;
 
+    const blocksStarted = Date.now();
     const messageBlocks = context?.__pendingAnswerEnvelope && quality.actionDescriptors.length
       ? await buildAnswerMessageBlocks(context, context.__pendingAnswerEnvelope, response, quality.actionDescriptors).catch(error => {
           console.warn("Chuck P0 message blocks failed open without blocking the business answer:", error);
           return [];
         })
       : [];
+    const blocksMs = Date.now() - blocksStarted;
+    const slackPostStarted = Date.now();
     await reply(context, response, messageBlocks.length ? { blocks: messageBlocks } : {});
+    const slackPostMs = Date.now() - slackPostStarted;
+    console.log(JSON.stringify({
+      event: "business_present_timing",
+      request_id: context.requestId || "",
+      intent: plan?.intent || "",
+      compose_ms: composeMs,
+      state_commit_ms: stateCommitMs,
+      blocks_ms: blocksMs,
+      slack_reply_ms: slackPostMs,
+      total_present_ms: Date.now() - presentTimingStarted
+    }));
     await recordBusinessProvenance(context, { plan, result, response });
     await recordAutomaticLearningEvidence(context, memory, plan, result).catch(error => {
       console.warn("Chuck automatic learning evidence capture failed without blocking the answer:", error);

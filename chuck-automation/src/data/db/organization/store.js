@@ -306,6 +306,12 @@ export async function resolveAccountTeamFromD1(env, account) {
       s.tl_name,
       s.tl_email,
       s.active AS sdr_active,
+      coe.name AS coe_name,
+      coe.email AS coe_email,
+      apm.name AS apm_name,
+      apm.email AS apm_email,
+      pm.name AS pm_name,
+      pm.email AS pm_email,
       CASE
         WHEN apm.active = 1 AND apm.role = 'APM' AND pm.active = 1 AND pm.role = 'PM'
         THEN pm.member_id
@@ -314,6 +320,8 @@ export async function resolveAccountTeamFromD1(env, account) {
     FROM account_team_mapping a
     LEFT JOIN sdr_reporting_mapping s
       ON s.sdr_member_id = a.sdr_member_id
+    LEFT JOIN org_people coe
+      ON coe.member_id = a.coe_member_id AND coe.active = 1
     LEFT JOIN org_people apm
       ON apm.member_id = a.apm_member_id
     LEFT JOIN org_people pm
@@ -334,6 +342,12 @@ export async function resolveAccountTeamFromD1(env, account) {
     tl_member_id: clean(row.tl_member_id),
     tl_name: clean(row.tl_name),
     tl_email: clean(row.tl_email),
+    coe_name: clean(row.coe_name),
+    coe_email: clean(row.coe_email),
+    apm_name: clean(row.apm_name),
+    apm_email: clean(row.apm_email),
+    pm_name: clean(row.pm_name),
+    pm_email: clean(row.pm_email),
     sdr_active: row.sdr_active == null ? null : toActive(row.sdr_active)
   };
 }

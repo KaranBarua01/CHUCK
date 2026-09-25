@@ -64,7 +64,7 @@ export function initializeRequestLifecycle(context, payload = {}) {
   context.__replyPartCounter = Number(context.__replyPartCounter || 0);
   context.__responseTypes = Array.isArray(context.__responseTypes) ? context.__responseTypes : [];
 
-  return {
+  const lifecycle = {
     status: "CLAIMED",
     outcome: REQUEST_OUTCOMES.PROCESSING,
     status_history: [
@@ -92,13 +92,21 @@ export function initializeRequestLifecycle(context, payload = {}) {
     created_at: now,
     updated_at: now
   };
+  context.__requestLifecycleState = lifecycle;
+  return lifecycle;
 }
 
 export async function writeRequestLifecycle(context, patch = {}) {
   const key = lifecycleKey(context);
   if (!key || !context?.env) return false;
-  let current = null;
-  try { current = await readRuntimeValue(context.env, key); } catch {}
+  // Reuse the lifecycle snapshot already owned by this request. Previously
+  // every lifecycle transition performed a Durable Object GET before its PUT,
+  // even though this execution had just written the same state. That added
+  // avoidable /infra/value round-trips to the visible Slack reply path.
+  let current = context?.__requestLifecycleState || null;
+  if (!current) {
+    try { current = await readRuntimeValue(context.env, key); } catch {}
+  }
   const now = new Date().toISOString();
   const base = current && typeof current === "object" ? current : initializeRequestLifecycle(context);
   const priorStatus = clean(base?.status);
@@ -123,6 +131,7 @@ export async function writeRequestLifecycle(context, patch = {}) {
   next.outcome = classifyRequestOutcome(next);
   try {
     await writeRuntimeValue(context.env, key, next, TTL_SECONDS);
+    context.__requestLifecycleState = next;
     return true;
   } catch (error) {
     console.warn("Chuck request lifecycle write failed:", error);

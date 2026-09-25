@@ -81,8 +81,16 @@ export function runMeetingSearch(snapshot, plan) {
   const bySdr = countBy(meetings, row => row.sdrName);
   const historicalReschedule = statuses.includes("Rescheduled") && asksForHistoricalReschedule(plan.question);
   const annotateRescheduleHistory = plan.annotateRescheduleHistory === true;
+  // Cancelled remains canonical NO_SHOW for analytics. When the user
+  // explicitly requests the raw Cancelled subset, only the presentation copy
+  // gets a literal Cancelled label so the answer does not misleadingly render
+  // those rows as ordinary No Shows.
+  const literalCancelledDisplay = rawVerdictFamilies.includes("CANCELLED") && !plan.statusAggregation;
+  const presentationMeetings = literalCancelledDisplay
+    ? meetings.map(row => ({ ...row, currentStatus: "Cancelled", status: "Cancelled", literalRawVerdictDisplay: true }))
+    : meetings;
   const displayMeetings = annotateRescheduleHistory
-    ? meetings.map(row => ({
+    ? presentationMeetings.map(row => ({
         ...row,
         rescheduleHistoryAnnotated: true,
         wasPreviouslyRescheduled: Boolean(
@@ -91,7 +99,7 @@ export function runMeetingSearch(snapshot, plan) {
           String(row.event || "").trim().toLowerCase() === "rescheduled"
         )
       }))
-    : meetings;
+    : presentationMeetings;
   const statusGrouping = asksForStatusBreakdown(plan.question);
   const statusAggregation = buildStatusAggregation(meetings, plan.statusAggregation);
   const countOnly = plan.questionFunction === "count";

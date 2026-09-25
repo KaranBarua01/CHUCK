@@ -212,9 +212,20 @@ export async function saveConversationMemory(context, memory, ttlSeconds = 21600
     const persisted = written?.memory || { ...safe, version: Number(written?.version || safe.version || 0) };
     context.stateVersionAfter = Number(persisted.version || written?.version || 0);
     if (!descriptor.threadTs && context?.messageTs) {
-      await writeStrongMemory(context.env, parentSnapshotKey(context, context.messageTs), persisted, ttl, 0).catch(error => {
+      const parentSnapshotWrite = writeStrongMemory(
+        context.env,
+        parentSnapshotKey(context, context.messageTs),
+        persisted,
+        ttl,
+        0
+      ).catch(error => {
         console.warn("Chuck parent-state snapshot failed without blocking the answer:", error);
       });
+      if (typeof context?.executionCtx?.waitUntil === "function") {
+        context.executionCtx.waitUntil(parentSnapshotWrite);
+      } else {
+        await parentSnapshotWrite;
+      }
     }
     if (!memory?.deferProvenance) await maybeRecordProvenance(context, persisted);
     return persisted;
@@ -226,7 +237,17 @@ export async function saveConversationMemory(context, memory, ttlSeconds = 21600
   });
   await writeKvMemory(context.env, key, safe, ttl);
   if (!descriptor.threadTs && context?.messageTs) {
-    await writeKvMemory(context.env, parentSnapshotKey(context, context.messageTs), safe, ttl);
+    const parentSnapshotWrite = writeKvMemory(
+      context.env,
+      parentSnapshotKey(context, context.messageTs),
+      safe,
+      ttl
+    );
+    if (typeof context?.executionCtx?.waitUntil === "function") {
+      context.executionCtx.waitUntil(parentSnapshotWrite);
+    } else {
+      await parentSnapshotWrite;
+    }
   }
   context.stateVersionAfter = Number(safe.version || 0);
   if (!memory?.deferProvenance) await maybeRecordProvenance(context, safe);
