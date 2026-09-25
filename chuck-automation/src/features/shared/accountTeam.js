@@ -81,20 +81,24 @@ export default {
 export function renderD1AccountTeamHuman(team = {}) {
   const lines = [
     `*Account team — ${String(team.account || "").trim()}*`,
-    `COE: ${memberMention(team.coe_member_id)}`,
-    `SDR: ${memberMention(team.sdr_member_id)}`,
-    `ATL: ${memberMention(team.atl_member_id)}`,
-    `TL: ${memberMention(team.tl_member_id)}`,
-    `APM: ${memberMention(team.apm_member_id)}`,
-    `PM: ${memberMention(team.pm_member_id)}`,
+    `COE: ${memberDisplay(team.coe_name, team.coe_member_id)}`,
+    `SDR: ${memberDisplay(team.sdr_name, team.sdr_member_id)}`,
+    `ATL: ${memberDisplay(team.atl_name, team.atl_member_id)}`,
+    `TL: ${memberDisplay(team.tl_name, team.tl_member_id)}`,
+    `APM: ${memberDisplay(team.apm_name, team.apm_member_id)}`,
+    `PM: ${memberDisplay(team.pm_name, team.pm_member_id)}`,
     `Status: ${Number(team.active) === 1 ? "Active" : "Inactive"}`
   ];
   return lines.join("\n");
 }
 
-function memberMention(value) {
+function memberDisplay(name, value) {
+  const display = String(name || "").trim();
+  if (display) return display;
   const id = String(value || "").trim();
-  return id ? `<@${id}>` : "Not assigned";
+  if (!id || ["0", "null", "undefined", "na", "n/a"].includes(id.toLowerCase())) return "Not assigned";
+  // Ordinary human answers should not expose an internal Slack member ID.
+  return "Assigned";
 }
 
 export function renderAccountTeamHuman(account, team = {}, presentationMode = AUDIENCE_MODES.HUMAN_DEFAULT) {
