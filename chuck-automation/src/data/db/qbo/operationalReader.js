@@ -18,7 +18,7 @@ export async function loadD1DirectorySnapshot(env = {}) {
   const fixture = testFixture(env);
   if (fixture) return fixture;
   const db = getDb(env);
-  const [accountRows, sdrRows, latestRefresh, counts] = await Promise.all([
+  const [accountRows, sdrRows, orgRows, latestRefresh, counts] = await Promise.all([
     queryRows(db, `
       SELECT account, coe_member_id, sdr_member_id, apm_member_id, pm_member_id, active
       FROM account_team_mapping
@@ -32,6 +32,12 @@ export async function loadD1DirectorySnapshot(env = {}) {
       FROM sdr_reporting_mapping
       WHERE active = 1
       ORDER BY sdr_name COLLATE NOCASE ASC, sdr_member_id ASC
+    `),
+    queryRows(db, `
+      SELECT member_id, name, email, team, role, manager_member_id, active
+      FROM org_people
+      WHERE active = 1
+      ORDER BY name COLLATE NOCASE ASC, member_id ASC
     `),
     queryFirst(db, `
       SELECT run_id, started_at, completed_at, status,
@@ -52,7 +58,7 @@ export async function loadD1DirectorySnapshot(env = {}) {
       FROM qbo_records
     `)
   ]);
-  return buildBaseSnapshot({ accountRows, sdrRows, latestRefresh, counts, cacheSource: "d1-operational-directory" });
+  return buildBaseSnapshot({ accountRows, sdrRows, orgRows, latestRefresh, counts, cacheSource: "d1-operational-directory" });
 }
 
 export async function loadD1AnalysisSnapshot(env = {}, plan = {}) {
@@ -248,12 +254,12 @@ function buildRecordSnapshot(directory, rows, metadata = {}) {
   return snapshot;
 }
 
-function buildBaseSnapshot({ accountRows, sdrRows, latestRefresh, counts, cacheSource }) {
+function buildBaseSnapshot({ accountRows, sdrRows, orgRows = [], latestRefresh, counts, cacheSource }) {
   const actors = new Map();
   const roleMembers = { SDR: [], COE: [], APM: [], PM: [], ATL: [], TL: [] };
   const roleAliases = { SDR: {}, COE: {}, APM: {}, PM: {}, ATL: {}, TL: {} };
   const ensureActor = (memberId, name, role) => {
-    const id = clean(memberId);
+    const id = canonicalMemberId(memberId);
     const display = clean(name) || id;
     if (!id && !display) return null;
     const key = id || `name:${normalizeName(display)}`;
@@ -274,12 +280,24 @@ function buildBaseSnapshot({ accountRows, sdrRows, latestRefresh, counts, cacheS
     return actor;
   };
 
+  const orgByMemberId = new Map();
+  for (const row of orgRows || []) {
+    const memberId = canonicalMemberId(row.member_id);
+    if (!memberId) continue;
+    orgByMemberId.set(memberId, row);
+    const actor = ensureActor(memberId, clean(row.name) || memberId, clean(row.role).toUpperCase());
+    if (actor) {
+      actor.email = clean(row.email) || actor.email;
+      actor.managerMemberId = canonicalMemberId(row.manager_member_id);
+    }
+  }
+
   const people = [];
   const bySdrMember = new Map();
   const bySdrEmail = new Map();
   for (const row of sdrRows) {
     const sdrName = clean(row.sdr_name);
-    const sdrMemberId = clean(row.sdr_member_id);
+    const sdrMemberId = canonicalMemberId(row.sdr_member_id);
     const sdrEmail = clean(row.sdr_email);
     const person = {
       sdrName, name: sdrName, memberId: sdrMemberId, slackId: sdrMemberId,
@@ -302,10 +320,16 @@ function buildBaseSnapshot({ accountRows, sdrRows, latestRefresh, counts, cacheS
   for (const row of accountRows) {
     const account = clean(row.account);
     const key = normalizeName(account);
-    const sdr = bySdrMember.get(clean(row.sdr_member_id)) || null;
-    const coe = ensureActor(row.coe_member_id, row.coe_member_id, "COE");
-    const apm = ensureActor(row.apm_member_id, row.apm_member_id, "APM");
-    const pm = ensureActor(row.pm_member_id, row.pm_member_id, "PM");
+    const sdr = bySdrMember.get(canonicalMemberId(row.sdr_member_id)) || null;
+    const coeId = canonicalMemberId(row.coe_member_id);
+    const apmId = canonicalMemberId(row.apm_member_id);
+    const pmId = canonicalMemberId(row.pm_member_id);
+    const coeName = clean(orgByMemberId.get(coeId)?.name) || coeId;
+    const apmName = clean(orgByMemberId.get(apmId)?.name) || apmId;
+    const pmName = clean(orgByMemberId.get(pmId)?.name) || pmId;
+    const coe = ensureActor(coeId, coeName, "COE");
+    const apm = ensureActor(apmId, apmName, "APM");
+    const pm = ensureActor(pmId, pmName, "PM");
     const sdrActor = sdr ? ensureActor(sdr.memberId, sdr.sdrName, "SDR") : null;
     if (coe) { pushUnique(coe.coeAccounts, account); pushUnique(coe.ownedAccounts, account); }
     if (apm) { pushUnique(apm.apmAccounts, account); pushUnique(apm.ownedAccounts, account); }
@@ -314,9 +338,9 @@ function buildBaseSnapshot({ accountRows, sdrRows, latestRefresh, counts, cacheS
     accountOwnership[key] = {
       account,
       sdr: sdr ? { owner: sdr.sdrName, memberId: sdr.memberId, slack_id: sdr.memberId, source: "D1 account_team_mapping" } : null,
-      coe: owner(row.coe_member_id, row.coe_member_id, "COE"),
-      apm: owner(row.apm_member_id, row.apm_member_id, "APM"),
-      pm: owner(row.pm_member_id, row.pm_member_id, "PM")
+      coe: owner(coeId, coeName, "COE"),
+      apm: owner(apmId, apmName, "APM"),
+      pm: owner(pmId, pmName, "PM")
     };
   }
 
@@ -537,7 +561,8 @@ function buildIndexes(meetings, qbos, people, accounts) {
   };
 }
 function groupIds(records, keyFn) { const out={}; for(const row of records){ const key=keyFn(row); if(!key) continue; (out[key] ||= []).push(row.id); } return out; }
-function owner(memberId, display, role) { const id=clean(memberId); if(!id) return null; return { owner:clean(display)||id, name:clean(display)||id, memberId:id, slack_id:id, role, source:"D1 account_team_mapping" }; }
+function owner(memberId, display, role) { const id=canonicalMemberId(memberId); if(!id) return null; return { owner:clean(display)||id, name:clean(display)||id, memberId:id, slack_id:id, role, source:"D1 account_team_mapping" }; }
+function canonicalMemberId(value){ const id=clean(value); if(!id) return ""; const lower=id.toLowerCase(); return ["0","null","undefined","na","n/a"].includes(lower) ? "" : id; }
 function addAlias(target, alias, canonical){ const key=normalizeName(alias); if(!key||!canonical) return; if(!(key in target)) target[key]=canonical; else if(target[key]!==canonical) target[key]=""; }
 function pushUnique(array, value){ const v=clean(value); if(v&&!array.includes(v)) array.push(v); }
 function unique(values){ return [...new Set((values||[]).filter(value=>value!==null&&value!==undefined&&String(value).trim()!=="").map(value=>typeof value==="string"?value.trim():value))]; }
