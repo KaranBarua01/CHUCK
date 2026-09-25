@@ -1,0 +1,98 @@
+name: Deploy Chuck
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type DEPLOY to confirm production deployment from main"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chuck-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy both Chuck Workers
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Verify production gate
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF_NAME" != "main" ]; then
+            echo "Production deployment is allowed only from main. Current ref: $GITHUB_REF_NAME"
+            exit 1
+          fi
+
+          if [ "${{ inputs.confirmation }}" != "DEPLOY" ]; then
+            echo "Confirmation must be exactly DEPLOY."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Data Engine dependencies
+        working-directory: chuck-data-engine
+        run: npm ci
+
+      - name: Install Automation dependencies
+        working-directory: chuck-automation
+        run: npm ci
+
+      - name: Validate Data Engine
+        working-directory: chuck-data-engine
+        run: npm run check:two-worker
+
+      - name: Validate Automation
+        working-directory: chuck-automation
+        run: npm run check:two-worker
+
+      - name: Dry-run Data Engine
+        working-directory: chuck-data-engine
+        run: npm run dry-run
+
+      - name: Dry-run Automation
+        working-directory: chuck-automation
+        run: npm run dry-run
+
+      - name: Verify Cloudflare credentials are configured
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Missing GitHub Actions secret: CLOUDFLARE_ACCOUNT_ID"
+            exit 1
+          fi
+
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "Missing GitHub Actions secret: CLOUDFLARE_API_TOKEN"
+            exit 1
+          fi
+
+      - name: Deploy chuck-data-engine
+        working-directory: chuck-data-engine
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npm run deploy
+
+      - name: Deploy chuck-automation
+        working-directory: chuck-automation
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npm run deploy
