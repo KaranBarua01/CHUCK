@@ -1,6 +1,6 @@
 {
   "name": "chuck-automation-conversation-engine",
-  "version": "3.9.99.6",
+  "version": "3.9.99.7",
   "private": true,
   "type": "module",
   "scripts": {
@@ -88,5 +88,5 @@
   "devDependencies": {
     "wrangler": "^4.127.1"
   },
-  "description": "Chuck 3.9.99.6 Phase 1 final latency and identity hardening for chuck-automation."
+  "description": "Chuck 3.9.99.7 Phase 1 final latency and identity hardening for chuck-automation."
 }
