@@ -139,8 +139,26 @@ export async function writeRequestLifecycle(context, patch = {}) {
   }
 }
 
-export async function markRequestProcessing(context) {
-  return writeRequestLifecycle(context, { status: "PROCESSING" });
+export async function markRequestProcessing(context, { persist = true } = {}) {
+  if (persist) return writeRequestLifecycle(context, { status: "PROCESSING" });
+
+  // Queue-routed Slack events already have durable ownership through the
+  // idempotency claim. Keep the PROCESSING transition request-local until the
+  // first reply/failure persistence so a nonessential lifecycle PUT does not
+  // sit on the human-visible critical path.
+  const now = new Date().toISOString();
+  const base = context?.__requestLifecycleState || initializeRequestLifecycle(context);
+  const history = Array.isArray(base?.status_history) ? [...base.status_history] : [];
+  if (clean(base?.status) !== "PROCESSING") history.push({ status: "PROCESSING", at: now });
+  const next = {
+    ...base,
+    status: "PROCESSING",
+    status_history: history.slice(-12),
+    updated_at: now
+  };
+  next.outcome = classifyRequestOutcome(next);
+  context.__requestLifecycleState = next;
+  return true;
 }
 
 export async function markRequestReplied(context) {
