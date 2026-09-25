@@ -115,53 +115,50 @@ export async function handleSlackEvent(payload, env, testHooks = null) {
   let cleanerAdminContinuation = false;
   let threadAnswerContinuation = false;
   if (!relevance.process) {
-    try {
-      cleanerContinuation = await hasActiveCleanerSessionForEvent(event, env);
-    } catch (error) {
-      console.warn("COE Cleaner continuation relevance check failed:", error);
-    }
+    // These continuation probes are independent. Running them sequentially
+    // made irrelevant channel traffic occupy request-pipeline consumers while
+    // waiting on several Durable Object lookups one after another.
+    const threadContinuationEligible = Boolean(
+      !botEvent && event?.user && event?.thread_ts && event?.channel
+    );
+    const checks = await Promise.allSettled([
+      hasActiveCleanerSessionForEvent(event, env),
+      hasActiveBridgeUpsertSessionForEvent(event, env),
+      hasActiveReuseSessionForEvent(event, env),
+      hasActiveOutreachSessionForEvent(event, env),
+      hasPendingCleanerControlForEvent(event, env),
+      threadContinuationEligible
+        ? hasAnswerForMessage({
+            env,
+            teamId: payload?.team_id || "",
+            channelId: event.channel,
+            userId: event.user,
+            actorId: event.user
+          }, event.channel, event.thread_ts)
+        : Promise.resolve(false)
+    ]);
 
-    try {
-      bridgeUpsertContinuation = await hasActiveBridgeUpsertSessionForEvent(event, env);
-    } catch (error) {
-      console.warn("Bridge_Upsert continuation relevance check failed:", error);
-    }
+    const value = index => checks[index]?.status === "fulfilled"
+      ? Boolean(checks[index].value)
+      : false;
+    cleanerContinuation = value(0);
+    bridgeUpsertContinuation = value(1);
+    reuseContinuation = value(2);
+    outreachContinuation = value(3);
+    cleanerAdminContinuation = value(4);
+    threadAnswerContinuation = value(5);
 
-    try {
-      reuseContinuation = await hasActiveReuseSessionForEvent(event, env);
-    } catch (error) {
-      console.warn("COE_Reuse continuation relevance check failed:", error);
-    }
-
-    try {
-      outreachContinuation = await hasActiveOutreachSessionForEvent(event, env);
-    } catch (error) {
-      console.warn("Outreach_Update continuation relevance check failed:", error);
-    }
-
-    try {
-      cleanerAdminContinuation = await hasPendingCleanerControlForEvent(event, env);
-    } catch (error) {
-      console.warn("COE Cleaner admin-control relevance check failed:", error);
-    }
-
-    // 3.9.16: ordinary HUMAN replies inside a thread whose parent is an exact
-    // Chuck business-answer/request pair are relevant even without a fresh
-    // @mention. This is deliberately narrower than accepting every thread.
-    if (!botEvent && event?.user && event?.thread_ts && event?.channel) {
-      try {
-        threadAnswerContinuation = await hasAnswerForMessage({
-          env,
-          teamId: payload?.team_id || "",
-          channelId: event.channel,
-          userId: event.user,
-          actorId: event.user
-        }, event.channel, event.thread_ts);
-      } catch (error) {
-        console.warn("Chuck thread-answer relevance lookup failed:", error);
-      }
-    }
-
+    const warnings = [
+      "COE Cleaner continuation relevance check failed:",
+      "Bridge_Upsert continuation relevance check failed:",
+      "COE_Reuse continuation relevance check failed:",
+      "Outreach_Update continuation relevance check failed:",
+      "COE Cleaner admin-control relevance check failed:",
+      "Chuck thread-answer relevance lookup failed:"
+    ];
+    checks.forEach((result, index) => {
+      if (result?.status === "rejected") console.warn(warnings[index], result.reason);
+    });
   }
 
   if (!relevance.process && !cleanerContinuation && !bridgeUpsertContinuation && !reuseContinuation && !outreachContinuation && !cleanerAdminContinuation && !threadAnswerContinuation) {
