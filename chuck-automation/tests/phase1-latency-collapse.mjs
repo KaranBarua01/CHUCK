@@ -2,6 +2,10 @@ import assert from "node:assert/strict";
 import {
   handleRequestPipelineMessage
 } from "../src/infrastructure/requestPipeline.js";
+import {
+  initializeRequestLifecycle,
+  markRequestProcessing
+} from "../src/infrastructure/requestLifecycle.js";
 
 async function main() {
   {
@@ -38,6 +42,39 @@ async function main() {
     assert.equal(captured.testHooks, null, "production queue execution must not be mistaken for test mode");
     assert.equal(captured.runtime.requestPipelineExecution, true);
     assert.equal(captured.runtime.executionCtx, executionCtx);
+  }
+
+  {
+    let writes = 0;
+    const context = {
+      env: {
+        CONVERSATION_STATE: {
+          getByName() {
+            return {
+              async fetch(_url, options = {}) {
+                if (String(options.method || "GET").toUpperCase() === "PUT") writes += 1;
+                return new Response("{}", {
+                  status: 200,
+                  headers: { "Content-Type": "application/json" }
+                });
+              }
+            };
+          }
+        }
+      },
+      eventId: "Ev-local-processing",
+      requestId: "slack-event:Ev-local-processing",
+      executionIdentity: "C:1:U:top",
+      channelId: "C",
+      userId: "U",
+      actorId: "U",
+      messageTs: "1.0",
+      text: "QBOs this month"
+    };
+    initializeRequestLifecycle(context, { event_id: context.eventId });
+    await markRequestProcessing(context, { persist: false });
+    assert.equal(context.__requestLifecycleState.status, "PROCESSING");
+    assert.equal(writes, 0, "queue critical path should not persist the nonessential PROCESSING transition");
   }
 
   console.log("Phase 1 latency collapse regressions: PASS");
