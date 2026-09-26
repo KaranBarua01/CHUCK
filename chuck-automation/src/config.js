@@ -1,8 +1,8 @@
 // ======================================================
-// CHUCK AUTOMATION 3.9.99.6 - PHASE 1 FINAL LATENCY + IDENTITY HARDENING
+// CHUCK AUTOMATION 3.9.99.7 - PHASE 1 LATENCY COLLAPSE
 // ======================================================
 
-export const CHUCK_VERSION = "3.9.99.6";
+export const CHUCK_VERSION = "3.9.99.7";
 export const CHUCK_SLACK_DEFAULT_USER_ID = "U0BQ8FXEX0E";
 
 export const PHASE_1_STATUS = "FREEZE_CANDIDATE";
@@ -11,8 +11,8 @@ export const PHASE_1_BASELINE_VERSION = CHUCK_VERSION;
 export const CHUCK_PHASE = Object.freeze({
   number: 1,
   name: "Structural Architecture - Audience Features, Conversation, Data and Universal Boundaries",
-  status: "Phase 1 Final Latency + Identity Hardening - 3.9.99.6",
-  acceptance: "3.9.99.6 preserves the 3.9.99.5 FIX2 two-worker architecture and COE data policies while hardening Slack reply latency, request-state I/O, canonical organization identity, human owner rendering, and literal Cancelled presentation. CHUCK_DATA_DB remains Chuck's D1 operational mapping/QBO authority; Cleaner/Bridge data operations remain on the DATA_ENGINE service binding to chuck-data-engine."
+  status: "Phase 1 Latency Collapse - 3.9.99.7",
+  acceptance: "3.9.99.7 preserves 3.9.99.6 business semantics and the two-worker architecture while collapsing normal read-only business execution into the already-running Slack queue consumer, removing redundant BUSINESS_PLAN/ANALYZE/PRESENT queue hops and stage-state I/O, parallelizing Slack dedupe claims, and moving nonessential bookkeeping off the visible reply path."
 });
 export const BRIDGE_CHANNEL_ID = "C0BH0D13GQK";
 export const ADMIN_CHANNEL_ID = "C0BH0D13GQK";

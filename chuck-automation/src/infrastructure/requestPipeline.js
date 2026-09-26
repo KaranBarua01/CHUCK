@@ -90,7 +90,16 @@ export async function handleRequestPipelineMessage(body, env, ctx, hooks = {}) {
   try {
     if (type === "SLACK_EVENT_ROUTE") {
       const handler = hooks.handleSlackEvent || (await import("../integrations/slack/router.js")).handleSlackEvent;
-      await handler(body.payload, env);
+      // The Slack event is already executing inside the request-pipeline queue.
+      // Pass that fact through so read-only business work can complete in this
+      // same consumer instead of creating BUSINESS_PLAN -> ANALYZE -> PRESENT
+      // queue hops and Durable Object stage hand-offs.
+      await handler(
+        body.payload,
+        env,
+        hooks.slackTestHooks || null,
+        { requestPipelineExecution: true, executionCtx: ctx || null }
+      );
       return { status: "routed" };
     }
 

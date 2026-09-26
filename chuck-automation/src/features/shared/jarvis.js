@@ -465,10 +465,17 @@ _${nextDialogue.question}_`
       slack_reply_ms: slackPostMs,
       total_present_ms: Date.now() - presentTimingStarted
     }));
-    await recordBusinessProvenance(context, { plan, result, response });
-    await recordAutomaticLearningEvidence(context, memory, plan, result).catch(error => {
-      console.warn("Chuck automatic learning evidence capture failed without blocking the answer:", error);
-    });
+    const postReplyBookkeeping = Promise.allSettled([
+      recordBusinessProvenance(context, { plan, result, response }),
+      recordAutomaticLearningEvidence(context, memory, plan, result).catch(error => {
+        console.warn("Chuck automatic learning evidence capture failed without blocking the answer:", error);
+      })
+    ]);
+    if (typeof context?.executionCtx?.waitUntil === "function") {
+      context.executionCtx.waitUntil(postReplyBookkeeping);
+    } else {
+      await postReplyBookkeeping;
+    }
     return { status: "completed" };
 }
 
