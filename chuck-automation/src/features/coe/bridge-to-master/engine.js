@@ -441,17 +441,40 @@ async function countRemaining(db,{afterRowId,maxRowId}){
 }
 
 async function getSyncState(env){
-  const row=await requireCleaner(env)
-    .prepare('SELECT last_bridge_rowid,updated_at FROM coe_bridge_master_sync_state WHERE state_key=?')
-    .bind(SYNC_STATE_KEY).first();
-  return row||{last_bridge_rowid:0,updated_at:''};
+  const db=requireCleaner(env);
+  try{
+    const row=await db.prepare('SELECT last_bridge_rowid,updated_at FROM coe_bridge_master_sync_state WHERE state_key=?')
+      .bind(SYNC_STATE_KEY).first();
+    return row||{last_bridge_rowid:0,updated_at:''};
+  }catch(error){
+    if(!isMissingTable(error,'coe_bridge_master_sync_state')) throw error;
+    await ensureSyncStateTable(db);
+    return{last_bridge_rowid:0,updated_at:''};
+  }
 }
 
 async function updateSyncState(env,{lastBridgeRowId}={}){
   const db=requireCleaner(env);
   const now=new Date().toISOString();
   const sql='INSERT INTO coe_bridge_master_sync_state(state_key,last_bridge_rowid,updated_at) VALUES(?,?,?) ON CONFLICT(state_key) DO UPDATE SET last_bridge_rowid=excluded.last_bridge_rowid,updated_at=excluded.updated_at';
-  await db.prepare(sql).bind(SYNC_STATE_KEY,Math.max(0,Number(lastBridgeRowId||0)),now).run();
+  try{
+    await db.prepare(sql).bind(SYNC_STATE_KEY,Math.max(0,Number(lastBridgeRowId||0)),now).run();
+  }catch(error){
+    if(!isMissingTable(error,'coe_bridge_master_sync_state')) throw error;
+    await ensureSyncStateTable(db);
+    await db.prepare(sql).bind(SYNC_STATE_KEY,Math.max(0,Number(lastBridgeRowId||0)),now).run();
+  }
+}
+
+async function ensureSyncStateTable(db){
+  await db.prepare('CREATE TABLE IF NOT EXISTS coe_bridge_master_sync_state (state_key TEXT PRIMARY KEY,last_bridge_rowid INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL)').run();
+  await db.prepare('INSERT INTO coe_bridge_master_sync_state(state_key,last_bridge_rowid,updated_at) VALUES(?,?,?) ON CONFLICT(state_key) DO NOTHING')
+    .bind(SYNC_STATE_KEY,0,new Date().toISOString()).run();
+}
+
+function isMissingTable(error,table){
+  const message=String(error?.message||error||'').toLowerCase();
+  return message.includes('no such table')&&message.includes(String(table||'').toLowerCase());
 }
 
 async function getDailyBridgeUsage(env,now=new Date(),excludeJobId=''){
