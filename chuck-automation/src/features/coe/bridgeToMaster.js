@@ -1,3 +1,30 @@
 import {reply} from '../../actions/slack/reply.js';import {createPendingCoeDataAction} from './data/authState.js';import {buildCoeDataApprovalBlocks} from './data/interactions.js';import {previewBridgeToMasterRemote,makeCoeDataJobId} from '../../infrastructure/dataEngineClient.js';
-export default{id:'bridge-to-coe-master',label:'Bridge to COE Master',priority:2950,agentAccess:'deny',exposeErrors:true,match(c){return isStart(c.text);},async run(c){const workbook=parseWorkbookScope(c.text);const remote=await previewBridgeToMasterRemote(c.env,{workbookName:workbook,limit:10000});const preview=remote.preview||{};const jobId=makeCoeDataJobId();const pending=await createPendingCoeDataAction(c.env,c,{command:'BRIDGE_TO_COE_MASTER',payload:{workbookName:workbook},preview,metadata:{jobId}});await reply(c,['Bridge_To_COE_Master preview — nothing has been written.',`Job: *${jobId}*`,workbook?`Workbook scope: *${workbook}*`:'Scope: *eligible Bridge rows*',`Rows: *${preview.totalRows}*`,`New Master: *${preview.newMaster}*`,`Appearance-only updates: *${preview.appearanceUpdates}*`,`No change: *${preview.unchanged}*`,`NA reconciliation: Email ${preview.naEmailMatches} | Call ${preview.naCallMatches}`,`Logical batches: *${preview.totalBatches}* (max 1,000 each)`,`Estimated writes: *${preview.estimatedWrites}*`].join('\n'),{blocks:buildCoeDataApprovalBlocks(pending.id)});}};
-function isStart(text){return /^\s*bridge[_\s-]*to[_\s-]*coe[_\s-]*master\b/i.test(String(text||''));}function parseWorkbookScope(text){const s=String(text||'').trim();const m=s.match(/^\s*bridge[_\s-]*to[_\s-]*coe[_\s-]*master\s*(?::|-)?\s*(.*)$/i);return String(m?.[1]||'').trim();}
+
+export default{id:'bridge-to-coe-master',label:'Bridge to COE Master',priority:2950,agentAccess:'deny',exposeErrors:true,match(c){return isStart(c.text);},async run(c){
+  const workbook=parseWorkbookScope(c.text);
+  if(workbook) throw new Error('Bridge_To_COE_Master now runs from the global Bridge cursor. Do not add a workbook scope.');
+  const remote=await previewBridgeToMasterRemote(c.env,{limit:10000});
+  const preview=remote.preview||{};
+  const jobId=makeCoeDataJobId();
+  const pending=await createPendingCoeDataAction(c.env,c,{command:'BRIDGE_TO_COE_MASTER',payload:{workbookName:''},preview,metadata:{jobId}});
+  await reply(c,[
+    'Bridge_To_COE_Master preview — nothing has been written.',
+    `Job: *${jobId}*`,
+    'Scope: *next eligible Bridge rows from the global cursor*',
+    `Daily allowance: *${preview.dailyUsed||0}/${preview.dailyLimit||10000} already used* | *${preview.dailyRemainingBefore??10000} available before this run*`,
+    `Source rows selected: *${preview.totalRows||0}*`,
+    `Unique normalized emails: *${preview.uniqueContacts??preview.totalRows??0}*`,
+    `Duplicate source rows consolidated: *${preview.duplicateSourceRows||0}*`,
+    `New Master contacts: *${preview.newMaster||0}*`,
+    `Existing Master updates: *${preview.appearanceUpdates||0}*`,
+    `No Master change: *${preview.unchanged||0}*`,
+    `NA reconciliation: Email ${preview.naEmailMatches||0} | Call ${preview.naCallMatches||0}`,
+    `Processing batches: *${preview.totalBatches||0}* (max 1,000 source rows each)`,
+    `Estimated writes: *${preview.estimatedWrites||0}*`,
+    '',
+    'Bridge rows are retained. Authenticate to commit, or cancel.'
+  ].join('\n'),{blocks:buildCoeDataApprovalBlocks(pending.id)});
+}};
+
+function isStart(text){return /^\s*bridge[_\s-]*to[_\s-]*coe[_\s-]*master\b/i.test(String(text||''));}
+function parseWorkbookScope(text){const s=String(text||'').trim();const m=s.match(/^\s*bridge[_\s-]*to[_\s-]*coe[_\s-]*master\s*(?::|-)?\s*(.*)$/i);return String(m?.[1]||'').trim();}
