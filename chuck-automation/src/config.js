@@ -1,8 +1,8 @@
 // ======================================================
-// CHUCK AUTOMATION 3.9.99.7 - PHASE 1 LATENCY COLLAPSE
+// CHUCK AUTOMATION 3.9.99.8 - BRIDGE TO COE MASTER DAILY SYNC
 // ======================================================
 
-export const CHUCK_VERSION = "3.9.99.7";
+export const CHUCK_VERSION = "3.9.99.8";
 export const CHUCK_SLACK_DEFAULT_USER_ID = "U0BQ8FXEX0E";
 
 export const PHASE_1_STATUS = "FREEZE_CANDIDATE";
@@ -11,8 +11,8 @@ export const PHASE_1_BASELINE_VERSION = CHUCK_VERSION;
 export const CHUCK_PHASE = Object.freeze({
   number: 1,
   name: "Structural Architecture - Audience Features, Conversation, Data and Universal Boundaries",
-  status: "Phase 1 Latency Collapse - 3.9.99.7",
-  acceptance: "3.9.99.7 preserves 3.9.99.6 business semantics and the two-worker architecture while collapsing normal read-only business execution into the already-running Slack queue consumer, removing redundant BUSINESS_PLAN/ANALYZE/PRESENT queue hops and stage-state I/O, parallelizing Slack dedupe claims, and moving nonessential bookkeeping off the visible reply path."
+  status: "Phase 1 Bridge to COE Master Daily Sync - 3.9.99.8",
+  acceptance: "3.9.99.8 preserves the two-worker architecture and existing business features while changing Bridge_To_COE_Master to a global 10,000-source-row daily allowance, retained Bridge rows, cursor-based batch progression, normalized-email indexed reconciliation, batched NA lookup, and Master-only field preservation."
 });
 export const BRIDGE_CHANNEL_ID = "C0BH0D13GQK";
 export const ADMIN_CHANNEL_ID = "C0BH0D13GQK";
