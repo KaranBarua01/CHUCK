@@ -1,8 +1,8 @@
 // ======================================================
-// CHUCK AUTOMATION 3.9.99.5 - PHASE 1 COE DATA INFRASTRUCTURE
+// CHUCK AUTOMATION 3.9.99.8 - BRIDGE TO COE MASTER DAILY SYNC
 // ======================================================
 
-export const CHUCK_VERSION = "3.9.99.5";
+export const CHUCK_VERSION = "3.9.99.8";
 export const CHUCK_SLACK_DEFAULT_USER_ID = "U0BQ8FXEX0E";
 
 export const PHASE_1_STATUS = "FREEZE_CANDIDATE";
@@ -11,8 +11,8 @@ export const PHASE_1_BASELINE_VERSION = CHUCK_VERSION;
 export const CHUCK_PHASE = Object.freeze({
   number: 1,
   name: "Structural Architecture - Audience Features, Conversation, Data and Universal Boundaries",
-  status: "Phase 1 COE Data Infrastructure + Cleaner Removal Gate - 3.9.99.5",
-  acceptance: "3.9.99.5 preserves the 3.9.99 architecture, 3.9.99.2 routing stabilization, and 3.9.99.3 Mapping Admin write guarantees while adding the final Cleaner removal gate, preview/authenticated COE data operations, COE_Reuse, Outreach_Update, Bridge_To_COE_Master, candidate-only indexed lookups, 10K/1K batching, write-budget protection and audit DMs. Existing Cleaner transformation rules remain unchanged before the removal gate. CHUCK_DATA_DB remains the D1 operational mapping/QBO/Master authority and COE_CLEANER_DB remains the Cleaner/Bridge operational store."
+  status: "Phase 1 Bridge to COE Master Daily Sync - 3.9.99.8",
+  acceptance: "3.9.99.8 preserves the two-worker architecture and existing business features while changing Bridge_To_COE_Master to a global 10,000-source-row daily allowance, retained Bridge rows, cursor-based batch progression, normalized-email indexed reconciliation, batched NA lookup, and Master-only field preservation."
 });
 export const BRIDGE_CHANNEL_ID = "C0BH0D13GQK";
 export const ADMIN_CHANNEL_ID = "C0BH0D13GQK";
