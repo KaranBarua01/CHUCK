@@ -43,18 +43,20 @@ export async function handleCleanerTransformQueueMessage(message = {}, env = {})
       throw new Error('Cleaner PRE_CLEAN Excel checkpoint was not created.');
     }
 
-    const {
-      preCleanWorkbookBytes,
-      preCleanWorkbookFileName,
-      ...preCleanResult
-    } = prepared;
+    const preCleanWorkbookFileName = prepared.preCleanWorkbookFileName;
+    const preCleanWorkbookSize = Number(prepared.preCleanWorkbookBytes?.byteLength || 0);
+    // The checkpoint only proves/materializes the pre-removal Excel state; it
+    // is not uploaded or retained. Release its bytes before final generation.
+    delete prepared.preCleanWorkbookBytes;
+    delete prepared.preCleanWorkbookFileName;
 
-    let result = await applyCleanerRemovalGate(env, preCleanResult);
+    let result = await applyCleanerRemovalGate(env, prepared);
     result = {
       ...result,
       preCleanStats: prepared.preCleanStats || {},
       preCleanWorkbookBuilt: true,
-      preCleanWorkbookFileName
+      preCleanWorkbookFileName,
+      preCleanWorkbookSize
     };
 
     const allocation = await allocateCleanerFileNames({
