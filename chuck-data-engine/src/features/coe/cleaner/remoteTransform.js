@@ -1,6 +1,6 @@
-import { downloadSlackFile } from '../../../integrations/slack/client.js';
+import { downloadSlackFile, openSlackDM } from '../../../integrations/slack/client.js';
 import { sendFile } from '../../../actions/slack/sendFile.js';
-import { cleanUploadedFiles } from './workbook.js';
+import { prepareCleanerFiles } from './workbook.js';
 import { applyCleanerRemovalGate } from './removalGate.js';
 import { loadCleanerTimezoneMapping } from './timezoneMapping.js';
 import { allocateCleanerFileNames, applyAllocatedFileNames, firstCampaign, firstTag } from './filename.js';
@@ -26,7 +26,7 @@ export async function handleCleanerTransformQueueMessage(message = {}, env = {})
       loadCleanerTimezoneMapping(env)
     ]);
 
-    let result = cleanUploadedFiles({
+    const prepared = prepareCleanerFiles({
       rawFileData,
       rawFileName,
       mappingFileData,
@@ -36,7 +36,26 @@ export async function handleCleanerTransformQueueMessage(message = {}, env = {})
       now: job.startedAt ? new Date(job.startedAt) : new Date()
     });
 
-    result = await applyCleanerRemovalGate(env, result);
+    // The PRE_CLEAN workbook is intentionally materialized first. It is an
+    // internal checkpoint only: RAW + mapping + standardization have completed,
+    // but QBO/unusable/undelivered exclusions have not yet been applied.
+    if (!prepared.preCleanWorkbookBytes?.byteLength) {
+      throw new Error('Cleaner PRE_CLEAN Excel checkpoint was not created.');
+    }
+
+    const {
+      preCleanWorkbookBytes,
+      preCleanWorkbookFileName,
+      ...preCleanResult
+    } = prepared;
+
+    let result = await applyCleanerRemovalGate(env, preCleanResult);
+    result = {
+      ...result,
+      preCleanStats: prepared.preCleanStats || {},
+      preCleanWorkbookBuilt: true,
+      preCleanWorkbookFileName
+    };
 
     const allocation = await allocateCleanerFileNames({
       env,
@@ -45,23 +64,23 @@ export async function handleCleanerTransformQueueMessage(message = {}, env = {})
     });
     result = applyAllocatedFileNames(result, allocation);
 
+    const reviewChannelId = await openSlackDM(token, job.userId);
+
     const workbookUpload = await sendFile(
       env,
-      job.channelId,
+      reviewChannelId,
       result.workbookBytes,
       result.workbookFileName,
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      result.workbookFileName,
-      job.threadTs
+      result.workbookFileName
     );
     const csvUpload = await sendFile(
       env,
-      job.channelId,
+      reviewChannelId,
       result.csvBytes,
       result.csvFileName,
       'text/csv; charset=utf-8',
-      result.csvFileName,
-      job.threadTs
+      result.csvFileName
     );
 
     const warnings = [];
@@ -84,6 +103,8 @@ export async function handleCleanerTransformQueueMessage(message = {}, env = {})
       client: result.settings?.client || '',
       campaign: firstCampaign(result) || 'Unknown',
       tag: firstTag(result) || 'Unknown',
+      preCleanCallRows: Number(result.preCleanStats?.callRows || 0),
+      preCleanEmailRows: Number(result.preCleanStats?.emailRows || 0),
       callRows: Number(result.stats?.callRows || 0),
       emailRows: Number(result.stats?.emailRows || 0),
       qboRemoved: Number(result.eligibilityStats?.qboRemoved || 0),
@@ -119,6 +140,8 @@ export async function handleCleanerTransformQueueMessage(message = {}, env = {})
           name:result.csvFileName
         },
         reviewSummary,
+        reviewDelivery: 'dm',
+        reviewChannelId,
         timezoneMappingSource: timezoneMapping.source || 'bundled'
       }
     });
