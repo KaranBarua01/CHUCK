@@ -16,6 +16,12 @@ import {
   normalizeContactEmail,
   isUsableContactEmail
 } from "../../../features/coe/data/contactIdentity.js";
+import {
+  canRunCoeQueueJob,
+  markCoeQueueJobProcessing,
+  queueJobIdFromMessage,
+  registerCoeQueueJob
+} from "../../../features/coe/data/jobQueue.js";
 
 export { normalizeContactEmail, isUsableContactEmail };
 
@@ -208,16 +214,41 @@ export async function queueCleanerDatabaseImport({ context, session } = {}) {
     return { queued: false, alreadyQueued: true, workbookId };
   }
 
-  await queue.send({
-    type: "APPEND_PREPARE",
-    workbookId,
-    workbookName,
-    ownerUserId: workbookOwner,
-    csvFile: {
-      id: clean(reviewCsvFile.id),
-      name: workbookName
-    }
+  const coeDataJobId = `cleaner-db:${workbookId}`;
+  const registration = await registerCoeQueueJob(env, {
+    job_id: coeDataJobId,
+    command: 'CLEANER_DB_IMPORT',
+    requester_slack_id: workbookOwner,
+    source_file: workbookName,
+    workbook_name: workbookName,
+    total_rows: totalRows,
+    estimated_write_units: totalRows,
+    estimated_read_units: totalRows,
+    total_batches: Math.max(1, Math.ceil(totalRows / DEFAULT_APPEND_BATCH_SIZE)),
+    status: 'QUEUED'
   });
+
+  if (!registration.shouldEnqueue) {
+    return { queued: true, alreadyQueued: true, workbookId, workbookName, totalRows, jobId: coeDataJobId, ...registration.queue };
+  }
+
+  try {
+    await queue.send({
+      type: "APPEND_PREPARE",
+      workbookId,
+      workbookName,
+      ownerUserId: workbookOwner,
+      coeDataJobId,
+      csvFile: {
+        id: clean(reviewCsvFile.id),
+        name: workbookName
+      }
+    });
+  } catch (error) {
+    const { failCoeDataJob } = await import("../../../features/coe/data/jobStore.js");
+    await failCoeDataJob(env, coeDataJobId, error).catch(()=>{});
+    throw error;
+  }
 
   await db.prepare(`
     UPDATE coe_workbooks
@@ -225,12 +256,22 @@ export async function queueCleanerDatabaseImport({ context, session } = {}) {
     WHERE workbook_id=?
   `).bind(totalRows, workbookId).run();
 
-  return { queued: true, workbookId, workbookName, totalRows };
+  return { queued: true, workbookId, workbookName, totalRows, jobId: coeDataJobId, ...registration.queue };
 }
 
 export async function handleCleanerDatabaseQueue(batch, env) {
   for (const message of batch?.messages || []) {
     try {
+      const queueJobId = queueJobIdFromMessage(message.body || {});
+      if (queueJobId) {
+        const gate = await canRunCoeQueueJob(env, queueJobId);
+        if (!gate.allowed) {
+          const deferred = await deferQueueMessage(message, env, gate);
+          if (deferred) continue;
+        }
+        await markCoeQueueJobProcessing(env, queueJobId);
+      }
+
       await handleCleanerDatabaseQueueMessage(message.body, env);
       if (typeof message.ack === "function") message.ack();
     } catch (error) {
@@ -249,6 +290,24 @@ export async function handleCleanerDatabaseQueue(batch, env) {
       if (typeof message.ack === "function") message.ack();
     }
   }
+}
+
+async function deferQueueMessage(message, env, gate = {}) {
+  const delaySeconds = Math.max(3, Math.min(60, Math.ceil(Number(gate.estimatedStartSeconds || 5))));
+  try {
+    if (env?.COE_CLEANER_PIPELINE && typeof env.COE_CLEANER_PIPELINE.send === "function") {
+      await env.COE_CLEANER_PIPELINE.send(message.body, { delaySeconds });
+      if (typeof message.ack === "function") message.ack();
+      return true;
+    }
+  } catch (error) {
+    console.warn("COE queue defer re-send failed; falling back to retry:", error);
+  }
+  if (typeof message.retry === "function") {
+    message.retry({ delaySeconds });
+    return true;
+  }
+  return false;
 }
 
 export async function handleCleanerDatabaseQueueMessage(message, env) {

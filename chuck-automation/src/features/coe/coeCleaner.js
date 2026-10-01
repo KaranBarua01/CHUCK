@@ -38,6 +38,7 @@ import {
 import {
   getCleanerPreparationSnapshot
 } from "./cleaner/preparation.js";
+import { buildQueueReceiptText } from "./data/jobPresentation.js";
 
 export default {
   id: "coe-cleaner",
@@ -402,20 +403,9 @@ async function handleRunSettings(context, session) {
   });
 
   try {
-    await reply(
-      context,
-      [
-        "Settings received. Cleaner job queued for background processing...",
-        `Client: *${runSettings.client}*`,
-        `Email Percentage: *${runSettings.emailPercentage}*`,
-        `Manufacturing Process: *${runSettings.manufacturingProcess}*`
-      ].join("\n")
-    );
-
     // Heavy XLSX parsing/cleaning is intentionally moved out of the Slack
-    // request pipeline. chuck-data-engine receives a tiny service-binding
-    // request and puts the real transform onto the Cleaner Queue consumer,
-    // which has the CPU budget intended for long-running queue work.
+    // request pipeline. The data engine registers the job first so Chuck can
+    // report whether it starts immediately or is waiting behind another D1 job.
     const { queueCleanerTransformRemote } = await import("../../infrastructure/dataEngineClient.js");
     const queued = await queueCleanerTransformRemote({
       context,
@@ -423,6 +413,16 @@ async function handleRunSettings(context, session) {
       runSettings
     });
     if (queued?.queued === false) throw new Error(queued?.reason || "Cleaner background job could not be queued.");
+
+    await reply(
+      context,
+      [
+        buildQueueReceiptText(queued,{title:'COE Cleaner job accepted',command:'CLEANER_TRANSFORM'}),
+        `Client: *${runSettings.client}*`,
+        `Email Percentage: *${runSettings.emailPercentage}*`,
+        `Manufacturing Process: *${runSettings.manufacturingProcess}*`
+      ].join("\n")
+    );
   } catch (error) {
     // Preserve both file references so corrected run settings can be retried.
     await saveCleanerSession(context, {

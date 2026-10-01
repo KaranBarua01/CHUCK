@@ -21,6 +21,7 @@ import {
 } from "./session.js";
 
 import { queueCleanerDatabaseImportRemote } from "../../../infrastructure/dataEngineClient.js";
+import { buildQueueReceiptText } from "../data/jobPresentation.js";
 import { sendApprovedNewSheetNotification } from "./notification.js";
 
 export const CLEANER_ACTION_APPROVE = "coe_cleaner_send_notification";
@@ -254,9 +255,11 @@ async function approveAndNotify({ context, session, messageTs }) {
           "Notification sent to the team.",
           databaseResult?.alreadyCompleted
             ? "COE database sync already completed."
-            : databaseResult?.alreadyQueued
-              ? "COE database sync is already running."
-              : "COE database sync started.",
+            : buildQueueReceiptText(databaseResult,{
+                title:'COE database sync accepted',
+                command:'CLEANER_DB_IMPORT',
+                rows:Number(current.reviewSummary?.callRows||0)
+              }),
           "Bridge.xlsx is not used."
         ].join("\n"),
         { blocks: [] }

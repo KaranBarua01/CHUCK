@@ -4,6 +4,8 @@ import { prepareCleanerFiles } from './workbook.js';
 import { applyCleanerRemovalGate } from './removalGate.js';
 import { loadCleanerTimezoneMapping } from './timezoneMapping.js';
 import { allocateCleanerFileNames, applyAllocatedFileNames, firstCampaign, firstTag } from './filename.js';
+import { registerCoeQueueJob, markCoeQueueJobProcessing } from '../data/jobQueue.js';
+import { completeCoeDataJob, failCoeDataJob } from '../data/jobStore.js';
 
 const REQUEST_SCHEMA = 'chuck-request-pipeline-v1';
 
@@ -12,12 +14,35 @@ export async function queueCleanerTransform(env, payload = {}) {
     throw new Error('COE_CLEANER_PIPELINE Queue binding is not configured.');
   }
   const job = sanitizeJob(payload);
-  await env.COE_CLEANER_PIPELINE.send({ type:'CLEANER_TRANSFORM', ...job });
-  return { queued:true, jobId:job.jobId };
+  const registration = await registerCoeQueueJob(env, {
+    job_id: job.jobId,
+    command: 'CLEANER_TRANSFORM',
+    requester_slack_id: job.userId,
+    source_file: job.rawFile?.name || '',
+    workbook_name: job.rawFile?.name || '',
+    total_rows: 0,
+    total_batches: 1,
+    estimated_write_units: 0,
+    estimated_read_units: 0,
+    status: 'QUEUED'
+  });
+
+  if (!registration.shouldEnqueue) {
+    return { queued:true, alreadyQueued:true, jobId:job.jobId, ...registration.queue };
+  }
+
+  try {
+    await env.COE_CLEANER_PIPELINE.send({ type:'CLEANER_TRANSFORM', ...job });
+  } catch (error) {
+    await failCoeDataJob(env, job.jobId, error).catch(()=>{});
+    throw error;
+  }
+  return { queued:true, jobId:job.jobId, ...registration.queue };
 }
 
 export async function handleCleanerTransformQueueMessage(message = {}, env = {}) {
   const job = sanitizeJob(message);
+  await markCoeQueueJobProcessing(env, job.jobId).catch(()=>{});
   try {
     const token = requireSlackToken(env);
     const [{ fileData: rawFileData, fileName: rawFileName }, { fileData: mappingFileData, fileName: mappingFileName }, timezoneMapping] = await Promise.all([
@@ -150,9 +175,15 @@ export async function handleCleanerTransformQueueMessage(message = {}, env = {})
         timezoneMappingSource: timezoneMapping.source || 'bundled'
       }
     });
+    await completeCoeDataJob(env, job.jobId, {
+      total_rows: Number(result.preCleanStats?.callRows || result.stats?.callRows || 0),
+      completed_batches: 1,
+      total_batches: 1
+    }).catch(()=>{});
     return { ok:true, jobId:job.jobId };
   } catch (error) {
     console.error('Remote Cleaner transform failed:', error);
+    await failCoeDataJob(env, job.jobId, error).catch(()=>{});
     await sendResult(env, {
       type:'CLEANER_TRANSFORM_FAILED',
       requestId:job.jobId,
