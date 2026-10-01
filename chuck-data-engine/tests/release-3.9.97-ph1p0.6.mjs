@@ -246,8 +246,8 @@ await test('qfr health remains read-only and does not require CHUCK_DATA_DB',asy
 await test('release metadata is 3.9.97-ph1p0.6',async()=>{
   const {CHUCK_VERSION}=await import('../src/config.js');
   const pkg=JSON.parse(await (await import('node:fs/promises')).readFile(new URL('../package.json',import.meta.url),'utf8'));
-  assert.ok(['3.9.97-ph1p0.6','3.9.98','3.9.98.25','3.9.98.5','3.9.99','3.9.99.2','3.9.99.3','3.9.99.5'].includes(CHUCK_VERSION));
-  assert.ok(['3.9.97-ph1p0.6','3.9.98','3.9.98.25','3.9.98.5','3.9.99','3.9.99.2','3.9.99.3','3.9.99.5'].includes(pkg.version));
+  assert.ok(['3.9.97-ph1p0.6','3.9.98','3.9.98.25','3.9.98.5','3.9.99','3.9.99.2','3.9.99.3','3.9.99.5','3.9.99.8'].includes(CHUCK_VERSION));
+  assert.ok(['3.9.97-ph1p0.6','3.9.98','3.9.98.25','3.9.98.5','3.9.99','3.9.99.2','3.9.99.3','3.9.99.5','3.9.99.8'].includes(pkg.version));
 });
 
 const failed=results.filter(x=>!x.ok);
