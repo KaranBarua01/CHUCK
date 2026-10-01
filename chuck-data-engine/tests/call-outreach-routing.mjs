@@ -104,15 +104,45 @@ const removal = await import('../src/data/removalGrid.js');
 const policy = await import('../src/features/coe/outreach/callOutcomePolicy.js');
 const store = await import('../src/data/db/cleaner/outreachStore.js');
 
-assert.equal(policy.isUnusableCallOutcome('Wrong Number'), true);
-assert.equal(policy.isUnusableCallOutcome('Wroong Number'), true);
-assert.equal(policy.isUnusableCallOutcome('Not in   servioce'), true);
-assert.equal(policy.isUnusableCallOutcome('Number not in   u'), true);
-assert.equal(policy.isUnusableCallOutcome('Do not call'), false);
-assert.equal(policy.isUnusableCallOutcome('wrong_contact'), false);
-assert.equal(policy.isUnusableCallOutcome('No longer with the company'), false);
-assert.equal(policy.isUnusableCallOutcome('CALL FAILED'), false);
-assert.equal(policy.isUnusableCallOutcome('disconnected'), false);
+for (const outcome of [
+  'wrong_number',
+  'Wrong Number',
+  'Wroong Number',
+  'invalid_number',
+  'No longer in service',
+  'No Longer in   Services',
+  'Not in service',
+  'Not in   servioce',
+  'Number not in use',
+  'Number not in   service',
+  'No. no longer   in service',
+  'Not a working   number',
+  'Non Working   Number',
+  'not in use',
+  'number not in   u'
+]) {
+  assert.equal(policy.isUnusableCallOutcome(outcome), true, outcome);
+}
+
+for (const outcome of [
+  'Do not call',
+  'do_not_call',
+  'wrong_contact',
+  'Wrong Person',
+  'No longer with the company',
+  'Not Interested',
+  'No Answer',
+  'voicemail',
+  'CALL FAILED',
+  'failed',
+  'disconnected',
+  'Line Issue',
+  'Spam Protection Can\'t Call',
+  'Connected',
+  'Interested'
+]) {
+  assert.equal(policy.isUnusableCallOutcome(outcome), false, outcome);
+}
 
 const masterInsert = inj.prepare(
   `INSERT INTO COE_MASTER(email_id,email_delivery,call_outcome) VALUES(?,?,?)`
