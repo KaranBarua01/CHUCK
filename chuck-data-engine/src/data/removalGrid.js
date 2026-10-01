@@ -39,7 +39,7 @@ export async function rebuildQboRemovalGrid(env) {
   const db = requireDb(env);
   const result = await db.prepare(
     `SELECT qbo, prospect_email FROM qbo_records
-     WHERE qbo IN ('Meeting','NDA','RFQ')
+     WHERE UPPER(TRIM(qbo)) IN ('MEETING','METTING','NDA','RFQ')
        AND prospect_email IS NOT NULL AND TRIM(prospect_email)<>''`
   ).all();
 
