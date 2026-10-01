@@ -1,24 +1,29 @@
 import { normalizeContactEmail } from '../../../features/coe/data/contactIdentity.js';
 import { createCoeDataJob, reserveCoeWriteBudget, reserveCoeReadBudget, updateCoeDataJob, completeCoeDataJob, failCoeDataJob } from '../../../features/coe/data/jobStore.js';
 import { sendCoeDataJobAuditDm } from '../../../features/coe/data/auditDm.js';
-import { lookupDirectoryLeads, addDirectoryLocationIds } from '../../emailDirectory.js';
-import { setUndeliveredRemovalState } from '../../removalGrid.js';
+import { lookupDirectoryLeads, addDirectoryLocationIds, emailDirectoryAvailable } from '../../emailDirectory.js';
+import { setUndeliveredRemovalState, removalGridAvailable } from '../../removalGrid.js';
 
 export async function previewOutreachUpdate(env, rows=[], mapping={}, type='email'){
   const emails=uniqueEmails(rows,mapping.email);
-  const directory=type==='email'?await lookupDirectoryLeads(env,emails):null;
-  const master=type==='email'?await loadMasterFromDirectory(env,directory):await loadMaster(env,emails);
+  const directoryEnabled=type==='email'&&await emailDirectoryAvailable(env);
+  const directory=directoryEnabled?await lookupDirectoryLeads(env,emails):null;
+  const master=directoryEnabled?await loadMasterFromDirectory(env,directory):await loadMaster(env,emails);
   let invalidRows=0,matchedRows=0,changedRows=0,unchangedRows=0,unmatchedRows=0;
   for(const row of rows){const email=normalizeContactEmail(row?.[mapping.email]);if(!email){invalidRows++;continue;}const m=master.get(email);if(!m){unmatchedRows++;continue;}matchedRows++;const incoming=clean(row?.[mapping.status]);const stored=clean(type==='call'?m.call_outcome:m.email_delivery);if(norm(incoming)===norm(stored))unchangedRows++;else changedRows++;}
   const estimatedWrites=changedRows+unmatchedRows+2;
-  const directoryReads=type==='email'?new Set([...directory.values()].map(x=>x.page)).size:0;
-  return{totalRows:rows.length,validEmailRows:emails.length,invalidRows,matchedRows,changedRows,unchangedRows,unmatchedRows,estimatedWrites,estimatedReads:type==='email'?directoryReads+master.size:emails.length+master.size};
+  const directoryReads=directoryEnabled?new Set([...directory.values()].map(x=>x.page)).size:0;
+  return{totalRows:rows.length,validEmailRows:emails.length,invalidRows,matchedRows,changedRows,unchangedRows,unmatchedRows,estimatedWrites,estimatedReads:directoryEnabled?directoryReads+master.size:emails.length+master.size};
 }
 
 export async function applyEmailOutreachBatch(env,rows=[],mapping={}){
   const emails=uniqueEmails(rows,mapping.email);
-  const directory=await lookupDirectoryLeads(env,emails);
-  const master=await loadMasterFromDirectory(env,directory);
+  const directoryEnabled=await emailDirectoryAvailable(env);
+  const removalEnabled=await removalGridAvailable(env);
+  const directory=directoryEnabled
+    ? await lookupDirectoryLeads(env,emails)
+    : new Map(emails.map(email=>[email,{locations:{CM:[],CND:[],END:[],QND:[]}}]));
+  const master=directoryEnabled?await loadMasterFromDirectory(env,directory):await loadMaster(env,emails);
   let updatedRows=0,unchangedRows=0,unmatchedRows=0,invalidRows=0,unusableWrites=0,directoryWrites=0,removalGridWrites=0;
 
   for(const row of rows){
@@ -43,8 +48,10 @@ export async function applyEmailOutreachBatch(env,rows=[],mapping={}){
       const naId=await upsertEmailNaByDirectory(env,{contactName,email,phone,ext,status,ids:location.locations.END});
       unmatchedRows++;
       if(naId&&!location.locations.END.includes(naId)){
-        const changed=await addDirectoryLocationIds(env,email,'END',[naId]);
-        directoryWrites+=Number(changed?.writes||0);
+        if(directoryEnabled){
+          const changed=await addDirectoryLocationIds(env,email,'END',[naId]);
+          directoryWrites+=Number(changed?.writes||0);
+        }
         location.locations.END=[...new Set([...(location.locations.END||[]),naId])];
       }
     }
@@ -53,11 +60,13 @@ export async function applyEmailOutreachBatch(env,rows=[],mapping={}){
     if(hardBounce) unusableWrites+=await setUndelivered(env,{email,contactName,phone,ext,status});
     else unusableWrites+=await clearUndelivered(env,email);
 
-    const removal=await setUndeliveredRemovalState(env,email,{
-      unusable:Boolean(location.locations.CND?.length),
-      undelivered:hardBounce
-    });
-    removalGridWrites+=Number(removal?.writes||0);
+    if(removalEnabled){
+      const removal=await setUndeliveredRemovalState(env,email,{
+        unusable:Boolean(location.locations.CND?.length),
+        undelivered:hardBounce
+      });
+      removalGridWrites+=Number(removal?.writes||0);
+    }
   }
 
   return{updatedRows,unchangedRows,unmatchedRows,invalidRows,unusableWrites,directoryWrites,removalGridWrites,processedRows:rows.length};
