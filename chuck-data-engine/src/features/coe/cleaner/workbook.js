@@ -16,7 +16,7 @@ import {
   buildCleanerOutputs
 } from "./engine.js";
 
-export function cleanUploadedFiles({
+export function prepareCleanerFiles({
   rawFileData,
   rawFileName = "RAW_DATA.xlsx",
   mappingFileData,
@@ -65,19 +65,38 @@ export function cleanUploadedFiles({
     now
   });
 
-  return serializeCleanerArtifacts({
+  const source = {
+    rawFileName,
+    mappingFileName,
+    rawSheetNames: [...rawWorkbook.SheetNames],
+    mappingSheetNames: [...mappingWorkbook.SheetNames]
+  };
+
+  // Explicit Cleaner checkpoint:
+  // RAW + AI mapping + deterministic transformations are materialized into an
+  // Excel workbook BEFORE QBO/unusable/undelivered removal is applied.
+  const preCleanWorkbookBytes = serializeCleanerWorkbookBytes(result);
+  const fileStem = safeFileStem(result.fileTag || buildFallbackTag(result.settings));
+
+  return {
     ...result,
-    source: {
-      rawFileName,
-      mappingFileName,
-      rawSheetNames: [...rawWorkbook.SheetNames],
-      mappingSheetNames: [...mappingWorkbook.SheetNames]
+    source,
+    preCleanWorkbookBytes,
+    preCleanWorkbookFileName: `${fileStem}_PRE_CLEAN.xlsx`,
+    preCleanStats: {
+      callRows: Array.isArray(result.callRows) ? result.callRows.length : 0,
+      emailRows: Array.isArray(result.emailRows) ? result.emailRows.length : 0
     }
-  });
+  };
+}
+
+export function cleanUploadedFiles(options = {}) {
+  const prepared = prepareCleanerFiles(options);
+  return serializeCleanerArtifacts(prepared);
 }
 
 
-export function serializeCleanerArtifacts(result = {}) {
+export function serializeCleanerWorkbookBytes(result = {}) {
   const callHeaders = Array.isArray(result.callHeaders) ? result.callHeaders : [];
   const callRows = Array.isArray(result.callRows) ? result.callRows : [];
   const emailHeaders = Array.isArray(result.emailHeaders) ? result.emailHeaders : [];
@@ -93,9 +112,20 @@ export function serializeCleanerArtifacts(result = {}) {
   utils.book_append_sheet(outputWorkbook, callSheet, "CALL_DATA");
   utils.book_append_sheet(outputWorkbook, emailSheet, "EMAIL_DATA");
 
-  const workbookBytes = normalizeBinary(write(outputWorkbook, {
+  return normalizeBinary(write(outputWorkbook, {
     type: "array", bookType: "xlsx", compression: true
   }));
+}
+
+export function serializeCleanerArtifacts(result = {}) {
+  const callHeaders = Array.isArray(result.callHeaders) ? result.callHeaders : [];
+  const callRows = Array.isArray(result.callRows) ? result.callRows : [];
+  const emailHeaders = Array.isArray(result.emailHeaders) ? result.emailHeaders : [];
+  const emailRows = Array.isArray(result.emailRows) ? result.emailRows : [];
+  if (!callHeaders.length) throw new Error("CALL_DATA headers are required for Cleaner serialization.");
+  if (!emailHeaders.length) throw new Error("EMAIL_DATA headers are required for Cleaner serialization.");
+
+  const workbookBytes = serializeCleanerWorkbookBytes(result);
   const dateIndex = callHeaders.indexOf("Date");
   const csvRows = [
     callHeaders,
