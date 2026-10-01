@@ -123,6 +123,7 @@ export async function processBridgeMasterBatch(env,job={},options={}){
     const row=group.row;
     const na=naMap.get(email)||emptyNa();
     let master=masters.get(email)||null;
+    let wasInserted=false;
 
     if(master){
       const patch={};
@@ -167,6 +168,7 @@ export async function processBridgeMasterBatch(env,job={},options={}){
       master={id:masterId,...record};
       masters.set(email,master);
       insertedRows++;
+      wasInserted=true;
     }
 
     await reconcileUnusable(env,{
@@ -181,7 +183,7 @@ export async function processBridgeMasterBatch(env,job={},options={}){
     if(na.callIds.length) await deleteIds(masterDb,'Contact_NA_DB',na.callIds,'id');
     if(na.qboIds.length) await deleteIds(masterDb,'QBO_NA_DB',na.qboIds,'na_id');
 
-    if(directoryEnabled&&(insertedRows||na.emailIds.length||na.callIds.length||na.qboIds.length)){
+    if(directoryEnabled&&(wasInserted||na.emailIds.length||na.callIds.length||na.qboIds.length)){
       await promoteDirectoryToMaster(env,email,master.id);
     }
   }
