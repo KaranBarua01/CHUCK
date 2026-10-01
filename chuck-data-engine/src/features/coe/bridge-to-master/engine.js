@@ -1,6 +1,7 @@
 import { normalizeContactEmail, splitAppearances } from '../data/contactIdentity.js';
 import { createCoeDataJob, reserveCoeWriteBudget, reserveCoeReadBudget, updateCoeDataJob, failCoeDataJob } from '../data/jobStore.js';
 import { sendCoeDataJobAuditDm } from '../data/auditDm.js';
+import { lookupDirectoryLeads, promoteDirectoryToMaster } from '../../../data/emailDirectory.js';
 
 const DAILY_SOURCE_LIMIT = 10000;
 const SYNC_STATE_KEY = 'bridge_to_coe_master';
@@ -38,10 +39,11 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOU
 
   const grouped=consolidateBridgeRows(rows);
   const emails=grouped.map(item=>item.email);
+  const directory=await lookupDirectoryLeads(env,emails);
   const [masters,columns,na]=await Promise.all([
-    loadMaster(env,emails),
+    loadMasterFromDirectory(env,directory),
     masterColumns(requireInj(env)),
-    countNaMatches(env,emails)
+    countNaMatchesFromDirectory(directory)
   ]);
 
   let newMaster=0;
@@ -58,7 +60,7 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOU
 
   const totalBatches=buildBridgeBatches(rows.length,batchSize(env)).length;
   const duplicateSourceRows=Math.max(0,rows.length-grouped.length);
-  const estimatedWrites=newMaster+appearanceUpdates+duplicateSourceRows+na.email+na.call+Math.max(2,totalBatches+2);
+  const estimatedWrites=newMaster+appearanceUpdates+duplicateSourceRows+na.email+na.call+na.qbo+Math.max(2,totalBatches+2);
 
   return{
     totalRows:rows.length,
@@ -69,8 +71,9 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOU
     unchanged,
     naEmailMatches:na.email,
     naCallMatches:na.call,
+    naQboMatches:na.qbo,
     estimatedWrites,
-    estimatedReads:rows.length+emails.length+masters.size+na.email+na.call,
+    estimatedReads:rows.length+new Set([...directory.values()].map(value=>value.page)).size+masters.size+na.email+na.call+na.qbo,
     startRowId,
     maxRowId:rows.length?Number(rows.at(-1).bridge_rowid):startRowId,
     checkpointRowId:Number(state.last_bridge_rowid||0),
@@ -101,10 +104,11 @@ export async function processBridgeMasterBatch(env,job={},options={}){
 
   const grouped=consolidateBridgeRows(rows);
   const emails=grouped.map(item=>item.email);
+  const directory=await lookupDirectoryLeads(env,emails);
   const [masters,columns,naMap]=await Promise.all([
-    loadMaster(env,emails),
+    loadMasterFromDirectory(env,directory),
     masterColumns(masterDb),
-    loadNaMap(env,emails)
+    loadNaMapFromDirectory(env,directory)
   ]);
 
   let insertedRows=0;
@@ -134,6 +138,9 @@ export async function processBridgeMasterBatch(env,job={},options={}){
       if(na.callOutcome&&columns.has('call_outcome')&&clean(master.call_outcome)!==na.callOutcome){
         patch.call_outcome=na.callOutcome;
       }
+      if(na.qboIds.length&&columns.has('qbo')&&clean(master.qbo).toLowerCase()!=='yes'){
+        patch.qbo='Yes';
+      }
 
       const keys=Object.keys(patch);
       if(keys.length){
@@ -151,9 +158,11 @@ export async function processBridgeMasterBatch(env,job={},options={}){
       const selected=Object.keys(record).filter(key=>columns.has(key));
       if(!selected.includes('email_id')) throw new Error('COE_MASTER schema does not expose email_id.');
       const placeholders=selected.map(()=>'?').join(',');
-      await masterDb.prepare('INSERT INTO COE_MASTER('+selected.join(',')+') VALUES('+placeholders+')')
+      const insertResult=await masterDb.prepare('INSERT INTO COE_MASTER('+selected.join(',')+') VALUES('+placeholders+')')
         .bind(...selected.map(key=>record[key])).run();
-      master={...record};
+      const masterId=Number(insertResult?.meta?.last_row_id||0);
+      if(!masterId) throw new Error('COE_MASTER insert did not return a record ID.');
+      master={id:masterId,...record};
       masters.set(email,master);
       insertedRows++;
     }
@@ -166,8 +175,13 @@ export async function processBridgeMasterBatch(env,job={},options={}){
       masterRow:master
     });
 
-    if(na.emailIds.length) await deleteIds(masterDb,'Email_NA_DB',na.emailIds);
-    if(na.callIds.length) await deleteIds(masterDb,'Contact_NA_DB',na.callIds);
+    if(na.emailIds.length) await deleteIds(masterDb,'Email_NA_DB',na.emailIds,'id');
+    if(na.callIds.length) await deleteIds(masterDb,'Contact_NA_DB',na.callIds,'id');
+    if(na.qboIds.length) await deleteIds(masterDb,'QBO_NA_DB',na.qboIds,'na_id');
+
+    if(insertedRows||na.emailIds.length||na.callIds.length||na.qboIds.length){
+      await promoteDirectoryToMaster(env,email,master.id);
+    }
   }
 
   const lastRowId=Number(rows.at(-1).bridge_rowid||afterRowId);
@@ -328,70 +342,79 @@ function mergeListValues(current,incoming){
   return{value:values.join(', '),changed};
 }
 
-async function loadMaster(env,emails){
+async function loadMasterFromDirectory(env,directory){
   const db=requireInj(env);
-  const map=new Map();
-  for(const chunk of chunks(emails,lookupChunk(env))){
+  const ids=[...new Set([...directory.values()].flatMap(item=>item?.locations?.CM||[]).map(Number).filter(Number.isFinite))];
+  const byId=new Map();
+  for(const chunk of chunks(ids,lookupChunk(env))){
     if(!chunk.length) continue;
     const placeholders=chunk.map(()=>'?').join(',');
-    const out=await db.prepare('SELECT * FROM COE_MASTER WHERE LOWER(TRIM(email_id)) IN ('+placeholders+')')
-      .bind(...chunk).all();
-    for(const row of rowsOf(out)){
-      const email=normalizeContactEmail(row.email_id);
-      if(email&&!map.has(email)) map.set(email,row);
+    const out=await db.prepare('SELECT * FROM COE_MASTER WHERE id IN ('+placeholders+')').bind(...chunk).all();
+    for(const row of rowsOf(out)) byId.set(Number(row.id),row);
+  }
+  const map=new Map();
+  for(const [email,item] of directory){
+    for(const id of item?.locations?.CM||[]){
+      const row=byId.get(Number(id));
+      if(row){map.set(email,row);break;}
     }
   }
   return map;
 }
 
-async function loadNaMap(env,emails){
+async function loadNaMapFromDirectory(env,directory){
   const db=requireInj(env);
   const map=new Map();
-  for(const email of emails) map.set(email,emptyNa());
+  const emailIds=[];
+  const callIds=[];
 
-  for(const chunk of chunks(emails,lookupChunk(env))){
-    if(!chunk.length) continue;
-    const placeholders=chunk.map(()=>'?').join(',');
-
-    const emailSql='SELECT id,LOWER(TRIM("Email Address")) AS email,"Email Delivery" AS status FROM Email_NA_DB WHERE LOWER(TRIM("Email Address")) IN ('+placeholders+') ORDER BY id';
-    const emailOut=await db.prepare(emailSql).bind(...chunk).all();
-    for(const row of rowsOf(emailOut)){
-      const email=normalizeContactEmail(row.email);
-      if(!email) continue;
-      const item=map.get(email)||emptyNa();
-      item.emailIds.push(row.id);
-      if(clean(row.status)) item.emailDelivery=clean(row.status);
-      map.set(email,item);
-    }
-
-    const callSql='SELECT id,LOWER(TRIM("Email Address")) AS email,"Call Outcome" AS status FROM Contact_NA_DB WHERE LOWER(TRIM("Email Address")) IN ('+placeholders+') ORDER BY id';
-    const callOut=await db.prepare(callSql).bind(...chunk).all();
-    for(const row of rowsOf(callOut)){
-      const email=normalizeContactEmail(row.email);
-      if(!email) continue;
-      const item=map.get(email)||emptyNa();
-      item.callIds.push(row.id);
-      if(clean(row.status)) item.callOutcome=clean(row.status);
-      map.set(email,item);
-    }
+  for(const [email,item] of directory){
+    map.set(email,{
+      emailDelivery:'',
+      callOutcome:'',
+      emailIds:[...(item?.locations?.END||[])],
+      callIds:[...(item?.locations?.CND||[])],
+      qboIds:[...(item?.locations?.QND||[])]
+    });
+    emailIds.push(...(item?.locations?.END||[]));
+    callIds.push(...(item?.locations?.CND||[]));
   }
 
-  return map;
-}
+  const emailStatus=new Map();
+  for(const chunk of chunks([...new Set(emailIds)],lookupChunk(env))){
+    if(!chunk.length) continue;
+    const placeholders=chunk.map(()=>'?').join(',');
+    const out=await db.prepare('SELECT id,"Email Delivery" AS status FROM Email_NA_DB WHERE id IN ('+placeholders+')').bind(...chunk).all();
+    for(const row of rowsOf(out)) emailStatus.set(Number(row.id),clean(row.status));
+  }
 
-async function countNaMatches(env,emails){
-  const map=await loadNaMap(env,emails);
-  let email=0;
-  let call=0;
+  const callStatus=new Map();
+  for(const chunk of chunks([...new Set(callIds)],lookupChunk(env))){
+    if(!chunk.length) continue;
+    const placeholders=chunk.map(()=>'?').join(',');
+    const out=await db.prepare('SELECT id,"Call Outcome" AS status FROM Contact_NA_DB WHERE id IN ('+placeholders+')').bind(...chunk).all();
+    for(const row of rowsOf(out)) callStatus.set(Number(row.id),clean(row.status));
+  }
+
   for(const item of map.values()){
-    email+=item.emailIds.length;
-    call+=item.callIds.length;
+    for(const id of item.emailIds){const status=emailStatus.get(Number(id));if(status)item.emailDelivery=status;}
+    for(const id of item.callIds){const status=callStatus.get(Number(id));if(status)item.callOutcome=status;}
   }
-  return{email,call};
+  return map;
+}
+
+async function countNaMatchesFromDirectory(directory){
+  let email=0,call=0,qbo=0;
+  for(const item of directory.values()){
+    email+=(item?.locations?.END||[]).length;
+    call+=(item?.locations?.CND||[]).length;
+    qbo+=(item?.locations?.QND||[]).length;
+  }
+  return{email,call,qbo};
 }
 
 function emptyNa(){
-  return{emailDelivery:'',callOutcome:'',emailIds:[],callIds:[]};
+  return{emailDelivery:'',callOutcome:'',emailIds:[],callIds:[],qboIds:[]};
 }
 
 async function masterColumns(db){
@@ -420,15 +443,17 @@ function mapBridgeToMaster(row,na){
     tags:clean(row.tags),
     product:clean(row.product),
     appearances:clean(row.appearances),
+    qbo:na.qboIds.length?'Yes':'',
     email_delivery:clean(na.emailDelivery),
     call_outcome:clean(na.callOutcome)
   };
 }
 
-async function deleteIds(db,table,ids){
+async function deleteIds(db,table,ids,idColumn='id'){
+  if(!['id','na_id'].includes(idColumn)) throw new Error('Unsafe ID column.');
   for(const chunk of chunks(ids,80)){
     const placeholders=chunk.map(()=>'?').join(',');
-    await db.prepare('DELETE FROM '+table+' WHERE id IN ('+placeholders+')').bind(...chunk).run();
+    await db.prepare('DELETE FROM '+table+' WHERE '+idColumn+' IN ('+placeholders+')').bind(...chunk).run();
   }
 }
 
@@ -500,6 +525,7 @@ function emptyPreview({dailyUsed=0,dailyRemaining=0,checkpointRowId=0}={}){
     unchanged:0,
     naEmailMatches:0,
     naCallMatches:0,
+    naQboMatches:0,
     estimatedWrites:0,
     estimatedReads:0,
     startRowId:cursor,
