@@ -4,22 +4,106 @@ import {
   normalizeContactEmail
 } from './contactIdentity.js';
 
+import {
+  hashRemovalEmail,
+  removalGridAvailable
+} from '../../../data/removalGrid.js';
+
 const DEFAULT_CHUNK = 80;
 
 export async function loadEligibilitySnapshot(env, contactsOrEmails = []) {
   const contacts = normalizeContacts(contactsOrEmails);
   const emailSet = new Set(contacts.map(contact => contact.email).filter(Boolean));
+
+  if (!emailSet.size) return emptyEligibilitySnapshot("cleaner_removal_grid");
+
+  const injDb = env?.CHUCK_DATA_DB;
+  if (!injDb) throw new Error('CHUCK_DATA_DB D1 binding is required for Cleaner removal rules.');
+
+  if (await removalGridAvailable(env)) {
+    return loadEligibilitySnapshotFromRemovalGrid(env, [...emailSet]);
+  }
+
+  // Compatibility fallback for local/older test databases that do not yet
+  // contain cleaner_removal_grid. Production Cleaner uses the hash grid.
+  return loadLegacyEligibilitySnapshot(env, [...emailSet]);
+}
+
+async function loadEligibilitySnapshotFromRemovalGrid(env, emails = []) {
+  const db = env.CHUCK_DATA_DB;
+  const routes = await Promise.all(emails.map(hashRemovalEmail));
+  const columns = [...new Set(routes.map(route => route.column))].sort();
+
+  if (!columns.length) return emptyEligibilitySnapshot("cleaner_removal_grid");
+
+  const selectColumns = columns.map(quoteHashColumn).join(',');
+  const result = await db.prepare(
+    `SELECT category,shard,${selectColumns}
+     FROM cleaner_removal_grid
+     WHERE category IN (
+       'Meeting','NDA','RFQ',
+       'Unusable_Only','Undelivered_Only',
+       'Unusable_Undelivered','Unusable_And_Undelivered'
+     )
+     ORDER BY category,shard`
+  ).all();
+  const rows = rowsOf(result);
+
+  const qboHashes = new Set();
+  const unusableHashes = new Set();
+  const undeliveredHashes = new Set();
+
+  for (const row of rows) {
+    const category = String(row?.category || '').trim();
+    for (const column of columns) {
+      const hashes = parseHashCell(row?.[column]);
+      if (!hashes.length) continue;
+
+      if (['Meeting','NDA','RFQ'].includes(category)) {
+        for (const hash of hashes) qboHashes.add(hash);
+      }
+      if (category === 'Unusable_Only' || isCombinedCategory(category)) {
+        for (const hash of hashes) unusableHashes.add(hash);
+      }
+      if (category === 'Undelivered_Only' || isCombinedCategory(category)) {
+        for (const hash of hashes) undeliveredHashes.add(hash);
+      }
+    }
+  }
+
+  const qboEmails = new Set();
+  const callUnusableEmails = new Set();
+  const hardBounceEmails = new Set();
+
+  for (const route of routes) {
+    if (qboHashes.has(route.hashKey)) qboEmails.add(route.email);
+    if (unusableHashes.has(route.hashKey)) callUnusableEmails.add(route.email);
+    if (undeliveredHashes.has(route.hashKey)) hardBounceEmails.add(route.email);
+  }
+
+  return eligibilitySnapshot({
+    qboEmails,
+    callUnusableEmails,
+    hardBounceEmails,
+    source: 'cleaner_removal_grid',
+    gridRowsRead: rows.length,
+    gridBucketsRead: columns.length
+  });
+}
+
+async function loadLegacyEligibilitySnapshot(env, emails = []) {
   const qboEmails = new Set();
   const hardBounceEmails = new Set();
   const callUnusableEmails = new Set();
   const unusableCallOutcomes = callUnusableSet(env);
-
   const injDb = env?.CHUCK_DATA_DB;
-  if (!injDb) throw new Error('CHUCK_DATA_DB D1 binding is required for QBO removal.');
   const cleanerDb = env?.COE_CLEANER_DB;
-  if (!cleanerDb) throw new Error('COE_CLEANER_DB D1 binding is required for removal rules.');
 
-  for (const chunk of chunks([...emailSet], chunkSize(env))) {
+  if (!cleanerDb) {
+    throw new Error('cleaner_removal_grid is not available and COE_CLEANER_DB legacy fallback is not configured.');
+  }
+
+  for (const chunk of chunks(emails, chunkSize(env))) {
     if (!chunk.length) continue;
     const sql = `SELECT LOWER(TRIM(prospect_email)) AS email_norm FROM qbo_records
       WHERE prospect_email IS NOT NULL AND TRIM(prospect_email)<>''
@@ -33,7 +117,7 @@ export async function loadEligibilitySnapshot(env, contactsOrEmails = []) {
     }
   }
 
-  for (const chunk of chunks([...emailSet], chunkSize(env))) {
+  for (const chunk of chunks(emails, chunkSize(env))) {
     if (!chunk.length) continue;
     const sql = `SELECT LOWER(TRIM("Email Address")) AS email_norm,
       "Email Delivery" AS email_delivery,
@@ -50,16 +134,56 @@ export async function loadEligibilitySnapshot(env, contactsOrEmails = []) {
     }
   }
 
-  // Compatibility aliases are intentionally preserved so chuck-automation does not
-  // need a second deployment for this database-model correction.
+  return eligibilitySnapshot({
+    qboEmails,
+    callUnusableEmails,
+    hardBounceEmails,
+    source: 'legacy_lookup',
+    gridRowsRead: 0,
+    gridBucketsRead: 0
+  });
+}
+
+function eligibilitySnapshot({
+  qboEmails = new Set(),
+  callUnusableEmails = new Set(),
+  hardBounceEmails = new Set(),
+  source = '',
+  gridRowsRead = 0,
+  gridBucketsRead = 0
+} = {}) {
   return {
     qboEmails,
     hardBounceEmails,
     callUnusableEmails,
     wrongEmailKeys: callUnusableEmails,
     wrongPhoneKeys: new Set(),
-    undeliveredByEmail: new Map([...hardBounceEmails].map(email => [email, '']))
+    undeliveredByEmail: new Map([...hardBounceEmails].map(email => [email, ''])),
+    removalSource: source,
+    gridRowsRead,
+    gridBucketsRead
   };
+}
+
+function emptyEligibilitySnapshot(source = '') {
+  return eligibilitySnapshot({ source });
+}
+
+function parseHashCell(value) {
+  return [...new Set(String(value ?? '')
+    .split(';')
+    .map(item => item.trim().toLowerCase())
+    .filter(item => /^[0-9a-f]{32}$/.test(item)))];
+}
+
+function quoteHashColumn(value) {
+  const column = String(value || '');
+  if (!/^H\d{2}$/.test(column)) throw new Error(`Unsafe cleaner_removal_grid column: ${column}`);
+  return `"${column}"`;
+}
+
+function isCombinedCategory(value) {
+  return value === 'Unusable_Undelivered' || value === 'Unusable_And_Undelivered';
 }
 
 export function applySharedEligibility({ callHeaders = [], callRows = [], emailHeaders = [], emailRows = [], snapshot } = {}) {
@@ -160,6 +284,11 @@ export function collectEligibilityContacts(callHeaders = [], callRows = [], emai
     }
   }
   return [...byKey.values()];
+}
+
+function rowsOf(result) {
+  if (Array.isArray(result)) return result;
+  return Array.isArray(result?.results) ? result.results : [];
 }
 
 function normalizeContacts(values) {
