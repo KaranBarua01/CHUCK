@@ -442,7 +442,7 @@ export async function handleRemoteCleanerTransformResult(body = {}, env = {}) {
     await postSlackMessage(
       env.SLACK_BOT_TOKEN,
       context.channelId,
-      "Cleaner finished, but the original Cleaner session is no longer available. The generated files were uploaded above; run `COE_Cleaner` again before adding them to the database.",
+      "Cleaner finished, but the original Cleaner session is no longer available. The final Excel and CSV were sent to your DM; run `COE_Cleaner` again before adding them to the database.",
       context.threadTs ? { threadTs: context.threadTs } : {}
     ).catch(() => {});
     return { status: "session-missing" };
@@ -455,9 +455,13 @@ export async function handleRemoteCleanerTransformResult(body = {}, env = {}) {
   const warnings = Array.isArray(reviewSummary.warnings) ? reviewSummary.warnings : [];
   const reviewText = [
     "COE Cleaner files are ready for review.",
+    result.reviewDelivery === "dm"
+      ? "Final Excel and CSV were sent to your DM."
+      : "Final Excel and CSV were generated.",
     `Date: ${reviewSummary.runDateText || ""} CT`,
-    `CALL_DATA: ${Number(reviewSummary.callRows || 0)}`,
-    `EMAIL_DATA: ${Number(reviewSummary.emailRows || 0)}`,
+    `Before removal — CALL_DATA: ${Number(reviewSummary.preCleanCallRows || 0)} | EMAIL_DATA: ${Number(reviewSummary.preCleanEmailRows || 0)}`,
+    `Final CALL_DATA: ${Number(reviewSummary.callRows || 0)}`,
+    `Final EMAIL_DATA: ${Number(reviewSummary.emailRows || 0)}`,
     `QBOs Removed: ${Number(reviewSummary.qboRemoved || 0)}`,
     `Wrong Numbers Removed: ${Number(reviewSummary.wrongNumbersRemoved || 0)}`,
     `Undelivered Emails Removed: ${Number(reviewSummary.undeliveredEmailsRemoved || 0)}`,
@@ -496,6 +500,8 @@ export async function handleRemoteCleanerTransformResult(body = {}, env = {}) {
     notificationSentAt: "",
     databaseQueued: false,
     databaseResult: null,
+    reviewDelivery: result.reviewDelivery || "channel",
+    reviewChannelId: result.reviewChannelId || "",
     timezoneMappingSource: result.timezoneMappingSource || "bundled"
   });
   return { status: "review-ready" };
