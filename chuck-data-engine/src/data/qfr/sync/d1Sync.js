@@ -1,3 +1,5 @@
+import { lookupDirectoryLeads, addDirectoryLocationIds, removeDirectoryLocation, removeDirectoryLocationIds, isUsableDirectoryEmail, routeDirectoryEmail } from '../../emailDirectory.js';
+import { rebuildQboRemovalGrid } from '../../removalGrid.js';
 // ======================================================
 // CHUCK 3.9.97-ph1p0.6 - QFR -> D1 RECORD SYNC
 // ======================================================
@@ -75,11 +77,12 @@ export async function syncQfrSnapshotToD1(env, snapshot, options = {}) {
     const existingIds = await loadExistingIds(db, rows.map(row => row.id));
     const insertedRows = rows.reduce((count, row) => count + (existingIds.has(row.id) ? 0 : 1), 0);
     const updatedRows = rows.length - insertedRows;
-    const prepared = rows.map(row => prepareUpsert(db, {
+    const syncedRows = rows.map(row => ({
       ...row,
       refresh_run_id: runId,
       updated_at: now
     }));
+    const prepared = syncedRows.map(row => prepareUpsert(db, row));
 
     for (const group of chunks(prepared, BATCH_SIZE)) {
       if (typeof db.batch === "function") {
@@ -88,6 +91,9 @@ export async function syncQfrSnapshotToD1(env, snapshot, options = {}) {
         for (const statement of group) await statement.run();
       }
     }
+
+    const reconciliation = await reconcileQboDirectory(env, syncedRows, now);
+    const removalGrid = await rebuildQboRemovalGrid(env);
 
     const completedAt = normalizeIsoTimestamp(options.completedAt) || new Date().toISOString();
     await db.prepare(`
@@ -105,7 +111,12 @@ export async function syncQfrSnapshotToD1(env, snapshot, options = {}) {
       updatedRows,
       failedRows: 0,
       meetingRowsSeen,
-      nonmeetingRowsSeen
+      nonmeetingRowsSeen,
+      masterMatchedRows: reconciliation.masterMatchedRows,
+      qboNaRows: reconciliation.qboNaRows,
+      invalidProspectEmailRows: reconciliation.invalidProspectEmailRows,
+      directoryWrites: reconciliation.directoryWrites,
+      removalGrid
     };
   } catch (error) {
     const message = errorMessage(error);
@@ -244,6 +255,120 @@ async function loadExistingIds(db, ids) {
     for (const row of rowsFrom(result)) found.add(clean(row?.id));
   }
   return found;
+}
+
+async function reconcileQboDirectory(env, rows, now) {
+  const db = getQboDb(env);
+  const validEmails = [...new Set(rows
+    .map(row => row.prospect_email)
+    .filter(isUsableDirectoryEmail)
+    .map(value => String(value).trim().toLowerCase()))];
+  const directory = await lookupDirectoryLeads(env, validEmails);
+
+  let masterMatchedRows = 0;
+  let qboNaRows = 0;
+  let invalidProspectEmailRows = 0;
+  let directoryWrites = 0;
+
+  for (const row of rows) {
+    const email = String(row?.prospect_email ?? "").trim().toLowerCase();
+    const previous = await db.prepare(
+      `SELECT na_id,prospect_email FROM QBO_NA_DB WHERE id=? LIMIT 1`
+    ).bind(row.id).first();
+
+    if (!isUsableDirectoryEmail(email)) {
+      invalidProspectEmailRows += 1;
+      if (previous?.na_id && isUsableDirectoryEmail(previous?.prospect_email)) {
+        const removed = await removeDirectoryLocationIds(env, previous.prospect_email, "QND", [previous.na_id]);
+        directoryWrites += Number(removed?.writes || 0);
+      }
+      await upsertQboNa(db, row, {
+        hashKey: null,
+        reason: "NO_VALID_PROSPECT_EMAIL",
+        now
+      });
+      qboNaRows += 1;
+      continue;
+    }
+
+    const location = directory.get(email) || {
+      locations: { CM: [], CND: [], END: [], QND: [] }
+    };
+    const masterIds = location?.locations?.CM || [];
+
+    if (masterIds.length) {
+      const placeholders = masterIds.map(() => "?").join(",");
+      await db.prepare(
+        `UPDATE COE_MASTER SET qbo=CASE WHEN qbo IS NULL OR TRIM(qbo)='' THEN 'Yes' ELSE qbo END WHERE id IN (${placeholders})`
+      ).bind(...masterIds).run();
+
+      const qndIds = location?.locations?.QND || [];
+      if (qndIds.length) {
+        for (const group of chunks(qndIds, ID_LOOKUP_SIZE)) {
+          const marks = group.map(() => "?").join(",");
+          await db.prepare(`DELETE FROM QBO_NA_DB WHERE na_id IN (${marks})`).bind(...group).run();
+        }
+        const removed = await removeDirectoryLocation(env, email, "QND");
+        directoryWrites += Number(removed?.writes || 0);
+      } else if (previous?.na_id) {
+        await db.prepare(`DELETE FROM QBO_NA_DB WHERE na_id=?`).bind(previous.na_id).run();
+      }
+
+      masterMatchedRows += 1;
+      continue;
+    }
+
+    const route = await routeDirectoryEmail(email);
+    if (
+      previous?.na_id &&
+      isUsableDirectoryEmail(previous?.prospect_email) &&
+      String(previous.prospect_email).trim().toLowerCase() !== email
+    ) {
+      const removed = await removeDirectoryLocationIds(env, previous.prospect_email, "QND", [previous.na_id]);
+      directoryWrites += Number(removed?.writes || 0);
+    }
+
+    await upsertQboNa(db, row, {
+      hashKey: route.hashKey,
+      reason: "NOT_IN_COE_MASTER",
+      now
+    });
+    const current = await db.prepare(
+      `SELECT na_id FROM QBO_NA_DB WHERE id=? LIMIT 1`
+    ).bind(row.id).first();
+    const naId = Number(current?.na_id || 0);
+    if (!naId) throw new Error(`QBO_NA_DB upsert did not resolve na_id for Response ID ${row.id}.`);
+
+    const added = await addDirectoryLocationIds(env, email, "QND", [naId]);
+    directoryWrites += Number(added?.writes || 0);
+    qboNaRows += 1;
+  }
+
+  return {
+    masterMatchedRows,
+    qboNaRows,
+    invalidProspectEmailRows,
+    directoryWrites
+  };
+}
+
+async function upsertQboNa(db, row, { hashKey, reason, now }) {
+  const dataColumns = QBO_COLUMNS;
+  const insertColumns = [...dataColumns, "hash_key", "na_reason", "na_updated_at"];
+  const updateColumns = insertColumns.filter(column => column !== "id");
+  const placeholders = insertColumns.map(() => "?").join(",");
+  const updateClause = updateColumns.map(column => `${column}=excluded.${column}`).join(",");
+  const values = [
+    ...dataColumns.map(column => row[column] ?? null),
+    hashKey,
+    reason,
+    now
+  ];
+
+  await db.prepare(
+    `INSERT INTO QBO_NA_DB (${insertColumns.join(",")}) VALUES (${placeholders})
+     ON CONFLICT(id) DO UPDATE SET ${updateClause}`
+  ).bind(...values).run();
 }
 
 function getQboDb(env = {}) {
