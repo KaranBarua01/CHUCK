@@ -1,5 +1,5 @@
-import { lookupDirectoryLeads, addDirectoryLocationIds, removeDirectoryLocation, removeDirectoryLocationIds, isUsableDirectoryEmail, routeDirectoryEmail } from '../../emailDirectory.js';
-import { rebuildQboRemovalGrid } from '../../removalGrid.js';
+import { lookupDirectoryLeads, addDirectoryLocationIds, removeDirectoryLocation, removeDirectoryLocationIds, isUsableDirectoryEmail, routeDirectoryEmail, emailDirectoryAvailable } from '../../emailDirectory.js';
+import { rebuildQboRemovalGrid, removalGridAvailable } from '../../removalGrid.js';
 // ======================================================
 // CHUCK 3.9.97-ph1p0.6 - QFR -> D1 RECORD SYNC
 // ======================================================
@@ -92,8 +92,12 @@ export async function syncQfrSnapshotToD1(env, snapshot, options = {}) {
       }
     }
 
-    const reconciliation = await reconcileQboDirectory(env, syncedRows, now);
-    const removalGrid = await rebuildQboRemovalGrid(env);
+    const reconciliation = await emailDirectoryAvailable(env)
+      ? await reconcileQboDirectory(env, syncedRows, now)
+      : { masterMatchedRows: 0, qboNaRows: 0, invalidProspectEmailRows: 0, directoryWrites: 0, skipped: true };
+    const removalGrid = await removalGridAvailable(env)
+      ? await rebuildQboRemovalGrid(env)
+      : { skipped: true };
 
     const completedAt = normalizeIsoTimestamp(options.completedAt) || new Date().toISOString();
     await db.prepare(`
