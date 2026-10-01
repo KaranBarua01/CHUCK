@@ -62,7 +62,6 @@ export async function applyEmailOutreachBatch(env,rows=[],mapping={}){
 
     if(removalEnabled){
       const removal=await setUndeliveredRemovalState(env,email,{
-        unusable:Boolean(location.locations.CND?.length),
         undelivered:hardBounce
       });
       removalGridWrites+=Number(removal?.writes||0);
