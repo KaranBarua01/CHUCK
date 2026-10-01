@@ -105,14 +105,16 @@ export async function rebuildQboRemovalGrid(env) {
   };
 }
 
-export async function setUndeliveredRemovalState(env, email, { unusable = false, undelivered = true } = {}) {
+export async function setUndeliveredRemovalState(env, email, { unusable, undelivered = true } = {}) {
   const db = requireDb(env);
   const route = await hashRemovalEmail(email);
   const combined = await combinedCategory(db);
   const categories = [...STATUS_CATEGORIES, combined];
+  const current = await currentStatusMembership(db, route, combined);
+  const unusableState = typeof unusable === "boolean" ? unusable : current.unusable;
   const target = undelivered
-    ? (unusable ? combined : "Undelivered_Only")
-    : (unusable ? "Unusable_Only" : "");
+    ? (unusableState ? combined : "Undelivered_Only")
+    : (unusableState ? "Unusable_Only" : "");
 
   const changes = [];
   for (const category of categories) {
@@ -121,7 +123,23 @@ export async function setUndeliveredRemovalState(env, email, { unusable = false,
   }
 
   if (target) changes.push(...await addHashToCategory(db, target, route));
-  return { target: target || null, writes: changes.length, hashKey: route.hashKey };
+  return { target: target || null, writes: changes.length, hashKey: route.hashKey, unusable: unusableState };
+}
+
+async function currentStatusMembership(db, route, combined) {
+  let unusable = false;
+  let undelivered = false;
+  for (const category of ["Unusable_Only", "Undelivered_Only", combined]) {
+    const column = quoteBucket(route.column);
+    const out = await db.prepare(
+      `SELECT ${column} AS cell FROM ${REMOVAL_TABLE} WHERE category=?`
+    ).bind(category).all();
+    const found = rowsOf(out).some(row => parseCell(row?.cell).includes(route.hashKey));
+    if (!found) continue;
+    if (category === "Unusable_Only" || category === combined) unusable = true;
+    if (category === "Undelivered_Only" || category === combined) undelivered = true;
+  }
+  return { unusable, undelivered };
 }
 
 async function removeHashFromCategory(db, category, route) {
