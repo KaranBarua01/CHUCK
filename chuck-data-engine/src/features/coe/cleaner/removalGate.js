@@ -15,8 +15,8 @@ export async function applyCleanerRemovalGate(env, result = {}, hooks = {}) {
     ...result,
     callRows:filtered.callRows,
     emailRows:filtered.emailRows,
-    eligibilityStats:{
-      ...filtered.stats,
+    eligibilityStats:{...filtered.stats},
+    eligibilityDiagnostics:{
       removalSource:snapshot?.removalSource||'',
       gridRowsRead:Number(snapshot?.gridRowsRead||0),
       gridBucketsRead:Number(snapshot?.gridBucketsRead||0)
