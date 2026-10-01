@@ -6,6 +6,20 @@ const QBO_CATEGORIES = Object.freeze(["Meeting", "NDA", "RFQ"]);
 const STATUS_CATEGORIES = Object.freeze(["Unusable_Only", "Undelivered_Only"]);
 const COMBINED_CANDIDATES = Object.freeze(["Unusable_Undelivered", "Unusable_And_Undelivered"]);
 
+export async function removalGridAvailable(env = {}) {
+  const db = requireDb(env);
+  try {
+    const row = await db.prepare(
+      "SELECT name FROM sqlite_schema WHERE type='table' AND name=? LIMIT 1"
+    ).bind(REMOVAL_TABLE).first();
+    return Boolean(row?.name);
+  } catch (error) {
+    const message = String(error?.message || error || "").toLowerCase();
+    if (message.includes("no such table") && message.includes(REMOVAL_TABLE.toLowerCase())) return false;
+    throw error;
+  }
+}
+
 export async function hashRemovalEmail(value) {
   const email = normalize(value);
   if (!email) throw new Error("Removal-grid hashing requires a nonblank email.");
