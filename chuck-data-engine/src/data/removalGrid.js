@@ -126,6 +126,32 @@ export async function setUndeliveredRemovalState(env, email, { unusable, undeliv
   return { target: target || null, writes: changes.length, hashKey: route.hashKey, unusable: unusableState };
 }
 
+export async function setUnusableRemovalState(env, email, { unusable = true } = {}) {
+  const db = requireDb(env);
+  const route = await hashRemovalEmail(email);
+  const combined = await combinedCategory(db);
+  const categories = [...STATUS_CATEGORIES, combined];
+  const current = await currentStatusMembership(db, route, combined);
+  const target = unusable
+    ? (current.undelivered ? combined : "Unusable_Only")
+    : (current.undelivered ? "Undelivered_Only" : "");
+
+  const changes = [];
+  for (const category of categories) {
+    const changed = await removeHashFromCategory(db, category, route);
+    changes.push(...changed);
+  }
+
+  if (target) changes.push(...await addHashToCategory(db, target, route));
+  return {
+    target: target || null,
+    writes: changes.length,
+    hashKey: route.hashKey,
+    unusable: Boolean(unusable),
+    undelivered: current.undelivered
+  };
+}
+
 async function currentStatusMembership(db, route, combined) {
   let unusable = false;
   let undelivered = false;
