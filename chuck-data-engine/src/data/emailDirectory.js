@@ -205,6 +205,18 @@ export async function removeDirectoryLocation(env, email, code) {
   }));
 }
 
+export async function removeDirectoryLocationIds(env, email, code, ids = []) {
+  const normalizedCode = String(code ?? "").trim().toUpperCase();
+  if (!SOURCE_CODES.has(normalizedCode)) throw new Error(`Unsupported directory source code: ${normalizedCode}`);
+  const remove = new Set(normalizeIds(ids));
+  if (!remove.size) return { writes: 0, changed: false };
+
+  return mutateDirectoryLocations(env, email, current => ({
+    ...current,
+    [normalizedCode]: (current[normalizedCode] || []).filter(id => !remove.has(id))
+  }));
+}
+
 export async function promoteDirectoryToMaster(env, email, masterId) {
   return setDirectoryLocations(env, email, { CM: [masterId] });
 }
