@@ -29,8 +29,8 @@ function wrap(sql,{rejectNormalizedScans=false,queries=null}={}){
 const engine=await import('../src/features/coe/bridge-to-master/engine.js');
 const directory=await import('../src/data/emailDirectory.js');
 
-assert.deepEqual(engine.buildBridgeBatches(2450,1000),[1000,1000,450]);
-assert.deepEqual(engine.buildBridgeBatches(10000,1000),Array(10).fill(1000));
+assert.deepEqual(engine.buildBridgeBatches(2450,1000),[...Array(24).fill(100),50]);
+assert.deepEqual(engine.buildBridgeBatches(10000,1000),Array(100).fill(100));
 assert.throws(()=>engine.buildBridgeBatches(10001,1000),/10,000|10000/);
 
 const b=new DatabaseSync(':memory:');
@@ -99,9 +99,12 @@ const callNaId=Number(m.prepare(`
 `).run().lastInsertRowid);
 
 const injQueries=[];
+const cleanerQueries=[];
+const queued=[];
 const env={
-  COE_CLEANER_DB:wrap(b),
+  COE_CLEANER_DB:wrap(b,{queries:cleanerQueries}),
   CHUCK_DATA_DB:wrap(m,{rejectNormalizedScans:true,queries:injQueries}),
+  COE_CLEANER_PIPELINE:{async send(message){queued.push(structuredClone(message));}},
   COE_UNUSABLE_CALL_OUTCOMES:''
 };
 
@@ -109,17 +112,22 @@ await directory.upsertDirectoryLocation(env,'john@example.com','CM',[masterId]);
 await directory.upsertDirectoryLocation(env,'jane@example.com','END',[emailNaId]);
 await directory.upsertDirectoryLocation(env,'jane@example.com','CND',[callNaId]);
 
-const preview=await engine.previewBridgeToMaster(env,{limit:10000});
+const preview=await engine.previewBridgeToMaster(env,{limit:10000,jobId:'manifest-job'});
 assert.equal(preview.totalRows,2);
 assert.equal(preview.newMaster,1);
 assert.equal(preview.appearanceUpdates,1);
 assert.equal(preview.naEmailMatches,1);
 assert.equal(preview.naCallMatches,1);
+assert.equal(preview.sliceRows,100);
+assert.equal(preview.totalBatches,1);
+assert.equal(b.prepare(`SELECT COUNT(*) c FROM coe_bridge_run_manifest WHERE job_id='manifest-job'`).get().c,1);
+assert.equal(b.prepare(`SELECT COUNT(*) c FROM coe_bridge_run_manifest_chunks WHERE job_id='manifest-job'`).get().c,1);
+const manifestRows=JSON.parse(b.prepare(`SELECT payload FROM coe_bridge_run_manifest_chunks WHERE job_id='manifest-job' AND chunk_index=0`).get().payload);
 
 const result=await engine.processBridgeMasterBatch(
   env,
-  {startRowId:preview.startRowId,maxRowId:preview.maxRowId},
-  {limit:1000,reconcileUnusable:async()=>{}}
+  {},
+  {rows:manifestRows,reconcileUnusable:async()=>{}}
 );
 assert.equal(result.processedRows,2);
 
@@ -143,8 +151,8 @@ const beforeRecoveryCount=m.prepare(`SELECT COUNT(*) c FROM COE_MASTER WHERE ema
 await directory.setDirectoryLocations(env,'jane@example.com',{});
 const retryRecovery=await engine.processBridgeMasterBatch(
   env,
-  {startRowId:preview.startRowId,maxRowId:preview.maxRowId},
-  {limit:1000,reconcileUnusable:async()=>{}}
+  {},
+  {rows:manifestRows,reconcileUnusable:async()=>{}}
 );
 assert.equal(retryRecovery.processedRows,2);
 assert.equal(m.prepare(`SELECT COUNT(*) c FROM COE_MASTER WHERE email_id='jane@example.com'`).get().c,beforeRecoveryCount,'retry recovery must not duplicate a partially inserted Master');
@@ -153,6 +161,27 @@ assert.deepEqual(recoveredDirectory.locations.CM,[Number(jane.id)],'retry recove
 assert.ok(injQueries.some(q=>/SELECT \* FROM COE_MASTER WHERE email_id=\? LIMIT 1/i.test(q)),'rare insert retry recovery may use exact email equality');
 assert.equal(injQueries.some(q=>/LOWER\s*\(\s*TRIM\s*\(/i.test(q)),false,'retry recovery must still avoid normalized full-table scans');
 
+
+await engine.handleAuthorizedBridgeToMasterJob({
+  userId:'U1',
+  pendingId:'P1',
+  payload:{workbookName:''},
+  preview,
+  metadata:{jobId:'manifest-job'}
+},env);
+assert.equal(queued.length,1);
+assert.equal(queued[0].type,'BRIDGE_MASTER_BATCH');
+assert.equal(queued[0].chunkIndex,0);
+await engine.handleBridgeMasterBatchMessage(queued.shift(),env);
+const completedJob=b.prepare(`SELECT status,completed_batches,total_batches FROM coe_data_jobs WHERE job_id='manifest-job'`).get();
+assert.equal(completedJob.status,'COMPLETED');
+assert.equal(completedJob.completed_batches,1);
+assert.equal(completedJob.total_batches,1);
+assert.equal(b.prepare(`SELECT COUNT(*) c FROM coe_bridge_run_manifest WHERE job_id='manifest-job'`).get().c,0);
+assert.equal(b.prepare(`SELECT COUNT(*) c FROM coe_bridge_run_manifest_chunks WHERE job_id='manifest-job'`).get().c,0);
+const bridgeSourceReads=cleanerQueries.filter(q=>/SELECT rowid AS bridge_rowid,\* FROM bridge_contacts/i.test(q));
+assert.equal(bridgeSourceReads.length,1,'Bridge source rows must be read once during preview and never reread during Apply');
+
 const missingDirectoryDb=new DatabaseSync(':memory:');
 missingDirectoryDb.exec(`
   CREATE TABLE COE_MASTER(id INTEGER PRIMARY KEY,email_id TEXT);
@@ -160,8 +189,8 @@ missingDirectoryDb.exec(`
   CREATE TABLE Contact_NA_DB(id INTEGER PRIMARY KEY,"Email Address" TEXT);
 `);
 await assert.rejects(
-  ()=>engine.previewBridgeToMaster({...env,CHUCK_DATA_DB:wrap(missingDirectoryDb)},{limit:1}),
+  ()=>engine.previewBridgeToMaster({...env,CHUCK_DATA_DB:wrap(missingDirectoryDb)},{limit:1,jobId:'missing-directory',now:new Date('2099-01-01T00:00:00Z')}),
   /requires email_directory_grid|Legacy .* fallback is disabled/i
 );
 
-console.log('3.9.99.8 bridge-master directory-only/id-update PASS');
+console.log('3.9.99.8 bridge-master manifest/slice/read-once PASS');

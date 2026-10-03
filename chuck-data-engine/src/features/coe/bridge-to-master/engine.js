@@ -4,22 +4,27 @@ import { sendCoeDataJobAuditDm } from '../data/auditDm.js';
 import { lookupDirectoryLeads, promoteDirectoryToMaster, addDirectoryLocationIds, emailDirectoryAvailable } from '../../../data/emailDirectory.js';
 
 const DAILY_SOURCE_LIMIT = 10000;
+const BRIDGE_SLICE_ROWS = 100;
+const BRIDGE_MANIFEST_VERSION = 1;
 const SYNC_STATE_KEY = 'bridge_to_coe_master';
 
-export function buildBridgeBatches(totalRows,batchSize=1000){
+export function buildBridgeBatches(totalRows,batchSize=BRIDGE_SLICE_ROWS){
   const total=Math.max(0,Number(totalRows||0));
-  const size=Math.max(1,Math.min(1000,Number(batchSize||1000)));
+  const size=Math.max(1,Math.min(BRIDGE_SLICE_ROWS,Number(batchSize||BRIDGE_SLICE_ROWS)));
   if(total>DAILY_SOURCE_LIMIT) throw new Error('Bridge_To_COE_Master accepts at most 10,000 source rows per daily run.');
   const out=[];
   for(let left=total;left>0;left-=size) out.push(Math.min(size,left));
   return out;
 }
 
-export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOURCE_LIMIT,now=new Date()}={}){
+export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOURCE_LIMIT,jobId='',now=new Date()}={}){
   if(clean(workbookName)) throw new Error('Bridge_To_COE_Master uses one global Bridge cursor. Workbook-scoped runs are disabled.');
+  const manifestJobId=clean(jobId);
+  if(!manifestJobId) throw new Error('Bridge_To_COE_Master preview requires a jobId so the selected source rows can be snapshotted once.');
   await assertNoActiveBridgeMasterJob(env);
 
   const bridge=requireCleaner(env);
+  await ensureBridgeManifestTables(bridge);
   const state=await getSyncState(env);
   const daily=await getDailyBridgeUsage(env,now);
   const dailyRemaining=Math.max(0,DAILY_SOURCE_LIMIT-daily.used);
@@ -60,9 +65,21 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOU
     else unchanged++;
   }
 
-  const totalBatches=buildBridgeBatches(rows.length,batchSize(env)).length;
+  const sliceRows=bridgeSliceSize(env);
+  const totalBatches=buildBridgeBatches(rows.length,sliceRows).length;
   const duplicateSourceRows=Math.max(0,rows.length-grouped.length);
-  const estimatedWrites=newMaster+appearanceUpdates+duplicateSourceRows+na.email+na.call+na.qbo+Math.max(2,totalBatches+2);
+  const maxRowId=rows.length?Number(rows.at(-1).bridge_rowid):startRowId;
+  await persistBridgeManifest(bridge,{
+    jobId:manifestJobId,
+    rows,
+    startRowId,
+    maxRowId,
+    sliceRows,
+    now
+  });
+  const manifestWriteUnits=totalBatches+1;
+  const manifestCleanupWriteUnits=totalBatches+1;
+  const estimatedWrites=newMaster+appearanceUpdates+duplicateSourceRows+na.email+na.call+na.qbo+manifestWriteUnits+manifestCleanupWriteUnits+4;
 
   return{
     totalRows:rows.length,
@@ -75,33 +92,45 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOU
     naCallMatches:na.call,
     naQboMatches:na.qbo,
     estimatedWrites,
-    estimatedReads:rows.length+new Set([...directory.values()].map(value=>value.page)).size+masters.size+na.email+na.call+na.qbo,
+    estimatedReads:rows.length+new Set([...directory.values()].map(value=>value.page)).size+masters.size+na.email+na.call+na.qbo+totalBatches+6,
     startRowId,
-    maxRowId:rows.length?Number(rows.at(-1).bridge_rowid):startRowId,
+    maxRowId,
     checkpointRowId:Number(state.last_bridge_rowid||0),
     cycleRestarted,
     dailyLimit:DAILY_SOURCE_LIMIT,
     dailyUsed:daily.used,
     dailyRemainingBefore:dailyRemaining,
     dailyRemainingAfter:Math.max(0,dailyRemaining-rows.length),
-    totalBatches
+    totalBatches,
+    sliceRows,
+    manifestVersion:BRIDGE_MANIFEST_VERSION
   };
 }
 
 export async function processBridgeMasterBatch(env,job={},options={}){
-  const bridge=requireCleaner(env);
   const masterDb=requireInj(env);
-  const limit=Math.max(1,Math.min(1000,Number(options.limit||batchSize(env))));
-  const maxRowId=Number(job.maxRowId||options.maxRowId||0);
-  const afterRowId=Number(job.afterRowId??job.startRowId??options.afterRowId??0);
+  const suppliedRows=Array.isArray(options.rows)?options.rows:null;
+  let rows=suppliedRows;
+  let lastRowId=Number(job.afterRowId??job.startRowId??options.afterRowId??0);
+  let remaining=false;
 
-  if(!maxRowId||maxRowId<=afterRowId){
-    return{processedRows:0,uniqueContacts:0,insertedRows:0,updatedRows:0,skippedRows:0,remaining:false,lastRowId:afterRowId};
-  }
-
-  const rows=await selectBridgeRows(bridge,{afterRowId,maxRowId,limit});
-  if(!rows.length){
-    return{processedRows:0,uniqueContacts:0,insertedRows:0,updatedRows:0,skippedRows:0,remaining:false,lastRowId:afterRowId};
+  if(!rows){
+    const bridge=requireCleaner(env);
+    const limit=Math.max(1,Math.min(BRIDGE_SLICE_ROWS,Number(options.limit||bridgeSliceSize(env))));
+    const maxRowId=Number(job.maxRowId||options.maxRowId||0);
+    const afterRowId=Number(job.afterRowId??job.startRowId??options.afterRowId??0);
+    if(!maxRowId||maxRowId<=afterRowId){
+      return{processedRows:0,uniqueContacts:0,insertedRows:0,updatedRows:0,skippedRows:0,remaining:false,lastRowId:afterRowId};
+    }
+    rows=await selectBridgeRows(bridge,{afterRowId,maxRowId,limit});
+    if(!rows.length){
+      return{processedRows:0,uniqueContacts:0,insertedRows:0,updatedRows:0,skippedRows:0,remaining:false,lastRowId:afterRowId};
+    }
+    lastRowId=Number(rows.at(-1).bridge_rowid||afterRowId);
+    remaining=rows.length>=limit&&lastRowId<maxRowId;
+  }else if(rows.length){
+    lastRowId=Number(rows.at(-1)?.bridge_rowid||lastRowId);
+    remaining=Boolean(options.remaining);
   }
 
   const grouped=consolidateBridgeRows(rows);
@@ -196,16 +225,14 @@ export async function processBridgeMasterBatch(env,job={},options={}){
     }
   }
 
-  const lastRowId=Number(rows.at(-1).bridge_rowid||afterRowId);
-  const remaining=await countRemaining(bridge,{afterRowId:lastRowId,maxRowId});
   return{
     processedRows:rows.length,
     uniqueContacts:grouped.length,
     insertedRows,
     updatedRows,
     skippedRows,
-    remaining:remaining>0,
-    remainingRows:remaining,
+    remaining:Boolean(remaining),
+    remainingRows:Boolean(remaining)?null:0,
     lastRowId
   };
 }
@@ -253,8 +280,15 @@ export async function handleAuthorizedBridgeToMasterJob(message,env){
   }
 
   if(!Number(preview.totalRows||0)){
+    await deleteBridgeManifest(env,jobId).catch(()=>{});
     await updateCoeDataJob(env,jobId,{status:'COMPLETED',completed_at:new Date().toISOString()});
     return{queued:false,jobId,empty:true};
+  }
+
+  const manifest=await loadBridgeManifestHeader(env,jobId);
+  if(!manifest) throw permanent('Bridge preview manifest '+jobId+' is missing. Run Bridge_To_COE_Master preview again.');
+  if(Number(manifest.source_rows||0)!==Number(preview.totalRows||0)){
+    throw permanent('Bridge preview manifest row count no longer matches the authorized preview.');
   }
 
   await env.COE_CLEANER_PIPELINE.send({
@@ -262,10 +296,10 @@ export async function handleAuthorizedBridgeToMasterJob(message,env){
     jobId,
     userId:message.userId,
     pendingId:message.pendingId,
-    startRowId:Number(preview.startRowId||0),
-    afterRowId:Number(preview.startRowId||0),
-    maxRowId:Number(preview.maxRowId||0),
-    totalRows:preview.totalRows||0,
+    chunkIndex:0,
+    totalChunks:Number(manifest.total_chunks||preview.totalBatches||0),
+    totalRows:Number(manifest.source_rows||preview.totalRows||0),
+    maxRowId:Number(manifest.max_rowid||preview.maxRowId||0),
     cycleRestarted:Boolean(preview.cycleRestarted)
   });
 
@@ -274,41 +308,147 @@ export async function handleAuthorizedBridgeToMasterJob(message,env){
 }
 
 export async function handleBridgeMasterBatchMessage(message,env){
+  const startedAt=Date.now();
+  const jobId=clean(message.jobId);
+  const chunkIndex=Math.max(0,Number(message.chunkIndex||0));
   try{
-    const result=await processBridgeMasterBatch(env,message,{limit:batchSize(env)});
-    const job=await getJob(env,message.jobId);
-    const completedBatches=Number(job?.completed_batches||0)+(result.processedRows?1:0);
-
-    await updateCoeDataJob(env,message.jobId,{
-      inserted_rows:Number(job?.inserted_rows||0)+result.insertedRows,
-      updated_rows:Number(job?.updated_rows||0)+result.updatedRows,
-      skipped_rows:Number(job?.skipped_rows||0)+result.skippedRows,
-      completed_batches:completedBatches,
-      status:result.remaining?'PROCESSING':'COMPLETED',
-      completed_at:result.remaining?'':new Date().toISOString()
-    });
-
-    if(result.remaining){
-      await env.COE_CLEANER_PIPELINE.send({
-        ...message,
-        type:'BRIDGE_MASTER_BATCH',
-        afterRowId:result.lastRowId
-      });
-    }else{
-      await updateSyncState(env,{lastBridgeRowId:Number(message.maxRowId||result.lastRowId||0)});
-      await sendCoeDataJobAuditDm(env,await getJob(env,message.jobId)).catch(()=>{});
+    const jobBefore=await getJob(env,jobId);
+    if(!jobBefore) throw permanent('Bridge job '+jobId+' does not exist.');
+    if(String(jobBefore.status||'').toUpperCase()==='COMPLETED'){
+      return{duplicate:true,completed:true,chunkIndex};
     }
 
-    return result;
+    const completedBefore=Math.max(0,Number(jobBefore.completed_batches||0));
+    if(chunkIndex<completedBefore){
+      if(completedBefore<Number(jobBefore.total_batches||message.totalChunks||0)){
+        await enqueueBridgeManifestChunk(env,message,completedBefore);
+      }
+      return{duplicate:true,chunkIndex,completedBatches:completedBefore};
+    }
+    if(chunkIndex>completedBefore){
+      const error=new Error('Bridge manifest chunk '+chunkIndex+' arrived before expected chunk '+completedBefore+'.');
+      error.retryable=true;
+      throw error;
+    }
+
+    const chunk=await loadBridgeManifestChunk(env,jobId,chunkIndex);
+    if(!chunk) throw permanent('Bridge manifest chunk '+chunkIndex+' for '+jobId+' is missing.');
+    console.log(JSON.stringify({
+      event:'bridge_manifest_slice',
+      phase:'start',
+      job_id:jobId,
+      slice:chunkIndex+1,
+      total_slices:Number(chunk.total_chunks||message.totalChunks||0),
+      source_rows:chunk.rows.length
+    }));
+
+    const totalChunks=Number(chunk.total_chunks||message.totalChunks||0);
+    const hasMore=chunkIndex+1<totalChunks;
+    const result=await processBridgeMasterBatch(env,message,{rows:chunk.rows,remaining:hasMore});
+    const completedBatches=chunkIndex+1;
+
+    await updateSyncState(env,{lastBridgeRowId:Number(chunk.end_rowid||result.lastRowId||0)});
+
+    if(hasMore){
+      await updateCoeDataJob(env,jobId,{
+        inserted_rows:Number(jobBefore.inserted_rows||0)+result.insertedRows,
+        updated_rows:Number(jobBefore.updated_rows||0)+result.updatedRows,
+        skipped_rows:Number(jobBefore.skipped_rows||0)+result.skippedRows,
+        completed_batches:completedBatches,
+        status:'PROCESSING',
+        completed_at:''
+      });
+      await enqueueBridgeManifestChunk(env,message,completedBatches);
+    }else{
+      await updateCoeDataJob(env,jobId,{
+        inserted_rows:Number(jobBefore.inserted_rows||0)+result.insertedRows,
+        updated_rows:Number(jobBefore.updated_rows||0)+result.updatedRows,
+        skipped_rows:Number(jobBefore.skipped_rows||0)+result.skippedRows,
+        completed_batches:completedBatches,
+        status:'COMPLETED',
+        completed_at:new Date().toISOString()
+      });
+      await sendCoeDataJobAuditDm(env,await getJob(env,jobId)).catch(()=>{});
+      await deleteBridgeManifest(env,jobId).catch(error=>console.warn('Bridge manifest cleanup warning:',error));
+    }
+
+    console.log(JSON.stringify({
+      event:'bridge_manifest_slice',
+      phase:'complete',
+      job_id:jobId,
+      slice:chunkIndex+1,
+      total_slices:totalChunks,
+      source_rows:result.processedRows,
+      inserted:result.insertedRows,
+      updated:result.updatedRows,
+      skipped:result.skippedRows,
+      elapsed_ms:Date.now()-startedAt
+    }));
+    return{...result,chunkIndex,totalChunks};
   }catch(error){
-    // Transient D1/network failures are retried by the Queue consumer. Do not
-    // mark the job FAILED here or the same retryable message can be both FAILED
-    // and still executing. Permanent errors may fail immediately.
     if(error?.permanent===true){
-      await failCoeDataJob(env,message.jobId,error).catch(()=>{});
+      await failCoeDataJob(env,jobId,error).catch(()=>{});
     }
     throw error;
   }
+}
+
+async function persistBridgeManifest(db,{jobId,rows,startRowId,maxRowId,sliceRows=BRIDGE_SLICE_ROWS,now=new Date()}={}){
+  const id=clean(jobId);
+  if(!id) throw new Error('Bridge manifest jobId is required.');
+  await db.prepare('DELETE FROM coe_bridge_run_manifest_chunks WHERE job_id=?').bind(id).run();
+  await db.prepare('DELETE FROM coe_bridge_run_manifest WHERE job_id=?').bind(id).run();
+
+  const rowChunks=chunks(rows,Math.max(1,Math.min(BRIDGE_SLICE_ROWS,Number(sliceRows||BRIDGE_SLICE_ROWS))));
+  const createdAt=now.toISOString();
+  await db.prepare('INSERT INTO coe_bridge_run_manifest(job_id,manifest_version,source_rows,total_chunks,start_rowid,max_rowid,created_at) VALUES(?,?,?,?,?,?,?)')
+    .bind(id,BRIDGE_MANIFEST_VERSION,rows.length,rowChunks.length,Number(startRowId||0),Number(maxRowId||0),createdAt).run();
+
+  const statements=rowChunks.map((part,index)=>{
+    const start=Number(part[0]?.bridge_rowid||0);
+    const end=Number(part.at(-1)?.bridge_rowid||start);
+    return db.prepare('INSERT INTO coe_bridge_run_manifest_chunks(job_id,chunk_index,total_chunks,source_rows,start_rowid,end_rowid,payload,created_at) VALUES(?,?,?,?,?,?,?,?)')
+      .bind(id,index,rowChunks.length,part.length,start,end,JSON.stringify(part),createdAt);
+  });
+  for(const group of chunks(statements,5)){
+    if(typeof db.batch==='function') await db.batch(group);
+    else for(const statement of group) await statement.run();
+  }
+  return{jobId:id,totalChunks:rowChunks.length,sourceRows:rows.length};
+}
+
+async function ensureBridgeManifestTables(db){
+  await db.prepare('CREATE TABLE IF NOT EXISTS coe_bridge_run_manifest (job_id TEXT PRIMARY KEY,manifest_version INTEGER NOT NULL DEFAULT 1,source_rows INTEGER NOT NULL,total_chunks INTEGER NOT NULL,start_rowid INTEGER NOT NULL,max_rowid INTEGER NOT NULL,created_at TEXT NOT NULL)').run();
+  await db.prepare('CREATE TABLE IF NOT EXISTS coe_bridge_run_manifest_chunks (job_id TEXT NOT NULL,chunk_index INTEGER NOT NULL,total_chunks INTEGER NOT NULL,source_rows INTEGER NOT NULL,start_rowid INTEGER NOT NULL,end_rowid INTEGER NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(job_id,chunk_index))').run();
+}
+
+async function loadBridgeManifestHeader(env,jobId){
+  return requireCleaner(env).prepare('SELECT job_id,manifest_version,source_rows,total_chunks,start_rowid,max_rowid,created_at FROM coe_bridge_run_manifest WHERE job_id=?')
+    .bind(clean(jobId)).first();
+}
+
+async function loadBridgeManifestChunk(env,jobId,chunkIndex){
+  const row=await requireCleaner(env).prepare('SELECT chunk_index,total_chunks,source_rows,start_rowid,end_rowid,payload FROM coe_bridge_run_manifest_chunks WHERE job_id=? AND chunk_index=?')
+    .bind(clean(jobId),Math.max(0,Number(chunkIndex||0))).first();
+  if(!row) return null;
+  let rows;
+  try{rows=JSON.parse(String(row.payload||'[]'));}catch{throw permanent('Bridge manifest payload is corrupted for '+jobId+' chunk '+chunkIndex+'.');}
+  if(!Array.isArray(rows)||rows.length!==Number(row.source_rows||0)){
+    throw permanent('Bridge manifest row count is invalid for '+jobId+' chunk '+chunkIndex+'.');
+  }
+  return{...row,rows};
+}
+
+async function deleteBridgeManifest(env,jobId){
+  const db=requireCleaner(env);
+  const id=clean(jobId);
+  if(!id) return;
+  await db.prepare('DELETE FROM coe_bridge_run_manifest_chunks WHERE job_id=?').bind(id).run();
+  await db.prepare('DELETE FROM coe_bridge_run_manifest WHERE job_id=?').bind(id).run();
+}
+
+async function enqueueBridgeManifestChunk(env,message,chunkIndex){
+  await env.COE_CLEANER_PIPELINE.send({...message,type:'BRIDGE_MASTER_BATCH',chunkIndex:Math.max(0,Number(chunkIndex||0))});
 }
 
 async function insertMasterWithRetryRecovery(db,{selected,record,email}={}){
@@ -539,12 +679,6 @@ async function deleteIds(db,table,ids,idColumn='id'){
   }
 }
 
-async function countRemaining(db,{afterRowId,maxRowId}){
-  const sql="SELECT COUNT(*) AS c FROM bridge_contacts WHERE rowid>? AND rowid<=? AND email_id IS NOT NULL AND TRIM(email_id)<>'' AND LOWER(TRIM(email_id)) NOT IN ('not found','n/a','na','none','null','unknown','not available') AND email_id LIKE '%@%.%'";
-  const row=await db.prepare(sql).bind(Number(afterRowId||0),Number(maxRowId||0)).first();
-  return Number(row?.c||0);
-}
-
 async function requireBridgeDirectory(env){
   if(await emailDirectoryAvailable(env)) return true;
   throw permanent('Bridge_To_COE_Master requires email_directory_grid. Legacy COE_MASTER/NA email-scan fallback is disabled to protect D1 row reads.');
@@ -590,15 +724,39 @@ function isMissingTable(error,table){
 async function getDailyBridgeUsage(env,now=new Date(),excludeJobId=''){
   const day=now.toISOString().slice(0,10);
   const db=requireCleaner(env);
-  const sql="SELECT COALESCE(SUM(total_rows),0) AS used FROM coe_data_jobs WHERE command='BRIDGE_TO_COE_MASTER' AND substr(created_at,1,10)=? AND status<>'CANCELLED' AND job_id<>?";
+  const sql=`
+    SELECT COALESCE(SUM(
+      CASE
+        WHEN status='COMPLETED' THEN total_rows
+        WHEN status IN ('QUEUED','AUTHORIZED','PROCESSING') THEN total_rows
+        WHEN status='FAILED' AND total_batches>0 THEN CAST((total_rows*completed_batches)/total_batches AS INTEGER)
+        ELSE 0
+      END
+    ),0) AS used
+    FROM coe_data_jobs
+    WHERE command='BRIDGE_TO_COE_MASTER' AND substr(created_at,1,10)=? AND job_id<>?
+  `;
   const row=await db.prepare(sql).bind(day,clean(excludeJobId)).first();
   return{day,used:Math.max(0,Number(row?.used||0))};
 }
 
 async function assertNoActiveBridgeMasterJob(env,excludeJobId=''){
-  const sql="SELECT job_id FROM coe_data_jobs WHERE command='BRIDGE_TO_COE_MASTER' AND status IN ('AUTHORIZED','PROCESSING') AND job_id<>? LIMIT 1";
-  const row=await requireCleaner(env).prepare(sql).bind(clean(excludeJobId)).first();
-  if(row?.job_id) throw new Error('Bridge_To_COE_Master job '+row.job_id+' is already running. Wait for it to finish before starting another.');
+  const db=requireCleaner(env);
+  const staleMs=bridgeActiveStaleMs(env);
+  for(let guard=0;guard<10;guard++){
+    const row=await db.prepare("SELECT job_id,status,created_at FROM coe_data_jobs WHERE command='BRIDGE_TO_COE_MASTER' AND status IN ('QUEUED','AUTHORIZED','PROCESSING') AND job_id<>? ORDER BY created_at LIMIT 1")
+      .bind(clean(excludeJobId)).first();
+    if(!row?.job_id) return;
+    const created=Date.parse(String(row.created_at||''));
+    if(Number.isFinite(created)&&Date.now()-created>staleMs){
+      const reason='STALE_BRIDGE_JOB: no completion within '+Math.round(staleMs/60000)+' minutes.';
+      await failCoeDataJob(env,row.job_id,reason).catch(()=>{});
+      await deleteBridgeManifest(env,row.job_id).catch(()=>{});
+      continue;
+    }
+    throw new Error('Bridge_To_COE_Master job '+row.job_id+' is already running. Wait for it to finish before starting another.');
+  }
+  throw new Error('Bridge_To_COE_Master could not clear stale active jobs safely.');
 }
 
 function emptyPreview({dailyUsed=0,dailyRemaining=0,checkpointRowId=0}={}){
@@ -623,7 +781,9 @@ function emptyPreview({dailyUsed=0,dailyRemaining=0,checkpointRowId=0}={}){
     dailyUsed,
     dailyRemainingBefore:dailyRemaining,
     dailyRemainingAfter:dailyRemaining,
-    totalBatches:0
+    totalBatches:0,
+    sliceRows:BRIDGE_SLICE_ROWS,
+    manifestVersion:BRIDGE_MANIFEST_VERSION
   };
 }
 
@@ -655,9 +815,14 @@ function clean(value){
   return String(value??'').trim();
 }
 
-function batchSize(env){
-  const value=Number.parseInt(String(env?.COE_DATA_BATCH_SIZE||1000),10);
-  return Number.isFinite(value)&&value>0?Math.min(1000,value):1000;
+function bridgeSliceSize(env){
+  const value=Number.parseInt(String(env?.COE_BRIDGE_SLICE_ROWS||BRIDGE_SLICE_ROWS),10);
+  return Number.isFinite(value)&&value>0?Math.min(BRIDGE_SLICE_ROWS,value):BRIDGE_SLICE_ROWS;
+}
+
+function bridgeActiveStaleMs(env){
+  const minutes=Number.parseInt(String(env?.COE_BRIDGE_STALE_MINUTES||30),10);
+  return Math.max(10,Number.isFinite(minutes)?minutes:30)*60*1000;
 }
 
 function lookupChunk(env){

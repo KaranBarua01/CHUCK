@@ -71,6 +71,9 @@ let gate = await queue.canRunCoeQueueJob(env,'job-b');
 assert.equal(gate.allowed,false);
 
 await store.completeCoeDataJob(env,'job-a');
+const completedGate = await queue.canRunCoeQueueJob(env,'job-a');
+assert.equal(completedGate.allowed,false);
+assert.equal(completedGate.terminal,true);
 gate = await queue.canRunCoeQueueJob(env,'job-b');
 assert.equal(gate.allowed,true);
 await queue.markCoeQueueJobProcessing(env,'job-b');

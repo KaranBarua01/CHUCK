@@ -39,8 +39,8 @@ export function previewOutreachFileRemote(env, { fileRef, mapping, type }) {
   return callDataEngine(env, '/v1/outreach/preview-file', { fileRef, mapping, type });
 }
 
-export function previewBridgeToMasterRemote(env, { workbookName = '', limit = 10000 } = {}) {
-  return callDataEngine(env, '/v1/bridge-master/preview', { workbookName, limit });
+export function previewBridgeToMasterRemote(env, { workbookName = '', limit = 10000, jobId = '' } = {}) {
+  return callDataEngine(env, '/v1/bridge-master/preview', { workbookName, limit, jobId });
 }
 
 export function queueCleanerTransformRemote({ context, session, runSettings } = {}) {

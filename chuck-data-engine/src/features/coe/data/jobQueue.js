@@ -91,10 +91,13 @@ export async function canRunCoeQueueJob(env, jobId) {
   if (!id) return { allowed: true, ...emptyState('UNTRACKED') };
   const current = await getCoeDataJob(env, id);
   if (!current) return { allowed: true, ...emptyState('UNTRACKED') };
-  if (!ACTIVE_STATUSES.has(upper(current.status))) return { allowed: true, ...(await getCoeQueueState(env, id)) };
+  if (!ACTIVE_STATUSES.has(upper(current.status))) {
+    const state = await getCoeQueueState(env, id);
+    return { allowed: false, terminal: true, ...state };
+  }
 
   const state = await getCoeQueueState(env, id);
-  return { allowed: state.queuePosition === 0, ...state };
+  return { allowed: state.queuePosition === 0, terminal: false, ...state };
 }
 
 export async function markCoeQueueJobProcessing(env, jobId) {

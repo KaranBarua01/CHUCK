@@ -266,6 +266,15 @@ export async function handleCleanerDatabaseQueue(batch, env) {
       if (queueJobId) {
         const gate = await canRunCoeQueueJob(env, queueJobId);
         if (!gate.allowed) {
+          if (gate.terminal) {
+            console.log(JSON.stringify({
+              event: "coe_queue_terminal_message_dropped",
+              job_id: queueJobId,
+              status: gate.status || "TERMINAL"
+            }));
+            if (typeof message.ack === "function") message.ack();
+            continue;
+          }
           const deferred = await deferQueueMessage(message, env, gate);
           if (deferred) continue;
         }
