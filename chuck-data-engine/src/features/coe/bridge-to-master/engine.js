@@ -21,10 +21,11 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOU
   if(clean(workbookName)) throw new Error('Bridge_To_COE_Master uses one global Bridge cursor. Workbook-scoped runs are disabled.');
   const manifestJobId=clean(jobId);
   if(!manifestJobId) throw new Error('Bridge_To_COE_Master preview requires a jobId so the selected source rows can be snapshotted once.');
-  await assertNoActiveBridgeMasterJob(env);
 
   const bridge=requireCleaner(env);
   await ensureBridgeManifestTables(bridge);
+  await ensureSyncStateTable(bridge);
+  await assertNoActiveBridgeMasterJob(env);
   const state=await getSyncState(env);
   const daily=await getDailyBridgeUsage(env,now);
   const dailyRemaining=Math.max(0,DAILY_SOURCE_LIMIT-daily.used);
@@ -744,19 +745,80 @@ async function assertNoActiveBridgeMasterJob(env,excludeJobId=''){
   const db=requireCleaner(env);
   const staleMs=bridgeActiveStaleMs(env);
   for(let guard=0;guard<10;guard++){
-    const row=await db.prepare("SELECT job_id,status,created_at FROM coe_data_jobs WHERE command='BRIDGE_TO_COE_MASTER' AND status IN ('QUEUED','AUTHORIZED','PROCESSING') AND job_id<>? ORDER BY created_at LIMIT 1")
-      .bind(clean(excludeJobId)).first();
+    const row=await db.prepare(`
+      SELECT
+        job_id,status,total_rows,completed_batches,total_batches,created_at,
+        (julianday('now')-julianday(created_at))*86400000.0 AS created_age_ms,
+        (
+          SELECT (julianday('now')-julianday(updated_at))*86400000.0
+          FROM coe_bridge_master_sync_state
+          WHERE state_key=?
+        ) AS checkpoint_age_ms
+      FROM coe_data_jobs
+      WHERE command='BRIDGE_TO_COE_MASTER'
+        AND status IN ('QUEUED','AUTHORIZED','PROCESSING')
+        AND job_id<>?
+      ORDER BY created_at
+      LIMIT 1
+    `).bind(SYNC_STATE_KEY,clean(excludeJobId)).first();
     if(!row?.job_id) return;
-    const created=Date.parse(String(row.created_at||''));
-    if(Number.isFinite(created)&&Date.now()-created>staleMs){
-      const reason='STALE_BRIDGE_JOB: no completion within '+Math.round(staleMs/60000)+' minutes.';
-      await failCoeDataJob(env,row.job_id,reason).catch(()=>{});
+
+    const createdAge=Number(row.created_age_ms);
+    const checkpointAge=Number(row.checkpoint_age_ms);
+    let activityAge=Number.isFinite(createdAge)?createdAge:Number.POSITIVE_INFINITY;
+    if(Number.isFinite(checkpointAge)&&checkpointAge>=0) activityAge=Math.min(activityAge,checkpointAge);
+
+    if(activityAge>staleMs){
+      const manifest=await loadBridgeManifestHeader(env,row.job_id).catch(()=>null);
+      if(!manifest&&Number(row.completed_batches||0)>0){
+        await recoverLegacyBridgeCheckpoint(env,row);
+      }
+      const reason='STALE_BRIDGE_JOB: no Bridge progress within '+Math.round(staleMs/60000)+' minutes.';
+      await failCoeDataJob(env,row.job_id,reason);
       await deleteBridgeManifest(env,row.job_id).catch(()=>{});
+      console.warn(JSON.stringify({
+        event:'bridge_stale_job_released',
+        job_id:row.job_id,
+        completed_batches:Number(row.completed_batches||0),
+        total_batches:Number(row.total_batches||0),
+        activity_age_ms:Math.round(activityAge)
+      }));
       continue;
     }
+
     throw new Error('Bridge_To_COE_Master job '+row.job_id+' is already running. Wait for it to finish before starting another.');
   }
   throw new Error('Bridge_To_COE_Master could not clear stale active jobs safely.');
+}
+
+async function recoverLegacyBridgeCheckpoint(env,job){
+  const completedBatches=Math.max(0,Number(job?.completed_batches||0));
+  const totalBatches=Math.max(0,Number(job?.total_batches||0));
+  const totalRows=Math.max(0,Number(job?.total_rows||0));
+  if(!completedBatches||!totalBatches||!totalRows) return{recovered:false,rows:0};
+
+  const completedRows=Math.min(totalRows,Math.floor((totalRows*completedBatches)/totalBatches));
+  if(!completedRows) return{recovered:false,rows:0};
+
+  const state=await getSyncState(env);
+  const rows=await selectBridgeRows(requireCleaner(env),{
+    afterRowId:Number(state.last_bridge_rowid||0),
+    limit:completedRows
+  });
+  if(rows.length!==completedRows){
+    throw permanent('Cannot safely recover stale legacy Bridge job '+clean(job.job_id)+': expected '+completedRows+' completed source rows but resolved '+rows.length+'.');
+  }
+
+  const lastRowId=Number(rows.at(-1)?.bridge_rowid||0);
+  if(!lastRowId) throw permanent('Cannot safely recover stale legacy Bridge job '+clean(job.job_id)+': completed row boundary is missing.');
+  await updateSyncState(env,{lastBridgeRowId:lastRowId});
+  console.warn(JSON.stringify({
+    event:'bridge_legacy_checkpoint_recovered',
+    job_id:clean(job.job_id),
+    completed_rows:completedRows,
+    last_bridge_rowid:lastRowId
+  }));
+  return{recovered:true,rows:completedRows,lastRowId};
 }
 
 function emptyPreview({dailyUsed=0,dailyRemaining=0,checkpointRowId=0}={}){

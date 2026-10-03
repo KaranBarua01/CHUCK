@@ -182,6 +182,16 @@ assert.equal(b.prepare(`SELECT COUNT(*) c FROM coe_bridge_run_manifest_chunks WH
 const bridgeSourceReads=cleanerQueries.filter(q=>/SELECT rowid AS bridge_rowid,\* FROM bridge_contacts/i.test(q));
 assert.equal(bridgeSourceReads.length,1,'Bridge source rows must be read once during preview and never reread during Apply');
 
+
+b.prepare(`UPDATE coe_bridge_master_sync_state SET last_bridge_rowid=0,updated_at='2020-01-01T00:00:00.000Z' WHERE state_key='bridge_to_coe_master'`).run();
+b.prepare(`INSERT INTO coe_data_jobs(job_id,command,requester_slack_id,total_rows,completed_batches,total_batches,status,created_at) VALUES('legacy-stale','BRIDGE_TO_COE_MASTER','U1',2,1,2,'PROCESSING','2020-01-01T00:00:00.000Z')`).run();
+const afterStale=await engine.previewBridgeToMaster(env,{limit:2,jobId:'post-stale'});
+const staleRow=b.prepare(`SELECT status,error_message FROM coe_data_jobs WHERE job_id='legacy-stale'`).get();
+assert.equal(staleRow.status,'FAILED');
+assert.match(staleRow.error_message,/STALE_BRIDGE_JOB/);
+assert.equal(b.prepare(`SELECT last_bridge_rowid FROM coe_bridge_master_sync_state WHERE state_key='bridge_to_coe_master'`).get().last_bridge_rowid,1,'legacy stale recovery must preserve completed source progress');
+assert.equal(afterStale.totalRows,1,'post-stale preview must start after the recovered completed legacy row');
+
 const missingDirectoryDb=new DatabaseSync(':memory:');
 missingDirectoryDb.exec(`
   CREATE TABLE COE_MASTER(id INTEGER PRIMARY KEY,email_id TEXT);
