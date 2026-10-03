@@ -39,13 +39,14 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOU
 
   const grouped=consolidateBridgeRows(rows);
   const emails=grouped.map(item=>item.email);
-  const directoryEnabled=await emailDirectoryAvailable(env);
-  const directory=directoryEnabled?await lookupDirectoryLeads(env,emails):null;
-  const [masters,columns,na]=await Promise.all([
-    directoryEnabled?loadMasterFromDirectory(env,directory):loadMasterLegacy(env,emails),
+  await requireBridgeDirectory(env);
+  const directory=await lookupDirectoryLeads(env,emails);
+  const [masters,columns,naMap]=await Promise.all([
+    loadMasterFromDirectory(env,directory),
     masterColumns(requireInj(env)),
-    directoryEnabled?countNaMatchesFromDirectory(directory):countNaMatchesLegacy(env,emails)
+    loadNaMapFromDirectory(env,directory)
   ]);
+  const na=countNaMatchesFromMap(naMap);
 
   let newMaster=0;
   let appearanceUpdates=0;
@@ -74,7 +75,7 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOU
     naCallMatches:na.call,
     naQboMatches:na.qbo,
     estimatedWrites,
-    estimatedReads:rows.length+(directoryEnabled?new Set([...directory.values()].map(value=>value.page)).size:emails.length)+masters.size+na.email+na.call+na.qbo,
+    estimatedReads:rows.length+new Set([...directory.values()].map(value=>value.page)).size+masters.size+na.email+na.call+na.qbo,
     startRowId,
     maxRowId:rows.length?Number(rows.at(-1).bridge_rowid):startRowId,
     checkpointRowId:Number(state.last_bridge_rowid||0),
@@ -105,12 +106,12 @@ export async function processBridgeMasterBatch(env,job={},options={}){
 
   const grouped=consolidateBridgeRows(rows);
   const emails=grouped.map(item=>item.email);
-  const directoryEnabled=await emailDirectoryAvailable(env);
-  const directory=directoryEnabled?await lookupDirectoryLeads(env,emails):null;
+  await requireBridgeDirectory(env);
+  const directory=await lookupDirectoryLeads(env,emails);
   const [masters,columns,naMap]=await Promise.all([
-    directoryEnabled?loadMasterFromDirectory(env,directory):loadMasterLegacy(env,emails),
+    loadMasterFromDirectory(env,directory),
     masterColumns(masterDb),
-    directoryEnabled?loadNaMapFromDirectory(env,directory):loadNaMapLegacy(env,emails)
+    loadNaMapFromDirectory(env,directory)
   ]);
 
   let insertedRows=0;
@@ -147,9 +148,14 @@ export async function processBridgeMasterBatch(env,job={},options={}){
 
       const keys=Object.keys(patch);
       if(keys.length){
+        const masterId=Number(master.id||0);
+        if(!masterId) throw permanent('Bridge directory resolved an existing Master lead without a valid COE_MASTER ID for '+email+'.');
         const setClause=keys.map(key=>key+'=?').join(',');
-        await masterDb.prepare('UPDATE COE_MASTER SET '+setClause+' WHERE LOWER(TRIM(email_id))=?')
-          .bind(...keys.map(key=>patch[key]),email).run();
+        const updateResult=await masterDb.prepare('UPDATE COE_MASTER SET '+setClause+' WHERE id=?')
+          .bind(...keys.map(key=>patch[key]),masterId).run();
+        if(Number(updateResult?.meta?.changes||0)!==1){
+          throw permanent('Bridge directory target COE_MASTER id '+masterId+' disappeared before update for '+email+'.');
+        }
         master={...master,...patch};
         masters.set(email,master);
         updatedRows++;
@@ -183,7 +189,7 @@ export async function processBridgeMasterBatch(env,job={},options={}){
     if(na.callIds.length) await deleteIds(masterDb,'Contact_NA_DB',na.callIds,'id');
     if(na.qboIds.length) await deleteIds(masterDb,'QBO_NA_DB',na.qboIds,'na_id');
 
-    if(directoryEnabled&&(wasInserted||na.emailIds.length||na.callIds.length||na.qboIds.length)){
+    if(wasInserted||na.emailIds.length||na.callIds.length||na.qboIds.length){
       await promoteDirectoryToMaster(env,email,master.id);
     }
   }
@@ -346,41 +352,6 @@ function mergeListValues(current,incoming){
   return{value:values.join(', '),changed};
 }
 
-async function loadMasterLegacy(env,emails){
-  const db=requireInj(env),map=new Map();
-  for(const chunk of chunks(emails,lookupChunk(env))){
-    if(!chunk.length) continue;
-    const placeholders=chunk.map(()=>'?').join(',');
-    const out=await db.prepare('SELECT * FROM COE_MASTER WHERE LOWER(TRIM(email_id)) IN ('+placeholders+')').bind(...chunk).all();
-    for(const row of rowsOf(out)){
-      const email=normalizeContactEmail(row.email_id);
-      if(email&&!map.has(email)) map.set(email,row);
-    }
-  }
-  return map;
-}
-
-async function loadNaMapLegacy(env,emails){
-  const db=requireInj(env),map=new Map();
-  for(const email of emails) map.set(email,emptyNa());
-  for(const chunk of chunks(emails,lookupChunk(env))){
-    if(!chunk.length) continue;
-    const placeholders=chunk.map(()=>'?').join(',');
-    const emailOut=await db.prepare('SELECT id,LOWER(TRIM("Email Address")) AS email,"Email Delivery" AS status FROM Email_NA_DB WHERE LOWER(TRIM("Email Address")) IN ('+placeholders+') ORDER BY id').bind(...chunk).all();
-    for(const row of rowsOf(emailOut)){const email=normalizeContactEmail(row.email);if(!email)continue;const item=map.get(email)||emptyNa();item.emailIds.push(row.id);if(clean(row.status))item.emailDelivery=clean(row.status);map.set(email,item);}
-    const callOut=await db.prepare('SELECT id,LOWER(TRIM("Email Address")) AS email,"Call Outcome" AS status FROM Contact_NA_DB WHERE LOWER(TRIM("Email Address")) IN ('+placeholders+') ORDER BY id').bind(...chunk).all();
-    for(const row of rowsOf(callOut)){const email=normalizeContactEmail(row.email);if(!email)continue;const item=map.get(email)||emptyNa();item.callIds.push(row.id);if(clean(row.status))item.callOutcome=clean(row.status);map.set(email,item);}
-  }
-  return map;
-}
-
-async function countNaMatchesLegacy(env,emails){
-  const map=await loadNaMapLegacy(env,emails);
-  let email=0,call=0;
-  for(const item of map.values()){email+=item.emailIds.length;call+=item.callIds.length;}
-  return{email,call,qbo:0};
-}
-
 async function loadMasterFromDirectory(env,directory){
   const db=requireInj(env);
   const ids=[...new Set([...directory.values()].flatMap(item=>item?.locations?.CM||[]).map(Number).filter(Number.isFinite))];
@@ -391,12 +362,21 @@ async function loadMasterFromDirectory(env,directory){
     const out=await db.prepare('SELECT * FROM COE_MASTER WHERE id IN ('+placeholders+')').bind(...chunk).all();
     for(const row of rowsOf(out)) byId.set(Number(row.id),row);
   }
+
   const map=new Map();
   for(const [email,item] of directory){
-    for(const id of item?.locations?.CM||[]){
+    const masterIds=[...(item?.locations?.CM||[])].map(Number).filter(Number.isFinite);
+    if(!masterIds.length) continue;
+
+    let matched=null;
+    for(const id of masterIds){
       const row=byId.get(Number(id));
-      if(row){map.set(email,row);break;}
+      if(row&&normalizeContactEmail(row.email_id)===email){matched=row;break;}
     }
+    if(!matched){
+      throw permanent('email_directory_grid has a stale CM location for '+email+'. Bridge stopped instead of falling back to a COE_MASTER email scan.');
+    }
+    map.set(email,matched);
   }
   return map;
 }
@@ -406,48 +386,77 @@ async function loadNaMapFromDirectory(env,directory){
   const map=new Map();
   const emailIds=[];
   const callIds=[];
+  const qboIds=[];
 
   for(const [email,item] of directory){
-    map.set(email,{
+    const entry={
       emailDelivery:'',
       callOutcome:'',
-      emailIds:[...(item?.locations?.END||[])],
-      callIds:[...(item?.locations?.CND||[])],
-      qboIds:[...(item?.locations?.QND||[])]
-    });
-    emailIds.push(...(item?.locations?.END||[]));
-    callIds.push(...(item?.locations?.CND||[]));
+      emailIds:[...(item?.locations?.END||[])].map(Number).filter(Number.isFinite),
+      callIds:[...(item?.locations?.CND||[])].map(Number).filter(Number.isFinite),
+      qboIds:[...(item?.locations?.QND||[])].map(Number).filter(Number.isFinite)
+    };
+    map.set(email,entry);
+    emailIds.push(...entry.emailIds);
+    callIds.push(...entry.callIds);
+    qboIds.push(...entry.qboIds);
   }
 
-  const emailStatus=new Map();
+  const emailRows=new Map();
   for(const chunk of chunks([...new Set(emailIds)],lookupChunk(env))){
     if(!chunk.length) continue;
     const placeholders=chunk.map(()=>'?').join(',');
-    const out=await db.prepare('SELECT id,"Email Delivery" AS status FROM Email_NA_DB WHERE id IN ('+placeholders+')').bind(...chunk).all();
-    for(const row of rowsOf(out)) emailStatus.set(Number(row.id),clean(row.status));
+    const out=await db.prepare('SELECT id,"Email Address" AS email,"Email Delivery" AS status FROM Email_NA_DB WHERE id IN ('+placeholders+')').bind(...chunk).all();
+    for(const row of rowsOf(out)) emailRows.set(Number(row.id),row);
   }
 
-  const callStatus=new Map();
+  const callRows=new Map();
   for(const chunk of chunks([...new Set(callIds)],lookupChunk(env))){
     if(!chunk.length) continue;
     const placeholders=chunk.map(()=>'?').join(',');
-    const out=await db.prepare('SELECT id,"Call Outcome" AS status FROM Contact_NA_DB WHERE id IN ('+placeholders+')').bind(...chunk).all();
-    for(const row of rowsOf(out)) callStatus.set(Number(row.id),clean(row.status));
+    const out=await db.prepare('SELECT id,"Email Address" AS email,"Call Outcome" AS status FROM Contact_NA_DB WHERE id IN ('+placeholders+')').bind(...chunk).all();
+    for(const row of rowsOf(out)) callRows.set(Number(row.id),row);
   }
 
-  for(const item of map.values()){
-    for(const id of item.emailIds){const status=emailStatus.get(Number(id));if(status)item.emailDelivery=status;}
-    for(const id of item.callIds){const status=callStatus.get(Number(id));if(status)item.callOutcome=status;}
+  const qboRows=new Map();
+  for(const chunk of chunks([...new Set(qboIds)],lookupChunk(env))){
+    if(!chunk.length) continue;
+    const placeholders=chunk.map(()=>'?').join(',');
+    const out=await db.prepare('SELECT na_id,prospect_email FROM QBO_NA_DB WHERE na_id IN ('+placeholders+')').bind(...chunk).all();
+    for(const row of rowsOf(out)) qboRows.set(Number(row.na_id),row);
+  }
+
+  for(const [email,item] of map){
+    for(const id of item.emailIds){
+      const row=emailRows.get(Number(id));
+      if(!row||normalizeContactEmail(row.email)!==email){
+        throw permanent('email_directory_grid has a stale END location for '+email+'. Bridge stopped before modifying Email_NA_DB.');
+      }
+      if(clean(row.status)) item.emailDelivery=clean(row.status);
+    }
+    for(const id of item.callIds){
+      const row=callRows.get(Number(id));
+      if(!row||normalizeContactEmail(row.email)!==email){
+        throw permanent('email_directory_grid has a stale CND location for '+email+'. Bridge stopped before modifying Contact_NA_DB.');
+      }
+      if(clean(row.status)) item.callOutcome=clean(row.status);
+    }
+    for(const id of item.qboIds){
+      const row=qboRows.get(Number(id));
+      if(!row||normalizeContactEmail(row.prospect_email)!==email){
+        throw permanent('email_directory_grid has a stale QND location for '+email+'. Bridge stopped before modifying QBO_NA_DB.');
+      }
+    }
   }
   return map;
 }
 
-async function countNaMatchesFromDirectory(directory){
+function countNaMatchesFromMap(map){
   let email=0,call=0,qbo=0;
-  for(const item of directory.values()){
-    email+=(item?.locations?.END||[]).length;
-    call+=(item?.locations?.CND||[]).length;
-    qbo+=(item?.locations?.QND||[]).length;
+  for(const item of map.values()){
+    email+=(item?.emailIds||[]).length;
+    call+=(item?.callIds||[]).length;
+    qbo+=(item?.qboIds||[]).length;
   }
   return{email,call,qbo};
 }
@@ -500,6 +509,11 @@ async function countRemaining(db,{afterRowId,maxRowId}){
   const sql="SELECT COUNT(*) AS c FROM bridge_contacts WHERE rowid>? AND rowid<=? AND email_id IS NOT NULL AND TRIM(email_id)<>'' AND LOWER(TRIM(email_id)) NOT IN ('not found','n/a','na','none','null','unknown','not available') AND email_id LIKE '%@%.%'";
   const row=await db.prepare(sql).bind(Number(afterRowId||0),Number(maxRowId||0)).first();
   return Number(row?.c||0);
+}
+
+async function requireBridgeDirectory(env){
+  if(await emailDirectoryAvailable(env)) return true;
+  throw permanent('Bridge_To_COE_Master requires email_directory_grid. Legacy COE_MASTER/NA email-scan fallback is disabled to protect D1 row reads.');
 }
 
 async function getSyncState(env){
