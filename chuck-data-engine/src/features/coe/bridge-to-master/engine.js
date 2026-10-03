@@ -1,7 +1,7 @@
 import { normalizeContactEmail, splitAppearances } from '../data/contactIdentity.js';
 import { createCoeDataJob, reserveCoeWriteBudget, reserveCoeReadBudget, updateCoeDataJob, failCoeDataJob } from '../data/jobStore.js';
 import { sendCoeDataJobAuditDm } from '../data/auditDm.js';
-import { lookupDirectoryLeads, promoteDirectoryToMaster, emailDirectoryAvailable } from '../../../data/emailDirectory.js';
+import { lookupDirectoryLeads, promoteDirectoryToMaster, addDirectoryLocationIds, emailDirectoryAvailable } from '../../../data/emailDirectory.js';
 
 const DAILY_SOURCE_LIMIT = 10000;
 const SYNC_STATE_KEY = 'bridge_to_coe_master';
@@ -166,15 +166,17 @@ export async function processBridgeMasterBatch(env,job={},options={}){
       const record=mapBridgeToMaster(row,na);
       const selected=Object.keys(record).filter(key=>columns.has(key));
       if(!selected.includes('email_id')) throw new Error('COE_MASTER schema does not expose email_id.');
-      const placeholders=selected.map(()=>'?').join(',');
-      const insertResult=await masterDb.prepare('INSERT INTO COE_MASTER('+selected.join(',')+') VALUES('+placeholders+')')
-        .bind(...selected.map(key=>record[key])).run();
-      const masterId=Number(insertResult?.meta?.last_row_id||0);
-      if(!masterId) throw new Error('COE_MASTER insert did not return a record ID.');
-      master={id:masterId,...record};
+
+      const inserted=await insertMasterWithRetryRecovery(masterDb,{selected,record,email});
+      master=inserted.master;
       masters.set(email,master);
-      insertedRows++;
+      if(inserted.inserted) insertedRows++;
       wasInserted=true;
+
+      // Persist the new CM location immediately while preserving any NA locations.
+      // If a later D1 call fails, a Queue retry will see this Master ID and will not
+      // attempt to insert the same lead again.
+      await addDirectoryLocationIds(env,email,'CM',[master.id]);
     }
 
     await reconcileUnusable(env,{
@@ -299,9 +301,41 @@ export async function handleBridgeMasterBatchMessage(message,env){
 
     return result;
   }catch(error){
-    await failCoeDataJob(env,message.jobId,error).catch(()=>{});
+    // Transient D1/network failures are retried by the Queue consumer. Do not
+    // mark the job FAILED here or the same retryable message can be both FAILED
+    // and still executing. Permanent errors may fail immediately.
+    if(error?.permanent===true){
+      await failCoeDataJob(env,message.jobId,error).catch(()=>{});
+    }
     throw error;
   }
+}
+
+async function insertMasterWithRetryRecovery(db,{selected,record,email}={}){
+  const placeholders=selected.map(()=>'?').join(',');
+  try{
+    const insertResult=await db.prepare('INSERT INTO COE_MASTER('+selected.join(',')+') VALUES('+placeholders+')')
+      .bind(...selected.map(key=>record[key])).run();
+    const masterId=Number(insertResult?.meta?.last_row_id||0);
+    if(!masterId) throw new Error('COE_MASTER insert did not return a record ID.');
+    return{inserted:true,recovered:false,master:{id:masterId,...record}};
+  }catch(error){
+    if(!isUniqueConstraint(error)) throw error;
+
+    // Retry-recovery only: a previous attempt may have committed the INSERT and
+    // then lost the network before the packed directory was updated. Exact
+    // equality avoids LOWER/TRIM scans and is never used on the normal path.
+    const existing=await db.prepare('SELECT * FROM COE_MASTER WHERE email_id=? LIMIT 1').bind(email).first();
+    if(!existing||normalizeContactEmail(existing.email_id)!==email) throw error;
+    const masterId=Number(existing.id||0);
+    if(!masterId) throw error;
+    return{inserted:false,recovered:true,master:existing};
+  }
+}
+
+function isUniqueConstraint(error){
+  const message=String(error?.message||error||'').toLowerCase();
+  return message.includes('unique')||message.includes('constraint');
 }
 
 async function defaultReconcileUnusable(env,state){

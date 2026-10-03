@@ -138,6 +138,21 @@ assert.equal(b.prepare(`SELECT COUNT(*) c FROM bridge_contacts`).get().c,2);
 assert.ok(injQueries.some(q=>/UPDATE COE_MASTER SET .* WHERE id=\?/i.test(q)),'existing Master must update by primary key');
 assert.equal(injQueries.some(q=>/LOWER\s*\(\s*TRIM\s*\(/i.test(q)),false,'injcoedb Bridge path must not use normalized full-table scans');
 
+
+const beforeRecoveryCount=m.prepare(`SELECT COUNT(*) c FROM COE_MASTER WHERE email_id='jane@example.com'`).get().c;
+await directory.setDirectoryLocations(env,'jane@example.com',{});
+const retryRecovery=await engine.processBridgeMasterBatch(
+  env,
+  {startRowId:preview.startRowId,maxRowId:preview.maxRowId},
+  {limit:1000,reconcileUnusable:async()=>{}}
+);
+assert.equal(retryRecovery.processedRows,2);
+assert.equal(m.prepare(`SELECT COUNT(*) c FROM COE_MASTER WHERE email_id='jane@example.com'`).get().c,beforeRecoveryCount,'retry recovery must not duplicate a partially inserted Master');
+const recoveredDirectory=await directory.lookupDirectoryLead(env,'jane@example.com');
+assert.deepEqual(recoveredDirectory.locations.CM,[Number(jane.id)],'retry recovery must restore the CM directory location');
+assert.ok(injQueries.some(q=>/SELECT \* FROM COE_MASTER WHERE email_id=\? LIMIT 1/i.test(q)),'rare insert retry recovery may use exact email equality');
+assert.equal(injQueries.some(q=>/LOWER\s*\(\s*TRIM\s*\(/i.test(q)),false,'retry recovery must still avoid normalized full-table scans');
+
 const missingDirectoryDb=new DatabaseSync(':memory:');
 missingDirectoryDb.exec(`
   CREATE TABLE COE_MASTER(id INTEGER PRIMARY KEY,email_id TEXT);

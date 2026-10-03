@@ -727,7 +727,7 @@ async function markJobFailed(env, message, error) {
   if (db && workbookId) {
     await db.prepare(`UPDATE coe_workbooks SET status='FAILED' WHERE workbook_id=?`).bind(workbookId).run();
   }
-  const coeDataJobId = clean(message?.coeDataJobId || message?.metadata?.jobId);
+  const coeDataJobId = clean(message?.jobId || message?.coeDataJobId || message?.metadata?.jobId);
   if (coeDataJobId && db) {
     const { getCoeDataJob, failCoeDataJob } = await import("../../../features/coe/data/jobStore.js");
     const current = await getCoeDataJob(env, coeDataJobId);
