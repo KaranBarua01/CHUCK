@@ -69,14 +69,13 @@ jobs:
             window="$DISPATCH_WINDOW"
           else
             case "$COMMENT_BODY" in
-              "/cf health")  scope="health" ;;
-              "/cf workers") scope="workers" ;;
-              "/cf d1")      scope="d1" ;;
-              "/cf bridge")  scope="bridge" ;;
-              "/cf all")     scope="all" ;;
+              "/cf health")  scope="health" ; window="60" ;;
+              "/cf workers") scope="workers" ; window="60" ;;
+              "/cf d1")      scope="d1" ; window="60" ;;
+              "/cf bridge")  scope="bridge" ; window="1440" ;;
+              "/cf all")     scope="all" ; window="60" ;;
               *) echo "Unsupported diagnostics command."; exit 1 ;;
             esac
-            window="60"
           fi
 
           case "$scope" in
