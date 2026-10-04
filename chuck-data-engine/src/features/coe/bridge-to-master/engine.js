@@ -502,7 +502,7 @@ async function runBridgeDirectoryPhase(message,env,{jobId,chunkIndex,startedAt,s
   await saveBridgePhaseState(env,jobId,chunkIndex,'DIRECTORY_DONE',state);
   await enqueueBridgeManifestChunk(env,message,chunkIndex,BRIDGE_PHASE_FINALIZE);
 
-  logBridgePhase('complete',{jobId,chunkIndex,totalChunks:Number(state.totalChunks||0),phase:BRIDGE_PHASE_DIRECTORY,sourceRows:Number(state.sourceRows||0),directory_contacts:touched,elapsedMs:Date.now()-startedAt});
+  logBridgePhase('complete',{jobId,chunkIndex,totalChunks:Number(state.totalChunks||0),phase:BRIDGE_PHASE_DIRECTORY,sourceRows:Number(state.sourceRows||0),directory_contacts:touched,directory_pages:Number(directoryResult.pages||0),directory_writes:Number(directoryResult.writes||0),elapsedMs:Date.now()-startedAt});
   return{phase:BRIDGE_PHASE_DIRECTORY,chunkIndex,directoryContacts:touched};
 }
 
@@ -625,7 +625,7 @@ function retryableBridgePhase(message){
   return error;
 }
 
-function logBridgePhase(status,{jobId,chunkIndex,totalChunks,phase,sourceRows=0,elapsedMs,inserted,updated,skipped,directory_contacts}={}){
+function logBridgePhase(status,{jobId,chunkIndex,totalChunks,phase,sourceRows=0,elapsedMs,inserted,updated,skipped,directory_contacts,directory_pages,directory_writes}={}){
   const payload={
     event:'bridge_phase',
     status,
@@ -640,6 +640,8 @@ function logBridgePhase(status,{jobId,chunkIndex,totalChunks,phase,sourceRows=0,
   if(Number.isFinite(Number(updated))) payload.updated=Number(updated);
   if(Number.isFinite(Number(skipped))) payload.skipped=Number(skipped);
   if(Number.isFinite(Number(directory_contacts))) payload.directory_contacts=Number(directory_contacts);
+  if(Number.isFinite(Number(directory_pages))) payload.directory_pages=Number(directory_pages);
+  if(Number.isFinite(Number(directory_writes))) payload.directory_writes=Number(directory_writes);
   console.log(JSON.stringify(payload));
 }
 
