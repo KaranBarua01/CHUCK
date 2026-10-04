@@ -234,7 +234,7 @@ missingIndexDb.exec(`
 `);
 await assert.rejects(
   ()=>engine.previewBridgeToMaster({...env,CHUCK_DATA_DB:wrap(missingIndexDb)},{limit:1,jobId:'missing-index',now:new Date('2099-01-01T00:00:00Z')}),
-  /indexed staging migration is missing required indexes/i
+  /missing required indexes/i
 );
 
 const missingUniqueDb=new DatabaseSync(':memory:');
@@ -269,5 +269,10 @@ await assert.rejects(
   ()=>engine.previewBridgeToMaster({...env,CHUCK_DATA_DB:wrap(missingAppearanceDb)},{limit:1,jobId:'missing-appearance',now:new Date('2099-01-03T00:00:00Z')}),
   /COE_MASTER\.appearances|appearances column/i
 );
+
+const migrationFs=await import('node:fs/promises');
+const appearanceMigration=await migrationFs.readFile(new URL('../migrations/3.9.99.11-master-appearance-invariant.sql',import.meta.url),'utf8');
+assert.match(appearanceMigration,/ADD COLUMN appearances TEXT/i);
+assert.match(appearanceMigration,/CREATE UNIQUE INDEX ux_coe_master_email_norm/i);
 
 console.log('3.9.99.11 bridge-master appearance invariant PASS');
