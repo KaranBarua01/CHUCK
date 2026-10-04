@@ -7,6 +7,10 @@ const DAILY_SOURCE_LIMIT = 10000;
 const BRIDGE_SLICE_ROWS = 100;
 const BRIDGE_MANIFEST_VERSION = 1;
 const SYNC_STATE_KEY = 'bridge_to_coe_master';
+const BRIDGE_PHASE_PREPARE = 'PREPARE';
+const BRIDGE_PHASE_MASTER = 'MASTER';
+const BRIDGE_PHASE_DIRECTORY = 'DIRECTORY';
+const BRIDGE_PHASE_FINALIZE = 'FINALIZE';
 
 export function buildBridgeBatches(totalRows,batchSize=BRIDGE_SLICE_ROWS){
   const total=Math.max(0,Number(totalRows||0));
@@ -312,19 +316,23 @@ export async function handleBridgeMasterBatchMessage(message,env){
   const startedAt=Date.now();
   const jobId=clean(message.jobId);
   const chunkIndex=Math.max(0,Number(message.chunkIndex||0));
+  const requestedPhase=normalizeBridgePhase(message.phase||BRIDGE_PHASE_PREPARE);
+
   try{
+    await ensureBridgePhaseStateTable(requireCleaner(env));
+
     const jobBefore=await getJob(env,jobId);
     if(!jobBefore) throw permanent('Bridge job '+jobId+' does not exist.');
     if(String(jobBefore.status||'').toUpperCase()==='COMPLETED'){
-      return{duplicate:true,completed:true,chunkIndex};
+      return{duplicate:true,completed:true,chunkIndex,phase:requestedPhase};
     }
 
     const completedBefore=Math.max(0,Number(jobBefore.completed_batches||0));
     if(chunkIndex<completedBefore){
       if(completedBefore<Number(jobBefore.total_batches||message.totalChunks||0)){
-        await enqueueBridgeManifestChunk(env,message,completedBefore);
+        await enqueueBridgeManifestChunk(env,message,completedBefore,BRIDGE_PHASE_PREPARE);
       }
-      return{duplicate:true,chunkIndex,completedBatches:completedBefore};
+      return{duplicate:true,chunkIndex,phase:requestedPhase,completedBatches:completedBefore};
     }
     if(chunkIndex>completedBefore){
       const error=new Error('Bridge manifest chunk '+chunkIndex+' arrived before expected chunk '+completedBefore+'.');
@@ -332,66 +340,311 @@ export async function handleBridgeMasterBatchMessage(message,env){
       throw error;
     }
 
-    const chunk=await loadBridgeManifestChunk(env,jobId,chunkIndex);
-    if(!chunk) throw permanent('Bridge manifest chunk '+chunkIndex+' for '+jobId+' is missing.');
-    console.log(JSON.stringify({
-      event:'bridge_manifest_slice',
-      phase:'start',
-      job_id:jobId,
-      slice:chunkIndex+1,
-      total_slices:Number(chunk.total_chunks||message.totalChunks||0),
-      source_rows:chunk.rows.length
-    }));
-
-    const totalChunks=Number(chunk.total_chunks||message.totalChunks||0);
-    const hasMore=chunkIndex+1<totalChunks;
-    const result=await processBridgeMasterBatch(env,message,{rows:chunk.rows,remaining:hasMore});
-    const completedBatches=chunkIndex+1;
-
-    await updateSyncState(env,{lastBridgeRowId:Number(chunk.end_rowid||result.lastRowId||0)});
-
-    if(hasMore){
-      await updateCoeDataJob(env,jobId,{
-        inserted_rows:Number(jobBefore.inserted_rows||0)+result.insertedRows,
-        updated_rows:Number(jobBefore.updated_rows||0)+result.updatedRows,
-        skipped_rows:Number(jobBefore.skipped_rows||0)+result.skippedRows,
-        completed_batches:completedBatches,
-        status:'PROCESSING',
-        completed_at:''
-      });
-      await enqueueBridgeManifestChunk(env,message,completedBatches);
-    }else{
-      await updateCoeDataJob(env,jobId,{
-        inserted_rows:Number(jobBefore.inserted_rows||0)+result.insertedRows,
-        updated_rows:Number(jobBefore.updated_rows||0)+result.updatedRows,
-        skipped_rows:Number(jobBefore.skipped_rows||0)+result.skippedRows,
-        completed_batches:completedBatches,
-        status:'COMPLETED',
-        completed_at:new Date().toISOString()
-      });
-      await sendCoeDataJobAuditDm(env,await getJob(env,jobId)).catch(()=>{});
-      await deleteBridgeManifest(env,jobId).catch(error=>console.warn('Bridge manifest cleanup warning:',error));
+    const saved=await loadBridgePhaseState(env,jobId,chunkIndex);
+    const redirect=bridgePhaseRedirect(requestedPhase,saved?.phase||'');
+    if(redirect){
+      await enqueueBridgeManifestChunk(env,message,chunkIndex,redirect);
+      console.log(JSON.stringify({
+        event:'bridge_phase_redirect',
+        job_id:jobId,
+        slice:chunkIndex+1,
+        requested_phase:requestedPhase,
+        saved_phase:saved?.phase||'',
+        next_phase:redirect
+      }));
+      return{redirected:true,chunkIndex,phase:redirect};
     }
 
-    console.log(JSON.stringify({
-      event:'bridge_manifest_slice',
-      phase:'complete',
-      job_id:jobId,
-      slice:chunkIndex+1,
-      total_slices:totalChunks,
-      source_rows:result.processedRows,
-      inserted:result.insertedRows,
-      updated:result.updatedRows,
-      skipped:result.skippedRows,
-      elapsed_ms:Date.now()-startedAt
-    }));
-    return{...result,chunkIndex,totalChunks};
+    let result;
+    if(requestedPhase===BRIDGE_PHASE_PREPARE){
+      result=await runBridgePreparePhase(message,env,{jobId,chunkIndex,startedAt});
+    }else if(requestedPhase===BRIDGE_PHASE_MASTER){
+      result=await runBridgeMasterPhase(message,env,{jobId,chunkIndex,startedAt,saved});
+    }else if(requestedPhase===BRIDGE_PHASE_DIRECTORY){
+      result=await runBridgeDirectoryPhase(message,env,{jobId,chunkIndex,startedAt,saved});
+    }else{
+      result=await runBridgeFinalizePhase(message,env,{jobId,chunkIndex,startedAt,saved,jobBefore});
+    }
+    return result;
   }catch(error){
     if(error?.permanent===true){
       await failCoeDataJob(env,jobId,error).catch(()=>{});
     }
     throw error;
   }
+}
+
+async function runBridgePreparePhase(message,env,{jobId,chunkIndex,startedAt}={}){
+  const chunk=await loadBridgeManifestChunk(env,jobId,chunkIndex);
+  if(!chunk) throw permanent('Bridge manifest chunk '+chunkIndex+' for '+jobId+' is missing.');
+
+  logBridgePhase('start',{jobId,chunkIndex,totalChunks:Number(chunk.total_chunks||message.totalChunks||0),phase:BRIDGE_PHASE_PREPARE,sourceRows:chunk.rows.length});
+
+  const grouped=consolidateBridgeRows(chunk.rows);
+  const emails=grouped.map(item=>item.email);
+  await requireBridgeDirectory(env);
+  const directory=await lookupDirectoryLeads(env,emails);
+  const [masters,columns,naMap]=await Promise.all([
+    loadMasterFromDirectory(env,directory),
+    masterColumns(requireInj(env)),
+    loadNaMapFromDirectory(env,directory)
+  ]);
+
+  const items=grouped.map(group=>{
+    const na=naMap.get(group.email)||emptyNa();
+    return{
+      email:group.email,
+      row:group.row,
+      sourceRows:group.sourceRows,
+      master:masters.get(group.email)||null,
+      hadMaster:masters.has(group.email),
+      na,
+      needsDirectoryPromotion:!masters.has(group.email)||na.emailIds.length>0||na.callIds.length>0||na.qboIds.length>0
+    };
+  });
+
+  const state={
+    jobId,
+    chunkIndex,
+    totalChunks:Number(chunk.total_chunks||message.totalChunks||0),
+    sourceRows:chunk.rows.length,
+    uniqueContacts:items.length,
+    startRowId:Number(chunk.start_rowid||0),
+    endRowId:Number(chunk.end_rowid||0),
+    columns:[...columns],
+    items,
+    insertedRows:0,
+    updatedRows:0,
+    skippedRows:0
+  };
+  await saveBridgePhaseState(env,jobId,chunkIndex,'PREPARED',state);
+  await enqueueBridgeManifestChunk(env,message,chunkIndex,BRIDGE_PHASE_MASTER);
+
+  logBridgePhase('complete',{jobId,chunkIndex,totalChunks:state.totalChunks,phase:BRIDGE_PHASE_PREPARE,sourceRows:state.sourceRows,elapsedMs:Date.now()-startedAt});
+  return{phase:BRIDGE_PHASE_PREPARE,chunkIndex,prepared:true,sourceRows:state.sourceRows,uniqueContacts:state.uniqueContacts};
+}
+
+async function runBridgeMasterPhase(message,env,{jobId,chunkIndex,startedAt,saved}={}){
+  const state=saved?.payload||await requireBridgePhasePayload(env,jobId,chunkIndex,'PREPARED');
+  if(!state) throw retryableBridgePhase('Bridge MASTER phase is waiting for PREPARE state.');
+  logBridgePhase('start',{jobId,chunkIndex,totalChunks:Number(state.totalChunks||message.totalChunks||0),phase:BRIDGE_PHASE_MASTER,sourceRows:Number(state.sourceRows||0)});
+
+  const db=requireInj(env);
+  const columns=new Set(Array.isArray(state.columns)?state.columns:[]);
+  let insertedRows=0,updatedRows=0,skippedRows=0;
+
+  for(const item of state.items||[]){
+    const email=clean(item.email);
+    const row=item.row||{};
+    const na=item.na||emptyNa();
+    let master=item.master||null;
+
+    if(master){
+      const patch={};
+      if(columns.has('tags')){
+        const tags=mergeListValues(master.tags,row.tags);
+        if(tags.changed) patch.tags=tags.value;
+      }
+      if(columns.has('appearances')){
+        const appearances=mergeListValues(master.appearances,row.appearances);
+        if(appearances.changed) patch.appearances=appearances.value;
+      }
+      if(na.emailDelivery&&columns.has('email_delivery')&&clean(master.email_delivery)!==na.emailDelivery) patch.email_delivery=na.emailDelivery;
+      if(na.callOutcome&&columns.has('call_outcome')&&clean(master.call_outcome)!==na.callOutcome) patch.call_outcome=na.callOutcome;
+      if((na.qboIds||[]).length&&columns.has('qbo')&&clean(master.qbo).toLowerCase()!=='yes') patch.qbo='Yes';
+
+      const keys=Object.keys(patch);
+      if(keys.length){
+        const masterId=Number(master.id||0);
+        if(!masterId) throw permanent('Prepared Bridge Master lead has no valid COE_MASTER ID for '+email+'.');
+        const setClause=keys.map(key=>key+'=?').join(',');
+        const updateResult=await db.prepare('UPDATE COE_MASTER SET '+setClause+' WHERE id=?')
+          .bind(...keys.map(key=>patch[key]),masterId).run();
+        if(Number(updateResult?.meta?.changes||0)!==1){
+          throw permanent('Prepared Bridge target COE_MASTER id '+masterId+' disappeared before update for '+email+'.');
+        }
+        master={...master,...patch};
+        updatedRows++;
+      }else{
+        skippedRows++;
+      }
+    }else{
+      const record=mapBridgeToMaster(row,na);
+      const selected=Object.keys(record).filter(key=>columns.has(key));
+      if(!selected.includes('email_id')) throw new Error('COE_MASTER schema does not expose email_id.');
+      const inserted=await insertMasterWithRetryRecovery(db,{selected,record,email});
+      master=inserted.master;
+      if(item.hadMaster===false) insertedRows++;
+    }
+
+    item.master=master;
+  }
+
+  state.insertedRows=insertedRows;
+  state.updatedRows=updatedRows;
+  state.skippedRows=skippedRows;
+  await saveBridgePhaseState(env,jobId,chunkIndex,'MASTER_DONE',state);
+  await enqueueBridgeManifestChunk(env,message,chunkIndex,BRIDGE_PHASE_DIRECTORY);
+
+  logBridgePhase('complete',{jobId,chunkIndex,totalChunks:Number(state.totalChunks||0),phase:BRIDGE_PHASE_MASTER,sourceRows:Number(state.sourceRows||0),inserted:insertedRows,updated:updatedRows,skipped:skippedRows,elapsedMs:Date.now()-startedAt});
+  return{phase:BRIDGE_PHASE_MASTER,chunkIndex,insertedRows,updatedRows,skippedRows};
+}
+
+async function runBridgeDirectoryPhase(message,env,{jobId,chunkIndex,startedAt,saved}={}){
+  const state=saved?.payload||await requireBridgePhasePayload(env,jobId,chunkIndex,'MASTER_DONE');
+  if(!state) throw retryableBridgePhase('Bridge DIRECTORY phase is waiting for MASTER state.');
+  logBridgePhase('start',{jobId,chunkIndex,totalChunks:Number(state.totalChunks||message.totalChunks||0),phase:BRIDGE_PHASE_DIRECTORY,sourceRows:Number(state.sourceRows||0)});
+
+  let touched=0;
+  for(const item of state.items||[]){
+    if(!item.needsDirectoryPromotion) continue;
+    const masterId=Number(item?.master?.id||0);
+    if(!masterId) throw permanent('Bridge DIRECTORY phase has no COE_MASTER ID for '+clean(item.email)+'.');
+    await promoteDirectoryToMaster(env,item.email,masterId);
+    touched++;
+  }
+
+  state.directoryContacts=touched;
+  await saveBridgePhaseState(env,jobId,chunkIndex,'DIRECTORY_DONE',state);
+  await enqueueBridgeManifestChunk(env,message,chunkIndex,BRIDGE_PHASE_FINALIZE);
+
+  logBridgePhase('complete',{jobId,chunkIndex,totalChunks:Number(state.totalChunks||0),phase:BRIDGE_PHASE_DIRECTORY,sourceRows:Number(state.sourceRows||0),directory_contacts:touched,elapsedMs:Date.now()-startedAt});
+  return{phase:BRIDGE_PHASE_DIRECTORY,chunkIndex,directoryContacts:touched};
+}
+
+async function runBridgeFinalizePhase(message,env,{jobId,chunkIndex,startedAt,saved,jobBefore}={}){
+  const state=saved?.payload||await requireBridgePhasePayload(env,jobId,chunkIndex,'DIRECTORY_DONE');
+  if(!state) throw retryableBridgePhase('Bridge FINALIZE phase is waiting for DIRECTORY state.');
+  logBridgePhase('start',{jobId,chunkIndex,totalChunks:Number(state.totalChunks||message.totalChunks||0),phase:BRIDGE_PHASE_FINALIZE,sourceRows:Number(state.sourceRows||0)});
+
+  const db=requireInj(env);
+  for(const item of state.items||[]){
+    const na=item.na||emptyNa();
+    const master=item.master||null;
+    await defaultReconcileUnusable(env,{
+      email:item.email,
+      emailDelivery:na.emailDelivery,
+      callOutcome:na.callOutcome,
+      bridgeRow:item.row||{},
+      masterRow:master
+    });
+    if((na.emailIds||[]).length) await deleteIds(db,'Email_NA_DB',na.emailIds,'id');
+    if((na.callIds||[]).length) await deleteIds(db,'Contact_NA_DB',na.callIds,'id');
+    if((na.qboIds||[]).length) await deleteIds(db,'QBO_NA_DB',na.qboIds,'na_id');
+  }
+
+  const completedBatches=chunkIndex+1;
+  const totalChunks=Number(state.totalChunks||message.totalChunks||0);
+  const hasMore=completedBatches<totalChunks;
+
+  await updateSyncState(env,{lastBridgeRowId:Number(state.endRowId||0)});
+
+  const patch={
+    inserted_rows:Number(jobBefore.inserted_rows||0)+Number(state.insertedRows||0),
+    updated_rows:Number(jobBefore.updated_rows||0)+Number(state.updatedRows||0),
+    skipped_rows:Number(jobBefore.skipped_rows||0)+Number(state.skippedRows||0),
+    completed_batches:completedBatches,
+    status:hasMore?'PROCESSING':'COMPLETED',
+    completed_at:hasMore?'':new Date().toISOString()
+  };
+  await updateCoeDataJob(env,jobId,patch);
+
+  await deleteBridgePhaseState(env,jobId,chunkIndex).catch(error=>console.warn('Bridge phase-state cleanup warning:',error));
+
+  if(hasMore){
+    await enqueueBridgeManifestChunk(env,message,completedBatches,BRIDGE_PHASE_PREPARE);
+  }else{
+    await sendCoeDataJobAuditDm(env,await getJob(env,jobId)).catch(()=>{});
+    await deleteBridgeManifest(env,jobId).catch(error=>console.warn('Bridge manifest cleanup warning:',error));
+  }
+
+  logBridgePhase('complete',{jobId,chunkIndex,totalChunks,phase:BRIDGE_PHASE_FINALIZE,sourceRows:Number(state.sourceRows||0),inserted:Number(state.insertedRows||0),updated:Number(state.updatedRows||0),skipped:Number(state.skippedRows||0),elapsedMs:Date.now()-startedAt});
+  return{
+    phase:BRIDGE_PHASE_FINALIZE,
+    chunkIndex,
+    totalChunks,
+    processedRows:Number(state.sourceRows||0),
+    uniqueContacts:Number(state.uniqueContacts||0),
+    insertedRows:Number(state.insertedRows||0),
+    updatedRows:Number(state.updatedRows||0),
+    skippedRows:Number(state.skippedRows||0),
+    completed:!hasMore
+  };
+}
+
+async function ensureBridgePhaseStateTable(db){
+  await db.prepare('CREATE TABLE IF NOT EXISTS coe_bridge_phase_state (job_id TEXT NOT NULL,chunk_index INTEGER NOT NULL,phase TEXT NOT NULL,payload TEXT NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(job_id,chunk_index))').run();
+}
+
+async function loadBridgePhaseState(env,jobId,chunkIndex){
+  const row=await requireCleaner(env).prepare('SELECT phase,payload,updated_at FROM coe_bridge_phase_state WHERE job_id=? AND chunk_index=?')
+    .bind(clean(jobId),Math.max(0,Number(chunkIndex||0))).first();
+  if(!row) return null;
+  let payload;
+  try{payload=JSON.parse(String(row.payload||'{}'));}catch{throw permanent('Bridge phase payload is corrupted for '+jobId+' chunk '+chunkIndex+'.');}
+  return{phase:clean(row.phase).toUpperCase(),payload,updated_at:row.updated_at};
+}
+
+async function saveBridgePhaseState(env,jobId,chunkIndex,phase,payload){
+  const now=new Date().toISOString();
+  await requireCleaner(env).prepare('INSERT INTO coe_bridge_phase_state(job_id,chunk_index,phase,payload,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(job_id,chunk_index) DO UPDATE SET phase=excluded.phase,payload=excluded.payload,updated_at=excluded.updated_at')
+    .bind(clean(jobId),Math.max(0,Number(chunkIndex||0)),clean(phase).toUpperCase(),JSON.stringify(payload||{}),now).run();
+}
+
+async function deleteBridgePhaseState(env,jobId,chunkIndex){
+  await requireCleaner(env).prepare('DELETE FROM coe_bridge_phase_state WHERE job_id=? AND chunk_index=?')
+    .bind(clean(jobId),Math.max(0,Number(chunkIndex||0))).run();
+}
+
+async function requireBridgePhasePayload(env,jobId,chunkIndex,phase){
+  const saved=await loadBridgePhaseState(env,jobId,chunkIndex);
+  if(!saved||saved.phase!==phase) return null;
+  return saved.payload;
+}
+
+function normalizeBridgePhase(value){
+  const phase=clean(value).toUpperCase();
+  if([BRIDGE_PHASE_PREPARE,BRIDGE_PHASE_MASTER,BRIDGE_PHASE_DIRECTORY,BRIDGE_PHASE_FINALIZE].includes(phase)) return phase;
+  return BRIDGE_PHASE_PREPARE;
+}
+
+function bridgePhaseRedirect(requested,savedPhase){
+  const saved=clean(savedPhase).toUpperCase();
+  if(!saved) return '';
+  if(saved==='PREPARED'){
+    return requested===BRIDGE_PHASE_PREPARE?BRIDGE_PHASE_MASTER:'';
+  }
+  if(saved==='MASTER_DONE'){
+    return [BRIDGE_PHASE_PREPARE,BRIDGE_PHASE_MASTER].includes(requested)?BRIDGE_PHASE_DIRECTORY:'';
+  }
+  if(saved==='DIRECTORY_DONE'){
+    return requested!==BRIDGE_PHASE_FINALIZE?BRIDGE_PHASE_FINALIZE:'';
+  }
+  return '';
+}
+
+function retryableBridgePhase(message){
+  const error=new Error(message);
+  error.retryable=true;
+  return error;
+}
+
+function logBridgePhase(status,{jobId,chunkIndex,totalChunks,phase,sourceRows=0,elapsedMs,inserted,updated,skipped,directory_contacts}={}){
+  const payload={
+    event:'bridge_phase',
+    status,
+    job_id:jobId,
+    slice:Number(chunkIndex||0)+1,
+    total_slices:Number(totalChunks||0),
+    phase,
+    source_rows:Number(sourceRows||0)
+  };
+  if(Number.isFinite(Number(elapsedMs))) payload.elapsed_ms=Number(elapsedMs);
+  if(Number.isFinite(Number(inserted))) payload.inserted=Number(inserted);
+  if(Number.isFinite(Number(updated))) payload.updated=Number(updated);
+  if(Number.isFinite(Number(skipped))) payload.skipped=Number(skipped);
+  if(Number.isFinite(Number(directory_contacts))) payload.directory_contacts=Number(directory_contacts);
+  console.log(JSON.stringify(payload));
 }
 
 async function persistBridgeManifest(db,{jobId,rows,startRowId,maxRowId,sliceRows=BRIDGE_SLICE_ROWS,now=new Date()}={}){
@@ -448,8 +701,13 @@ async function deleteBridgeManifest(env,jobId){
   await db.prepare('DELETE FROM coe_bridge_run_manifest WHERE job_id=?').bind(id).run();
 }
 
-async function enqueueBridgeManifestChunk(env,message,chunkIndex){
-  await env.COE_CLEANER_PIPELINE.send({...message,type:'BRIDGE_MASTER_BATCH',chunkIndex:Math.max(0,Number(chunkIndex||0))});
+async function enqueueBridgeManifestChunk(env,message,chunkIndex,phase=BRIDGE_PHASE_PREPARE){
+  await env.COE_CLEANER_PIPELINE.send({
+    ...message,
+    type:'BRIDGE_MASTER_BATCH',
+    chunkIndex:Math.max(0,Number(chunkIndex||0)),
+    phase:normalizeBridgePhase(phase)
+  });
 }
 
 async function insertMasterWithRetryRecovery(db,{selected,record,email}={}){
