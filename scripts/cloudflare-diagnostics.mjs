@@ -123,7 +123,6 @@ export async function queryD1Analytics({ accountId, token, databaseId, startDate
             writeQueries
             rowsRead
             rowsWritten
-            queryBatchTimeMs
           }
           dimensions { date databaseId }
         }
