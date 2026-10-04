@@ -425,7 +425,7 @@ async function runBridgePreparePhase(message,env,{jobId,chunkIndex,startedAt}={}
 }
 
 async function runBridgeMasterPhase(message,env,{jobId,chunkIndex,startedAt,saved}={}){
-  const state=saved?.payload||await requireBridgePhasePayload(env,jobId,chunkIndex,'PREPARED');
+  const state=saved?.phase==='PREPARED'?saved.payload:await requireBridgePhasePayload(env,jobId,chunkIndex,'PREPARED');
   if(!state) throw retryableBridgePhase('Bridge MASTER phase is waiting for PREPARE state.');
   logBridgePhase('start',{jobId,chunkIndex,totalChunks:Number(state.totalChunks||message.totalChunks||0),phase:BRIDGE_PHASE_MASTER,sourceRows:Number(state.sourceRows||0)});
 
@@ -491,7 +491,7 @@ async function runBridgeMasterPhase(message,env,{jobId,chunkIndex,startedAt,save
 }
 
 async function runBridgeDirectoryPhase(message,env,{jobId,chunkIndex,startedAt,saved}={}){
-  const state=saved?.payload||await requireBridgePhasePayload(env,jobId,chunkIndex,'MASTER_DONE');
+  const state=saved?.phase==='MASTER_DONE'?saved.payload:await requireBridgePhasePayload(env,jobId,chunkIndex,'MASTER_DONE');
   if(!state) throw retryableBridgePhase('Bridge DIRECTORY phase is waiting for MASTER state.');
   logBridgePhase('start',{jobId,chunkIndex,totalChunks:Number(state.totalChunks||message.totalChunks||0),phase:BRIDGE_PHASE_DIRECTORY,sourceRows:Number(state.sourceRows||0)});
 
@@ -513,7 +513,7 @@ async function runBridgeDirectoryPhase(message,env,{jobId,chunkIndex,startedAt,s
 }
 
 async function runBridgeFinalizePhase(message,env,{jobId,chunkIndex,startedAt,saved,jobBefore}={}){
-  const state=saved?.payload||await requireBridgePhasePayload(env,jobId,chunkIndex,'DIRECTORY_DONE');
+  const state=saved?.phase==='DIRECTORY_DONE'?saved.payload:await requireBridgePhasePayload(env,jobId,chunkIndex,'DIRECTORY_DONE');
   if(!state) throw retryableBridgePhase('Bridge FINALIZE phase is waiting for DIRECTORY state.');
   logBridgePhase('start',{jobId,chunkIndex,totalChunks:Number(state.totalChunks||message.totalChunks||0),phase:BRIDGE_PHASE_FINALIZE,sourceRows:Number(state.sourceRows||0)});
 
@@ -699,6 +699,11 @@ async function deleteBridgeManifest(env,jobId){
   if(!id) return;
   await db.prepare('DELETE FROM coe_bridge_run_manifest_chunks WHERE job_id=?').bind(id).run();
   await db.prepare('DELETE FROM coe_bridge_run_manifest WHERE job_id=?').bind(id).run();
+  try{
+    await db.prepare('DELETE FROM coe_bridge_phase_state WHERE job_id=?').bind(id).run();
+  }catch(error){
+    if(!isMissingTable(error,'coe_bridge_phase_state')) throw error;
+  }
 }
 
 async function enqueueBridgeManifestChunk(env,message,chunkIndex,phase=BRIDGE_PHASE_PREPARE){
