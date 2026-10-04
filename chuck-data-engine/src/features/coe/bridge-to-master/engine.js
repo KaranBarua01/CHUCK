@@ -1,7 +1,7 @@
 import { normalizeContactEmail, splitAppearances } from '../data/contactIdentity.js';
 import { createCoeDataJob, reserveCoeWriteBudget, reserveCoeReadBudget, updateCoeDataJob, failCoeDataJob } from '../data/jobStore.js';
 import { sendCoeDataJobAuditDm } from '../data/auditDm.js';
-import { lookupDirectoryLeads, promoteDirectoryToMaster, addDirectoryLocationIds, emailDirectoryAvailable } from '../../../data/emailDirectory.js';
+import { promoteDirectoryToMasterBulk } from '../../../data/emailDirectory.js';
 
 const DAILY_SOURCE_LIMIT = 10000;
 const BRIDGE_SLICE_ROWS = 100;
@@ -36,25 +36,19 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOU
   if(dailyRemaining<=0) return emptyPreview({dailyUsed:daily.used,dailyRemaining:0,checkpointRowId:state.last_bridge_rowid});
 
   const requested=Math.min(DAILY_SOURCE_LIMIT,Math.max(1,Number(limit||DAILY_SOURCE_LIMIT)),dailyRemaining);
-  let startRowId=Number(state.last_bridge_rowid||0);
-  let cycleRestarted=false;
-  let rows=await selectBridgeRows(bridge,{afterRowId:startRowId,limit:requested});
-
-  if(!rows.length&&startRowId>0){
-    if(daily.used>0) return emptyPreview({dailyUsed:daily.used,dailyRemaining,checkpointRowId:startRowId});
-    startRowId=0;
-    cycleRestarted=true;
-    rows=await selectBridgeRows(bridge,{afterRowId:0,limit:requested});
+  const startRowId=0;
+  const cycleRestarted=false;
+  const rows=await selectBridgeRows(bridge,{afterRowId:0,limit:requested});
+  if(!rows.length){
+    return emptyPreview({dailyUsed:daily.used,dailyRemaining,checkpointRowId:state.last_bridge_rowid});
   }
 
   const grouped=consolidateBridgeRows(rows);
   const emails=grouped.map(item=>item.email);
-  await requireBridgeDirectory(env);
-  const directory=await lookupDirectoryLeads(env,emails);
   const [masters,columns,naMap]=await Promise.all([
-    loadMasterFromDirectory(env,directory),
+    loadMasterByEmails(env,emails),
     masterColumns(requireInj(env)),
-    loadNaMapFromDirectory(env,directory)
+    loadNaMapByEmails(env,emails)
   ]);
   const na=countNaMatchesFromMap(naMap);
 
@@ -97,7 +91,7 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOU
     naCallMatches:na.call,
     naQboMatches:na.qbo,
     estimatedWrites,
-    estimatedReads:rows.length+new Set([...directory.values()].map(value=>value.page)).size+masters.size+na.email+na.call+na.qbo+totalBatches+6,
+    estimatedReads:rows.length+(Math.ceil(Math.max(1,emails.length)/lookupChunk(env))*4)+masters.size+na.email+na.call+na.qbo+totalBatches+6,
     startRowId,
     maxRowId,
     checkpointRowId:Number(state.last_bridge_rowid||0),
@@ -140,12 +134,10 @@ export async function processBridgeMasterBatch(env,job={},options={}){
 
   const grouped=consolidateBridgeRows(rows);
   const emails=grouped.map(item=>item.email);
-  await requireBridgeDirectory(env);
-  const directory=await lookupDirectoryLeads(env,emails);
   const [masters,columns,naMap]=await Promise.all([
-    loadMasterFromDirectory(env,directory),
+    loadMasterByEmails(env,emails),
     masterColumns(masterDb),
-    loadNaMapFromDirectory(env,directory)
+    loadNaMapByEmails(env,emails)
   ]);
 
   let insertedRows=0;
@@ -207,10 +199,8 @@ export async function processBridgeMasterBatch(env,job={},options={}){
       if(inserted.inserted) insertedRows++;
       wasInserted=true;
 
-      // Persist the new CM location immediately while preserving any NA locations.
-      // If a later D1 call fails, a Queue retry will see this Master ID and will not
-      // attempt to insert the same lead again.
-      await addDirectoryLocationIds(env,email,'CM',[master.id]);
+      // Direct indexed Master lookup is now the retry authority. The packed
+      // directory is synchronized in one bulk compatibility pass below.
     }
 
     await reconcileUnusable(env,{
@@ -225,10 +215,12 @@ export async function processBridgeMasterBatch(env,job={},options={}){
     if(na.callIds.length) await deleteIds(masterDb,'Contact_NA_DB',na.callIds,'id');
     if(na.qboIds.length) await deleteIds(masterDb,'QBO_NA_DB',na.qboIds,'na_id');
 
-    if(wasInserted||na.emailIds.length||na.callIds.length||na.qboIds.length){
-      await promoteDirectoryToMaster(env,email,master.id);
-    }
   }
+
+  await promoteDirectoryToMasterBulk(env,grouped.map(group=>({
+    email:group.email,
+    masterId:Number(masters.get(group.email)?.id||0)
+  })));
 
   return{
     processedRows:rows.length,
@@ -382,12 +374,10 @@ async function runBridgePreparePhase(message,env,{jobId,chunkIndex,startedAt}={}
 
   const grouped=consolidateBridgeRows(chunk.rows);
   const emails=grouped.map(item=>item.email);
-  await requireBridgeDirectory(env);
-  const directory=await lookupDirectoryLeads(env,emails);
   const [masters,columns,naMap]=await Promise.all([
-    loadMasterFromDirectory(env,directory),
+    loadMasterByEmails(env,emails),
     masterColumns(requireInj(env)),
-    loadNaMapFromDirectory(env,directory)
+    loadNaMapByEmails(env,emails)
   ]);
 
   const items=grouped.map(group=>{
@@ -398,8 +388,7 @@ async function runBridgePreparePhase(message,env,{jobId,chunkIndex,startedAt}={}
       sourceRows:group.sourceRows,
       master:masters.get(group.email)||null,
       hadMaster:masters.has(group.email),
-      na,
-      needsDirectoryPromotion:!masters.has(group.email)||na.emailIds.length>0||na.callIds.length>0||na.qboIds.length>0
+      na
     };
   });
 
@@ -411,6 +400,7 @@ async function runBridgePreparePhase(message,env,{jobId,chunkIndex,startedAt}={}
     uniqueContacts:items.length,
     startRowId:Number(chunk.start_rowid||0),
     endRowId:Number(chunk.end_rowid||0),
+    bridgeIds:chunk.rows.map(row=>clean(row.bridge_id)).filter(Boolean),
     columns:[...columns],
     items,
     insertedRows:0,
@@ -495,16 +485,17 @@ async function runBridgeDirectoryPhase(message,env,{jobId,chunkIndex,startedAt,s
   if(!state) throw retryableBridgePhase('Bridge DIRECTORY phase is waiting for MASTER state.');
   logBridgePhase('start',{jobId,chunkIndex,totalChunks:Number(state.totalChunks||message.totalChunks||0),phase:BRIDGE_PHASE_DIRECTORY,sourceRows:Number(state.sourceRows||0)});
 
-  let touched=0;
-  for(const item of state.items||[]){
-    if(!item.needsDirectoryPromotion) continue;
+  const promotions=(state.items||[]).map(item=>{
     const masterId=Number(item?.master?.id||0);
     if(!masterId) throw permanent('Bridge DIRECTORY phase has no COE_MASTER ID for '+clean(item.email)+'.');
-    await promoteDirectoryToMaster(env,item.email,masterId);
-    touched++;
-  }
+    return{email:item.email,masterId};
+  });
+  const directoryResult=await promoteDirectoryToMasterBulk(env,promotions);
+  const touched=Number(directoryResult.contacts||0);
 
   state.directoryContacts=touched;
+  state.directoryWrites=Number(directoryResult.writes||0);
+  state.directoryPages=Number(directoryResult.pages||0);
   await saveBridgePhaseState(env,jobId,chunkIndex,'DIRECTORY_DONE',state);
   await enqueueBridgeManifestChunk(env,message,chunkIndex,BRIDGE_PHASE_FINALIZE);
 
@@ -537,6 +528,14 @@ async function runBridgeFinalizePhase(message,env,{jobId,chunkIndex,startedAt,sa
   const totalChunks=Number(state.totalChunks||message.totalChunks||0);
   const hasMore=completedBatches<totalChunks;
 
+  const bridgeIds=[...new Set((state.bridgeIds||[]).map(clean).filter(Boolean))];
+  if(bridgeIds.length!==Number(state.sourceRows||0)){
+    throw permanent('Bridge FINALIZE phase cannot safely delete source rows because the manifest bridge_id set is incomplete.');
+  }
+  await deleteBridgeIds(env,bridgeIds);
+
+  // Retained as a progress heartbeat for stale-job detection. Selection no longer
+  // depends on this cursor because successful Bridge rows are physically deleted.
   await updateSyncState(env,{lastBridgeRowId:Number(state.endRowId||0)});
 
   const patch={
@@ -782,6 +781,89 @@ function mergeListValues(current,incoming){
     changed=true;
   }
   return{value:values.join(', '),changed};
+}
+
+async function loadMasterByEmails(env,emails=[]){
+  const db=requireInj(env);
+  const normalized=[...new Set((emails||[]).map(normalizeContactEmail).filter(Boolean))];
+  const requested=new Set(normalized);
+  const map=new Map();
+
+  for(const chunk of chunks(normalized,lookupChunk(env))){
+    if(!chunk.length) continue;
+    const placeholders=chunk.map(()=>'?').join(',');
+    const out=await db.prepare('SELECT * FROM COE_MASTER WHERE LOWER(TRIM(email_id)) IN ('+placeholders+')')
+      .bind(...chunk).all();
+    for(const row of rowsOf(out)){
+      const email=normalizeContactEmail(row.email_id);
+      if(!requested.has(email)) continue;
+      if(map.has(email)&&Number(map.get(email)?.id||0)!==Number(row.id||0)){
+        throw permanent('COE_MASTER contains multiple rows for '+email+'. Bridge stopped before choosing an ambiguous Master record.');
+      }
+      map.set(email,row);
+    }
+  }
+  return map;
+}
+
+async function loadNaMapByEmails(env,emails=[]){
+  const db=requireInj(env);
+  const normalized=[...new Set((emails||[]).map(normalizeContactEmail).filter(Boolean))];
+  const map=new Map(normalized.map(email=>[email,emptyNa()]));
+
+  for(const chunk of chunks(normalized,lookupChunk(env))){
+    if(!chunk.length) continue;
+    const placeholders=chunk.map(()=>'?').join(',');
+
+    const [emailOut,callOut,qboOut]=await Promise.all([
+      db.prepare('SELECT id,"Email Address" AS email,"Email Delivery" AS status FROM Email_NA_DB WHERE LOWER(TRIM("Email Address")) IN ('+placeholders+') ORDER BY id')
+        .bind(...chunk).all(),
+      db.prepare('SELECT id,"Email Address" AS email,"Call Outcome" AS status FROM Contact_NA_DB WHERE LOWER(TRIM("Email Address")) IN ('+placeholders+') ORDER BY id')
+        .bind(...chunk).all(),
+      db.prepare('SELECT na_id,prospect_email FROM QBO_NA_DB WHERE LOWER(TRIM(prospect_email)) IN ('+placeholders+') ORDER BY na_id')
+        .bind(...chunk).all()
+    ]);
+
+    for(const row of rowsOf(emailOut)){
+      const email=normalizeContactEmail(row.email);
+      const item=map.get(email);
+      if(!item) continue;
+      const id=Number(row.id||0);
+      if(id>0) item.emailIds.push(id);
+      if(clean(row.status)) item.emailDelivery=clean(row.status);
+    }
+    for(const row of rowsOf(callOut)){
+      const email=normalizeContactEmail(row.email);
+      const item=map.get(email);
+      if(!item) continue;
+      const id=Number(row.id||0);
+      if(id>0) item.callIds.push(id);
+      if(clean(row.status)) item.callOutcome=clean(row.status);
+    }
+    for(const row of rowsOf(qboOut)){
+      const email=normalizeContactEmail(row.prospect_email);
+      const item=map.get(email);
+      if(!item) continue;
+      const id=Number(row.na_id||0);
+      if(id>0) item.qboIds.push(id);
+    }
+  }
+
+  for(const item of map.values()){
+    item.emailIds=[...new Set(item.emailIds)].sort((a,b)=>a-b);
+    item.callIds=[...new Set(item.callIds)].sort((a,b)=>a-b);
+    item.qboIds=[...new Set(item.qboIds)].sort((a,b)=>a-b);
+  }
+  return map;
+}
+
+async function deleteBridgeIds(env,ids=[]){
+  const db=requireCleaner(env);
+  const unique=[...new Set((ids||[]).map(clean).filter(Boolean))];
+  for(const chunk of chunks(unique,80)){
+    const placeholders=chunk.map(()=>'?').join(',');
+    await db.prepare('DELETE FROM bridge_contacts WHERE bridge_id IN ('+placeholders+')').bind(...chunk).run();
+  }
 }
 
 async function loadMasterFromDirectory(env,directory){
