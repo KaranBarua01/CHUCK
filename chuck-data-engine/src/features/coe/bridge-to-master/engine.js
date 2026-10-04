@@ -610,16 +610,10 @@ function normalizeBridgePhase(value){
 
 function bridgePhaseRedirect(requested,savedPhase){
   const saved=clean(savedPhase).toUpperCase();
-  if(!saved) return '';
-  if(saved==='PREPARED'){
-    return requested===BRIDGE_PHASE_PREPARE?BRIDGE_PHASE_MASTER:'';
-  }
-  if(saved==='MASTER_DONE'){
-    return [BRIDGE_PHASE_PREPARE,BRIDGE_PHASE_MASTER].includes(requested)?BRIDGE_PHASE_DIRECTORY:'';
-  }
-  if(saved==='DIRECTORY_DONE'){
-    return requested!==BRIDGE_PHASE_FINALIZE?BRIDGE_PHASE_FINALIZE:'';
-  }
+  if(!saved) return requested===BRIDGE_PHASE_PREPARE?'':BRIDGE_PHASE_PREPARE;
+  if(saved==='PREPARED') return requested===BRIDGE_PHASE_MASTER?'':BRIDGE_PHASE_MASTER;
+  if(saved==='MASTER_DONE') return requested===BRIDGE_PHASE_DIRECTORY?'':BRIDGE_PHASE_DIRECTORY;
+  if(saved==='DIRECTORY_DONE') return requested===BRIDGE_PHASE_FINALIZE?'':BRIDGE_PHASE_FINALIZE;
   return '';
 }
 
