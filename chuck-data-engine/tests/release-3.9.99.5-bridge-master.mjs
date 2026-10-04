@@ -83,6 +83,10 @@ m.exec(`
     hash_version INTEGER NOT NULL DEFAULT 1,updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY(page,overflow)
   );
+  CREATE INDEX idx_coe_master_email_norm ON COE_MASTER(LOWER(TRIM(email_id)));
+  CREATE INDEX idx_email_na_email_norm ON Email_NA_DB(LOWER(TRIM("Email Address")));
+  CREATE INDEX idx_contact_na_email_norm ON Contact_NA_DB(LOWER(TRIM("Email Address")));
+  CREATE INDEX idx_qbo_na_email_norm ON QBO_NA_DB(LOWER(TRIM(prospect_email)));
 `);
 
 const masterId=Number(m.prepare(`
@@ -103,7 +107,7 @@ const cleanerQueries=[];
 const queued=[];
 const env={
   COE_CLEANER_DB:wrap(b,{queries:cleanerQueries}),
-  CHUCK_DATA_DB:wrap(m,{rejectNormalizedScans:true,queries:injQueries}),
+  CHUCK_DATA_DB:wrap(m,{queries:injQueries}),
   COE_CLEANER_PIPELINE:{async send(message){queued.push(structuredClone(message));}},
   COE_UNUSABLE_CALL_OUTCOMES:''
 };
@@ -144,7 +148,8 @@ assert.equal(m.prepare(`SELECT COUNT(*) c FROM Contact_NA_DB WHERE "Email Addres
 assert.equal(b.prepare(`SELECT COUNT(*) c FROM bridge_contacts`).get().c,2);
 
 assert.ok(injQueries.some(q=>/UPDATE COE_MASTER SET .* WHERE id=\?/i.test(q)),'existing Master must update by primary key');
-assert.equal(injQueries.some(q=>/LOWER\s*\(\s*TRIM\s*\(/i.test(q)),false,'injcoedb Bridge path must not use normalized full-table scans');
+assert.ok(injQueries.some(q=>/SELECT \* FROM COE_MASTER WHERE LOWER\(TRIM\(email_id\)\) IN/i.test(q)),'Bridge must resolve Master contacts through the normalized email index');
+assert.ok(injQueries.some(q=>/Email_NA_DB WHERE LOWER\(TRIM\("Email Address"\)\) IN/i.test(q)),'Bridge must resolve Email_NA through the normalized email index');
 
 
 const beforeRecoveryCount=m.prepare(`SELECT COUNT(*) c FROM COE_MASTER WHERE email_id='jane@example.com'`).get().c;
@@ -158,8 +163,7 @@ assert.equal(retryRecovery.processedRows,2);
 assert.equal(m.prepare(`SELECT COUNT(*) c FROM COE_MASTER WHERE email_id='jane@example.com'`).get().c,beforeRecoveryCount,'retry recovery must not duplicate a partially inserted Master');
 const recoveredDirectory=await directory.lookupDirectoryLead(env,'jane@example.com');
 assert.deepEqual(recoveredDirectory.locations.CM,[Number(jane.id)],'retry recovery must restore the CM directory location');
-assert.ok(injQueries.some(q=>/SELECT \* FROM COE_MASTER WHERE email_id=\? LIMIT 1/i.test(q)),'rare insert retry recovery may use exact email equality');
-assert.equal(injQueries.some(q=>/LOWER\s*\(\s*TRIM\s*\(/i.test(q)),false,'retry recovery must still avoid normalized full-table scans');
+assert.ok(injQueries.some(q=>/SELECT \* FROM COE_MASTER WHERE LOWER\(TRIM\(email_id\)\) IN/i.test(q)),'retry must resolve the already-created Master through the indexed batch lookup');
 
 
 await engine.handleAuthorizedBridgeToMasterJob({
@@ -186,28 +190,32 @@ assert.equal(completedJob.completed_batches,1);
 assert.equal(completedJob.total_batches,1);
 assert.equal(b.prepare(`SELECT COUNT(*) c FROM coe_bridge_run_manifest WHERE job_id='manifest-job'`).get().c,0);
 assert.equal(b.prepare(`SELECT COUNT(*) c FROM coe_bridge_run_manifest_chunks WHERE job_id='manifest-job'`).get().c,0);
+assert.equal(b.prepare(`SELECT COUNT(*) c FROM bridge_contacts`).get().c,0,'successful queued Bridge rows must be permanently deleted');
 const bridgeSourceReads=cleanerQueries.filter(q=>/SELECT rowid AS bridge_rowid,\* FROM bridge_contacts/i.test(q));
 assert.equal(bridgeSourceReads.length,1,'Bridge source rows must be read once during preview and never reread during Apply');
 
 
+b.prepare(`INSERT INTO bridge_contacts VALUES
+  ('B3','W2','Gamma','Mfg','Gina','Ray','gina@example.com','Buyer','444','','','','gamma.com','CA','USA','PST','Bremer','TagC','Part','W2'),
+  ('B4','W2','Delta','Mfg','Dan','Ray','dan@example.com','Buyer','555','','','','delta.com','WA','USA','PST','Bremer','TagD','Part','W2')`).run();
 b.prepare(`UPDATE coe_bridge_master_sync_state SET last_bridge_rowid=0,updated_at='2020-01-01T00:00:00.000Z' WHERE state_key='bridge_to_coe_master'`).run();
 b.prepare(`INSERT INTO coe_data_jobs(job_id,command,requester_slack_id,total_rows,completed_batches,total_batches,status,created_at) VALUES('legacy-stale','BRIDGE_TO_COE_MASTER','U1',2,1,2,'PROCESSING','2020-01-01T00:00:00.000Z')`).run();
 const afterStale=await engine.previewBridgeToMaster(env,{limit:2,jobId:'post-stale'});
 const staleRow=b.prepare(`SELECT status,error_message FROM coe_data_jobs WHERE job_id='legacy-stale'`).get();
 assert.equal(staleRow.status,'FAILED');
 assert.match(staleRow.error_message,/STALE_BRIDGE_JOB/);
-assert.equal(b.prepare(`SELECT last_bridge_rowid FROM coe_bridge_master_sync_state WHERE state_key='bridge_to_coe_master'`).get().last_bridge_rowid,1,'legacy stale recovery must preserve completed source progress');
-assert.equal(afterStale.totalRows,1,'post-stale preview must start after the recovered completed legacy row');
+assert.equal(afterStale.totalRows,2,'permanent-delete staging always previews the oldest remaining Bridge rows instead of trusting the legacy cursor');
 
-const missingDirectoryDb=new DatabaseSync(':memory:');
-missingDirectoryDb.exec(`
+const missingIndexDb=new DatabaseSync(':memory:');
+missingIndexDb.exec(`
   CREATE TABLE COE_MASTER(id INTEGER PRIMARY KEY,email_id TEXT);
   CREATE TABLE Email_NA_DB(id INTEGER PRIMARY KEY,"Email Address" TEXT);
   CREATE TABLE Contact_NA_DB(id INTEGER PRIMARY KEY,"Email Address" TEXT);
+  CREATE TABLE QBO_NA_DB(na_id INTEGER PRIMARY KEY,prospect_email TEXT);
 `);
 await assert.rejects(
-  ()=>engine.previewBridgeToMaster({...env,CHUCK_DATA_DB:wrap(missingDirectoryDb)},{limit:1,jobId:'missing-directory',now:new Date('2099-01-01T00:00:00Z')}),
-  /requires email_directory_grid|Legacy .* fallback is disabled/i
+  ()=>engine.previewBridgeToMaster({...env,CHUCK_DATA_DB:wrap(missingIndexDb)},{limit:1,jobId:'missing-index',now:new Date('2099-01-01T00:00:00Z')}),
+  /indexed staging migration is missing required indexes/i
 );
 
-console.log('3.9.99.8 bridge-master four-phase manifest/slice/read-once PASS');
+console.log('3.9.99.10 bridge-master indexed staging/permanent-delete PASS');
