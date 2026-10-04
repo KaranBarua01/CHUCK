@@ -98,7 +98,7 @@ test('queryD1Analytics requests daily D1 usage fields without executing SQL', as
   assert.match(body.query, /rowsWritten/);
   assert.match(body.query, /readQueries/);
   assert.match(body.query, /writeQueries/);
-  assert.match(body.query, /queryBatchTimeMs/);
+  assert.doesNotMatch(body.query, /queryBatchTimeMs/);
   assert.doesNotMatch(body.query, /d1StorageAdaptiveGroups/);
   assert.equal(body.variables.databaseId, 'db-id');
 });
