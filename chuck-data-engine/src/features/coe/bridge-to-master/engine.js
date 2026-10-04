@@ -725,9 +725,9 @@ async function insertMasterWithRetryRecovery(db,{selected,record,email}={}){
     if(!isUniqueConstraint(error)) throw error;
 
     // Retry-recovery only: a previous attempt may have committed the INSERT and
-    // then lost the network before the packed directory was updated. Exact
-    // equality avoids LOWER/TRIM scans and is never used on the normal path.
-    const existing=await db.prepare('SELECT * FROM COE_MASTER WHERE email_id=? LIMIT 1').bind(email).first();
+    // then lost the network before the directory was updated. Resolve through
+    // the same normalized identity enforced by ux_coe_master_email_norm.
+    const existing=await db.prepare('SELECT * FROM COE_MASTER WHERE LOWER(TRIM(email_id))=? LIMIT 1').bind(email).first();
     if(!existing||normalizeContactEmail(existing.email_id)!==email) throw error;
     const masterId=Number(existing.id||0);
     if(!masterId) throw error;
@@ -792,6 +792,7 @@ async function assertBridgeLookupIndexes(env){
   const db=requireInj(env);
   const expected=[
     'idx_coe_master_email_norm',
+    'ux_coe_master_email_norm',
     'idx_email_na_email_norm',
     'idx_contact_na_email_norm',
     'idx_qbo_na_email_norm'
@@ -802,7 +803,11 @@ async function assertBridgeLookupIndexes(env){
   const found=new Set(rowsOf(out).map(row=>clean(row.name)));
   const missing=expected.filter(name=>!found.has(name));
   if(missing.length){
-    throw permanent('Bridge indexed staging migration is missing required indexes: '+missing.join(', ')+'. Apply migrations/3.9.99.10-bridge-indexed-staging.sql before running Bridge_To_COE_Master.');
+    throw permanent('Bridge Master schema is missing required indexes: '+missing.join(', ')+'. The normalized-email unique index is mandatory before running Bridge_To_COE_Master.');
+  }
+  const columns=await masterColumns(db);
+  if(!columns.has('appearances')){
+    throw permanent('Bridge Master schema is missing the COE_MASTER.appearances column. Apply the Master appearance migration before running Bridge_To_COE_Master.');
   }
   return true;
 }
