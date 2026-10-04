@@ -102,6 +102,7 @@ export function buildBridgeRecord({ workbookName, rowNumber, headers, row } = {}
   const sourceRowNumber = Math.max(2, Number(rowNumber || 2));
   const lookup = headerLookup(headers);
   const get = header => clean(row?.[lookup.get(normalizeHeader(header))] ?? "");
+  const tags = get(COLUMN_MAP.tags);
 
   return {
     bridge_id: buildBridgeId(sourceName, sourceRowNumber),
@@ -121,9 +122,9 @@ export function buildBridgeRecord({ workbookName, rowNumber, headers, row } = {}
     country: get(COLUMN_MAP.country),
     time_zone: get(COLUMN_MAP.time_zone),
     client: get(COLUMN_MAP.client),
-    tags: get(COLUMN_MAP.tags),
+    tags,
     product: get(COLUMN_MAP.product),
-    appearances: sourceName
+    appearances: tags || sourceName
   };
 }
 
@@ -669,7 +670,10 @@ function mergeAppearances(rows = []) {
   const seen = new Set();
   const ordered = [];
   for (const row of rows) {
-    const candidates = [clean(row?.appearances), clean(row?.workbook_name)].filter(Boolean);
+    const existingAppearances = clean(row?.appearances);
+    const tags = clean(row?.tags);
+    const workbookName = clean(row?.workbook_name);
+    const candidates = [existingAppearances, tags || (!existingAppearances ? workbookName : "")].filter(Boolean);
     for (const candidate of candidates) {
       for (const part of candidate.split(",")) {
         const appearance = clean(part);
