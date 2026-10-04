@@ -221,6 +221,139 @@ export async function promoteDirectoryToMaster(env, email, masterId) {
   return setDirectoryLocations(env, email, { CM: [masterId] });
 }
 
+export async function promoteDirectoryToMasterBulk(env, items = []) {
+  const db = requireDb(env);
+  const byEmail = new Map();
+
+  for (const item of items || []) {
+    const email = normalizeDirectoryEmail(item?.email);
+    const masterId = Number.parseInt(String(item?.masterId ?? ""), 10);
+    if (!email || !Number.isFinite(masterId) || masterId <= 0) continue;
+    const previous = byEmail.get(email);
+    if (previous && previous !== masterId) {
+      throw new Error(`Conflicting COE_MASTER IDs supplied for ${email}.`);
+    }
+    byEmail.set(email, masterId);
+  }
+
+  if (!byEmail.size) {
+    return { contacts: 0, pages: 0, writes: 0, changed: false };
+  }
+
+  const routes = await Promise.all([...byEmail].map(async ([email, masterId]) => ({
+    ...(await routeDirectoryEmail(email)),
+    masterId
+  })));
+
+  const byPage = new Map();
+  for (const route of routes) {
+    if (!byPage.has(route.page)) byPage.set(route.page, []);
+    byPage.get(route.page).push(route);
+  }
+
+  const statements = [];
+
+  for (const [page, pageRoutes] of byPage) {
+    const columns = [...new Set(pageRoutes.map(route => route.column))].sort();
+    const sql = `SELECT overflow,${columns.map(quoteIdentifier).join(",")} FROM ${DIRECTORY_TABLE} WHERE page=? ORDER BY overflow`;
+
+    let result;
+    try {
+      result = await db.prepare(sql).bind(page).all();
+    } catch (error) {
+      if (missingTable(error, DIRECTORY_TABLE)) {
+        throw new Error("email_directory_grid is not available.");
+      }
+      throw error;
+    }
+
+    const rows = rowsOf(result);
+    const existingOverflows = new Set(rows.map(row => Number(row.overflow || 0)));
+    const existingByOverflow = new Map(rows.map(row => [Number(row.overflow || 0), row]));
+    const plans = [];
+    let requiredMaxOverflow = Math.max(0, ...existingOverflows);
+
+    for (const column of columns) {
+      const columnRoutes = pageRoutes.filter(route => route.column === column);
+      const replaceHashes = new Set(columnRoutes.map(route => route.hashKey));
+      const allEntries = [];
+
+      for (const row of rows) {
+        for (const entry of parseDirectoryCell(row?.[column])) {
+          if (!replaceHashes.has(entry.hashKey)) allEntries.push(entry);
+        }
+      }
+
+      for (const route of columnRoutes) {
+        allEntries.push({ hashKey: route.hashKey, code: "CM", ids: [route.masterId] });
+      }
+
+      allEntries.sort((a, b) =>
+        a.hashKey.localeCompare(b.hashKey) || a.code.localeCompare(b.code)
+      );
+
+      const cellChunks = [];
+      for (let index = 0; index < allEntries.length; index += CELL_CAPACITY) {
+        cellChunks.push(allEntries.slice(index, index + CELL_CAPACITY));
+      }
+      if (!cellChunks.length) cellChunks.push([]);
+
+      const existingMax = rows.length
+        ? Math.max(...rows.map(row => Number(row.overflow || 0)))
+        : 0;
+      const columnMax = Math.max(existingMax, cellChunks.length - 1, 0);
+      requiredMaxOverflow = Math.max(requiredMaxOverflow, columnMax);
+
+      plans.push({ column, cellChunks, columnMax });
+    }
+
+    for (let overflow = 0; overflow <= requiredMaxOverflow; overflow++) {
+      if (existingOverflows.has(overflow)) continue;
+      statements.push(
+        db.prepare(
+          `INSERT INTO ${DIRECTORY_TABLE}(page,overflow,hash_version) VALUES(?,?,?) ON CONFLICT(page,overflow) DO NOTHING`
+        ).bind(page, overflow, HASH_VERSION)
+      );
+      existingOverflows.add(overflow);
+    }
+
+    for (const plan of plans) {
+      const quoted = quoteIdentifier(plan.column);
+      for (let overflow = 0; overflow <= plan.columnMax; overflow++) {
+        const nextEntries = plan.cellChunks[overflow] || [];
+        const nextCell = nextEntries.length
+          ? nextEntries.map(entry => serializeDirectoryEntry(entry.hashKey, entry.code, entry.ids)).join(";")
+          : null;
+        const previousCell = String(existingByOverflow.get(overflow)?.[plan.column] ?? "") || null;
+        if ((previousCell || null) === (nextCell || null)) continue;
+
+        statements.push(
+          db.prepare(
+            `UPDATE ${DIRECTORY_TABLE} SET ${quoted}=?,updated_at=CURRENT_TIMESTAMP WHERE page=? AND overflow=?`
+          ).bind(nextCell, page, overflow)
+        );
+      }
+    }
+  }
+
+  if (statements.length) {
+    if (typeof db.batch === "function") {
+      for (let index = 0; index < statements.length; index += 80) {
+        await db.batch(statements.slice(index, index + 80));
+      }
+    } else {
+      for (const statement of statements) await statement.run();
+    }
+  }
+
+  return {
+    contacts: routes.length,
+    pages: byPage.size,
+    writes: statements.length,
+    changed: statements.length > 0
+  };
+}
+
 async function mutateDirectoryLocations(env, email, mutator) {
   const db = requireDb(env);
   const route = await routeDirectoryEmail(email);
