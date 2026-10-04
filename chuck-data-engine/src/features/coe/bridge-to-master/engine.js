@@ -29,6 +29,7 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOU
   const bridge=requireCleaner(env);
   await ensureBridgeManifestTables(bridge);
   await ensureSyncStateTable(bridge);
+  await assertBridgeLookupIndexes(env);
   await assertNoActiveBridgeMasterJob(env);
   const state=await getSyncState(env);
   const daily=await getDailyBridgeUsage(env,now);
@@ -108,6 +109,7 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOU
 
 export async function processBridgeMasterBatch(env,job={},options={}){
   const masterDb=requireInj(env);
+  await assertBridgeLookupIndexes(env);
   const suppliedRows=Array.isArray(options.rows)?options.rows:null;
   let rows=suppliedRows;
   let lastRowId=Number(job.afterRowId??job.startRowId??options.afterRowId??0);
@@ -372,6 +374,7 @@ async function runBridgePreparePhase(message,env,{jobId,chunkIndex,startedAt}={}
 
   logBridgePhase('start',{jobId,chunkIndex,totalChunks:Number(chunk.total_chunks||message.totalChunks||0),phase:BRIDGE_PHASE_PREPARE,sourceRows:chunk.rows.length});
 
+  await assertBridgeLookupIndexes(env);
   const grouped=consolidateBridgeRows(chunk.rows);
   const emails=grouped.map(item=>item.email);
   const [masters,columns,naMap]=await Promise.all([
@@ -783,6 +786,25 @@ function mergeListValues(current,incoming){
   return{value:values.join(', '),changed};
 }
 
+async function assertBridgeLookupIndexes(env){
+  const db=requireInj(env);
+  const expected=[
+    'idx_coe_master_email_norm',
+    'idx_email_na_email_norm',
+    'idx_contact_na_email_norm',
+    'idx_qbo_na_email_norm'
+  ];
+  const placeholders=expected.map(()=>'?').join(',');
+  const out=await db.prepare("SELECT name FROM sqlite_schema WHERE type='index' AND name IN ("+placeholders+")")
+    .bind(...expected).all();
+  const found=new Set(rowsOf(out).map(row=>clean(row.name)));
+  const missing=expected.filter(name=>!found.has(name));
+  if(missing.length){
+    throw permanent('Bridge indexed staging migration is missing required indexes: '+missing.join(', ')+'. Apply migrations/3.9.99.10-bridge-indexed-staging.sql before running Bridge_To_COE_Master.');
+  }
+  return true;
+}
+
 async function loadMasterByEmails(env,emails=[]){
   const db=requireInj(env);
   const normalized=[...new Set((emails||[]).map(normalizeContactEmail).filter(Boolean))];
@@ -1017,11 +1039,6 @@ async function deleteIds(db,table,ids,idColumn='id'){
     const placeholders=chunk.map(()=>'?').join(',');
     await db.prepare('DELETE FROM '+table+' WHERE '+idColumn+' IN ('+placeholders+')').bind(...chunk).run();
   }
-}
-
-async function requireBridgeDirectory(env){
-  if(await emailDirectoryAvailable(env)) return true;
-  throw permanent('Bridge_To_COE_Master requires email_directory_grid. Legacy COE_MASTER/NA email-scan fallback is disabled to protect D1 row reads.');
 }
 
 async function getSyncState(env){
