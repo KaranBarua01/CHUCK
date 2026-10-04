@@ -28,6 +28,22 @@ function wrap(sql,{rejectNormalizedScans=false,queries=null}={}){
 
 const engine=await import('../src/features/coe/bridge-to-master/engine.js');
 const directory=await import('../src/data/emailDirectory.js');
+const d1Pipeline=await import('../src/data/db/cleaner/d1Pipeline.js');
+
+const appearanceRecord=d1Pipeline.buildBridgeRecord({
+  workbookName:'Rich_Source_2026_October_1.csv',
+  rowNumber:2,
+  headers:['Email ID','Tags'],
+  row:['appearance@example.com','Rich Source_2026_October_1_Manufacturing Intelligence']
+});
+assert.equal(appearanceRecord.appearances,'Rich Source_2026_October_1_Manufacturing Intelligence','Bridge appearances must use the richer Tags value instead of the physical workbook filename');
+const appearanceFallback=d1Pipeline.buildBridgeRecord({
+  workbookName:'Fallback_Source.csv',
+  rowNumber:2,
+  headers:['Email ID','Tags'],
+  row:['fallback@example.com','']
+});
+assert.equal(appearanceFallback.appearances,'Fallback_Source.csv','workbook name remains the fallback when Tags is blank');
 
 assert.deepEqual(engine.buildBridgeBatches(2450,1000),[...Array(24).fill(100),50]);
 assert.deepEqual(engine.buildBridgeBatches(10000,1000),Array(100).fill(100));
@@ -218,4 +234,37 @@ await assert.rejects(
   /indexed staging migration is missing required indexes/i
 );
 
-console.log('3.9.99.10 bridge-master indexed staging/permanent-delete PASS');
+const missingUniqueDb=new DatabaseSync(':memory:');
+missingUniqueDb.exec(`
+  CREATE TABLE COE_MASTER(id INTEGER PRIMARY KEY,email_id TEXT,appearances TEXT);
+  CREATE TABLE Email_NA_DB(id INTEGER PRIMARY KEY,"Email Address" TEXT);
+  CREATE TABLE Contact_NA_DB(id INTEGER PRIMARY KEY,"Email Address" TEXT);
+  CREATE TABLE QBO_NA_DB(na_id INTEGER PRIMARY KEY,prospect_email TEXT);
+  CREATE INDEX idx_coe_master_email_norm ON COE_MASTER(LOWER(TRIM(email_id)));
+  CREATE INDEX idx_email_na_email_norm ON Email_NA_DB(LOWER(TRIM("Email Address")));
+  CREATE INDEX idx_contact_na_email_norm ON Contact_NA_DB(LOWER(TRIM("Email Address")));
+  CREATE INDEX idx_qbo_na_email_norm ON QBO_NA_DB(LOWER(TRIM(prospect_email)));
+`);
+await assert.rejects(
+  ()=>engine.previewBridgeToMaster({...env,CHUCK_DATA_DB:wrap(missingUniqueDb)},{limit:1,jobId:'missing-unique',now:new Date('2099-01-02T00:00:00Z')}),
+  /ux_coe_master_email_norm|unique normalized email/i
+);
+
+const missingAppearanceDb=new DatabaseSync(':memory:');
+missingAppearanceDb.exec(`
+  CREATE TABLE COE_MASTER(id INTEGER PRIMARY KEY,email_id TEXT);
+  CREATE TABLE Email_NA_DB(id INTEGER PRIMARY KEY,"Email Address" TEXT);
+  CREATE TABLE Contact_NA_DB(id INTEGER PRIMARY KEY,"Email Address" TEXT);
+  CREATE TABLE QBO_NA_DB(na_id INTEGER PRIMARY KEY,prospect_email TEXT);
+  CREATE INDEX idx_coe_master_email_norm ON COE_MASTER(LOWER(TRIM(email_id)));
+  CREATE UNIQUE INDEX ux_coe_master_email_norm ON COE_MASTER(LOWER(TRIM(email_id))) WHERE email_id IS NOT NULL AND TRIM(email_id)<>'';
+  CREATE INDEX idx_email_na_email_norm ON Email_NA_DB(LOWER(TRIM("Email Address")));
+  CREATE INDEX idx_contact_na_email_norm ON Contact_NA_DB(LOWER(TRIM("Email Address")));
+  CREATE INDEX idx_qbo_na_email_norm ON QBO_NA_DB(LOWER(TRIM(prospect_email)));
+`);
+await assert.rejects(
+  ()=>engine.previewBridgeToMaster({...env,CHUCK_DATA_DB:wrap(missingAppearanceDb)},{limit:1,jobId:'missing-appearance',now:new Date('2099-01-03T00:00:00Z')}),
+  /COE_MASTER\.appearances|appearances column/i
+);
+
+console.log('3.9.99.11 bridge-master appearance invariant PASS');
