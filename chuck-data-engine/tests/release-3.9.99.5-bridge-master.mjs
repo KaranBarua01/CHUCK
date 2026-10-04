@@ -172,7 +172,14 @@ await engine.handleAuthorizedBridgeToMasterJob({
 assert.equal(queued.length,1);
 assert.equal(queued[0].type,'BRIDGE_MASTER_BATCH');
 assert.equal(queued[0].chunkIndex,0);
-await engine.handleBridgeMasterBatchMessage(queued.shift(),env);
+assert.equal(queued[0].phase,undefined);
+const observedPhases=[];
+while(queued.length){
+  const message=queued.shift();
+  observedPhases.push(String(message.phase||'PREPARE'));
+  await engine.handleBridgeMasterBatchMessage(message,env);
+}
+assert.deepEqual(observedPhases,['PREPARE','MASTER','DIRECTORY','FINALIZE']);
 const completedJob=b.prepare(`SELECT status,completed_batches,total_batches FROM coe_data_jobs WHERE job_id='manifest-job'`).get();
 assert.equal(completedJob.status,'COMPLETED');
 assert.equal(completedJob.completed_batches,1);
@@ -203,4 +210,4 @@ await assert.rejects(
   /requires email_directory_grid|Legacy .* fallback is disabled/i
 );
 
-console.log('3.9.99.8 bridge-master manifest/slice/read-once PASS');
+console.log('3.9.99.8 bridge-master four-phase manifest/slice/read-once PASS');
