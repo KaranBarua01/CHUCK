@@ -93,6 +93,32 @@ const removal = await import('../src/data/removalGrid.js');
   const db = wrap(sql);
   const env = { CHUCK_DATA_DB: db };
 
+  const result = await directory.promoteDirectoryToMasterBulk(env, [
+    { email: 'bulk-a@example.com', masterId: 301 },
+    { email: 'bulk-b@example.com', masterId: 302 },
+    { email: 'bulk-c@example.com', masterId: 303 }
+  ]);
+
+  assert.equal(result.contacts, 3);
+  assert.ok(result.pages >= 1);
+  assert.ok(result.writes >= 1);
+
+  for (const [email, masterId] of [
+    ['bulk-a@example.com', 301],
+    ['bulk-b@example.com', 302],
+    ['bulk-c@example.com', 303]
+  ]) {
+    const found = await directory.lookupDirectoryLead(env, email);
+    assert.deepEqual(found.locations, { CM: [masterId], CND: [], END: [], QND: [] });
+  }
+}
+
+{
+  const sql = new DatabaseSync(':memory:');
+  sql.exec(directorySchema());
+  const db = wrap(sql);
+  const env = { CHUCK_DATA_DB: db };
+
   const target = await directory.routeDirectoryEmail('overflow@example.com');
   const entries = [];
   for (let i = 1; i <= 128; i++) {
