@@ -79,8 +79,8 @@ b.exec(`
   );
   INSERT INTO coe_bridge_master_sync_state VALUES('bridge_to_coe_master',0,CURRENT_TIMESTAMP);
   INSERT INTO bridge_contacts VALUES
-    ('B1','W1','Acme','Mfg','John','Doe','john@example.com','New Title','222','','','','acme.com','IL','USA','CST','Bremer','NewTag','Widget','[""NewTag""]'),
-    ('B2','W1','Beta','Mfg','Jane','Doe','jane@example.com','Buyer','333','','','','beta.com','TX','USA','CST','Bremer','TagB','Part','[""TagB""]');
+    ('B1','W1','Acme','Mfg','John','Doe','john@example.com','New Title','222','','','','acme.com','IL','USA','CST','Bremer','NewTag','Widget','["NewTag"]'),
+    ('B2','W1','Beta','Mfg','Jane','Doe','jane@example.com','Buyer','333','','','','beta.com','TX','USA','CST','Bremer','TagB','Part','["TagB"]');
 `);
 
 const h=Array.from({length:64},(_,i)=>`"H${String(i).padStart(2,'0')}" TEXT`).join(',');
@@ -117,7 +117,7 @@ m.exec(`
 
 const masterId=Number(m.prepare(`
   INSERT INTO COE_MASTER(company_name,email_id,job_title,contact_phone,tags,appearances)
-  VALUES('Acme','john@example.com','Original Title','111','OldTag','[""OldTag""]')
+  VALUES('Acme','john@example.com','Original Title','111','OldTag','["OldTag"]')
 `).run().lastInsertRowid);
 const emailNaId=Number(m.prepare(`
   INSERT INTO Email_NA_DB("Contact Name","Email Address","Email Delivery")
@@ -224,8 +224,8 @@ assert.equal(bridgeSourceReads.length,1,'Bridge source rows must be read once du
 
 
 b.prepare(`INSERT INTO bridge_contacts VALUES
-  ('B3','W2','Gamma','Mfg','Gina','Ray','gina@example.com','Buyer','444','','','','gamma.com','CA','USA','PST','Bremer','TagC','Part','[""TagC""]'),
-  ('B4','W2','Delta','Mfg','Dan','Ray','dan@example.com','Buyer','555','','','','delta.com','WA','USA','PST','Bremer','TagD','Part','[""TagD""]')`).run();
+  ('B3','W2','Gamma','Mfg','Gina','Ray','gina@example.com','Buyer','444','','','','gamma.com','CA','USA','PST','Bremer','TagC','Part','["TagC"]'),
+  ('B4','W2','Delta','Mfg','Dan','Ray','dan@example.com','Buyer','555','','','','delta.com','WA','USA','PST','Bremer','TagD','Part','["TagD"]')`).run();
 b.prepare(`UPDATE coe_bridge_master_sync_state SET last_bridge_rowid=0,updated_at='2020-01-01T00:00:00.000Z' WHERE state_key='bridge_to_coe_master'`).run();
 b.prepare(`INSERT INTO coe_data_jobs(job_id,command,requester_slack_id,total_rows,completed_batches,total_batches,status,created_at) VALUES('legacy-stale','BRIDGE_TO_COE_MASTER','U1',2,1,2,'PROCESSING','2020-01-01T00:00:00.000Z')`).run();
 const afterStale=await engine.previewBridgeToMaster(env,{limit:2,jobId:'post-stale'});
