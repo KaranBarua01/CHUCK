@@ -172,8 +172,8 @@ assert.equal(result.processedRows,2);
 const john=m.prepare(`SELECT * FROM COE_MASTER WHERE email_id='john@example.com'`).get();
 assert.equal(john.job_title,'Original Title');
 assert.equal(john.contact_phone,'111');
-assert.equal(john.tags,'OldTag, NewTag');
-assert.equal(john.appearances,'OldTag, NewTag');
+assert.equal(john.tags,'OldTag; NewTag');
+assert.equal(john.appearances,'OldTag; NewTag');
 
 const jane=m.prepare(`SELECT * FROM COE_MASTER WHERE email_id='jane@example.com'`).get();
 assert.equal(jane.email_delivery,'Hard Bounce');
