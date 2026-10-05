@@ -785,7 +785,7 @@ function mergeListValues(current,incoming){
     values.push(value);
     changed=true;
   }
-  return{value:values.join(', '),changed};
+  return{value:values.join('; '),changed};
 }
 
 async function assertBridgeLookupIndexes(env){
