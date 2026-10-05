@@ -32,11 +32,12 @@ export async function applyEmailOutreachBatch(env,rows=[],mapping={}){
   const emails=uniqueEmails(rows,mapping.email);
   const directoryEnabled=await emailDirectoryAvailable(env);
   const removalEnabled=await removalGridAvailable(env);
+  if(!removalEnabled) throw new Error('cleaner_removal_grid is required for Outreach_Update removal-state tracking.');
   const directory=directoryEnabled
     ? await lookupDirectoryLeads(env,emails)
     : new Map(emails.map(email=>[email,{locations:{CM:[],CND:[],END:[],QND:[]}}]));
   const master=directoryEnabled?await loadMasterFromDirectory(env,directory):await loadMaster(env,emails);
-  let updatedRows=0,unchangedRows=0,unmatchedRows=0,invalidRows=0,unusableWrites=0,directoryWrites=0,removalGridWrites=0;
+  let updatedRows=0,unchangedRows=0,unmatchedRows=0,invalidRows=0,directoryWrites=0,removalGridWrites=0;
 
   for(const row of rows){
     const email=normalizeContactEmail(row?.[mapping.email]);
@@ -69,18 +70,13 @@ export async function applyEmailOutreachBatch(env,rows=[],mapping={}){
     }
 
     const hardBounce=isHardBounce(status);
-    if(hardBounce) unusableWrites+=await setUndelivered(env,{email,contactName,phone,ext,status});
-    else unusableWrites+=await clearUndelivered(env,email);
-
-    if(removalEnabled){
-      const removal=await setUndeliveredRemovalState(env,email,{
-        undelivered:hardBounce
-      });
-      removalGridWrites+=Number(removal?.writes||0);
-    }
+    const removal=await setUndeliveredRemovalState(env,email,{
+      undelivered:hardBounce
+    });
+    removalGridWrites+=Number(removal?.writes||0);
   }
 
-  return{updatedRows,unchangedRows,unmatchedRows,invalidRows,unusableWrites,directoryWrites,removalGridWrites,processedRows:rows.length};
+  return{updatedRows,unchangedRows,unmatchedRows,invalidRows,unusableWrites:0,directoryWrites,removalGridWrites,processedRows:rows.length};
 }
 
 export async function applyCallOutreachBatch(env,rows=[],mapping={}){
@@ -93,7 +89,7 @@ export async function applyCallOutreachBatch(env,rows=[],mapping={}){
   const master=directoryEnabled?await loadMasterFromDirectory(env,directory):await loadMaster(env,emails);
 
   let updatedRows=0,unchangedRows=0,unmatchedRows=0,invalidRows=0;
-  let unusableWrites=0,directoryWrites=0,removalGridWrites=0;
+  let directoryWrites=0,removalGridWrites=0;
   let unusableRows=0,usableRows=0;
 
   for(const row of rows){
@@ -130,49 +126,39 @@ export async function applyCallOutreachBatch(env,rows=[],mapping={}){
     }
 
     const unusable=isUnusableCallOutcome(status);
-    if(unusable){
-      unusableRows++;
-      unusableWrites+=await setWrongNumber(env,{email,contactName,phone,ext,status});
-    }else{
-      usableRows++;
-      unusableWrites+=await clearWrongNumber(env,email,phone);
-    }
+    if(unusable) unusableRows++;
+    else usableRows++;
 
-    if(removalEnabled){
-      const removal=await setUnusableRemovalState(env,email,{unusable});
-      removalGridWrites+=Number(removal?.writes||0);
-    }
+    const removal=await setUnusableRemovalState(env,email,{unusable});
+    removalGridWrites+=Number(removal?.writes||0);
   }
 
   return{
     updatedRows,unchangedRows,unmatchedRows,invalidRows,
-    unusableWrites,directoryWrites,removalGridWrites,
+    unusableWrites:0,directoryWrites,removalGridWrites,
     unusableRows,usableRows,processedRows:rows.length
   };
 }
 
-export async function reconcileUnusableForMaster(env,{email,emailDelivery,callOutcome,bridgeRow={}}={}){
+export async function reconcileUnusableForMaster(env,{email,emailDelivery,callOutcome}={}){
   const normalizedEmail=normalizeContactEmail(email);
   if(!normalizedEmail)return{emailWrites:0,callWrites:0};
-  const contactName=[clean(bridgeRow.first_name),clean(bridgeRow.last_name)].filter(Boolean).join(' ');
-  const phone=clean(bridgeRow.contact_phone);
-  const ext=clean(bridgeRow.extension);
+  if(!clean(emailDelivery)&&!clean(callOutcome))return{emailWrites:0,callWrites:0};
+  if(!(await removalGridAvailable(env))){
+    throw new Error('cleaner_removal_grid is required for Bridge removal-state reconciliation.');
+  }
+
   let emailWrites=0,callWrites=0;
   if(clean(emailDelivery)){
-    emailWrites=isHardBounce(emailDelivery)
-      ? await setUndelivered(env,{email:normalizedEmail,contactName,phone,ext,status:emailDelivery})
-      : await clearUndelivered(env,normalizedEmail);
+    const removal=await setUndeliveredRemovalState(env,normalizedEmail,{
+      undelivered:isHardBounce(emailDelivery)
+    });
+    emailWrites+=Number(removal?.writes||0);
   }
   if(clean(callOutcome)){
     const unusable=isUnusableCallOutcome(callOutcome);
-    callWrites=unusable
-      ? await setWrongNumber(env,{email:normalizedEmail,contactName,phone,ext,status:callOutcome})
-      : await clearWrongNumber(env,normalizedEmail,phone);
-
-    if(await removalGridAvailable(env)){
-      const removal=await setUnusableRemovalState(env,normalizedEmail,{unusable});
-      callWrites+=Number(removal?.writes||0);
-    }
+    const removal=await setUnusableRemovalState(env,normalizedEmail,{unusable});
+    callWrites+=Number(removal?.writes||0);
   }
   return{emailWrites,callWrites};
 }
@@ -191,52 +177,6 @@ export async function handleOutreachBatchMessage(message,env){
 async function getJob(env,id){return env.COE_CLEANER_DB.prepare(`SELECT * FROM coe_data_jobs WHERE job_id=?`).bind(id).first();}
 async function loadMasterFromDirectory(env,directory){const db=requireInj(env),out=new Map(),ids=[];for(const location of directory.values())ids.push(...(location?.locations?.CM||[]));const unique=[...new Set(ids)];const byId=new Map();for(const chunk of chunks(unique,80)){if(!chunk.length)continue;const r=await db.prepare(`SELECT id,email_id,email_delivery,call_outcome FROM COE_MASTER WHERE id IN (${chunk.map(()=>'?').join(',')})`).bind(...chunk).all();for(const row of rowsOf(r))byId.set(Number(row.id),row);}for(const [email,location] of directory){for(const id of location?.locations?.CM||[]){const row=byId.get(Number(id));if(row&&normalizeContactEmail(row.email_id)===email){out.set(email,row);break;}}}return out;}
 async function loadMaster(env,emails){const db=requireInj(env),out=new Map();for(const chunk of chunks(emails,80)){if(!chunk.length)continue;const r=await db.prepare(`SELECT id,email_id,email_delivery,call_outcome FROM COE_MASTER WHERE LOWER(TRIM(email_id)) IN (${chunk.map(()=>'?').join(',')})`).bind(...chunk).all();for(const row of rowsOf(r)){const e=normalizeContactEmail(row.email_id);if(e&&!out.has(e))out.set(e,row);}}return out;}
-async function setUndelivered(env,{email,contactName,phone,ext,status}){
-  const db=requireCleaner(env);
-  const found=await db.prepare(`SELECT "Contact Name" AS contact_name,"Contact Phone" AS contact_phone,"Extension" AS extension,"Email Delivery" AS email_delivery FROM Unusable_Contacts WHERE LOWER(TRIM("Email Address"))=? LIMIT 1`).bind(email).first();
-  if(found){
-    if(norm(found.email_delivery)===norm(status)&&clean(found.contact_name)===clean(contactName)&&clean(found.contact_phone)===clean(phone)&&clean(found.extension)===clean(ext))return 0;
-    await db.prepare(`UPDATE Unusable_Contacts SET "Contact Name"=?,"Contact Phone"=?,"Extension"=?,"Email Delivery"=? WHERE LOWER(TRIM("Email Address"))=?`).bind(contactName,phone,ext,status,email).run();
-    return 1;
-  }
-  await db.prepare(`INSERT INTO Unusable_Contacts("Contact Name","Email Address","Contact Phone","Extension","Email Delivery","Call Outcome") VALUES(?,?,?,?,?,?)`).bind(contactName,email,phone,ext,status,'').run();
-  return 1;
-}
-async function clearUndelivered(env,email){
-  const db=requireCleaner(env);
-  const found=await db.prepare(`SELECT "Email Delivery" AS email_delivery,"Call Outcome" AS call_outcome FROM Unusable_Contacts WHERE LOWER(TRIM("Email Address"))=? LIMIT 1`).bind(email).first();
-  if(!found)return 0;
-  if(clean(found.call_outcome)){
-    if(!clean(found.email_delivery))return 0;
-    await db.prepare(`UPDATE Unusable_Contacts SET "Email Delivery"='' WHERE LOWER(TRIM("Email Address"))=?`).bind(email).run();
-    return 1;
-  }
-  await db.prepare(`DELETE FROM Unusable_Contacts WHERE LOWER(TRIM("Email Address"))=?`).bind(email).run();
-  return 1;
-}
-async function setWrongNumber(env,{email,contactName,phone,ext,status}){
-  const db=requireCleaner(env);
-  const found=await db.prepare(`SELECT "Contact Name" AS contact_name,"Contact Phone" AS contact_phone,"Extension" AS extension,"Call Outcome" AS call_outcome FROM Unusable_Contacts WHERE LOWER(TRIM("Email Address"))=? LIMIT 1`).bind(email).first();
-  if(found){
-    if(norm(found.call_outcome)===norm(status)&&clean(found.contact_name)===clean(contactName)&&clean(found.contact_phone)===clean(phone)&&clean(found.extension)===clean(ext))return 0;
-    await db.prepare(`UPDATE Unusable_Contacts SET "Contact Name"=?,"Contact Phone"=?,"Extension"=?,"Call Outcome"=? WHERE LOWER(TRIM("Email Address"))=?`).bind(contactName,phone,ext,status,email).run();
-    return 1;
-  }
-  await db.prepare(`INSERT INTO Unusable_Contacts("Contact Name","Email Address","Contact Phone","Extension","Email Delivery","Call Outcome") VALUES(?,?,?,?,?,?)`).bind(contactName,email,phone,ext,'',status).run();
-  return 1;
-}
-async function clearWrongNumber(env,email,phone){
-  const db=requireCleaner(env);
-  const found=await db.prepare(`SELECT "Email Delivery" AS email_delivery,"Call Outcome" AS call_outcome FROM Unusable_Contacts WHERE LOWER(TRIM("Email Address"))=? LIMIT 1`).bind(email).first();
-  if(!found)return 0;
-  if(clean(found.email_delivery)){
-    if(!clean(found.call_outcome))return 0;
-    await db.prepare(`UPDATE Unusable_Contacts SET "Call Outcome"='' WHERE LOWER(TRIM("Email Address"))=?`).bind(email).run();
-    return 1;
-  }
-  await db.prepare(`DELETE FROM Unusable_Contacts WHERE LOWER(TRIM("Email Address"))=?`).bind(email).run();
-  return 1;
-}
 async function upsertEmailNaByDirectory(env,{contactName,email,phone,ext,status,ids=[]}){const db=requireInj(env);const known=[...new Set((ids||[]).map(Number).filter(Number.isFinite))].sort((a,b)=>b-a);for(const id of known){const row=await db.prepare(`SELECT id,"Email Address" AS email FROM Email_NA_DB WHERE id=? LIMIT 1`).bind(id).first();if(normalizeContactEmail(row?.email)!==email)continue;await db.prepare(`UPDATE Email_NA_DB SET "Contact Name"=?,"Contact Phone"=?,"Extension"=?,"Email Delivery"=? WHERE id=?`).bind(contactName,phone,ext,status,id).run();return id;}const result=await db.prepare(`INSERT INTO Email_NA_DB("Contact Name","Email Address","Contact Phone","Extension","Email Delivery",created_at) VALUES(?,?,?,?,?,?)`).bind(contactName,email,phone,ext,status,new Date().toISOString()).run();return Number(result?.meta?.last_row_id||0)||Number((await db.prepare(`SELECT id FROM Email_NA_DB WHERE "Email Address"=? ORDER BY id DESC LIMIT 1`).bind(email).first())?.id||0);}
 async function upsertEmailNa(env,{contactName,email,phone,ext,status}){return upsertEmailNaByDirectory(env,{contactName,email,phone,ext,status,ids:[]});}
 async function upsertContactNaByDirectory(env,{contactName,email,phone,ext,status,ids=[]}){const db=requireInj(env);const known=[...new Set((ids||[]).map(Number).filter(Number.isFinite))].sort((a,b)=>b-a);for(const id of known){const row=await db.prepare(`SELECT id,"Email Address" AS email FROM Contact_NA_DB WHERE id=? LIMIT 1`).bind(id).first();if(normalizeContactEmail(row?.email)!==email)continue;await db.prepare(`UPDATE Contact_NA_DB SET "Contact Name"=?,"Contact Phone"=?,"Extension"=?,"Call Outcome"=? WHERE id=?`).bind(contactName,phone,ext,status,id).run();return id;}const result=await db.prepare(`INSERT INTO Contact_NA_DB("Contact Name","Email Address","Contact Phone","Extension","Call Outcome",created_at) VALUES(?,?,?,?,?,?)`).bind(contactName,email,phone,ext,status,new Date().toISOString()).run();return Number(result?.meta?.last_row_id||0)||Number((await db.prepare(`SELECT id FROM Contact_NA_DB WHERE "Email Address"=? ORDER BY id DESC LIMIT 1`).bind(email).first())?.id||0);}
@@ -244,4 +184,4 @@ async function upsertContactNa(env,{contactName,email,phone,ext,status}){const d
 function contactNameOf(row,m){const direct=m.contactName>=0?clean(row[m.contactName]):'';if(direct)return direct;return[ m.firstName>=0?clean(row[m.firstName]):'',m.lastName>=0?clean(row[m.lastName]):''].filter(Boolean).join(' ');}
 function isHardBounce(v){return norm(v)==='hard bounce';}
 function uniqueEmails(rows,i){return[...new Set((rows||[]).map(r=>normalizeContactEmail(r?.[i])).filter(Boolean))];}
-function chunks(a,n){const o=[];for(let i=0;i<a.length;i+=n)o.push(a.slice(i,i+n));return o;}function rowsOf(r){return Array.isArray(r)?r:(r?.results||[]);}function clean(v){return String(v??'').trim();}function norm(v){return clean(v).toLowerCase();}function requireInj(env){if(!env?.CHUCK_DATA_DB)throw new Error('CHUCK_DATA_DB is required.');return env.CHUCK_DATA_DB;}function requireCleaner(env){if(!env?.COE_CLEANER_DB)throw new Error('COE_CLEANER_DB is required.');return env.COE_CLEANER_DB;}function batchSize(env){const n=Number.parseInt(String(env?.COE_DATA_BATCH_SIZE||1000),10);return Number.isFinite(n)&&n>0?n:1000;}function permanent(msg){const e=new Error(msg);e.permanent=true;return e;}
+function chunks(a,n){const o=[];for(let i=0;i<a.length;i+=n)o.push(a.slice(i,i+n));return o;}function rowsOf(r){return Array.isArray(r)?r:(r?.results||[]);}function clean(v){return String(v??'').trim();}function norm(v){return clean(v).toLowerCase();}function requireInj(env){if(!env?.CHUCK_DATA_DB)throw new Error('CHUCK_DATA_DB is required.');return env.CHUCK_DATA_DB;}function batchSize(env){const n=Number.parseInt(String(env?.COE_DATA_BATCH_SIZE||1000),10);return Number.isFinite(n)&&n>0?n:1000;}function permanent(msg){const e=new Error(msg);e.permanent=true;return e;}
