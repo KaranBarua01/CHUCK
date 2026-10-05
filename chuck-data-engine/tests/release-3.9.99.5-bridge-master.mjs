@@ -29,6 +29,7 @@ function wrap(sql,{rejectNormalizedScans=false,queries=null}={}){
 const engine=await import('../src/features/coe/bridge-to-master/engine.js');
 const directory=await import('../src/data/emailDirectory.js');
 const d1Pipeline=await import('../src/data/db/cleaner/d1Pipeline.js');
+const identity=await import('../src/features/coe/data/contactIdentity.js');
 
 const appearanceRecord=d1Pipeline.buildBridgeRecord({
   workbookName:'Rich_Source_2026_October_1.csv',
@@ -36,14 +37,22 @@ const appearanceRecord=d1Pipeline.buildBridgeRecord({
   headers:['Email ID','Tags'],
   row:['appearance@example.com','Rich Source_2026_October_1_Manufacturing Intelligence']
 });
-assert.equal(appearanceRecord.appearances,'Rich Source_2026_October_1_Manufacturing Intelligence','Bridge appearances must use the richer Tags value instead of the physical workbook filename');
+assert.equal(appearanceRecord.appearances,JSON.stringify(['Rich Source_2026_October_1_Manufacturing Intelligence']),'Bridge appearances must be stored as a JSON array using the richer Tags value');
 const appearanceFallback=d1Pipeline.buildBridgeRecord({
   workbookName:'Fallback_Source.csv',
   rowNumber:2,
   headers:['Email ID','Tags'],
   row:['fallback@example.com','']
 });
-assert.equal(appearanceFallback.appearances,'Fallback_Source.csv','workbook name remains the fallback when Tags is blank');
+assert.equal(appearanceFallback.appearances,JSON.stringify(['Fallback_Source.csv']),'workbook name remains the JSON-array fallback when Tags is blank');
+
+const commaAppearance=d1Pipeline.buildBridgeRecord({
+  workbookName:'Thompson.csv',
+  rowNumber:2,
+  headers:['Email ID','Tags'],
+  row:['comma@example.com','Thompson_2026_October_1_HVAC, Energy & Thermal Systems']
+});
+assert.deepEqual(identity.splitAppearances(commaAppearance.appearances),['Thompson_2026_October_1_HVAC, Energy & Thermal Systems'],'a comma inside one Tag must remain one appearance');
 
 assert.deepEqual(engine.buildBridgeBatches(2450,1000),[...Array(24).fill(100),50]);
 assert.deepEqual(engine.buildBridgeBatches(10000,1000),Array(100).fill(100));
@@ -70,8 +79,8 @@ b.exec(`
   );
   INSERT INTO coe_bridge_master_sync_state VALUES('bridge_to_coe_master',0,CURRENT_TIMESTAMP);
   INSERT INTO bridge_contacts VALUES
-    ('B1','W1','Acme','Mfg','John','Doe','john@example.com','New Title','222','','','','acme.com','IL','USA','CST','Bremer','NewTag','Widget','NewTag'),
-    ('B2','W1','Beta','Mfg','Jane','Doe','jane@example.com','Buyer','333','','','','beta.com','TX','USA','CST','Bremer','TagB','Part','TagB');
+    ('B1','W1','Acme','Mfg','John','Doe','john@example.com','New Title','222','','','','acme.com','IL','USA','CST','Bremer','NewTag','Widget','[""NewTag""]'),
+    ('B2','W1','Beta','Mfg','Jane','Doe','jane@example.com','Buyer','333','','','','beta.com','TX','USA','CST','Bremer','TagB','Part','[""TagB""]');
 `);
 
 const h=Array.from({length:64},(_,i)=>`"H${String(i).padStart(2,'0')}" TEXT`).join(',');
@@ -108,7 +117,7 @@ m.exec(`
 
 const masterId=Number(m.prepare(`
   INSERT INTO COE_MASTER(company_name,email_id,job_title,contact_phone,tags,appearances)
-  VALUES('Acme','john@example.com','Original Title','111','OldTag','OldTag')
+  VALUES('Acme','john@example.com','Original Title','111','OldTag','[""OldTag""]')
 `).run().lastInsertRowid);
 const emailNaId=Number(m.prepare(`
   INSERT INTO Email_NA_DB("Contact Name","Email Address","Email Delivery")
@@ -155,13 +164,13 @@ assert.equal(result.processedRows,2);
 const john=m.prepare(`SELECT * FROM COE_MASTER WHERE email_id='john@example.com'`).get();
 assert.equal(john.job_title,'Original Title');
 assert.equal(john.contact_phone,'111');
-assert.equal(john.tags,'OldTag, NewTag');
-assert.equal(john.appearances,'OldTag, NewTag');
+assert.equal(john.tags,'OldTag','existing Master Tags stay authoritative; repeat history belongs only in appearances');
+assert.deepEqual(identity.splitAppearances(john.appearances),['OldTag','NewTag']);
 
 const jane=m.prepare(`SELECT * FROM COE_MASTER WHERE email_id='jane@example.com'`).get();
 assert.equal(jane.email_delivery,'Hard Bounce');
 assert.equal(jane.call_outcome,'Connected');
-assert.equal(jane.appearances,'TagB');
+assert.deepEqual(identity.splitAppearances(jane.appearances),['TagB']);
 assert.equal(m.prepare(`SELECT COUNT(*) c FROM Email_NA_DB WHERE "Email Address"='jane@example.com'`).get().c,0);
 assert.equal(m.prepare(`SELECT COUNT(*) c FROM Contact_NA_DB WHERE "Email Address"='jane@example.com'`).get().c,0);
 assert.equal(b.prepare(`SELECT COUNT(*) c FROM bridge_contacts`).get().c,2);
@@ -215,8 +224,8 @@ assert.equal(bridgeSourceReads.length,1,'Bridge source rows must be read once du
 
 
 b.prepare(`INSERT INTO bridge_contacts VALUES
-  ('B3','W2','Gamma','Mfg','Gina','Ray','gina@example.com','Buyer','444','','','','gamma.com','CA','USA','PST','Bremer','TagC','Part','TagC'),
-  ('B4','W2','Delta','Mfg','Dan','Ray','dan@example.com','Buyer','555','','','','delta.com','WA','USA','PST','Bremer','TagD','Part','TagD')`).run();
+  ('B3','W2','Gamma','Mfg','Gina','Ray','gina@example.com','Buyer','444','','','','gamma.com','CA','USA','PST','Bremer','TagC','Part','[""TagC""]'),
+  ('B4','W2','Delta','Mfg','Dan','Ray','dan@example.com','Buyer','555','','','','delta.com','WA','USA','PST','Bremer','TagD','Part','[""TagD""]')`).run();
 b.prepare(`UPDATE coe_bridge_master_sync_state SET last_bridge_rowid=0,updated_at='2020-01-01T00:00:00.000Z' WHERE state_key='bridge_to_coe_master'`).run();
 b.prepare(`INSERT INTO coe_data_jobs(job_id,command,requester_slack_id,total_rows,completed_batches,total_batches,status,created_at) VALUES('legacy-stale','BRIDGE_TO_COE_MASTER','U1',2,1,2,'PROCESSING','2020-01-01T00:00:00.000Z')`).run();
 const afterStale=await engine.previewBridgeToMaster(env,{limit:2,jobId:'post-stale'});
