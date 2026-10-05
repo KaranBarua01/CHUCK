@@ -44,9 +44,16 @@ export function findHeaderColumn(headers = [], aliases = []) {
 }
 
 export function splitAppearances(value) {
+  const raw = clean(value);
+  if (!raw) return [];
+
+  const parts = raw.includes(';')
+    ? raw.split(';')
+    : splitLegacyAppearanceValue(raw);
+
   const seen = new Set();
   const out = [];
-  for (const part of clean(value).split(',')) {
+  for (const part of parts) {
     const item = clean(part);
     const key = item.toLowerCase();
     if (!item || seen.has(key)) continue;
@@ -59,12 +66,32 @@ export function splitAppearances(value) {
 export function appendAppearanceTag(current, nextTag) {
   const values = splitAppearances(current);
   const next = clean(nextTag);
-  if (!next) return { value: values.join(', '), changed: false };
+  if (!next) return { value: values.join('; '), changed: false };
   if (values.some(value => value.toLowerCase() === next.toLowerCase())) {
-    return { value: values.join(', '), changed: false };
+    return { value: values.join('; '), changed: false };
   }
   values.push(next);
-  return { value: values.join(', '), changed: true };
+  return { value: values.join('; '), changed: true };
+}
+
+function splitLegacyAppearanceValue(raw) {
+  if (!raw.includes(',')) return [raw];
+
+  // Legacy multi-appearance Bridge history used comma-separated physical
+  // .csv/.xlsx filenames. Split only at filename boundaries so commas inside
+  // a single campaign/tag remain part of the value.
+  if (!/\.(?:csv|xlsx?)\b/i.test(raw)) return [raw];
+
+  const out = [];
+  let rest = raw;
+  while (rest) {
+    const match = rest.match(/^(.*?\.(?:csv|xlsx?))(?:\s*,\s*|$)/i);
+    if (!match) return [raw];
+    const item = clean(match[1]);
+    if (item) out.push(item);
+    rest = clean(rest.slice(match[0].length));
+  }
+  return out.length ? out : [raw];
 }
 
 export function contactIdentityFromRow(headers = [], row = []) {
