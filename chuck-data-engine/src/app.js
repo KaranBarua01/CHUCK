@@ -120,9 +120,10 @@ export async function handleRequest(request, env, ctx) {
           },
           removalGate: {
             placement: "after candidate XLSX/CSV generation, before Slack file upload",
-            qbo: "qbo_records.prospect_email only -> remove CALL_DATA + EMAIL_DATA",
-            wrongNumbers: "Unusable_Contacts Call Outcome -> configured CALL_DATA removal",
-            undeliveredEmails: "Unusable_Contacts Hard Bounce -> remove EMAIL_DATA only",
+            source: "injcoedb.cleaner_removal_grid SHA-256 hash grid",
+            qbo: "Meeting/NDA/RFQ hash membership -> remove CALL_DATA + EMAIL_DATA",
+            wrongNumbers: "Unusable hash membership -> configured CALL_DATA removal",
+            undeliveredEmails: "Undelivered hash membership -> remove EMAIL_DATA only",
             reviewMetrics: ["QBOs Removed", "Wrong Numbers Removed", "Undelivered Emails Removed"]
           },
           ownerReview: {
