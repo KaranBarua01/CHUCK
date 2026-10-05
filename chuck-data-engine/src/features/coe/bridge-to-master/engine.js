@@ -1,4 +1,4 @@
-import { normalizeContactEmail, splitAppearances } from '../data/contactIdentity.js';
+import { normalizeContactEmail, splitAppearances, serializeAppearances } from '../data/contactIdentity.js';
 import { createCoeDataJob, reserveCoeWriteBudget, reserveCoeReadBudget, updateCoeDataJob, failCoeDataJob } from '../data/jobStore.js';
 import { sendCoeDataJobAuditDm } from '../data/auditDm.js';
 import { promoteDirectoryToMasterBulk } from '../../../data/emailDirectory.js';
@@ -59,9 +59,8 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOU
   for(const group of grouped){
     const master=masters.get(group.email);
     if(!master){newMaster++;continue;}
-    const tagChanged=columns.has('tags')&&mergeListValues(master.tags,group.row.tags).changed;
     const appearanceChanged=columns.has('appearances')&&mergeListValues(master.appearances,group.row.appearances).changed;
-    if(tagChanged||appearanceChanged) appearanceUpdates++;
+    if(appearanceChanged) appearanceUpdates++;
     else unchanged++;
   }
 
@@ -156,10 +155,6 @@ export async function processBridgeMasterBatch(env,job={},options={}){
 
     if(master){
       const patch={};
-      if(columns.has('tags')){
-        const tags=mergeListValues(master.tags,row.tags);
-        if(tags.changed) patch.tags=tags.value;
-      }
       if(columns.has('appearances')){
         const appearances=mergeListValues(master.appearances,row.appearances);
         if(appearances.changed) patch.appearances=appearances.value;
@@ -434,10 +429,6 @@ async function runBridgeMasterPhase(message,env,{jobId,chunkIndex,startedAt,save
 
     if(master){
       const patch={};
-      if(columns.has('tags')){
-        const tags=mergeListValues(master.tags,row.tags);
-        if(tags.changed) patch.tags=tags.value;
-      }
       if(columns.has('appearances')){
         const appearances=mergeListValues(master.appearances,row.appearances);
         if(appearances.changed) patch.appearances=appearances.value;
@@ -768,7 +759,6 @@ function consolidateBridgeRows(rows){
     }
     const item=map.get(email);
     item.sourceRows++;
-    item.row.tags=mergeListValues(item.row.tags,source.tags).value;
     item.row.appearances=mergeListValues(item.row.appearances,source.appearances).value;
   }
   return [...map.values()];
@@ -785,7 +775,7 @@ function mergeListValues(current,incoming){
     values.push(value);
     changed=true;
   }
-  return{value:values.join(', '),changed};
+  return{value:serializeAppearances(values),changed};
 }
 
 async function assertBridgeLookupIndexes(env){
