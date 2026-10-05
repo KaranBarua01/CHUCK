@@ -44,27 +44,68 @@ export function findHeaderColumn(headers = [], aliases = []) {
 }
 
 export function splitAppearances(value) {
+  const raw = clean(value);
+  if (!raw) return [];
+
+  if (raw.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return uniqueAppearanceValues(parsed);
+    } catch {}
+  }
+
+  // Legacy Bridge history was stored as physical .csv/.xlsx filenames joined
+  // with commas. Split on file-extension boundaries so commas inside a
+  // filename remain part of that single appearance.
+  if (/\.(?:csv|xlsx?)\b/i.test(raw)) {
+    const out = [];
+    let rest = raw;
+    while (rest) {
+      const match = rest.match(/\.(?:csv|xlsx?)\b/i);
+      if (!match || match.index == null) {
+        const trailing = clean(rest.replace(/^[,\s]+/, ''));
+        if (trailing) out.push(trailing);
+        break;
+      }
+      const end = match.index + match[0].length;
+      const item = clean(rest.slice(0, end).replace(/^[,\s]+/, ''));
+      if (item) out.push(item);
+      rest = clean(rest.slice(end).replace(/^[,\s]+/, ''));
+    }
+    return uniqueAppearanceValues(out);
+  }
+
+  // A Tag itself may legally contain commas. Non-JSON, non-filename legacy
+  // values are therefore one appearance, not a comma-delimited list.
+  return uniqueAppearanceValues([raw]);
+}
+
+export function serializeAppearances(values = []) {
+  return JSON.stringify(uniqueAppearanceValues(values));
+}
+
+export function appendAppearanceTag(current, nextTag) {
+  const values = splitAppearances(current);
+  const next = clean(nextTag);
+  if (!next) return { value: serializeAppearances(values), changed: false };
+  if (values.some(value => value.toLowerCase() === next.toLowerCase())) {
+    return { value: serializeAppearances(values), changed: false };
+  }
+  values.push(next);
+  return { value: serializeAppearances(values), changed: true };
+}
+
+function uniqueAppearanceValues(values = []) {
   const seen = new Set();
   const out = [];
-  for (const part of clean(value).split(',')) {
-    const item = clean(part);
+  for (const value of values || []) {
+    const item = clean(value);
     const key = item.toLowerCase();
     if (!item || seen.has(key)) continue;
     seen.add(key);
     out.push(item);
   }
   return out;
-}
-
-export function appendAppearanceTag(current, nextTag) {
-  const values = splitAppearances(current);
-  const next = clean(nextTag);
-  if (!next) return { value: values.join(', '), changed: false };
-  if (values.some(value => value.toLowerCase() === next.toLowerCase())) {
-    return { value: values.join(', '), changed: false };
-  }
-  values.push(next);
-  return { value: values.join(', '), changed: true };
 }
 
 export function contactIdentityFromRow(headers = [], row = []) {

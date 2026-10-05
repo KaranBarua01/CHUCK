@@ -14,7 +14,9 @@ import {
 } from "../../../integrations/slack/client.js";
 import {
   normalizeContactEmail,
-  isUsableContactEmail
+  isUsableContactEmail,
+  splitAppearances,
+  serializeAppearances
 } from "../../../features/coe/data/contactIdentity.js";
 import {
   canRunCoeQueueJob,
@@ -124,7 +126,7 @@ export function buildBridgeRecord({ workbookName, rowNumber, headers, row } = {}
     client: get(COLUMN_MAP.client),
     tags,
     product: get(COLUMN_MAP.product),
-    appearances: tags || sourceName
+    appearances: serializeAppearances([tags || sourceName])
   };
 }
 
@@ -670,20 +672,30 @@ function mergeAppearances(rows = []) {
   const seen = new Set();
   const ordered = [];
   for (const row of rows) {
-    const existingAppearances = clean(row?.appearances);
+    const existingAppearances = splitAppearances(row?.appearances);
     const tags = clean(row?.tags);
     const workbookName = clean(row?.workbook_name);
-    const candidates = [existingAppearances, tags || (!existingAppearances ? workbookName : "")].filter(Boolean);
+    const candidates = existingAppearances.length
+      ? existingAppearances
+      : [tags || workbookName].filter(Boolean);
+
     for (const candidate of candidates) {
-      for (const part of candidate.split(",")) {
-        const appearance = clean(part);
-        if (!appearance || seen.has(appearance.toLowerCase())) continue;
-        seen.add(appearance.toLowerCase());
-        ordered.push(appearance);
+      const appearance = clean(candidate);
+      const key = appearance.toLowerCase();
+      if (!appearance || seen.has(key)) continue;
+      seen.add(key);
+      ordered.push(appearance);
+    }
+
+    if (tags) {
+      const key = tags.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        ordered.push(tags);
       }
     }
   }
-  return ordered.join(", ");
+  return serializeAppearances(ordered);
 }
 
 async function finishCompletedJob(workbookId, env, coeDataJobId = "") {
