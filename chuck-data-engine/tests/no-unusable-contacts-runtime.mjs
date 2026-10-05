@@ -1,3 +1,4 @@
+// Regression: production Outreach and Cleaner must not depend on coecleanerdb.Unusable_Contacts.
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { register } from 'node:module';
