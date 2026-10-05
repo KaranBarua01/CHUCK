@@ -80,7 +80,7 @@ b.exec(`
   INSERT INTO coe_bridge_master_sync_state VALUES('bridge_to_coe_master',0,CURRENT_TIMESTAMP);
   INSERT INTO bridge_contacts VALUES
     ('B1','W1','Acme','Mfg','John','Doe','john@example.com','New Title','222','','','','acme.com','IL','USA','CST','Bremer','NewTag','Widget','["NewTag"]'),
-    ('B2','W1','Beta','Mfg','Jane','Doe','jane@example.com','Buyer','333','','','','beta.com','TX','USA','CST','Bremer','TagB','Part','["TagB"]');
+    ('B2','W1','Beta','Mfg','Jane','Doe','jane@example.com','Buyer','333','','','','beta.com','TX','USA','CST','Bremer','TagB','Part','TagB');
 `);
 
 const h=Array.from({length:64},(_,i)=>`"H${String(i).padStart(2,'0')}" TEXT`).join(',');
@@ -117,7 +117,7 @@ m.exec(`
 
 const masterId=Number(m.prepare(`
   INSERT INTO COE_MASTER(company_name,email_id,job_title,contact_phone,tags,appearances)
-  VALUES('Acme','john@example.com','Original Title','111','OldTag','["OldTag"]')
+  VALUES('Acme','john@example.com','Original Title','111','OldTag','OldTag')
 `).run().lastInsertRowid);
 const emailNaId=Number(m.prepare(`
   INSERT INTO Email_NA_DB("Contact Name","Email Address","Email Delivery")
@@ -170,7 +170,7 @@ assert.deepEqual(identity.splitAppearances(john.appearances),['OldTag','NewTag']
 const jane=m.prepare(`SELECT * FROM COE_MASTER WHERE email_id='jane@example.com'`).get();
 assert.equal(jane.email_delivery,'Hard Bounce');
 assert.equal(jane.call_outcome,'Connected');
-assert.deepEqual(identity.splitAppearances(jane.appearances),['TagB']);
+assert.equal(jane.appearances,'["TagB"]','legacy Bridge appearances must be canonicalized to JSON on Master insert');
 assert.equal(m.prepare(`SELECT COUNT(*) c FROM Email_NA_DB WHERE "Email Address"='jane@example.com'`).get().c,0);
 assert.equal(m.prepare(`SELECT COUNT(*) c FROM Contact_NA_DB WHERE "Email Address"='jane@example.com'`).get().c,0);
 assert.equal(b.prepare(`SELECT COUNT(*) c FROM bridge_contacts`).get().c,2);
