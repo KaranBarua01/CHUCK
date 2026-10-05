@@ -83,6 +83,7 @@ export async function applyCallOutreachBatch(env,rows=[],mapping={}){
   const emails=uniqueEmails(rows,mapping.email);
   const directoryEnabled=await emailDirectoryAvailable(env);
   const removalEnabled=await removalGridAvailable(env);
+  if(!removalEnabled) throw new Error('cleaner_removal_grid is required for Outreach_Update removal-state tracking.');
   const directory=directoryEnabled
     ? await lookupDirectoryLeads(env,emails)
     : new Map(emails.map(email=>[email,{locations:{CM:[],CND:[],END:[],QND:[]}}]));
