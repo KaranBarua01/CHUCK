@@ -29,6 +29,7 @@ function wrap(sql,{rejectNormalizedScans=false,queries=null}={}){
 const engine=await import('../src/features/coe/bridge-to-master/engine.js');
 const directory=await import('../src/data/emailDirectory.js');
 const d1Pipeline=await import('../src/data/db/cleaner/d1Pipeline.js');
+const identity=await import('../src/features/coe/data/contactIdentity.js');
 
 const appearanceRecord=d1Pipeline.buildBridgeRecord({
   workbookName:'Rich_Source_2026_October_1.csv',
@@ -44,6 +45,22 @@ const appearanceFallback=d1Pipeline.buildBridgeRecord({
   row:['fallback@example.com','']
 });
 assert.equal(appearanceFallback.appearances,'Fallback_Source.csv','workbook name remains the fallback when Tags is blank');
+
+assert.deepEqual(
+  identity.splitAppearances('Thompson Investment Casting_2026_October_1_HVAC, Energy & Thermal Systems'),
+  ['Thompson Investment Casting_2026_October_1_HVAC, Energy & Thermal Systems'],
+  'a comma inside one Tag must remain part of the same appearance'
+);
+assert.deepEqual(
+  identity.splitAppearances('OldTag; NewTag'),
+  ['OldTag','NewTag'],
+  'semicolon must separate appearance history'
+);
+assert.equal(
+  identity.appendAppearanceTag('OldTag','NewTag').value,
+  'OldTag; NewTag',
+  'new appearance history must use semicolon delimiters'
+);
 
 assert.deepEqual(engine.buildBridgeBatches(2450,1000),[...Array(24).fill(100),50]);
 assert.deepEqual(engine.buildBridgeBatches(10000,1000),Array(100).fill(100));
