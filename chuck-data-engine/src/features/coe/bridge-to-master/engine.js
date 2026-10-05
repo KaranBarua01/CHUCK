@@ -1023,7 +1023,7 @@ function mapBridgeToMaster(row,na){
     client:clean(row.client),
     tags:clean(row.tags),
     product:clean(row.product),
-    appearances:clean(row.appearances),
+    appearances:serializeAppearances(splitAppearances(row.appearances)),
     qbo:na.qboIds.length?'Yes':'',
     email_delivery:clean(na.emailDelivery),
     call_outcome:clean(na.callOutcome)
