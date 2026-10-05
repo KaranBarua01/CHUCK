@@ -28,6 +28,22 @@ function wrap(sql,{rejectNormalizedScans=false,queries=null}={}){
 
 const engine=await import('../src/features/coe/bridge-to-master/engine.js');
 const directory=await import('../src/data/emailDirectory.js');
+const d1Pipeline=await import('../src/data/db/cleaner/d1Pipeline.js');
+
+const appearanceRecord=d1Pipeline.buildBridgeRecord({
+  workbookName:'Rich_Source_2026_October_1.csv',
+  rowNumber:2,
+  headers:['Email ID','Tags'],
+  row:['appearance@example.com','Rich Source_2026_October_1_Manufacturing Intelligence']
+});
+assert.equal(appearanceRecord.appearances,'Rich Source_2026_October_1_Manufacturing Intelligence','Bridge appearances must use the richer Tags value instead of the physical workbook filename');
+const appearanceFallback=d1Pipeline.buildBridgeRecord({
+  workbookName:'Fallback_Source.csv',
+  rowNumber:2,
+  headers:['Email ID','Tags'],
+  row:['fallback@example.com','']
+});
+assert.equal(appearanceFallback.appearances,'Fallback_Source.csv','workbook name remains the fallback when Tags is blank');
 
 assert.deepEqual(engine.buildBridgeBatches(2450,1000),[...Array(24).fill(100),50]);
 assert.deepEqual(engine.buildBridgeBatches(10000,1000),Array(100).fill(100));
@@ -54,8 +70,8 @@ b.exec(`
   );
   INSERT INTO coe_bridge_master_sync_state VALUES('bridge_to_coe_master',0,CURRENT_TIMESTAMP);
   INSERT INTO bridge_contacts VALUES
-    ('B1','W1','Acme','Mfg','John','Doe','john@example.com','New Title','222','','','','acme.com','IL','USA','CST','Bremer','NewTag','Widget','W1'),
-    ('B2','W1','Beta','Mfg','Jane','Doe','jane@example.com','Buyer','333','','','','beta.com','TX','USA','CST','Bremer','TagB','Part','W1');
+    ('B1','W1','Acme','Mfg','John','Doe','john@example.com','New Title','222','','','','acme.com','IL','USA','CST','Bremer','NewTag','Widget','NewTag'),
+    ('B2','W1','Beta','Mfg','Jane','Doe','jane@example.com','Buyer','333','','','','beta.com','TX','USA','CST','Bremer','TagB','Part','TagB');
 `);
 
 const h=Array.from({length:64},(_,i)=>`"H${String(i).padStart(2,'0')}" TEXT`).join(',');
@@ -64,7 +80,7 @@ m.exec(`
   CREATE TABLE COE_MASTER(
     id INTEGER PRIMARY KEY AUTOINCREMENT,company_name TEXT,industry TEXT,first_name TEXT,last_name TEXT,
     email_id TEXT UNIQUE,job_title TEXT,contact_phone TEXT,extension TEXT,company_phone TEXT,linkedin_url TEXT,
-    company_domain TEXT,state TEXT,country TEXT,time_zone TEXT,client TEXT,tags TEXT,product TEXT,
+    company_domain TEXT,state TEXT,country TEXT,time_zone TEXT,client TEXT,tags TEXT,product TEXT,appearances TEXT,
     email_delivery TEXT,call_outcome TEXT
   );
   CREATE TABLE Email_NA_DB(
@@ -84,14 +100,15 @@ m.exec(`
     PRIMARY KEY(page,overflow)
   );
   CREATE INDEX idx_coe_master_email_norm ON COE_MASTER(LOWER(TRIM(email_id)));
+  CREATE UNIQUE INDEX ux_coe_master_email_norm ON COE_MASTER(LOWER(TRIM(email_id))) WHERE email_id IS NOT NULL AND TRIM(email_id)<>'';
   CREATE INDEX idx_email_na_email_norm ON Email_NA_DB(LOWER(TRIM("Email Address")));
   CREATE INDEX idx_contact_na_email_norm ON Contact_NA_DB(LOWER(TRIM("Email Address")));
   CREATE INDEX idx_qbo_na_email_norm ON QBO_NA_DB(LOWER(TRIM(prospect_email)));
 `);
 
 const masterId=Number(m.prepare(`
-  INSERT INTO COE_MASTER(company_name,email_id,job_title,contact_phone,tags)
-  VALUES('Acme','john@example.com','Original Title','111','OldTag')
+  INSERT INTO COE_MASTER(company_name,email_id,job_title,contact_phone,tags,appearances)
+  VALUES('Acme','john@example.com','Original Title','111','OldTag','OldTag')
 `).run().lastInsertRowid);
 const emailNaId=Number(m.prepare(`
   INSERT INTO Email_NA_DB("Contact Name","Email Address","Email Delivery")
@@ -139,10 +156,12 @@ const john=m.prepare(`SELECT * FROM COE_MASTER WHERE email_id='john@example.com'
 assert.equal(john.job_title,'Original Title');
 assert.equal(john.contact_phone,'111');
 assert.equal(john.tags,'OldTag, NewTag');
+assert.equal(john.appearances,'OldTag, NewTag');
 
 const jane=m.prepare(`SELECT * FROM COE_MASTER WHERE email_id='jane@example.com'`).get();
 assert.equal(jane.email_delivery,'Hard Bounce');
 assert.equal(jane.call_outcome,'Connected');
+assert.equal(jane.appearances,'TagB');
 assert.equal(m.prepare(`SELECT COUNT(*) c FROM Email_NA_DB WHERE "Email Address"='jane@example.com'`).get().c,0);
 assert.equal(m.prepare(`SELECT COUNT(*) c FROM Contact_NA_DB WHERE "Email Address"='jane@example.com'`).get().c,0);
 assert.equal(b.prepare(`SELECT COUNT(*) c FROM bridge_contacts`).get().c,2);
@@ -196,8 +215,8 @@ assert.equal(bridgeSourceReads.length,1,'Bridge source rows must be read once du
 
 
 b.prepare(`INSERT INTO bridge_contacts VALUES
-  ('B3','W2','Gamma','Mfg','Gina','Ray','gina@example.com','Buyer','444','','','','gamma.com','CA','USA','PST','Bremer','TagC','Part','W2'),
-  ('B4','W2','Delta','Mfg','Dan','Ray','dan@example.com','Buyer','555','','','','delta.com','WA','USA','PST','Bremer','TagD','Part','W2')`).run();
+  ('B3','W2','Gamma','Mfg','Gina','Ray','gina@example.com','Buyer','444','','','','gamma.com','CA','USA','PST','Bremer','TagC','Part','TagC'),
+  ('B4','W2','Delta','Mfg','Dan','Ray','dan@example.com','Buyer','555','','','','delta.com','WA','USA','PST','Bremer','TagD','Part','TagD')`).run();
 b.prepare(`UPDATE coe_bridge_master_sync_state SET last_bridge_rowid=0,updated_at='2020-01-01T00:00:00.000Z' WHERE state_key='bridge_to_coe_master'`).run();
 b.prepare(`INSERT INTO coe_data_jobs(job_id,command,requester_slack_id,total_rows,completed_batches,total_batches,status,created_at) VALUES('legacy-stale','BRIDGE_TO_COE_MASTER','U1',2,1,2,'PROCESSING','2020-01-01T00:00:00.000Z')`).run();
 const afterStale=await engine.previewBridgeToMaster(env,{limit:2,jobId:'post-stale'});
@@ -215,7 +234,45 @@ missingIndexDb.exec(`
 `);
 await assert.rejects(
   ()=>engine.previewBridgeToMaster({...env,CHUCK_DATA_DB:wrap(missingIndexDb)},{limit:1,jobId:'missing-index',now:new Date('2099-01-01T00:00:00Z')}),
-  /indexed staging migration is missing required indexes/i
+  /missing required indexes/i
 );
 
-console.log('3.9.99.10 bridge-master indexed staging/permanent-delete PASS');
+const missingUniqueDb=new DatabaseSync(':memory:');
+missingUniqueDb.exec(`
+  CREATE TABLE COE_MASTER(id INTEGER PRIMARY KEY,email_id TEXT,appearances TEXT);
+  CREATE TABLE Email_NA_DB(id INTEGER PRIMARY KEY,"Email Address" TEXT);
+  CREATE TABLE Contact_NA_DB(id INTEGER PRIMARY KEY,"Email Address" TEXT);
+  CREATE TABLE QBO_NA_DB(na_id INTEGER PRIMARY KEY,prospect_email TEXT);
+  CREATE INDEX idx_coe_master_email_norm ON COE_MASTER(LOWER(TRIM(email_id)));
+  CREATE INDEX idx_email_na_email_norm ON Email_NA_DB(LOWER(TRIM("Email Address")));
+  CREATE INDEX idx_contact_na_email_norm ON Contact_NA_DB(LOWER(TRIM("Email Address")));
+  CREATE INDEX idx_qbo_na_email_norm ON QBO_NA_DB(LOWER(TRIM(prospect_email)));
+`);
+await assert.rejects(
+  ()=>engine.previewBridgeToMaster({...env,CHUCK_DATA_DB:wrap(missingUniqueDb)},{limit:1,jobId:'missing-unique',now:new Date('2099-01-02T00:00:00Z')}),
+  /ux_coe_master_email_norm|unique normalized email/i
+);
+
+const missingAppearanceDb=new DatabaseSync(':memory:');
+missingAppearanceDb.exec(`
+  CREATE TABLE COE_MASTER(id INTEGER PRIMARY KEY,email_id TEXT);
+  CREATE TABLE Email_NA_DB(id INTEGER PRIMARY KEY,"Email Address" TEXT);
+  CREATE TABLE Contact_NA_DB(id INTEGER PRIMARY KEY,"Email Address" TEXT);
+  CREATE TABLE QBO_NA_DB(na_id INTEGER PRIMARY KEY,prospect_email TEXT);
+  CREATE INDEX idx_coe_master_email_norm ON COE_MASTER(LOWER(TRIM(email_id)));
+  CREATE UNIQUE INDEX ux_coe_master_email_norm ON COE_MASTER(LOWER(TRIM(email_id))) WHERE email_id IS NOT NULL AND TRIM(email_id)<>'';
+  CREATE INDEX idx_email_na_email_norm ON Email_NA_DB(LOWER(TRIM("Email Address")));
+  CREATE INDEX idx_contact_na_email_norm ON Contact_NA_DB(LOWER(TRIM("Email Address")));
+  CREATE INDEX idx_qbo_na_email_norm ON QBO_NA_DB(LOWER(TRIM(prospect_email)));
+`);
+await assert.rejects(
+  ()=>engine.previewBridgeToMaster({...env,CHUCK_DATA_DB:wrap(missingAppearanceDb)},{limit:1,jobId:'missing-appearance',now:new Date('2099-01-03T00:00:00Z')}),
+  /COE_MASTER\.appearances|appearances column/i
+);
+
+const migrationFs=await import('node:fs/promises');
+const appearanceMigration=await migrationFs.readFile(new URL('../migrations/3.9.99.11-master-appearance-invariant.sql',import.meta.url),'utf8');
+assert.match(appearanceMigration,/ADD COLUMN appearances TEXT/i);
+assert.match(appearanceMigration,/CREATE UNIQUE INDEX ux_coe_master_email_norm/i);
+
+console.log('3.9.99.11 bridge-master appearance invariant PASS');
