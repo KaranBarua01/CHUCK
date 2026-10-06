@@ -1,7 +1,7 @@
 import { normalizeContactEmail, splitAppearances, serializeAppearances } from '../data/contactIdentity.js';
 import { createCoeDataJob, reserveCoeWriteBudget, reserveCoeReadBudget, updateCoeDataJob, failCoeDataJob } from '../data/jobStore.js';
 import { sendCoeDataJobAuditDm } from '../data/auditDm.js';
-import { promoteDirectoryToMasterBulk } from '../../../data/emailDirectory.js';
+import { lookupDirectoryLeads, promoteDirectoryToMasterBulk } from '../../../data/emailDirectory.js';
 
 const DAILY_SOURCE_LIMIT = 10000;
 const BRIDGE_SLICE_ROWS = 100;
@@ -46,10 +46,11 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOU
 
   const grouped=consolidateBridgeRows(rows);
   const emails=grouped.map(item=>item.email);
+  const directory=await loadBridgeDirectory(env,emails);
   const [masters,columns,naMap]=await Promise.all([
-    loadMasterByEmails(env,emails),
+    loadMasterFromDirectory(env,directory),
     masterColumns(requireInj(env)),
-    loadNaMapByEmails(env,emails)
+    loadNaMapFromDirectory(env,directory)
   ]);
   const na=countNaMatchesFromMap(naMap);
 
@@ -135,10 +136,11 @@ export async function processBridgeMasterBatch(env,job={},options={}){
 
   const grouped=consolidateBridgeRows(rows);
   const emails=grouped.map(item=>item.email);
+  const directory=await loadBridgeDirectory(env,emails);
   const [masters,columns,naMap]=await Promise.all([
-    loadMasterByEmails(env,emails),
+    loadMasterFromDirectory(env,directory),
     masterColumns(masterDb),
-    loadNaMapByEmails(env,emails)
+    loadNaMapFromDirectory(env,directory)
   ]);
 
   let insertedRows=0;
@@ -372,10 +374,11 @@ async function runBridgePreparePhase(message,env,{jobId,chunkIndex,startedAt}={}
   await assertBridgeLookupIndexes(env);
   const grouped=consolidateBridgeRows(chunk.rows);
   const emails=grouped.map(item=>item.email);
+  const directory=await loadBridgeDirectory(env,emails);
   const [masters,columns,naMap]=await Promise.all([
-    loadMasterByEmails(env,emails),
+    loadMasterFromDirectory(env,directory),
     masterColumns(requireInj(env)),
-    loadNaMapByEmails(env,emails)
+    loadNaMapFromDirectory(env,directory)
   ]);
 
   const items=grouped.map(group=>{
@@ -800,6 +803,22 @@ async function assertBridgeLookupIndexes(env){
     throw permanent('Bridge Master schema is missing the COE_MASTER.appearances column. Apply the Master appearance migration before running Bridge_To_COE_Master.');
   }
   return true;
+}
+
+async function loadBridgeDirectory(env,emails=[]){
+  const normalized=[...new Set((emails||[]).map(normalizeContactEmail).filter(Boolean))];
+  if(!normalized.length) return new Map();
+
+  const directory=await lookupDirectoryLeads(env,normalized);
+  if(directory.size!==normalized.length){
+    throw permanent('email_directory_grid is unavailable or incomplete for Bridge routing. Bridge stopped before Master/NA changes.');
+  }
+  for(const email of normalized){
+    if(!directory.has(email)){
+      throw permanent('email_directory_grid did not return routing state for '+email+'. Bridge stopped before Master/NA changes.');
+    }
+  }
+  return directory;
 }
 
 async function loadMasterByEmails(env,emails=[]){
