@@ -176,8 +176,10 @@ assert.equal(m.prepare(`SELECT COUNT(*) c FROM Contact_NA_DB WHERE "Email Addres
 assert.equal(b.prepare(`SELECT COUNT(*) c FROM bridge_contacts`).get().c,2);
 
 assert.ok(injQueries.some(q=>/UPDATE COE_MASTER SET .* WHERE id=\?/i.test(q)),'existing Master must update by primary key');
-assert.ok(injQueries.some(q=>/SELECT \* FROM COE_MASTER WHERE LOWER\(TRIM\(email_id\)\) IN/i.test(q)),'Bridge must resolve Master contacts through the normalized email index');
-assert.ok(injQueries.some(q=>/Email_NA_DB WHERE LOWER\(TRIM\("Email Address"\)\) IN/i.test(q)),'Bridge must resolve Email_NA through the normalized email index');
+assert.equal(injQueries.some(q=>/SELECT \\* FROM COE_MASTER WHERE LOWER\\(TRIM\\(email_id\\)\\) IN/i.test(q)),false,'Bridge must not scan COE_MASTER by normalized email when the directory can route the contact');
+assert.equal(injQueries.some(q=>/Email_NA_DB WHERE LOWER\\(TRIM\\("Email Address"\\)\\) IN/i.test(q)),false,'Bridge must not scan Email_NA_DB by normalized email when the directory can route the contact');
+assert.equal(injQueries.some(q=>/Contact_NA_DB WHERE LOWER\\(TRIM\\("Email Address"\\)\\) IN/i.test(q)),false,'Bridge must not scan Contact_NA_DB by normalized email when the directory can route the contact');
+assert.equal(injQueries.some(q=>/QBO_NA_DB WHERE LOWER\\(TRIM\\(prospect_email\\)\\) IN/i.test(q)),false,'Bridge must not scan QBO_NA_DB by normalized email when the directory can route the contact');
 
 
 const beforeRecoveryCount=m.prepare(`SELECT COUNT(*) c FROM COE_MASTER WHERE email_id='jane@example.com'`).get().c;
@@ -191,7 +193,7 @@ assert.equal(retryRecovery.processedRows,2);
 assert.equal(m.prepare(`SELECT COUNT(*) c FROM COE_MASTER WHERE email_id='jane@example.com'`).get().c,beforeRecoveryCount,'retry recovery must not duplicate a partially inserted Master');
 const recoveredDirectory=await directory.lookupDirectoryLead(env,'jane@example.com');
 assert.deepEqual(recoveredDirectory.locations.CM,[Number(jane.id)],'retry recovery must restore the CM directory location');
-assert.ok(injQueries.some(q=>/SELECT \* FROM COE_MASTER WHERE LOWER\(TRIM\(email_id\)\) IN/i.test(q)),'retry must resolve the already-created Master through the indexed batch lookup');
+assert.equal(injQueries.some(q=>/SELECT \\* FROM COE_MASTER WHERE LOWER\\(TRIM\\(email_id\\)\\) IN/i.test(q)),false,'retry must not fall back to a normalized-email Master scan');
 
 
 await engine.handleAuthorizedBridgeToMasterJob({
