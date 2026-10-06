@@ -235,6 +235,29 @@ assert.equal(b.prepare(`SELECT COUNT(*) c FROM bridge_contacts`).get().c,0,'succ
 const bridgeSourceReads=cleanerQueries.filter(q=>/SELECT rowid AS bridge_rowid,\* FROM bridge_contacts/i.test(q));
 assert.equal(bridgeSourceReads.length,1,'Bridge source rows must be read once during preview and never reread during Apply');
 
+const directoryOnlyIndexDb=new DatabaseSync(':memory:');
+directoryOnlyIndexDb.exec(`
+  CREATE TABLE COE_MASTER(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,email_id TEXT,appearances TEXT,
+    email_delivery TEXT,call_outcome TEXT,qbo TEXT
+  );
+  CREATE TABLE Email_NA_DB(id INTEGER PRIMARY KEY AUTOINCREMENT,"Email Address" TEXT,"Email Delivery" TEXT);
+  CREATE TABLE Contact_NA_DB(id INTEGER PRIMARY KEY AUTOINCREMENT,"Email Address" TEXT,"Call Outcome" TEXT);
+  CREATE TABLE QBO_NA_DB(na_id INTEGER PRIMARY KEY AUTOINCREMENT,prospect_email TEXT);
+  CREATE TABLE email_directory_grid(
+    page INTEGER NOT NULL,overflow INTEGER NOT NULL DEFAULT 0,${h},
+    hash_version INTEGER NOT NULL DEFAULT 1,updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY(page,overflow)
+  );
+  CREATE INDEX idx_coe_master_email_norm ON COE_MASTER(LOWER(TRIM(email_id)));
+  CREATE UNIQUE INDEX ux_coe_master_email_norm ON COE_MASTER(LOWER(TRIM(email_id)))
+    WHERE email_id IS NOT NULL AND TRIM(email_id)<>'';
+`);
+const directoryOnlyIndexPreview=await engine.previewBridgeToMaster(
+  {...env,CHUCK_DATA_DB:wrap(directoryOnlyIndexDb)},
+  {limit:1,jobId:'directory-only-indexes',now:new Date('2099-02-01T00:00:00Z')}
+);
+assert.equal(directoryOnlyIndexPreview.totalRows,0,'directory-first Bridge must not require normalized-email indexes on NA tables');
 
 b.prepare(`INSERT INTO bridge_contacts VALUES
   ('B3','W2','Gamma','Mfg','Gina','Ray','gina@example.com','Buyer','444','','','','gamma.com','CA','USA','PST','Bremer','TagC','Part','["TagC"]'),
