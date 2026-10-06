@@ -90,7 +90,7 @@ m.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT,company_name TEXT,industry TEXT,first_name TEXT,last_name TEXT,
     email_id TEXT UNIQUE,job_title TEXT,contact_phone TEXT,extension TEXT,company_phone TEXT,linkedin_url TEXT,
     company_domain TEXT,state TEXT,country TEXT,time_zone TEXT,client TEXT,tags TEXT,product TEXT,appearances TEXT,
-    email_delivery TEXT,call_outcome TEXT
+    email_delivery TEXT,call_outcome TEXT,qbo TEXT
   );
   CREATE TABLE Email_NA_DB(
     id INTEGER PRIMARY KEY AUTOINCREMENT,"Contact Name" TEXT,"Email Address" TEXT,
@@ -127,6 +127,10 @@ const callNaId=Number(m.prepare(`
   INSERT INTO Contact_NA_DB("Contact Name","Email Address","Call Outcome")
   VALUES('Jane Doe','jane@example.com','Connected')
 `).run().lastInsertRowid);
+const qboNaId=Number(m.prepare(`
+  INSERT INTO QBO_NA_DB(prospect_email)
+  VALUES('jane@example.com')
+`).run().lastInsertRowid);
 
 const injQueries=[];
 const cleanerQueries=[];
@@ -141,6 +145,7 @@ const env={
 await directory.upsertDirectoryLocation(env,'john@example.com','CM',[masterId]);
 await directory.upsertDirectoryLocation(env,'jane@example.com','END',[emailNaId]);
 await directory.upsertDirectoryLocation(env,'jane@example.com','CND',[callNaId]);
+await directory.upsertDirectoryLocation(env,'jane@example.com','QND',[qboNaId]);
 
 const preview=await engine.previewBridgeToMaster(env,{limit:10000,jobId:'manifest-job'});
 assert.equal(preview.totalRows,2);
@@ -148,6 +153,7 @@ assert.equal(preview.newMaster,1);
 assert.equal(preview.appearanceUpdates,1);
 assert.equal(preview.naEmailMatches,1);
 assert.equal(preview.naCallMatches,1);
+assert.equal(preview.naQboMatches,1);
 assert.equal(preview.sliceRows,100);
 assert.equal(preview.totalBatches,1);
 assert.equal(b.prepare(`SELECT COUNT(*) c FROM coe_bridge_run_manifest WHERE job_id='manifest-job'`).get().c,1);
@@ -170,9 +176,11 @@ assert.deepEqual(identity.splitAppearances(john.appearances),['OldTag','NewTag']
 const jane=m.prepare(`SELECT * FROM COE_MASTER WHERE email_id='jane@example.com'`).get();
 assert.equal(jane.email_delivery,'Hard Bounce');
 assert.equal(jane.call_outcome,'Connected');
+assert.equal(jane.qbo,'Yes');
 assert.equal(jane.appearances,'["TagB"]','legacy Bridge appearances must be canonicalized to JSON on Master insert');
 assert.equal(m.prepare(`SELECT COUNT(*) c FROM Email_NA_DB WHERE "Email Address"='jane@example.com'`).get().c,0);
 assert.equal(m.prepare(`SELECT COUNT(*) c FROM Contact_NA_DB WHERE "Email Address"='jane@example.com'`).get().c,0);
+assert.equal(m.prepare(`SELECT COUNT(*) c FROM QBO_NA_DB WHERE prospect_email='jane@example.com'`).get().c,0);
 assert.equal(b.prepare(`SELECT COUNT(*) c FROM bridge_contacts`).get().c,2);
 
 assert.ok(injQueries.some(q=>/UPDATE COE_MASTER SET .* WHERE id=\?/i.test(q)),'existing Master must update by primary key');
