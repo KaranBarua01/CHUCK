@@ -14,8 +14,16 @@ import {
 } from "../../../integrations/slack/client.js";
 import {
   normalizeContactEmail,
-  isUsableContactEmail
+  isUsableContactEmail,
+  splitAppearances,
+  serializeAppearances
 } from "../../../features/coe/data/contactIdentity.js";
+import {
+  canRunCoeQueueJob,
+  markCoeQueueJobProcessing,
+  queueJobIdFromMessage,
+  registerCoeQueueJob
+} from "../../../features/coe/data/jobQueue.js";
 
 export { normalizeContactEmail, isUsableContactEmail };
 
@@ -96,6 +104,7 @@ export function buildBridgeRecord({ workbookName, rowNumber, headers, row } = {}
   const sourceRowNumber = Math.max(2, Number(rowNumber || 2));
   const lookup = headerLookup(headers);
   const get = header => clean(row?.[lookup.get(normalizeHeader(header))] ?? "");
+  const tags = get(COLUMN_MAP.tags);
 
   return {
     bridge_id: buildBridgeId(sourceName, sourceRowNumber),
@@ -115,9 +124,9 @@ export function buildBridgeRecord({ workbookName, rowNumber, headers, row } = {}
     country: get(COLUMN_MAP.country),
     time_zone: get(COLUMN_MAP.time_zone),
     client: get(COLUMN_MAP.client),
-    tags: get(COLUMN_MAP.tags),
+    tags,
     product: get(COLUMN_MAP.product),
-    appearances: sourceName
+    appearances: serializeAppearances([tags || sourceName])
   };
 }
 
@@ -208,16 +217,41 @@ export async function queueCleanerDatabaseImport({ context, session } = {}) {
     return { queued: false, alreadyQueued: true, workbookId };
   }
 
-  await queue.send({
-    type: "APPEND_PREPARE",
-    workbookId,
-    workbookName,
-    ownerUserId: workbookOwner,
-    csvFile: {
-      id: clean(reviewCsvFile.id),
-      name: workbookName
-    }
+  const coeDataJobId = `cleaner-db:${workbookId}`;
+  const registration = await registerCoeQueueJob(env, {
+    job_id: coeDataJobId,
+    command: 'CLEANER_DB_IMPORT',
+    requester_slack_id: workbookOwner,
+    source_file: workbookName,
+    workbook_name: workbookName,
+    total_rows: totalRows,
+    estimated_write_units: totalRows,
+    estimated_read_units: totalRows,
+    total_batches: Math.max(1, Math.ceil(totalRows / DEFAULT_APPEND_BATCH_SIZE)),
+    status: 'QUEUED'
   });
+
+  if (!registration.shouldEnqueue) {
+    return { queued: true, alreadyQueued: true, workbookId, workbookName, totalRows, jobId: coeDataJobId, ...registration.queue };
+  }
+
+  try {
+    await queue.send({
+      type: "APPEND_PREPARE",
+      workbookId,
+      workbookName,
+      ownerUserId: workbookOwner,
+      coeDataJobId,
+      csvFile: {
+        id: clean(reviewCsvFile.id),
+        name: workbookName
+      }
+    });
+  } catch (error) {
+    const { failCoeDataJob } = await import("../../../features/coe/data/jobStore.js");
+    await failCoeDataJob(env, coeDataJobId, error).catch(()=>{});
+    throw error;
+  }
 
   await db.prepare(`
     UPDATE coe_workbooks
@@ -225,12 +259,31 @@ export async function queueCleanerDatabaseImport({ context, session } = {}) {
     WHERE workbook_id=?
   `).bind(totalRows, workbookId).run();
 
-  return { queued: true, workbookId, workbookName, totalRows };
+  return { queued: true, workbookId, workbookName, totalRows, jobId: coeDataJobId, ...registration.queue };
 }
 
 export async function handleCleanerDatabaseQueue(batch, env) {
   for (const message of batch?.messages || []) {
     try {
+      const queueJobId = queueJobIdFromMessage(message.body || {});
+      if (queueJobId) {
+        const gate = await canRunCoeQueueJob(env, queueJobId);
+        if (!gate.allowed) {
+          if (gate.terminal) {
+            console.log(JSON.stringify({
+              event: "coe_queue_terminal_message_dropped",
+              job_id: queueJobId,
+              status: gate.status || "TERMINAL"
+            }));
+            if (typeof message.ack === "function") message.ack();
+            continue;
+          }
+          const deferred = await deferQueueMessage(message, env, gate);
+          if (deferred) continue;
+        }
+        await markCoeQueueJobProcessing(env, queueJobId);
+      }
+
       await handleCleanerDatabaseQueueMessage(message.body, env);
       if (typeof message.ack === "function") message.ack();
     } catch (error) {
@@ -249,6 +302,24 @@ export async function handleCleanerDatabaseQueue(batch, env) {
       if (typeof message.ack === "function") message.ack();
     }
   }
+}
+
+async function deferQueueMessage(message, env, gate = {}) {
+  const delaySeconds = Math.max(3, Math.min(60, Math.ceil(Number(gate.estimatedStartSeconds || 5))));
+  try {
+    if (env?.COE_CLEANER_PIPELINE && typeof env.COE_CLEANER_PIPELINE.send === "function") {
+      await env.COE_CLEANER_PIPELINE.send(message.body, { delaySeconds });
+      if (typeof message.ack === "function") message.ack();
+      return true;
+    }
+  } catch (error) {
+    console.warn("COE queue defer re-send failed; falling back to retry:", error);
+  }
+  if (typeof message.retry === "function") {
+    message.retry({ delaySeconds });
+    return true;
+  }
+  return false;
 }
 
 export async function handleCleanerDatabaseQueueMessage(message, env) {
@@ -601,17 +672,30 @@ function mergeAppearances(rows = []) {
   const seen = new Set();
   const ordered = [];
   for (const row of rows) {
-    const candidates = [clean(row?.appearances), clean(row?.workbook_name)].filter(Boolean);
+    const existingAppearances = splitAppearances(row?.appearances);
+    const tags = clean(row?.tags);
+    const workbookName = clean(row?.workbook_name);
+    const candidates = existingAppearances.length
+      ? existingAppearances
+      : [tags || workbookName].filter(Boolean);
+
     for (const candidate of candidates) {
-      for (const part of candidate.split(",")) {
-        const appearance = clean(part);
-        if (!appearance || seen.has(appearance.toLowerCase())) continue;
-        seen.add(appearance.toLowerCase());
-        ordered.push(appearance);
+      const appearance = clean(candidate);
+      const key = appearance.toLowerCase();
+      if (!appearance || seen.has(key)) continue;
+      seen.add(key);
+      ordered.push(appearance);
+    }
+
+    if (tags) {
+      const key = tags.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        ordered.push(tags);
       }
     }
   }
-  return ordered.join(", ");
+  return serializeAppearances(ordered);
 }
 
 async function finishCompletedJob(workbookId, env, coeDataJobId = "") {
@@ -668,7 +752,7 @@ async function markJobFailed(env, message, error) {
   if (db && workbookId) {
     await db.prepare(`UPDATE coe_workbooks SET status='FAILED' WHERE workbook_id=?`).bind(workbookId).run();
   }
-  const coeDataJobId = clean(message?.coeDataJobId || message?.metadata?.jobId);
+  const coeDataJobId = clean(message?.jobId || message?.coeDataJobId || message?.metadata?.jobId);
   if (coeDataJobId && db) {
     const { getCoeDataJob, failCoeDataJob } = await import("../../../features/coe/data/jobStore.js");
     const current = await getCoeDataJob(env, coeDataJobId);

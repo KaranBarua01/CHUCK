@@ -1,9 +1,11 @@
-import { downloadSlackFile } from '../../../integrations/slack/client.js';
+import { downloadSlackFile, openSlackDM } from '../../../integrations/slack/client.js';
 import { sendFile } from '../../../actions/slack/sendFile.js';
-import { cleanUploadedFiles } from './workbook.js';
+import { prepareCleanerFiles } from './workbook.js';
 import { applyCleanerRemovalGate } from './removalGate.js';
 import { loadCleanerTimezoneMapping } from './timezoneMapping.js';
 import { allocateCleanerFileNames, applyAllocatedFileNames, firstCampaign, firstTag } from './filename.js';
+import { registerCoeQueueJob, markCoeQueueJobProcessing } from '../data/jobQueue.js';
+import { completeCoeDataJob, failCoeDataJob } from '../data/jobStore.js';
 
 const REQUEST_SCHEMA = 'chuck-request-pipeline-v1';
 
@@ -12,12 +14,35 @@ export async function queueCleanerTransform(env, payload = {}) {
     throw new Error('COE_CLEANER_PIPELINE Queue binding is not configured.');
   }
   const job = sanitizeJob(payload);
-  await env.COE_CLEANER_PIPELINE.send({ type:'CLEANER_TRANSFORM', ...job });
-  return { queued:true, jobId:job.jobId };
+  const registration = await registerCoeQueueJob(env, {
+    job_id: job.jobId,
+    command: 'CLEANER_TRANSFORM',
+    requester_slack_id: job.userId,
+    source_file: job.rawFile?.name || '',
+    workbook_name: job.rawFile?.name || '',
+    total_rows: 0,
+    total_batches: 1,
+    estimated_write_units: 0,
+    estimated_read_units: 0,
+    status: 'QUEUED'
+  });
+
+  if (!registration.shouldEnqueue) {
+    return { queued:true, alreadyQueued:true, jobId:job.jobId, ...registration.queue };
+  }
+
+  try {
+    await env.COE_CLEANER_PIPELINE.send({ type:'CLEANER_TRANSFORM', ...job });
+  } catch (error) {
+    await failCoeDataJob(env, job.jobId, error).catch(()=>{});
+    throw error;
+  }
+  return { queued:true, jobId:job.jobId, ...registration.queue };
 }
 
 export async function handleCleanerTransformQueueMessage(message = {}, env = {}) {
   const job = sanitizeJob(message);
+  await markCoeQueueJobProcessing(env, job.jobId).catch(()=>{});
   try {
     const token = requireSlackToken(env);
     const [{ fileData: rawFileData, fileName: rawFileName }, { fileData: mappingFileData, fileName: mappingFileName }, timezoneMapping] = await Promise.all([
@@ -26,7 +51,7 @@ export async function handleCleanerTransformQueueMessage(message = {}, env = {})
       loadCleanerTimezoneMapping(env)
     ]);
 
-    let result = cleanUploadedFiles({
+    const prepared = prepareCleanerFiles({
       rawFileData,
       rawFileName,
       mappingFileData,
@@ -36,7 +61,28 @@ export async function handleCleanerTransformQueueMessage(message = {}, env = {})
       now: job.startedAt ? new Date(job.startedAt) : new Date()
     });
 
-    result = await applyCleanerRemovalGate(env, result);
+    // The PRE_CLEAN workbook is intentionally materialized first. It is an
+    // internal checkpoint only: RAW + mapping + standardization have completed,
+    // but QBO/unusable/undelivered exclusions have not yet been applied.
+    if (!prepared.preCleanWorkbookBytes?.byteLength) {
+      throw new Error('Cleaner PRE_CLEAN Excel checkpoint was not created.');
+    }
+
+    const preCleanWorkbookFileName = prepared.preCleanWorkbookFileName;
+    const preCleanWorkbookSize = Number(prepared.preCleanWorkbookBytes?.byteLength || 0);
+    // The checkpoint only proves/materializes the pre-removal Excel state; it
+    // is not uploaded or retained. Release its bytes before final generation.
+    delete prepared.preCleanWorkbookBytes;
+    delete prepared.preCleanWorkbookFileName;
+
+    let result = await applyCleanerRemovalGate(env, prepared);
+    result = {
+      ...result,
+      preCleanStats: prepared.preCleanStats || {},
+      preCleanWorkbookBuilt: true,
+      preCleanWorkbookFileName,
+      preCleanWorkbookSize
+    };
 
     const allocation = await allocateCleanerFileNames({
       env,
@@ -45,23 +91,23 @@ export async function handleCleanerTransformQueueMessage(message = {}, env = {})
     });
     result = applyAllocatedFileNames(result, allocation);
 
+    const reviewChannelId = await openSlackDM(token, job.userId);
+
     const workbookUpload = await sendFile(
       env,
-      job.channelId,
+      reviewChannelId,
       result.workbookBytes,
       result.workbookFileName,
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      result.workbookFileName,
-      job.threadTs
+      result.workbookFileName
     );
     const csvUpload = await sendFile(
       env,
-      job.channelId,
+      reviewChannelId,
       result.csvBytes,
       result.csvFileName,
       'text/csv; charset=utf-8',
-      result.csvFileName,
-      job.threadTs
+      result.csvFileName
     );
 
     const warnings = [];
@@ -84,11 +130,16 @@ export async function handleCleanerTransformQueueMessage(message = {}, env = {})
       client: result.settings?.client || '',
       campaign: firstCampaign(result) || 'Unknown',
       tag: firstTag(result) || 'Unknown',
+      preCleanCallRows: Number(result.preCleanStats?.callRows || 0),
+      preCleanEmailRows: Number(result.preCleanStats?.emailRows || 0),
       callRows: Number(result.stats?.callRows || 0),
       emailRows: Number(result.stats?.emailRows || 0),
       qboRemoved: Number(result.eligibilityStats?.qboRemoved || 0),
       wrongNumbersRemoved: Number(result.eligibilityStats?.wrongNumbersRemoved || 0),
       undeliveredEmailsRemoved: Number(result.eligibilityStats?.undeliveredEmailsRemoved || 0),
+      removalSource: String(result.eligibilityDiagnostics?.removalSource || ''),
+      removalGridRowsRead: Number(result.eligibilityDiagnostics?.gridRowsRead || 0),
+      removalGridBucketsRead: Number(result.eligibilityDiagnostics?.gridBucketsRead || 0),
       mappingRemoved: 0,
       unmappedRowsPreserved: Number(result.stats?.unmappedRowsPreserved || 0),
       rowsRemovedDueMappingFailure: Number(result.qa?.rowsRemovedDueMappingFailure || 0),
@@ -119,12 +170,20 @@ export async function handleCleanerTransformQueueMessage(message = {}, env = {})
           name:result.csvFileName
         },
         reviewSummary,
+        reviewDelivery: 'dm',
+        reviewChannelId,
         timezoneMappingSource: timezoneMapping.source || 'bundled'
       }
     });
+    await completeCoeDataJob(env, job.jobId, {
+      total_rows: Number(result.preCleanStats?.callRows || result.stats?.callRows || 0),
+      completed_batches: 1,
+      total_batches: 1
+    }).catch(()=>{});
     return { ok:true, jobId:job.jobId };
   } catch (error) {
     console.error('Remote Cleaner transform failed:', error);
+    await failCoeDataJob(env, job.jobId, error).catch(()=>{});
     await sendResult(env, {
       type:'CLEANER_TRANSFORM_FAILED',
       requestId:job.jobId,

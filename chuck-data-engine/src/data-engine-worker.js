@@ -48,7 +48,8 @@ export default {
       if (url.pathname === '/v1/bridge-master/preview') {
         const preview = await previewBridgeToMaster(env, {
           workbookName: String(body.workbookName || '').trim(),
-          limit: Number(body.limit || env.COE_DATA_MAX_ROWS || 10000)
+          limit: Number(body.limit || env.COE_DATA_MAX_ROWS || 10000),
+          jobId: String(body.jobId || '').trim()
         });
         return json({ ok: true, preview });
       }

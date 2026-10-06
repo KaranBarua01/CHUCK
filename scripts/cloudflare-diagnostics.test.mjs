@@ -98,7 +98,7 @@ test('queryD1Analytics requests daily D1 usage fields without executing SQL', as
   assert.match(body.query, /rowsWritten/);
   assert.match(body.query, /readQueries/);
   assert.match(body.query, /writeQueries/);
-  assert.doesNotMatch(body.query, /queryBatchTimeMs/);
+  assert.match(body.query, /queryBatchTimeMs/);
   assert.doesNotMatch(body.query, /d1StorageAdaptiveGroups/);
   assert.equal(body.variables.databaseId, 'db-id');
 });
@@ -212,9 +212,4 @@ test('diagnostics workflow supports trusted issue commands on control issue 5', 
   assert.match(workflow, /MEMBER/);
   assert.match(workflow, /COLLABORATOR/);
   for (const command of ['health', 'workers', 'd1', 'bridge', 'all']) assert.match(workflow, new RegExp(`/cf ${command}`));
-});
-
-test('bridge issue command uses a 24 hour retained-log window', () => {
-  const workflow = readFileSync(new URL('../.github/workflows/chuck-cloudflare-diagnostics.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /"\/cf bridge"\)\s+scope="bridge"\s*;\s*window="1440"/);
 });

@@ -85,6 +85,13 @@ export default {
               `Inserted: ${Number(d1Sync?.insertedRows || 0)}`,
               `Updated: ${Number(d1Sync?.updatedRows || 0)}`,
               `Failed: ${Number(d1Sync?.failedRows || 0)}`,
+              `Master matched: ${Number(d1Sync?.masterMatchedRows || 0)}`,
+              `QBO_NA rows: ${Number(d1Sync?.qboNaRows || 0)}`,
+              `Invalid prospect email rows: ${Number(d1Sync?.invalidProspectEmailRows || 0)}`,
+              `Directory writes: ${Number(d1Sync?.directoryWrites || 0)}`,
+              d1Sync?.removalGrid?.skipped
+                ? "Removal grid: skipped"
+                : `Removal grid: Meeting ${Number(d1Sync?.removalGrid?.meeting || 0)} | NDA ${Number(d1Sync?.removalGrid?.nda || 0)} | RFQ ${Number(d1Sync?.removalGrid?.rfq || 0)}`,
               `Run ID: ${d1Sync?.runId || "Unknown"}`,
               "Historical rows: untouched"
             ].join("\n")
