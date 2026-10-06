@@ -196,6 +196,7 @@ assert.deepEqual(recoveredDirectory.locations.CM,[Number(jane.id)],'retry recove
 assert.equal(injQueries.some(q=>/SELECT \* FROM COE_MASTER WHERE LOWER\(TRIM\(email_id\)\) IN/i.test(q)),false,'retry must not fall back to a normalized-email Master scan');
 
 
+const schemaChecksBeforeQueued=injQueries.filter(q=>/SELECT name FROM sqlite_schema WHERE type='index'/i.test(q)).length;
 await engine.handleAuthorizedBridgeToMasterJob({
   userId:'U1',
   pendingId:'P1',
@@ -214,6 +215,8 @@ while(queued.length){
   await engine.handleBridgeMasterBatchMessage(message,env);
 }
 assert.deepEqual(observedPhases,['PREPARE','MASTER','DIRECTORY','FINALIZE']);
+const schemaChecksAfterQueued=injQueries.filter(q=>/SELECT name FROM sqlite_schema WHERE type='index'/i.test(q)).length;
+assert.equal(schemaChecksAfterQueued,schemaChecksBeforeQueued,'queued Bridge execution must reuse the preview schema validation instead of checking indexes again per PREPARE chunk');
 const completedJob=b.prepare(`SELECT status,completed_batches,total_batches FROM coe_data_jobs WHERE job_id='manifest-job'`).get();
 assert.equal(completedJob.status,'COMPLETED');
 assert.equal(completedJob.completed_batches,1);
