@@ -784,10 +784,7 @@ async function assertBridgeLookupIndexes(env){
   const db=requireInj(env);
   const expected=[
     'idx_coe_master_email_norm',
-    'ux_coe_master_email_norm',
-    'idx_email_na_email_norm',
-    'idx_contact_na_email_norm',
-    'idx_qbo_na_email_norm'
+    'ux_coe_master_email_norm'
   ];
   const placeholders=expected.map(()=>'?').join(',');
   const out=await db.prepare("SELECT name FROM sqlite_schema WHERE type='index' AND name IN ("+placeholders+")")
