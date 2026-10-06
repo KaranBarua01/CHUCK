@@ -259,6 +259,67 @@ const directoryOnlyIndexPreview=await engine.previewBridgeToMaster(
 );
 assert.equal(directoryOnlyIndexPreview.totalRows,0,'directory-first Bridge must not require normalized-email indexes on NA tables');
 
+const noDirectoryEmail='no-directory@example.com';
+const noDirectoryRow={
+  ...manifestRows[1],
+  bridge_id:'NO-DIR',
+  email_id:noDirectoryEmail,
+  company_name:'No Directory',
+  tags:'NoDirectoryTag',
+  appearances:'["NoDirectoryTag"]'
+};
+const legacyScansBeforeNoDirectory=injQueries.filter(q=>/WHERE LOWER\(TRIM\(/i.test(q)).length;
+const noDirectoryResult=await engine.processBridgeMasterBatch(
+  env,
+  {},
+  {rows:[noDirectoryRow],reconcileUnusable:async()=>{}}
+);
+assert.equal(noDirectoryResult.insertedRows,1,'a missing directory hash must insert directly into Master');
+const noDirectoryMaster=m.prepare(`SELECT id,email_id FROM COE_MASTER WHERE email_id=?`).get(noDirectoryEmail);
+assert.ok(Number(noDirectoryMaster?.id||0)>0);
+const noDirectoryRoute=await directory.lookupDirectoryLead(env,noDirectoryEmail);
+assert.deepEqual(noDirectoryRoute.locations,{CM:[Number(noDirectoryMaster.id)],CND:[],END:[],QND:[]});
+const legacyScansAfterNoDirectory=injQueries.filter(q=>/WHERE LOWER\(TRIM\(/i.test(q)).length;
+assert.equal(legacyScansAfterNoDirectory,legacyScansBeforeNoDirectory,'a missing directory hash must not trigger a legacy normalized-email scan');
+
+for(const [code,label] of [['CM','CM'],['END','END'],['CND','CND'],['QND','QND']]){
+  const email=`stale-${code.toLowerCase()}@example.com`;
+  await directory.upsertDirectoryLocation(env,email,code,[999999]);
+  const staleRow={
+    ...manifestRows[1],
+    bridge_id:'STALE-'+code,
+    email_id:email,
+    company_name:'Stale '+code,
+    tags:'Stale'+code,
+    appearances:JSON.stringify(['Stale'+code])
+  };
+  const masterCountBefore=m.prepare('SELECT COUNT(*) AS c FROM COE_MASTER').get().c;
+  await assert.rejects(
+    ()=>engine.processBridgeMasterBatch(env,{}, {rows:[staleRow],reconcileUnusable:async()=>{}}),
+    new RegExp('stale '+label+' location','i')
+  );
+  assert.equal(m.prepare('SELECT COUNT(*) AS c FROM COE_MASTER').get().c,masterCountBefore,'stale '+code+' routing must fail before creating a Master row');
+}
+
+const missingDirectoryDb=new DatabaseSync(':memory:');
+missingDirectoryDb.exec(`
+  CREATE TABLE COE_MASTER(id INTEGER PRIMARY KEY AUTOINCREMENT,email_id TEXT,appearances TEXT);
+  CREATE TABLE Email_NA_DB(id INTEGER PRIMARY KEY AUTOINCREMENT,"Email Address" TEXT,"Email Delivery" TEXT);
+  CREATE TABLE Contact_NA_DB(id INTEGER PRIMARY KEY AUTOINCREMENT,"Email Address" TEXT,"Call Outcome" TEXT);
+  CREATE TABLE QBO_NA_DB(na_id INTEGER PRIMARY KEY AUTOINCREMENT,prospect_email TEXT);
+  CREATE INDEX idx_coe_master_email_norm ON COE_MASTER(LOWER(TRIM(email_id)));
+  CREATE UNIQUE INDEX ux_coe_master_email_norm ON COE_MASTER(LOWER(TRIM(email_id)))
+    WHERE email_id IS NOT NULL AND TRIM(email_id)<>'';
+`);
+await assert.rejects(
+  ()=>engine.processBridgeMasterBatch(
+    {...env,CHUCK_DATA_DB:wrap(missingDirectoryDb)},
+    {},
+    {rows:[{...noDirectoryRow,email_id:'missing-grid@example.com'}],reconcileUnusable:async()=>{}}
+  ),
+  /email_directory_grid is unavailable or incomplete/i
+);
+
 b.prepare(`INSERT INTO bridge_contacts VALUES
   ('B3','W2','Gamma','Mfg','Gina','Ray','gina@example.com','Buyer','444','','','','gamma.com','CA','USA','PST','Bremer','TagC','Part','["TagC"]'),
   ('B4','W2','Delta','Mfg','Dan','Ray','dan@example.com','Buyer','555','','','','delta.com','WA','USA','PST','Bremer','TagD','Part','["TagD"]')`).run();
