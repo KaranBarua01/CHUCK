@@ -371,7 +371,6 @@ async function runBridgePreparePhase(message,env,{jobId,chunkIndex,startedAt}={}
 
   logBridgePhase('start',{jobId,chunkIndex,totalChunks:Number(chunk.total_chunks||message.totalChunks||0),phase:BRIDGE_PHASE_PREPARE,sourceRows:chunk.rows.length});
 
-  await assertBridgeLookupIndexes(env);
   const grouped=consolidateBridgeRows(chunk.rows);
   const emails=grouped.map(item=>item.email);
   const directory=await loadBridgeDirectory(env,emails);
