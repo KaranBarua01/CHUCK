@@ -1,7 +1,7 @@
 import { normalizeContactEmail, splitAppearances, serializeAppearances } from '../data/contactIdentity.js';
 import { createCoeDataJob, reserveCoeWriteBudget, reserveCoeReadBudget, updateCoeDataJob, failCoeDataJob } from '../data/jobStore.js';
 import { sendCoeDataJobAuditDm } from '../data/auditDm.js';
-import { promoteDirectoryToMasterBulk } from '../../../data/emailDirectory.js';
+import { lookupDirectoryLeads, promoteDirectoryToMasterBulk } from '../../../data/emailDirectory.js';
 
 const DAILY_SOURCE_LIMIT = 10000;
 const BRIDGE_SLICE_ROWS = 100;
@@ -46,10 +46,11 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOU
 
   const grouped=consolidateBridgeRows(rows);
   const emails=grouped.map(item=>item.email);
+  const directory=await loadBridgeDirectory(env,emails);
   const [masters,columns,naMap]=await Promise.all([
-    loadMasterByEmails(env,emails),
+    loadMasterFromDirectory(env,directory),
     masterColumns(requireInj(env)),
-    loadNaMapByEmails(env,emails)
+    loadNaMapFromDirectory(env,directory)
   ]);
   const na=countNaMatchesFromMap(naMap);
 
@@ -135,10 +136,11 @@ export async function processBridgeMasterBatch(env,job={},options={}){
 
   const grouped=consolidateBridgeRows(rows);
   const emails=grouped.map(item=>item.email);
+  const directory=await loadBridgeDirectory(env,emails);
   const [masters,columns,naMap]=await Promise.all([
-    loadMasterByEmails(env,emails),
+    loadMasterFromDirectory(env,directory),
     masterColumns(masterDb),
-    loadNaMapByEmails(env,emails)
+    loadNaMapFromDirectory(env,directory)
   ]);
 
   let insertedRows=0;
@@ -369,13 +371,13 @@ async function runBridgePreparePhase(message,env,{jobId,chunkIndex,startedAt}={}
 
   logBridgePhase('start',{jobId,chunkIndex,totalChunks:Number(chunk.total_chunks||message.totalChunks||0),phase:BRIDGE_PHASE_PREPARE,sourceRows:chunk.rows.length});
 
-  await assertBridgeLookupIndexes(env);
   const grouped=consolidateBridgeRows(chunk.rows);
   const emails=grouped.map(item=>item.email);
+  const directory=await loadBridgeDirectory(env,emails);
   const [masters,columns,naMap]=await Promise.all([
-    loadMasterByEmails(env,emails),
+    loadMasterFromDirectory(env,directory),
     masterColumns(requireInj(env)),
-    loadNaMapByEmails(env,emails)
+    loadNaMapFromDirectory(env,directory)
   ]);
 
   const items=grouped.map(group=>{
@@ -782,10 +784,7 @@ async function assertBridgeLookupIndexes(env){
   const db=requireInj(env);
   const expected=[
     'idx_coe_master_email_norm',
-    'ux_coe_master_email_norm',
-    'idx_email_na_email_norm',
-    'idx_contact_na_email_norm',
-    'idx_qbo_na_email_norm'
+    'ux_coe_master_email_norm'
   ];
   const placeholders=expected.map(()=>'?').join(',');
   const out=await db.prepare("SELECT name FROM sqlite_schema WHERE type='index' AND name IN ("+placeholders+")")
@@ -802,78 +801,20 @@ async function assertBridgeLookupIndexes(env){
   return true;
 }
 
-async function loadMasterByEmails(env,emails=[]){
-  const db=requireInj(env);
+async function loadBridgeDirectory(env,emails=[]){
   const normalized=[...new Set((emails||[]).map(normalizeContactEmail).filter(Boolean))];
-  const requested=new Set(normalized);
-  const map=new Map();
+  if(!normalized.length) return new Map();
 
-  for(const chunk of chunks(normalized,lookupChunk(env))){
-    if(!chunk.length) continue;
-    const placeholders=chunk.map(()=>'?').join(',');
-    const out=await db.prepare('SELECT * FROM COE_MASTER WHERE LOWER(TRIM(email_id)) IN ('+placeholders+')')
-      .bind(...chunk).all();
-    for(const row of rowsOf(out)){
-      const email=normalizeContactEmail(row.email_id);
-      if(!requested.has(email)) continue;
-      if(map.has(email)&&Number(map.get(email)?.id||0)!==Number(row.id||0)){
-        throw permanent('COE_MASTER contains multiple rows for '+email+'. Bridge stopped before choosing an ambiguous Master record.');
-      }
-      map.set(email,row);
+  const directory=await lookupDirectoryLeads(env,normalized);
+  if(directory.size!==normalized.length){
+    throw permanent('email_directory_grid is unavailable or incomplete for Bridge routing. Bridge stopped before Master/NA changes.');
+  }
+  for(const email of normalized){
+    if(!directory.has(email)){
+      throw permanent('email_directory_grid did not return routing state for '+email+'. Bridge stopped before Master/NA changes.');
     }
   }
-  return map;
-}
-
-async function loadNaMapByEmails(env,emails=[]){
-  const db=requireInj(env);
-  const normalized=[...new Set((emails||[]).map(normalizeContactEmail).filter(Boolean))];
-  const map=new Map(normalized.map(email=>[email,emptyNa()]));
-
-  for(const chunk of chunks(normalized,lookupChunk(env))){
-    if(!chunk.length) continue;
-    const placeholders=chunk.map(()=>'?').join(',');
-
-    const [emailOut,callOut,qboOut]=await Promise.all([
-      db.prepare('SELECT id,"Email Address" AS email,"Email Delivery" AS status FROM Email_NA_DB WHERE LOWER(TRIM("Email Address")) IN ('+placeholders+') ORDER BY id')
-        .bind(...chunk).all(),
-      db.prepare('SELECT id,"Email Address" AS email,"Call Outcome" AS status FROM Contact_NA_DB WHERE LOWER(TRIM("Email Address")) IN ('+placeholders+') ORDER BY id')
-        .bind(...chunk).all(),
-      db.prepare('SELECT na_id,prospect_email FROM QBO_NA_DB WHERE LOWER(TRIM(prospect_email)) IN ('+placeholders+') ORDER BY na_id')
-        .bind(...chunk).all()
-    ]);
-
-    for(const row of rowsOf(emailOut)){
-      const email=normalizeContactEmail(row.email);
-      const item=map.get(email);
-      if(!item) continue;
-      const id=Number(row.id||0);
-      if(id>0) item.emailIds.push(id);
-      if(clean(row.status)) item.emailDelivery=clean(row.status);
-    }
-    for(const row of rowsOf(callOut)){
-      const email=normalizeContactEmail(row.email);
-      const item=map.get(email);
-      if(!item) continue;
-      const id=Number(row.id||0);
-      if(id>0) item.callIds.push(id);
-      if(clean(row.status)) item.callOutcome=clean(row.status);
-    }
-    for(const row of rowsOf(qboOut)){
-      const email=normalizeContactEmail(row.prospect_email);
-      const item=map.get(email);
-      if(!item) continue;
-      const id=Number(row.na_id||0);
-      if(id>0) item.qboIds.push(id);
-    }
-  }
-
-  for(const item of map.values()){
-    item.emailIds=[...new Set(item.emailIds)].sort((a,b)=>a-b);
-    item.callIds=[...new Set(item.callIds)].sort((a,b)=>a-b);
-    item.qboIds=[...new Set(item.qboIds)].sort((a,b)=>a-b);
-  }
-  return map;
+  return directory;
 }
 
 async function deleteBridgeIds(env,ids=[]){
