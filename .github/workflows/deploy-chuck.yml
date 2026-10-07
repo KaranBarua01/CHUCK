@@ -3,6 +3,16 @@ name: Deploy Chuck
 on:
   workflow_dispatch:
     inputs:
+      target:
+        description: "Select exactly which Chuck Worker(s) to deploy"
+        required: true
+        type: choice
+        default: select-one
+        options:
+          - select-one
+          - chuck-automation
+          - chuck-data-engine
+          - both
       confirmation:
         description: "Type DEPLOY to confirm production deployment from main"
         required: true
@@ -17,7 +27,7 @@ concurrency:
 
 jobs:
   deploy:
-    name: Deploy both Chuck Workers
+    name: Deploy selected Chuck Worker(s)
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -35,6 +45,15 @@ jobs:
             exit 1
           fi
 
+          case "${{ inputs.target }}" in
+            chuck-automation|chuck-data-engine|both)
+              ;;
+            *)
+              echo "Select an explicit deployment target before running production deployment."
+              exit 1
+              ;;
+          esac
+
       - name: Checkout
         uses: actions/checkout@v6
 
@@ -44,26 +63,32 @@ jobs:
           node-version: "22"
 
       - name: Install Data Engine dependencies
+        if: ${{ inputs.target == 'chuck-data-engine' || inputs.target == 'both' }}
         working-directory: chuck-data-engine
         run: npm ci
 
       - name: Install Automation dependencies
+        if: ${{ inputs.target == 'chuck-automation' || inputs.target == 'both' }}
         working-directory: chuck-automation
         run: npm ci
 
       - name: Validate Data Engine
+        if: ${{ inputs.target == 'chuck-data-engine' || inputs.target == 'both' }}
         working-directory: chuck-data-engine
         run: npm run check:two-worker
 
       - name: Validate Automation
+        if: ${{ inputs.target == 'chuck-automation' || inputs.target == 'both' }}
         working-directory: chuck-automation
         run: npm run check:two-worker
 
       - name: Dry-run Data Engine
+        if: ${{ inputs.target == 'chuck-data-engine' || inputs.target == 'both' }}
         working-directory: chuck-data-engine
         run: npm run dry-run
 
       - name: Dry-run Automation
+        if: ${{ inputs.target == 'chuck-automation' || inputs.target == 'both' }}
         working-directory: chuck-automation
         run: npm run dry-run
 
@@ -84,6 +109,7 @@ jobs:
           fi
 
       - name: Deploy chuck-data-engine
+        if: ${{ inputs.target == 'chuck-data-engine' || inputs.target == 'both' }}
         working-directory: chuck-data-engine
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -91,6 +117,7 @@ jobs:
         run: npm run deploy
 
       - name: Deploy chuck-automation
+        if: ${{ inputs.target == 'chuck-automation' || inputs.target == 'both' }}
         working-directory: chuck-automation
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
