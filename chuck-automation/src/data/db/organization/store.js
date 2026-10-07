@@ -139,7 +139,7 @@ export async function validateAccountOwnerRole(env, field, memberId) {
   const normalizedField = clean(field);
   const expectedRole = ACCOUNT_OWNER_ROLE_BY_FIELD[normalizedField];
   if (!expectedRole) return { ok: false, reason: `Unsupported account owner field: ${normalizedField || "blank"}.`, person: null };
-  const id = clean(memberId);
+  const id = normalizeOwnerMemberId(memberId);
   if (!id) return { ok: true, reason: "", person: null };
   const person = await getOrgPerson(env, id);
   if (!person) return { ok: false, reason: `${expectedRole} owner ${id} is not present in org_people.`, person: null };
@@ -555,20 +555,27 @@ async function applyAccountOwnersMutation(env, mutation, actor) {
   const ownerFields = ["coe_member_id", "sdr_member_id", "apm_member_id", "pm_member_id"];
   const expected = mutation.before && typeof mutation.before === "object" ? mutation.before : {};
   for (const field of ownerFields) {
-    if (Object.prototype.hasOwnProperty.call(expected, field) && clean(expected[field]) !== clean(current[field])) {
+    if (
+      Object.prototype.hasOwnProperty.call(expected, field)
+      && normalizeOwnerMemberId(expected[field]) !== normalizeOwnerMemberId(current[field])
+    ) {
       throw new Error(`Mapping changed before authentication for ${account}.${field}; start the command again.`);
     }
   }
   const after = { ...current };
-  for (const field of ownerFields) if (Object.prototype.hasOwnProperty.call(mutation.after || {}, field)) after[field] = clean(mutation.after[field]);
+  for (const field of ownerFields) {
+    if (Object.prototype.hasOwnProperty.call(mutation.after || {}, field)) {
+      after[field] = normalizeOwnerMemberId(mutation.after[field]);
+    }
+  }
   for (const field of ownerFields) {
     const memberId = clean(after[field]);
     if (!memberId) continue;
     const check = await validateAccountOwnerRole(env, field, memberId);
     if (!check.ok) throw new Error(check.reason);
   }
-  const beforeSnapshot = Object.fromEntries(ownerFields.map(field => [field, clean(current[field])]));
-  const afterSnapshot = Object.fromEntries(ownerFields.map(field => [field, clean(after[field])]));
+  const beforeSnapshot = Object.fromEntries(ownerFields.map(field => [field, normalizeOwnerMemberId(current[field])]));
+  const afterSnapshot = Object.fromEntries(ownerFields.map(field => [field, normalizeOwnerMemberId(after[field])]));
   const changedAt = new Date().toISOString();
   const statements = [
     db.prepare(`
@@ -777,10 +784,10 @@ function rowsFrom(result) {
 function normalizeAccountRow(row = {}) {
   return {
     account: clean(row.account),
-    coe_member_id: clean(row.coe_member_id),
-    sdr_member_id: clean(row.sdr_member_id),
-    apm_member_id: clean(row.apm_member_id),
-    pm_member_id: clean(row.pm_member_id),
+    coe_member_id: normalizeOwnerMemberId(row.coe_member_id),
+    sdr_member_id: normalizeOwnerMemberId(row.sdr_member_id),
+    apm_member_id: normalizeOwnerMemberId(row.apm_member_id),
+    pm_member_id: normalizeOwnerMemberId(row.pm_member_id),
     updated_at: clean(row.updated_at),
     updated_by_member_id: clean(row.updated_by_member_id),
     active: toActive(row.active)
@@ -826,6 +833,11 @@ function numericObject(row, keys) {
 
 function toActive(value) {
   return Number(value) === 1 ? 1 : 0;
+}
+
+function normalizeOwnerMemberId(value) {
+  const id = clean(value);
+  return id === "0" ? "" : id;
 }
 
 function clean(value) {
