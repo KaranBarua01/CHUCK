@@ -1,6 +1,7 @@
 import accountList from './accountList.js';
 import accountTeam from './accountTeam.js';
 import agentContract from './agentContract.js';
+import autopilot from './autopilot.js';
 import clientPolicy from './clientPolicy.js';
 import conversation from './conversation.js';
 import documentSearch from './documentSearch.js';
@@ -25,6 +26,7 @@ export const SHARED_FEATURES = Object.freeze([
   accountList,
   accountTeam,
   agentContract,
+  autopilot,
   clientPolicy,
   conversation,
   documentSearch,

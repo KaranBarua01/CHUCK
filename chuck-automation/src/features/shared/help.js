@@ -155,6 +155,9 @@ export const HELP_CATEGORIES = Object.freeze([
       "• `why does that matter?` / `what should we do next?`",
       "• `show Response ID 329`",
       "• `say hi to @person`",
+      "• `autopilot start <task>` — create a scoped five-step run for a workflow that has an autopilot execution adapter.",
+      "• `Go next` / `Go next if completed` — execute exactly the current autopilot step, report it, then advance one step.",
+      "• `autopilot status` — show the current step and completed count; `cancel autopilot` stops the run without executing another step.",
       "• Casual conversation: `how are you?`, `thanks Chuck`, `tell me a joke`, `roast me`, `motivate me`."
     ]
   },
