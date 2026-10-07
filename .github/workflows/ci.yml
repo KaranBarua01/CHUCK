@@ -45,3 +45,35 @@ jobs:
       - name: Wrangler dry-run
         working-directory: ${{ matrix.worker }}
         run: npm run dry-run
+
+  production-schema-diagnostic:
+    if: github.event_name == 'pull_request' && github.head_ref == 'fix/data-engine-removal-grid'
+    name: Read-only production D1 schema diagnostic
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Inspect consolidated Cleaner schema
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo '=== email_hash_index schema ==='
+          npx --yes wrangler@4.129.0 d1 execute injcoedb --remote --config chuck-data-engine/wrangler.jsonc --command='PRAGMA table_info("email_hash_index");'
+          echo '=== hash_config schema ==='
+          npx --yes wrangler@4.129.0 d1 execute injcoedb --remote --config chuck-data-engine/wrangler.jsonc --command='PRAGMA table_info("hash_config");'
+          echo '=== cleaner_removal_grid schema ==='
+          npx --yes wrangler@4.129.0 d1 execute injcoedb --remote --config chuck-data-engine/wrangler.jsonc --command='PRAGMA table_info("cleaner_removal_grid");'
+          echo '=== object definitions ==='
+          npx --yes wrangler@4.129.0 d1 execute injcoedb --remote --config chuck-data-engine/wrangler.jsonc --command="SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE tbl_name IN ('email_hash_index','hash_config','cleaner_removal_grid') ORDER BY type,name;"
+          echo '=== hash config rows ==='
+          npx --yes wrangler@4.129.0 d1 execute injcoedb --remote --config chuck-data-engine/wrangler.jsonc --command='SELECT * FROM hash_config ORDER BY 1;'
