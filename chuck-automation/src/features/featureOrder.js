@@ -1,5 +1,6 @@
 export const FEATURE_ORDER = Object.freeze([
   'help',
+  'autopilot',
   'meta-context-no-action',
   'self-diagnostics',
   'qfr-health',
