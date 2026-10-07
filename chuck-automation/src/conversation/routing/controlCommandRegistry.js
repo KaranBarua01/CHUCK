@@ -4,6 +4,7 @@
 
 const COMMANDS = Object.freeze([
   { family: "help", route: "help", re: /^(?:help|chuck\s+help|commands?)(?:\s+(?:[1-9]|10|[a-z][a-z\s-]*))?$|^what\s+can\s+you\s+do$/i },
+  { family: "autopilot", route: "autopilot", re: /^(?:go\\s+next(?:\\s+if\\s+completed)?|autopilot(?:\\s+(?:status|cancel|stop))?|(?:cancel|stop)\\s+autopilot|autopilot\\s+(?:start\\s+)?\\S[\\s\\S]*)$/i },
   { family: "version", route: "qfr-health", re: /^(?:chuck\s+version|version|phase\s+status|what\s+phase(?:\s+are\s+we\s+in)?)$/i },
   { family: "diagnostics", route: "self-diagnostics", re: /^(?:chuck\s+)?(?:fast|medium|detailed)\s+test$|^(?:qfr\s+(?:status|health|check|refresh)|(?:test|check)\s+qfr)$/i },
   { family: "provenance", route: "why-this-answer", re: /^(?:why\s+this\s+answer|explain\s+this\s+answer|explain\s+how\s+you\s+got\s+that|why\s+did\s+you\s+answer\s+that\s+way|how\s+did\s+you\s+calculate\s+that)$/i },
