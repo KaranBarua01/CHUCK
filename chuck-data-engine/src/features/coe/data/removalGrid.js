@@ -55,7 +55,7 @@ export async function loadRemovalGridSnapshot(db, emails = []) {
         SELECT wanted.hash AS hash, grid.category AS category
         FROM wanted
         JOIN cleaner_removal_grid AS grid
-          ON instr(';' || COALESCE(grid."${column}", '') || ';', ';' || wanted.hash || ';') > 0
+          ON instr(';' || lower(COALESCE(grid."${column}", '')) || ';', ';' || wanted.hash || ';') > 0
         WHERE grid.category IN ('Meeting','NDA','RFQ','Unusable_Only','Undelivered_Only','Unusable_And_Undelivered')`;
       statements.push(db.prepare(sql).bind(...hashChunk));
     }
