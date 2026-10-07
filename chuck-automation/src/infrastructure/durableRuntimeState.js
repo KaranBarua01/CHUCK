@@ -21,7 +21,10 @@ export async function claimRuntimeKey(env, key, ttlSeconds = 600, metadata = {})
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
+      action: "claim",
       ttlSeconds,
+      leaseSeconds: Math.max(5, Number(metadata?.leaseSeconds || 30)),
+      retryAttempt: Math.max(1, Number(metadata?.retryAttempt || 1)),
       claimOwner: String(metadata?.claimOwner || "").trim(),
       requestId: String(metadata?.requestId || "").trim()
     })
@@ -29,6 +32,29 @@ export async function claimRuntimeKey(env, key, ttlSeconds = 600, metadata = {})
 
   if (!response.ok) {
     throw new Error(`Durable runtime claim failed (${response.status}).`);
+  }
+
+  return response.json();
+}
+
+
+export async function completeRuntimeKeyClaim(env, key, ttlSeconds = 600, metadata = {}) {
+  const stub = getStub(env, `claim:${key}`);
+  if (!stub) return null;
+
+  const response = await stub.fetch("https://runtime-state.local/infra/claim", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      action: "complete",
+      ttlSeconds,
+      claimOwner: String(metadata?.claimOwner || "").trim(),
+      requestId: String(metadata?.requestId || "").trim()
+    })
+  });
+
+  if (!response.ok) {
+    throw new Error(`Durable runtime claim completion failed (${response.status}).`);
   }
 
   return response.json();

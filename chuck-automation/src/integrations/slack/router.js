@@ -41,6 +41,7 @@ import {
 
 import {
   claimRuntimeKey,
+  completeRuntimeKeyClaim,
   consumeRuntimeCounter
 } from "../../infrastructure/durableRuntimeState.js";
 
@@ -173,7 +174,10 @@ export async function handleSlackEvent(payload, env, testHooks = null, runtime =
     throw new Error("SLACK_BOT_TOKEN is not configured.");
   }
 
-  if (testHooks ? await isDuplicateEvent(payload, env) : await isDuplicateEvent(payload, env, { requireDurable: true })) {
+  const queueAttempt = Math.max(1, Number(runtime?.queueAttempt || 1));
+  if (testHooks
+    ? await isDuplicateEvent(payload, env, { retryAttempt: queueAttempt })
+    : await isDuplicateEvent(payload, env, { requireDurable: true, retryAttempt: queueAttempt })) {
     logInfo("duplicate_slack_event_ignored", {
       eventId: payload.event_id || "",
       ...eventLog(event)
@@ -188,6 +192,7 @@ export async function handleSlackEvent(payload, env, testHooks = null, runtime =
         reason: budget.reason,
         ...eventLog(event)
       });
+      await completeSlackDedup(payload, env).catch(error => console.warn("Slack dedupe completion failed after trusted-bot budget terminal:", error));
       return;
     }
   }
@@ -309,6 +314,7 @@ export async function handleSlackEvent(payload, env, testHooks = null, runtime =
         deferredRequestId: context.__deferredRequestId || context.requestId || "",
         route: context.selectedRoute || "MATCHED"
       });
+      await completeSlackDedup(payload, env).catch(error => console.warn("Slack dedupe completion failed after deferred routing:", error));
       return;
     }
     if ((!testHooks?.routeIntent || testHooks?.enforceCompletion) && Number(context.__outwardDeliveryCount || context.__replyCount || 0) === 0) {
@@ -345,6 +351,7 @@ export async function handleSlackEvent(payload, env, testHooks = null, runtime =
       });
       logTerminalRequest(context, "IGNORED_BY_POLICY");
     }
+    await completeSlackDedup(payload, env).catch(error => console.warn("Slack dedupe completion failed after terminal routing:", error));
   } catch (error) {
     context.executionCompleted = Date.now();
     const stage = context.errorStage || (context.selectedRoute ? "route_execution" : "routing");
@@ -364,6 +371,7 @@ export async function handleSlackEvent(payload, env, testHooks = null, runtime =
           duration_ms: Math.max(0, context.executionCompleted - Number(context.requestStartedAt || context.executionCompleted))
         });
         logTerminalRequest(context, "FAILED_WITH_USER_MESSAGE", stage);
+        await completeSlackDedup(payload, env).catch(dedupError => console.warn("Slack dedupe completion failed after visible failure:", dedupError));
         return;
       } catch (deliveryError) {
         context.errorStage = "slack_post";
@@ -374,6 +382,9 @@ export async function handleSlackEvent(payload, env, testHooks = null, runtime =
     }
 
     logTerminalRequest(context, "FAILED", stage);
+    if (Number(context.__outwardDeliveryCount || context.__replyCount || 0) > 0) {
+      await completeSlackDedup(payload, env).catch(dedupError => console.warn("Slack dedupe completion failed after partial outward delivery:", dedupError));
+    }
     throw error;
   }
 }
@@ -421,7 +432,7 @@ export function looksLikeBusinessTurn(text) {
     /^(?:last|this|next)\s+(?:week|month|year)\??$/.test(value);
 }
 
-export async function isDuplicateEvent(payload, env, { requireDurable = false } = {}) {
+export async function isDuplicateEvent(payload, env, { requireDurable = false, retryAttempt = 1 } = {}) {
   const eventId = String(payload?.event_id || "").trim();
   const dedupKeys = buildSlackDedupKeys(payload);
   if (!dedupKeys.length) return false;
@@ -429,13 +440,16 @@ export async function isDuplicateEvent(payload, env, { requireDurable = false } 
   const now = Date.now();
   pruneRecentDedupClaims(now);
 
-  // Claim the strongest immutable Slack identity before business execution.
-  // event_id wins when present; stable message identity is fallback-only.
-  for (const key of dedupKeys) {
-    const local = recentDedupClaims.get(key);
-    if (local && now - local < DEDUP_TTL_MS) return true;
+  // Production relies on the Durable Object lifecycle below. Isolate memory is
+  // only a fallback for tests/non-production paths so it can never block a
+  // legitimate Queue retry after a platform termination.
+  if (!requireDurable) {
+    for (const key of dedupKeys) {
+      const local = recentDedupClaims.get(key);
+      if (local && now - local < DEDUP_TTL_MS && Number(retryAttempt || 1) <= 1) return true;
+    }
+    for (const key of dedupKeys) recentDedupClaims.set(key, now);
   }
-  for (const key of dedupKeys) recentDedupClaims.set(key, now);
 
   // Ephemeral Slack idempotency MUST NOT write to Workers KV. The existing
   // SQLite-backed CONVERSATION_STATE Durable Object namespace serializes
@@ -445,7 +459,9 @@ export async function isDuplicateEvent(payload, env, { requireDurable = false } 
     const claims = await Promise.all(dedupKeys.map(key =>
       claimRuntimeKey(env, `slack:${key}`, DEDUP_TTL_MS / 1000, {
         requestId: eventId ? `slack-event:${eventId}` : key,
-        claimOwner: eventId || buildMessageFingerprint(payload?.event || {}) || key
+        claimOwner: eventId || buildMessageFingerprint(payload?.event || {}) || key,
+        retryAttempt: Math.max(1, Number(retryAttempt || 1)),
+        leaseSeconds: 30
       })
     ));
     if (requireDurable && claims.some(result => !result)) {
@@ -464,6 +480,19 @@ export async function isDuplicateEvent(payload, env, { requireDurable = false } 
     failure.code = "SLACK_DEDUP_UNAVAILABLE";
     throw failure;
   }
+}
+
+
+async function completeSlackDedup(payload, env) {
+  const eventId = String(payload?.event_id || "").trim();
+  const keys = buildSlackDedupKeys(payload);
+  if (!keys.length) return false;
+  const owner = eventId || buildMessageFingerprint(payload?.event || {}) || keys[0];
+  const requestId = eventId ? `slack-event:${eventId}` : keys[0];
+  await Promise.all(keys.map(key =>
+    completeRuntimeKeyClaim(env, `slack:${key}`, DEDUP_TTL_MS / 1000, { claimOwner: owner, requestId })
+  ));
+  return true;
 }
 
 export function buildSlackDedupKeys(payload) {
