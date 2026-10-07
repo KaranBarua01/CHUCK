@@ -53,6 +53,7 @@ const config = {
   hash_version: '1',
   bucket_count: '64',
   bucket_rule: 'digest[0]&63',
+  cell_capacity: '100',
   separator: ';',
   email_normalization: 'trim+lowercase'
 };

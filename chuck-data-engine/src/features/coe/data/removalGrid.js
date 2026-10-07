@@ -5,6 +5,7 @@ const HASH_CONFIG = Object.freeze({
   hash_version: '1',
   bucket_count: '64',
   bucket_rule: 'digest[0]&63',
+  cell_capacity: '100',
   separator: ';',
   email_normalization: 'trim+lowercase'
 });
@@ -13,6 +14,12 @@ const GRID_CATEGORIES = Object.freeze([
   'Meeting',
   'NDA',
   'RFQ',
+  'Unusable_Only',
+  'Undelivered_Only',
+  'Unusable_And_Undelivered'
+]);
+
+const REMOVAL_STATE_CATEGORIES = Object.freeze([
   'Unusable_Only',
   'Undelivered_Only',
   'Unusable_And_Undelivered'
@@ -79,6 +86,103 @@ export async function loadRemovalGridSnapshot(db, emails = []) {
   return { qboEmails, hardBounceEmails, callUnusableEmails };
 }
 
+export async function reconcileRemovalGridFlags(db, value, { unusable, undelivered } = {}) {
+  if (!db) throw new Error('CHUCK_DATA_DB D1 binding is required for Cleaner removal rules.');
+  const hasUnusableInput = typeof unusable === 'boolean';
+  const hasUndeliveredInput = typeof undelivered === 'boolean';
+  if (!hasUnusableInput && !hasUndeliveredInput) {
+    return { changed: false, writes: 0, category: '', unusable: null, undelivered: null };
+  }
+
+  await assertRemovalGridConfig(db);
+  const identity = await hashRemovalEmail(value);
+  const column = identity.column;
+  const rows = await allRows(
+    db.prepare(`SELECT category, shard, version, "${column}" AS cell
+      FROM cleaner_removal_grid
+      WHERE category IN ('Unusable_Only','Undelivered_Only','Unusable_And_Undelivered')
+      ORDER BY category, shard`)
+  );
+
+  const states = rows.map(row => ({
+    category: String(row?.category || ''),
+    shard: Number(row?.shard || 0),
+    version: Number(row?.version || 0),
+    original: parseCell(row?.cell),
+    tokens: parseCell(row?.cell),
+    isNew: false
+  }));
+
+  const memberships = states.filter(state => state.tokens.includes(identity.hash));
+  const currentUnusable = memberships.some(state => CALL_UNUSABLE_CATEGORIES.has(state.category));
+  const currentUndelivered = memberships.some(state => UNDELIVERED_CATEGORIES.has(state.category));
+  const nextUnusable = hasUnusableInput ? unusable : currentUnusable;
+  const nextUndelivered = hasUndeliveredInput ? undelivered : currentUndelivered;
+  const targetCategory = removalCategory(nextUnusable, nextUndelivered);
+
+  for (const state of states) {
+    state.tokens = state.tokens.filter(token => token !== identity.hash);
+  }
+
+  if (targetCategory) {
+    const capacity = Number(HASH_CONFIG.cell_capacity);
+    const candidates = states
+      .filter(state => state.category === targetCategory)
+      .sort((a, b) => a.shard - b.shard);
+    let target = candidates.find(state => state.tokens.length < capacity);
+
+    if (!target) {
+      const nextShard = candidates.length ? Math.max(...candidates.map(state => state.shard)) + 1 : 0;
+      const version = candidates.length ? Math.max(...candidates.map(state => state.version || 0)) : 3;
+      target = {
+        category: targetCategory,
+        shard: nextShard,
+        version: version || 3,
+        original: [],
+        tokens: [],
+        isNew: true
+      };
+      states.push(target);
+    }
+
+    target.tokens.push(identity.hash);
+  }
+
+  const statements = [];
+  for (const state of states) {
+    const nextCell = serializeCell(state.tokens);
+    if (state.isNew) {
+      statements.push(
+        db.prepare(`INSERT INTO cleaner_removal_grid(category, shard, version, "${column}", created_at, updated_at)
+          VALUES(?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)`)
+          .bind(state.category, state.shard, state.version || 3, nextCell)
+      );
+      continue;
+    }
+
+    const previousCell = serializeCell(state.original);
+    if (previousCell === nextCell) continue;
+    statements.push(
+      db.prepare(`UPDATE cleaner_removal_grid
+        SET "${column}"=?, updated_at=CURRENT_TIMESTAMP
+        WHERE category=? AND shard=?`)
+        .bind(nextCell, state.category, state.shard)
+    );
+  }
+
+  const results = await executeMutationStatements(db, statements);
+  const writes = results.reduce((sum, result) => sum + changeCount(result), 0);
+  return {
+    changed: statements.length > 0,
+    writes: writes || statements.length,
+    category: targetCategory,
+    unusable: nextUnusable,
+    undelivered: nextUndelivered,
+    hash: identity.hash,
+    bucket: identity.bucket
+  };
+}
+
 export async function hashRemovalEmail(value) {
   const email = normalizeContactEmail(value);
   if (!email) throw new Error('A valid normalized email is required for Cleaner removal hashing.');
@@ -114,6 +218,29 @@ export async function assertRemovalGridConfig(db) {
   return true;
 }
 
+function removalCategory(unusable, undelivered) {
+  if (unusable && undelivered) return 'Unusable_And_Undelivered';
+  if (unusable) return 'Unusable_Only';
+  if (undelivered) return 'Undelivered_Only';
+  return '';
+}
+
+function parseCell(value) {
+  const seen = new Set();
+  const out = [];
+  for (const token of String(value || '').split(';')) {
+    const normalized = token.trim().toLowerCase();
+    if (!normalized || seen.has(normalized)) continue;
+    seen.add(normalized);
+    out.push(normalized);
+  }
+  return out;
+}
+
+function serializeCell(tokens) {
+  return parseCell((tokens || []).join(';')).join(';');
+}
+
 function bucketColumn(bucket) {
   if (!Number.isInteger(bucket) || bucket < 0 || bucket >= 64) {
     throw new Error(`Invalid Cleaner removal hash bucket: ${bucket}`);
@@ -133,6 +260,24 @@ async function executeStatements(db, statements) {
     }
   }
   return results;
+}
+
+async function executeMutationStatements(db, statements) {
+  if (!statements.length) return [];
+  const results = [];
+  for (const group of chunks(statements, BATCH_STATEMENT_LIMIT)) {
+    if (typeof db.batch === 'function') {
+      const out = await db.batch(group);
+      results.push(...(Array.isArray(out) ? out : []));
+    } else {
+      results.push(...await Promise.all(group.map(statement => statement.run())));
+    }
+  }
+  return results;
+}
+
+function changeCount(result) {
+  return Number(result?.meta?.changes || result?.changes || 0);
 }
 
 function chunks(values, size) {
