@@ -42,6 +42,50 @@ export async function getTruthSnapshot(env, options = {}) {
   const forceRefresh = options.forceRefresh === true;
   const memory = getMemoryTruth();
 
+  // Latency-sensitive callers (notably Slack file-upload continuations) can
+  // explicitly forbid a live SharePoint download/workbook parse. Cached truth
+  // remains a safe fallback, but a cache miss fails closed instead of burning
+  // the request-pipeline CPU budget.
+  if (options.cacheOnly === true) {
+    const memoryAge = snapshotAgeMs(memory, now);
+    if (
+      isUsableTruthSnapshot(memory) &&
+      memoryAge <= config.cacheTtlSeconds * 1000
+    ) {
+      return {
+        ...memory,
+        cacheSource: "memory-cache-only"
+      };
+    }
+
+    let persisted = await readTruthFromDurableCache(env);
+    let cacheSource = "durable-object-cache-only";
+    if (!persisted) {
+      persisted = await readTruthFromKv(env);
+      cacheSource = "kv-cache-only";
+    }
+
+    const persistedAge = snapshotAgeMs(persisted, now);
+    if (
+      isUsableTruthSnapshot(persisted) &&
+      persistedAge <= config.cacheTtlSeconds * 1000
+    ) {
+      const restored = {
+        ...persisted,
+        checkedAt: Number(persisted.checkedAt || persisted.loadedAt || now)
+      };
+      setMemoryTruth(restored);
+      return {
+        ...restored,
+        cacheSource
+      };
+    }
+
+    throw new Error(
+      "Cached QFR truth is unavailable or expired. Refresh QFR before retrying this latency-sensitive operation."
+    );
+  }
+
   if (
     !forceRefresh &&
     isUsableTruthSnapshot(memory) &&
@@ -192,6 +236,13 @@ export async function getTruthDiagnostics(env, options = {}) {
       }
     };
   }
+}
+
+function snapshotAgeMs(snapshot, now = Date.now()) {
+  if (!snapshot || typeof snapshot !== "object") return Number.POSITIVE_INFINITY;
+  const stamp = Number(snapshot.checkedAt || snapshot.loadedAt || 0);
+  if (!Number.isFinite(stamp) || stamp <= 0) return Number.POSITIVE_INFINITY;
+  return Math.max(0, Number(now) - stamp);
 }
 
 function compactMetadata(metadata) {
