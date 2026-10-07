@@ -53,9 +53,14 @@ export default {
   exposeErrors: true,
 
   async match(context) {
-    if (parseMappingAdminCommand(context?.text).kind || isAdminMutationIntent(context?.text)) return true;
+    const command = parseMappingAdminCommand(context?.text);
+    const stateOnlyCommand = ["cancel", "flow-done", "number"].includes(command.kind);
+    if (command.kind && !stateOnlyCommand) return true;
+    if (isAdminMutationIntent(context?.text)) return true;
     if (!isAdminUserAllowed(context?.env, context?.userId)) return false;
-    return Boolean(await getScopedMappingState(context));
+    const state = await getScopedMappingState(context);
+    if (!state) return false;
+    return Boolean(command.kind || state);
   },
 
   async run(context) {
