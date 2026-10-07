@@ -4,6 +4,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { sanitizeLearningText } from "../../learning/textSanitizer.js";
+import { decideRuntimeClaim, completeRuntimeClaim } from "../../infrastructure/runtimeClaimLifecycle.js";
 
 const STORAGE_KEY = "memory";
 const MIN_TTL_SECONDS = 300;
@@ -99,29 +100,55 @@ export class ConversationStateDO extends DurableObject {
     }
 
     const body = await request.json().catch(() => ({}));
-    const claimedAt = Date.now();
+    const now = Date.now();
     const ttlSeconds = runtimeTtl(body?.ttlSeconds, 600);
+    const action = String(body?.action || "claim").trim().toLowerCase();
 
-    // The claim decision and claim write are one Durable Object storage
-    // transaction. No execution caller can observe "absent" and race another
-    // caller before ownership is recorded.
-    const claim = await this.ctx.storage.transaction(async transaction => {
-      const existing = await transaction.get("runtime:claim");
-      if (existing) {
-        return { duplicate: true, claimedAt: Number(existing.claimedAt || 0) };
-      }
-      await transaction.put("runtime:claim", {
-        claimedAt,
-        claimOwner: String(body?.claimOwner || "").trim(),
-        requestId: String(body?.requestId || "").trim()
+    if (action === "complete") {
+      const completed = await this.ctx.storage.transaction(async transaction => {
+        const existing = await transaction.get("runtime:claim");
+        const next = completeRuntimeClaim(existing, {
+          now,
+          claimOwner: body?.claimOwner,
+          requestId: body?.requestId
+        });
+        await transaction.put("runtime:claim", next);
+        return next;
       });
-      return { duplicate: false, claimedAt };
+      await this.ctx.storage.setAlarm(now + ttlSeconds * 1000);
+      return json({ ok: true, status: completed.status, completedAt: completed.completedAt });
+    }
+
+    if (action !== "claim") {
+      return json({ error: "Unsupported claim action" }, 400);
+    }
+
+    const decision = await this.ctx.storage.transaction(async transaction => {
+      const existing = await transaction.get("runtime:claim");
+      const next = decideRuntimeClaim(existing, {
+        now,
+        leaseSeconds: Number(body?.leaseSeconds || 30),
+        retryAttempt: Number(body?.retryAttempt || 1),
+        claimOwner: body?.claimOwner,
+        requestId: body?.requestId
+      });
+      if (next.acquire) await transaction.put("runtime:claim", next.record);
+      return next;
     });
 
-    if (!claim.duplicate) {
-      await this.ctx.storage.setAlarm(claimedAt + ttlSeconds * 1000);
+    if (decision.acquire) {
+      await this.ctx.storage.setAlarm(now + ttlSeconds * 1000);
     }
-    return json(claim);
+
+    return json({
+      duplicate: Boolean(decision.duplicate),
+      status: decision.state,
+      recovered: Boolean(decision.recovered),
+      recoveryReason: String(decision.recoveryReason || ""),
+      inFlight: Boolean(decision.inFlight),
+      leaseUntil: Number(decision.record?.leaseUntil || decision.leaseUntil || 0),
+      claimedAt: Number(decision.record?.claimedAt || decision.prior?.claimedAt || 0)
+    });
   }
 
   async handleCounter(request) {
