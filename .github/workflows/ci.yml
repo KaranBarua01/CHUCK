@@ -60,20 +60,20 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Inspect consolidated Cleaner schema
+      - name: Inspect consolidated Cleaner lookup contract
         shell: bash
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DIAGNOSTICS_TOKEN }}
         run: |
           set -euo pipefail
-          echo '=== email_hash_index schema ==='
-          npx --yes wrangler@4.129.0 d1 execute injcoedb --remote --config chuck-data-engine/wrangler.jsonc --command='PRAGMA table_info("email_hash_index");'
-          echo '=== hash_config schema ==='
-          npx --yes wrangler@4.129.0 d1 execute injcoedb --remote --config chuck-data-engine/wrangler.jsonc --command='PRAGMA table_info("hash_config");'
-          echo '=== cleaner_removal_grid schema ==='
-          npx --yes wrangler@4.129.0 d1 execute injcoedb --remote --config chuck-data-engine/wrangler.jsonc --command='PRAGMA table_info("cleaner_removal_grid");'
-          echo '=== object definitions ==='
-          npx --yes wrangler@4.129.0 d1 execute injcoedb --remote --config chuck-data-engine/wrangler.jsonc --command="SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE tbl_name IN ('email_hash_index','hash_config','cleaner_removal_grid') ORDER BY type,name;"
-          echo '=== hash config rows ==='
-          npx --yes wrangler@4.129.0 d1 execute injcoedb --remote --config chuck-data-engine/wrangler.jsonc --command='SELECT * FROM hash_config ORDER BY 1;'
+          echo '=== current table names ==='
+          npx --yes wrangler@4.129.0 d1 execute injcoedb --remote --config chuck-data-engine/wrangler.jsonc --command="SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE '_cf_%' AND name NOT LIKE 'sqlite_%' ORDER BY name;"
+          echo '=== cleaner grid row keys ==='
+          npx --yes wrangler@4.129.0 d1 execute injcoedb --remote --config chuck-data-engine/wrangler.jsonc --command='SELECT category,shard,version FROM cleaner_removal_grid ORDER BY category,shard;'
+          echo '=== cleaner grid serialization metadata ==='
+          npx --yes wrangler@4.129.0 d1 execute injcoedb --remote --config chuck-data-engine/wrangler.jsonc --command="SELECT category,shard,version,length(H00) AS h00_len,CASE WHEN H00 IS NULL OR H00='' THEN 0 WHEN instr(H00,';')>0 THEN length(substr(H00,1,instr(H00,';')-1)) ELSE length(H00) END AS first_token_len,CASE WHEN H00 IS NULL THEN 0 ELSE length(H00)-length(replace(H00,';','')) END AS separator_count FROM cleaner_removal_grid WHERE COALESCE(H00,'')<>'' ORDER BY category,shard;"
+          echo '=== email_directory_grid schema ==='
+          npx --yes wrangler@4.129.0 d1 execute injcoedb --remote --config chuck-data-engine/wrangler.jsonc --command='PRAGMA table_info("email_directory_grid");'
+          echo '=== email_directory_grid definition ==='
+          npx --yes wrangler@4.129.0 d1 execute injcoedb --remote --config chuck-data-engine/wrangler.jsonc --command="SELECT type,name,tbl_name,sql FROM sqlite_schema WHERE tbl_name='email_directory_grid' ORDER BY type,name;"
