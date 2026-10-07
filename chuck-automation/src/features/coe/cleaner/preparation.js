@@ -1,8 +1,10 @@
 // ======================================================
 // CHUCK 3.9.93ph1 - CLEANER QFR-ONLY PREPARATION
 // ======================================================
-// Active Cleaner preparation intentionally depends only on QFR identity/account
-// mapping. Historical workbook handoff state is not part of the Cleaner runtime path.
+// Cleaner preparation must stay lightweight on Slack's request-pipeline CPU
+// budget. The compact D1 mapping mirror is the fast path; cached QFR truth is
+// a fail-closed compatibility fallback. This path must never download/parse
+// the live QFR workbook inline with a Cleaner file upload.
 // ======================================================
 
 import { getTruthSnapshot } from "../../../brains/truth/reader.js";
@@ -10,15 +12,66 @@ import { resolveActorContext } from "../../../identity/actorContext.js";
 
 export async function getCleanerPreparationSnapshot({ context, truthSnapshot = null } = {}) {
   if (!context?.env) throw new Error("Cleaner preparation requires Slack context/env.");
-  const truth = truthSnapshot || await getTruthSnapshot(context.env);
-  const scope = resolveCleanerQfrScope(truth, context.userId || context.actorId || "");
+
+  const memberId = clean(context.userId || context.actorId || "");
+
+  // Explicit snapshots are used by deterministic tests/callers and preserve
+  // the original QFR-only resolution semantics.
+  if (truthSnapshot) {
+    return preparationFromTruth(truthSnapshot, memberId, "provided-truth");
+  }
+
+  // Fast path: Cleaner only needs requester identity + COE account names.
+  // Query those rows directly instead of materializing the full QFR workbook.
+  const d1Scope = await resolveCleanerD1Scope(context.env, memberId).catch(error => {
+    console.warn("Cleaner compact D1 mapping lookup unavailable; trying cached QFR truth:", error);
+    return null;
+  });
+  if (d1Scope?.clients?.length) {
+    return {
+      requesterName: d1Scope.requesterName,
+      clients: d1Scope.clients,
+      workbookNames: [],
+      qfrCacheSource: "d1-mapping-fast"
+    };
+  }
+
+  // Compatibility fallback only. cacheOnly prevents a cold/stale request from
+  // downloading and parsing the full QFR workbook inside chuck-automation.
+  const truth = await getTruthSnapshot(context.env, { cacheOnly: true });
+  return preparationFromTruth(truth, memberId, truth?.cacheSource || "cached-truth");
+}
+
+export async function resolveCleanerD1Scope(env, slackMemberId) {
+  const memberId = clean(slackMemberId);
+  if (!memberId) return null;
+
+  const db = env?.CHUCK_DATA_DB;
+  if (!db || typeof db.prepare !== "function") return null;
+
+  const result = await db.prepare(`
+    SELECT
+      a.account,
+      (
+        SELECT p.name
+        FROM org_people p
+        WHERE p.member_id = ?
+          AND p.active = 1
+        LIMIT 1
+      ) AS requester_name
+    FROM account_team_mapping a
+    WHERE a.active = 1
+      AND a.coe_member_id = ?
+    ORDER BY a.account COLLATE NOCASE ASC
+  `).bind(memberId, memberId).all();
+
+  const rows = Array.isArray(result) ? result : (result?.results || []);
+  const clients = uniqueSorted(rows.map(row => row?.account));
+  if (!clients.length) return null;
+
   return {
-    requesterName: scope.requesterName,
-    clients: scope.clients,
-    // Compatibility only. DB-direct Cleaner no longer consults Bridge workbook
-    // history when allocating output names.
-    workbookNames: [],
-    qfrCacheSource: truth?.cacheSource || ""
+    requesterName: clean(rows.find(row => clean(row?.requester_name))?.requester_name) || memberId,
+    clients
   };
 }
 
@@ -39,6 +92,18 @@ export function resolveCleanerQfrScope(snapshot, slackMemberId) {
     requesterName: clean(actor.roleNames?.COE?.[0]) || clean(actor.name) || clean(actor.sdrName) || clean(actor.memberId),
     clients,
     actor
+  };
+}
+
+function preparationFromTruth(truth, memberId, cacheSource) {
+  const scope = resolveCleanerQfrScope(truth, memberId);
+  return {
+    requesterName: scope.requesterName,
+    clients: scope.clients,
+    // Compatibility only. DB-direct Cleaner no longer consults Bridge workbook
+    // history when allocating output names.
+    workbookNames: [],
+    qfrCacheSource: cacheSource
   };
 }
 
