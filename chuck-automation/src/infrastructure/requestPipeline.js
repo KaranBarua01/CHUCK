@@ -60,7 +60,7 @@ export async function handleRequestPipelineQueue(batch, env, ctx, hooks = {}) {
     const started = Date.now();
     const body = message?.body || {};
     try {
-      await handleRequestPipelineMessage(body, env, ctx, hooks);
+      await handleRequestPipelineMessage(body, env, ctx, hooks, { queueAttempt: Math.max(1, Number(message?.attempts || 1)) });
       if (typeof message?.ack === "function") message.ack();
       logStage({ requestId: body?.requestId, stage: body?.type || "UNKNOWN", outcome: "ack", elapsedMs: Date.now() - started });
     } catch (error) {
@@ -80,7 +80,7 @@ export async function handleRequestPipelineQueue(batch, env, ctx, hooks = {}) {
   }
 }
 
-export async function handleRequestPipelineMessage(body, env, ctx, hooks = {}) {
+export async function handleRequestPipelineMessage(body, env, ctx, hooks = {}, runtime = {}) {
   if (!body || (body.schema && body.schema !== SCHEMA)) throw new Error("Unsupported Chuck request-pipeline message.");
   const type = String(body.type || "");
   const requestId = String(body.requestId || randomId());
@@ -98,7 +98,7 @@ export async function handleRequestPipelineMessage(body, env, ctx, hooks = {}) {
         body.payload,
         env,
         hooks.slackTestHooks || null,
-        { requestPipelineExecution: true, executionCtx: ctx || null }
+        { requestPipelineExecution: true, executionCtx: ctx || null, queueAttempt: Math.max(1, Number(runtime?.queueAttempt || 1)) }
       );
       return { status: "routed" };
     }
