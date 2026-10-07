@@ -6,14 +6,18 @@ import { previewBridgeToMaster } from './features/coe/bridge-to-master/engine.js
 import { downloadSlackFile } from './integrations/slack/client.js';
 import { readCleanedCallData } from './features/coe/cleaner/workbook.js';
 import { readOutreachRows } from './features/coe/outreachUpdate.js';
+import { detectOutreachMapping } from './features/coe/outreach/mapping.js';
 import { queueCleanerTransform } from './features/coe/cleaner/remoteTransform.js';
+import { readReusableData, buildReuseOutput } from './features/coe/reuse/workbook.js';
+import { applyCleanerRemovalGate } from './features/coe/cleaner/removalGate.js';
+import { sendFile } from './actions/slack/sendFile.js';
 
 export default {
   async fetch(request, env) {
     try {
       const url = new URL(request.url);
       if (request.method === 'GET' && url.pathname === '/') {
-        return json({ ok: true, service: 'chuck-data-engine', version: '3.9.99.5-two-worker' });
+        return json({ ok: true, service: 'chuck-data-engine', version: '3.9.99.8-two-worker' });
       }
       if (request.method !== 'POST') return json({ ok: false, error: 'Method not allowed.' }, 405);
       const body = await readJson(request);
@@ -39,10 +43,122 @@ export default {
 
       if (url.pathname === '/v1/outreach/preview-file') {
         const fileRef = requireFileRef(body.fileRef);
+        const type = String(body.type || 'email').trim().toLowerCase() === 'call' ? 'call' : 'email';
         const downloaded = await downloadSlackFile(requireSlackToken(env), fileRef);
         const parsed = readOutreachRows({ fileData: downloaded.fileData, fileName: downloaded.fileName || fileRef.name });
-        const preview = await previewOutreachUpdate(env, parsed.rows, body.mapping || {}, body.type || 'email');
-        return json({ ok: true, preview, totalRows: parsed.rows.length });
+        const suppliedMapping = body.mapping && typeof body.mapping === 'object' ? body.mapping : null;
+        const detected = suppliedMapping
+          ? {
+              mapping: suppliedMapping,
+              headers: parsed.headers,
+              unresolved: [
+                ...(Number(suppliedMapping.email) >= 0 ? [] : ['Email Address']),
+                ...(Number(suppliedMapping.status) >= 0 ? [] : [type === 'call' ? 'Call Outcome' : 'Email Delivery'])
+              ]
+            }
+          : detectOutreachMapping(parsed.headers, type);
+
+        if (detected.unresolved.length) {
+          return json({
+            ok: true,
+            headers: parsed.headers,
+            mapping: detected.mapping,
+            unresolved: detected.unresolved,
+            totalRows: parsed.rows.length,
+            preview: null
+          });
+        }
+
+        const preview = await previewOutreachUpdate(env, parsed.rows, detected.mapping, type);
+        return json({
+          ok: true,
+          headers: parsed.headers,
+          mapping: detected.mapping,
+          unresolved: [],
+          totalRows: parsed.rows.length,
+          preview
+        });
+      }
+
+      if (url.pathname === '/v1/reuse/prepare') {
+        const fileRef = requireFileRef(body.fileRef);
+        const client = String(body.client || '').trim();
+        const campaign = String(body.campaign || '').trim();
+        const channelId = String(body.channelId || '').trim();
+        const threadTs = String(body.threadTs || '').trim();
+        if (!client || !campaign) throw new Error('COE_Reuse requires Client and Campaign.');
+        if (!channelId) throw new Error('COE_Reuse requires a Slack channel.');
+
+        const downloaded = await downloadSlackFile(requireSlackToken(env), fileRef);
+        const parsed = readReusableData({
+          fileData: downloaded.fileData,
+          fileName: downloaded.fileName || fileRef.name
+        });
+
+        let result = buildReuseOutput({ parsed, client, campaign, now: new Date() });
+        result = await applyCleanerRemovalGate(env, result);
+
+        const workbookUpload = await sendFile(
+          env,
+          channelId,
+          result.workbookBytes,
+          result.workbookFileName,
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          result.workbookFileName,
+          threadTs
+        );
+        const csvUpload = await sendFile(
+          env,
+          channelId,
+          result.csvBytes,
+          result.csvFileName,
+          'text/csv; charset=utf-8',
+          result.csvFileName,
+          threadTs
+        );
+
+        const csvFileRef = {
+          id: String(csvUpload?.uploaded_file_id || csvUpload?.files?.[0]?.id || ''),
+          name: result.csvFileName
+        };
+        if (!csvFileRef.id) throw new Error('COE_Reuse could not capture the generated CSV file reference.');
+
+        const bridgePreview = await previewDbUpsert(env, result);
+        const stats = result.eligibilityStats || {};
+        const summary = {
+          client,
+          campaign,
+          tag: result.fileTag,
+          callRows: result.callRows.length,
+          emailRows: result.emailRows.length,
+          qboRemoved: Number(stats.qboRemoved || 0),
+          wrongNumbersRemoved: Number(stats.wrongNumbersRemoved || 0),
+          undeliveredEmailsRemoved: Number(stats.undeliveredEmailsRemoved || 0)
+        };
+        const preview = {
+          sourceRows: parsed.callRows.length,
+          callRows: result.callRows.length,
+          emailRows: result.emailRows.length,
+          qboRemoved: summary.qboRemoved,
+          wrongNumbersRemoved: summary.wrongNumbersRemoved,
+          undeliveredEmailsRemoved: summary.undeliveredEmailsRemoved,
+          bridgeNew: bridgePreview.newContacts,
+          bridgeAppearanceUpdates: bridgePreview.appearanceUpdates,
+          bridgeUnchanged: bridgePreview.unchanged,
+          estimatedWrites: bridgePreview.estimatedWrites,
+          estimatedReads: bridgePreview.estimatedReads
+        };
+
+        return json({
+          ok: true,
+          preview,
+          summary,
+          csvFileRef,
+          workbookFileRef: {
+            id: String(workbookUpload?.uploaded_file_id || workbookUpload?.files?.[0]?.id || ''),
+            name: result.workbookFileName
+          }
+        });
       }
 
       if (url.pathname === '/v1/bridge-master/preview') {
@@ -101,17 +217,24 @@ function requireSlackToken(env) {
   if (!token) throw new Error('SLACK_BOT_TOKEN is not configured on chuck-data-engine.');
   return token;
 }
+
 function requireFileRef(fileRef) {
   const ref = fileRef && typeof fileRef === 'object' ? fileRef : null;
   if (!ref?.id) throw new Error('Slack file reference is missing.');
   return { ...ref, id: String(ref.id), name: String(ref.name || '') };
 }
+
 async function readJson(request) {
   try { return await request.json(); } catch { throw new Error('Invalid JSON request body.'); }
 }
+
 function json(value, status = 200) {
-  return new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8' }
+  });
 }
+
 function safeMessage(error) {
   return String(error instanceof Error ? error.message : error || 'Unknown error').replace(/\s+/g, ' ').slice(0, 500);
 }

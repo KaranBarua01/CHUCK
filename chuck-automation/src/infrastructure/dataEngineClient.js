@@ -7,17 +7,25 @@ async function callDataEngine(env, path, payload = {}) {
   if (!service || typeof service.fetch !== 'function') {
     throw new Error('DATA_ENGINE service binding is not configured.');
   }
+
   const response = await service.fetch(new Request(`${INTERNAL_BASE}${path}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(payload)
   }));
+
   const text = await response.text();
   let data = null;
-  try { data = text ? JSON.parse(text) : {}; } catch { data = { error: text }; }
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = { error: text };
+  }
+
   if (!response.ok || data?.ok === false) {
     throw new Error(String(data?.error || `Data Engine request failed (${response.status}).`));
   }
+
   return data;
 }
 
@@ -35,8 +43,28 @@ export function previewDbUpsertFileRemote(env, fileRef) {
   return callDataEngine(env, '/v1/db-upsert/preview-file', { fileRef });
 }
 
-export function previewOutreachFileRemote(env, { fileRef, mapping, type }) {
-  return callDataEngine(env, '/v1/outreach/preview-file', { fileRef, mapping, type });
+export function previewOutreachFileRemote(env, { fileRef, mapping = null, type }) {
+  return callDataEngine(env, '/v1/outreach/preview-file', {
+    fileRef,
+    ...(mapping ? { mapping } : {}),
+    type
+  });
+}
+
+export function prepareReuseRemote(env, {
+  fileRef,
+  client,
+  campaign,
+  channelId,
+  threadTs = ''
+} = {}) {
+  return callDataEngine(env, '/v1/reuse/prepare', {
+    fileRef,
+    client,
+    campaign,
+    channelId,
+    threadTs
+  });
 }
 
 export function previewBridgeToMasterRemote(env, { workbookName = '', limit = 10000 } = {}) {
@@ -47,8 +75,9 @@ export function queueCleanerTransformRemote({ context, session, runSettings } = 
   const existingWorkbookNames = Array.isArray(session?.existingWorkbookNames)
     ? session.existingWorkbookNames.slice(0, 1500)
     : [];
+
   return callDataEngine(context?.env, '/v1/cleaner/queue-transform', {
-    jobId: `cleaner:${Date.now()}:${typeof crypto?.randomUUID === 'function' ? crypto.randomUUID().slice(0,8) : Math.random().toString(36).slice(2,10)}`,
+    jobId: `cleaner:${Date.now()}:${typeof crypto?.randomUUID === 'function' ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10)}`,
     rawFile: session?.rawFile || null,
     mappingFile: session?.mappingFile || null,
     userId: context?.userId || context?.actorId || session?.userId || '',

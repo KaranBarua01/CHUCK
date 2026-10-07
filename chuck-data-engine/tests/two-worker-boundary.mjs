@@ -21,9 +21,12 @@ assert.match(wrangler, /"binding"\s*:\s*"CHUCK_REQUEST_PIPELINE"/);
 assert.match(wrangler, /"queue"\s*:\s*"chuck-request-pipeline"/);
 assert.doesNotMatch(wrangler, /CONVERSATION_STATE/);
 assert.doesNotMatch(wrangler, /"ai"\s*:/);
-for (const route of ['/v1/eligibility/snapshot','/v1/db-upsert/preview-file','/v1/outreach/preview-file','/v1/bridge-master/preview','/v1/cleaner/queue-transform','/v1/cleaner/queue-import','/v1/authorized/dispatch']) {
+for (const route of ['/v1/eligibility/snapshot','/v1/db-upsert/preview-file','/v1/outreach/preview-file','/v1/reuse/prepare','/v1/bridge-master/preview','/v1/cleaner/queue-transform','/v1/cleaner/queue-import','/v1/authorized/dispatch']) {
   assert.match(worker, new RegExp(route.replaceAll('/','\\/')));
 }
 assert.match(worker, /handleCleanerDatabaseQueue/);
+assert.match(worker, /readReusableData/);
+assert.match(worker, /readOutreachRows/);
+assert.match(worker, /applyCleanerRemovalGate/);
 assert.doesNotMatch(backend, /deletePendingCoeDataAction/);
 console.log('PASS chuck-data-engine two-worker boundary');
