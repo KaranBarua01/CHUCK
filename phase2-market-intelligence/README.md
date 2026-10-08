@@ -47,3 +47,7 @@ See `docs/PHASE2_PART1_PROGRESS.md` for current completion estimate and open acc
 ## v0.1.3: GitHub-only validation
 
 The new `.github/workflows/phase2-validate.yml` runs checks for this branch and **never deploys**. See `docs/API_FIRST_DEPLOYMENT.md` for prerequisites before the first API-only deployment.
+
+## Live API checkpoint (0.1.3)
+
+The **API Worker only** was deployed through a guarded GitHub Actions run on 2026-10-08. Health HTTP 200 and unauthenticated private-route HTTP 403 passed. See `docs/RELEASE-0.1.3-LIVE-API.md` for evidence and the **remaining authenticated D1 readiness check**. Collector, Analyst, crawlers, and inference remain inactive.
