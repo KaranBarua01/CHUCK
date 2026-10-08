@@ -28,9 +28,7 @@ after the finalizer.
 
 ## Two-stage rollout
 
-1. GitHub CI validates 0.1.7 with no deployment. Deploy 0.1.7 API only
-   with original flags false. Verify health 200, private routes reject
-   unauthenticated callers, and the private acceptance-status reports false.
+1. **Completed:** GitHub CI and guarded deployment validated 0.1.7; public health returned 200, and private routes rejected unauthenticated callers. The private acceptance-status needs verification with the rotated token when the operator begins the supervised test.
 2. When the operator confirms PowerShell is ready, issue one special commit
    **only changing the Phase 2 acceptance workflow** to trigger the
    seven-minute window. The workflow temporarily deploys `chph2-mi-api`

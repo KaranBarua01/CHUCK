@@ -1,6 +1,6 @@
 # Chuck Phase 2 — Independent Market Intelligence
 
-**Status:** API v0.1.5 deployed (public health/auth smoke checks passed); prior v0.1.3 authenticated D1 check passed. Collector and Analyst remain inactive; no live collection or LLM.
+**Status:** API v0.1.7 deployed in disabled acceptance-safe mode. v0.1.5 authenticated D1 check passed using the rotated secret. Collector and Analyst remain inactive; no live collection or LLM.
 
 This directory is the only development area for Phase 2 on branch `phase2/market-intelligence`.
 It has **no imports, database dependencies, deploy jobs, or runtime bindings to the frozen Phase 1 Workers**.
@@ -79,3 +79,7 @@ gate. The source-controlled PowerShell operator script and GitHub workflows
 are described in `docs/LIVE_ACCEPTANCE_WINDOW.md`. Normal research creation
 still defaults to false, and no new crawling or AI capability is enabled.
 The operator must be present before the separate activation commit is made.
+
+## v0.1.7 safe deployment (2026-10-08 UTC)
+
+[GitHub guarded baseline deployment](https://github.com/KaranBarua01/CHUCK/actions/runs/37832584898) passed 49 tests, API dry-run, release and live unauthenticated smoke checks. All research and acceptance-mode flags remain false. See `docs/RELEASE-0.1.7-SAFE-BASELINE.md`. The approved synthetic-only test is **not yet active**; the operator needs to be ready at PowerShell before initiating the seven-minute window.

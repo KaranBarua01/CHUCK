@@ -104,3 +104,11 @@ Scope and LYNX server-side API contract are versioned in JSON/docs. Source-only 
 - GitHub-only baseline deploy and short-window workflows include safeguards and disabled-configuration rollback.
 - **No acceptance window has been activated yet; no synthetic live job created.**
 - Part 1 estimated completion remains 86% pending live acceptance.
+
+## v0.1.7 safe API baseline deployed
+
+- Commit `92c394797a4fe5bf53ed2dcaea988b5c75d5bc7c`, GitHub Action https://github.com/KaranBarua01/CHUCK/actions/runs/37832584898.
+- Live Cloudflare version `3ce7e689-b00c-43de-b6e2-4179d60dd174` of `chph2-mi-api` only.
+- All 49 source tests passed; API build passed; public health v0.1.7 and unauthenticated route rejection passed.
+- Root Wrangler config keeps `PHASE2_INTEL_ENABLED=false`, `PHASE2_ACCEPTANCE_MODE=false`, expiry=0 and no queues/cron/AI paths. Collector/analyst and Phase 1 unchanged.
+- **Not yet tested:** authenticated D1 check on v0.1.7 or live synthetic job writes. Operator coordination required for time-bound activation.
