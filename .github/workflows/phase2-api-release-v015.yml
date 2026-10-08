@@ -1,0 +1,126 @@
+name: Phase 2 API - Guarded Release v0.1.5
+
+on:
+  push:
+    branches:
+      - phase2/market-intelligence
+    paths:
+      - ".github/workflows/phase2-api-release-v015.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phase2-api-production-release
+  cancel-in-progress: false
+
+jobs:
+  deploy-api:
+    name: Deploy ONLY chph2-mi-api v0.1.5
+    if: >-
+      github.ref == 'refs/heads/phase2/market-intelligence' &&
+      github.event.head_commit.message == 'deploy(phase2-api): guarded security release v0.1.5'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout release commit
+        uses: actions/checkout@v4
+
+      - name: Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify exact target and disabled-by-default configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/phase2/market-intelligence"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const path = 'phase2-market-intelligence/chph2-mi-api/wrangler.jsonc';
+          const config = JSON.parse(fs.readFileSync(path, 'utf8'));
+          const pack = JSON.parse(fs.readFileSync('phase2-market-intelligence/package.json', 'utf8'));
+          const src = fs.readFileSync('phase2-market-intelligence/chph2-mi-api/src/index.js', 'utf8');
+          const assert = (ok, msg) => { if (!ok) throw Error(msg); };
+          assert(pack.version === '0.1.5', 'Source package must be v0.1.5');
+          assert(config.name === 'chph2-mi-api', 'Only the Phase 2 API may be targeted');
+          assert(config.main === 'src/index.js', 'Unexpected worker entrypoint');
+          assert(config.keep_vars === true, 'Preserve dashboard-held MI_API_TOKEN secret');
+          assert(config.vars?.PHASE2_INTEL_ENABLED === 'false', 'Research creation must remain disabled');
+          assert(config.vars?.PHASE2_MAX_JOBS_DAILY === '5', 'Unexpected job quota');
+          assert(config.d1_databases?.length === 1, 'Unexpected D1 binding count');
+          assert(config.d1_databases[0].binding === 'MI_DB', 'Wrong D1 binding');
+          assert(config.d1_databases[0].database_name === 'chph2-mi-db', 'Wrong database name');
+          assert(config.d1_databases[0].database_id === '0dd4c6e7-98e7-4427-96b4-6e50ccc66618', 'Wrong database ID');
+          assert(!config.services && !config.queues && !config.triggers, 'Phase 1 services/queues/schedules forbidden');
+          assert(src.includes("version: '0.1.5'"), 'Unexpected API version');
+          assert(src.includes('cancelOwnedJob('), 'Atomic cancellation implementation missing');
+          assert(src.includes("canPerform(principal, 'read_own_job'"), 'Ownership guard missing');
+          console.log('PASS: exact API target, preserved secret, Phase 2 D1, research disabled and v0.1.5 identity guards.');
+          NODE
+
+      - name: Confirm existing Cloudflare deploy credentials (do not print values)
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_ACCOUNT_ID" || { echo "Missing Cloudflare account ID"; exit 1; }
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "Missing Cloudflare API token"; exit 1; }
+          echo "Cloudflare deployment credentials are configured."
+
+      - name: Run all Phase 2 tests and security gates
+        working-directory: phase2-market-intelligence
+        run: npm run check
+
+      - name: Dry-run API Worker only
+        working-directory: phase2-market-intelligence/chph2-mi-api
+        run: npx --yes wrangler@4.68.0 deploy --dry-run --outdir dist
+
+      - name: Deploy API Worker only
+        working-directory: phase2-market-intelligence/chph2-mi-api
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.68.0 deploy --config wrangler.jsonc 2>&1 | tee "$RUNNER_TEMP/phase2-api-v015-deploy.log"
+
+      - name: Smoke test deployed v0.1.5 and auth guard
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="$(grep -Eo 'https://[A-Za-z0-9.-]+\.workers\.dev' "$RUNNER_TEMP/phase2-api-v015-deploy.log" | head -n 1 || true)"
+          if [ -z "$url" ]; then
+            echo "Deployment output omitted a workers.dev URL; manual verification required."
+            exit 1
+          fi
+          echo "API URL: $url"
+          ok=0
+          for attempt in 1 2 3 4 5 6; do
+            code="$(curl -sS --max-time 12 -o "$RUNNER_TEMP/phase2-health.json" -w '%{http_code}' "$url/health" || true)"
+            if [ "$code" = "200" ] && grep -q '"system":"chph2-mi-api"' "$RUNNER_TEMP/phase2-health.json" && grep -q '"version":"0.1.5"' "$RUNNER_TEMP/phase2-health.json"; then
+              ok=1
+              break
+            fi
+            sleep 3
+          done
+          if [ "$ok" != 1 ]; then
+            echo "API v0.1.5 health probe failed. Stop; review Worker and rollback if needed."
+            exit 1
+          fi
+          code="$(curl -sS --max-time 12 -o /dev/null -w '%{http_code}' "$url/v1/system/db-status" || true)"
+          if [ "$code" != "403" ]; then
+            echo "Expected private schema route without credentials to return HTTP 403, got $code."
+            exit 1
+          fi
+          code="$(curl -sS --max-time 12 -o /dev/null -w '%{http_code}' -X POST "$url/v1/research/jobs" || true)"
+          if [ "$code" != "403" ]; then
+            echo "Expected unauthenticated POST /v1/research/jobs to return HTTP 403, got $code."
+            exit 1
+          fi
+          echo "PASS: live v0.1.5 health 200; unauthenticated D1 and job routes both 403."
