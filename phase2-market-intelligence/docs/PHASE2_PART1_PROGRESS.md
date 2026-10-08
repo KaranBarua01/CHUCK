@@ -16,19 +16,19 @@ CHMI-P1-001 through CHMI-P1-012. Its original 873-line TXT was not available.
 | CHMI-P1-006 | Search playbook | Preview implemented | Engine-specific operators, approved-source targeting, collection gating |
 | CHMI-P1-007 | Market and signal taxonomy | First version implemented | Industry aliases, long-tail cases and LLM persistence |
 | CHMI-P1-008 | Evidence and provenance | Partial | Claim-level validation, evidence policy, capture lifecycle |
-| CHMI-P1-009 | D1 migrations | Remote tables visually confirmed | Verify actual schema, empty state and Worker DB binding |
+| CHMI-P1-009 | D1 migrations | Remote tables and all three bindings visually confirmed | Live deployed API connectivity and schema integrity |
 | CHMI-P1-010 | Authorization and audits | Partial | Per-role/owner enforcement, tamper-safe audit tests |
 | CHMI-P1-011 | Quotas and stop controls | Partial | Fetch/model reservation paths and usage-based gates |
 | CHMI-P1-012 | Release gate and handoff | Partial | Full high-risk regression matrix and live checks |
 
 ## Scoring
 
-Approximate Part 1 completeness: **55%** after source-only database-readiness
+Approximate Part 1 completeness: **60%** after source-only database-readiness
 and migration testing. Estimate based on the engineering acceptance criteria,
 not simply the number of created files or whether a Worker exists.
 Phase 2 as a whole should not be described as 45% complete: Part 1 is only
 approximately 30% of the full three-part program. Rough total completion by
-original scope weighting is **~17%**, with Parts 2 and 3 not yet implemented.
+original scope weighting is **~18%**, with Parts 2 and 3 not yet implemented.
 
 ## Gates that remain closed
 
@@ -46,3 +46,7 @@ it does not prove table constraints, emptiness, or a deployed Worker binding.
 
 Source governance code and a deterministic query preview were added in v0.1.2.
 None grants permission to crawl until separate source reviews and execution gates exist.
+
+## v0.1.3 readiness update
+
+All three `MI_DB` Cloudflare bindings are visually confirmed. An in-memory D1 integration suite exercises schema readiness, idempotency, cancellation, zero evidence, quotas, and rejection of invalid tokens. A Phase-2-only GitHub workflow runs source checks and Wrangler dry-runs with no deploy or Cloudflare secret usage. The implementation still requires deployed API acceptance; this is not a production-ready signoff.

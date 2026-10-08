@@ -43,3 +43,7 @@ See `docs/DEPLOYMENT.md` for **manual** migration, secret, and deployment prereq
 ## Progress
 
 See `docs/PHASE2_PART1_PROGRESS.md` for current completion estimate and open acceptance gates.
+
+## v0.1.3: GitHub-only validation
+
+The new `.github/workflows/phase2-validate.yml` runs checks for this branch and **never deploys**. See `docs/API_FIRST_DEPLOYMENT.md` for prerequisites before the first API-only deployment.

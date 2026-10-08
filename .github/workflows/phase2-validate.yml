@@ -1,0 +1,39 @@
+name: Phase 2 Validation (No Deployment)
+
+on:
+  push:
+    branches:
+      - phase2/market-intelligence
+    paths:
+      - "phase2-market-intelligence/**"
+      - ".github/workflows/phase2-validate.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  phase2-tests:
+    name: Test and dry-run Phase 2 only
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run Phase 2 unit and integration tests
+        working-directory: phase2-market-intelligence
+        run: npm run check
+
+      - name: Wrangler dry-run only - API
+        working-directory: phase2-market-intelligence/chph2-mi-api
+        run: npx --yes wrangler@4.68.0 deploy --dry-run --outdir dist
+
+      - name: Wrangler dry-run only - Collector
+        working-directory: phase2-market-intelligence/chph2-mi-collector
+        run: npx --yes wrangler@4.68.0 deploy --dry-run --outdir dist
+
+      - name: Wrangler dry-run only - Analyst
+        working-directory: phase2-market-intelligence/chph2-mi-analyst
+        run: npx --yes wrangler@4.68.0 deploy --dry-run --outdir dist
