@@ -9,11 +9,7 @@
 * Live response: `database: chph2-mi-db`, `schema.ready: true`, `schema.expected: 8`, `schema.missing: []`.
 * This establishes live API-to-D1 connectivity **and expected table names**, not verification of every column constraint or business transaction.
 
-**Security follow-up:** The supplied PowerShell screenshot also contains a
-plain-text cryptographic token earlier in the session. If that was configured
-as `MI_API_TOKEN`, it must be rotated before any broader access is enabled.
-Do not copy token text or screenshots containing secrets into GitHub.
-Rotation has **not** been independently verified.
+**Security follow-up:** On 2026-10-09, the user confirmed that `MI_API_TOKEN` was rotated following exposure in a screenshot. This is user-confirmed, **not independently verified**. No token values were saved in GitHub. Do not include tokens or screenshots containing secrets in commits.
 
 ## Scope gate
 
@@ -33,8 +29,7 @@ authorization.
 1. Rotate any potentially exposed API secret and record that it has been done
    without copying it into GitHub.
 2. Approve the market-intelligence-only scope and user roles.
-3. Add authenticated requester identities and enforce ownership / permission
-   checks for research-job reads, cancellation, review, and audits.
+3. v0.1.5 restricts operator access to owned jobs; before multi-user LYNX access, add signed requester identities, role issuance and independent review authorization.
 4. Test state transitions, concurrency, idempotency, input boundaries and
    per-request operational quotas against live **Phase 2** D1.
 5. Keep `PHASE2_INTEL_ENABLED=false` until these pass.
@@ -62,3 +57,7 @@ Phase 1 stays frozen. Neither Part 2 nor Part 3 has an active consumer.
 Changes should stay under `phase2-market-intelligence/` except the explicitly
 Phase-2-only GitHub validation workflow. The existing Phase 1 deployment
 workflow must never be reused.
+
+## v0.1.5 source-only protections
+
+See `docs/AUTHORIZATION_JOB_STATES.md` for owner checks, the guarded state machine and transactional audit pattern. New code is not deployed by this documentation. This source change does not add new database tables or migrations. Production still runs the previously verified API v0.1.3 with job creation disabled.

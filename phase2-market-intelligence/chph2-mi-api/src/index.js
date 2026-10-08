@@ -2,6 +2,9 @@ import {validateResearchRequest, buildResearchPlan} from '../../shared/contracts
 import {bearerAuthorized, jsonResult, apiError} from '../../shared/security.js';
 import {reserveDaily} from '../../shared/budget.js';
 import {inspectDatabaseSchema} from '../../shared/schema.js';
+import {currentOperatorPrincipal, canPerform} from '../../shared/authorization.js';
+import {canTransition} from '../../shared/jobStates.js';
+import {cancelOwnedJob} from '../../shared/jobMutations.js';
 
 const JOB_ID = /^job_[0-9a-f-]{36}$/;
 const IDEMPOTENCY = /^[A-Za-z0-9_.:-]{8,128}$/;
@@ -29,7 +32,7 @@ async function boundedJson(request) {
 }
 
 async function getJob(db, jobId) {
-  return db.prepare(`SELECT job_id, question, market, region, state, created_at, updated_at,
+  return db.prepare(`SELECT job_id, requester_id, question, market, region, state, created_at, updated_at,
     cancel_requested, request_json, plan_json FROM chmi_jobs WHERE job_id = ? LIMIT 1`)
     .bind(jobId).first();
 }
@@ -44,7 +47,10 @@ function renderJob(row) {
   };
 }
 
-async function createJob(request, env) {
+async function createJob(request, env, principal) {
+  if (!canPerform(principal, 'create_job')) {
+    return apiError('FORBIDDEN', 'Operation not permitted', 403);
+  }
   if (env.PHASE2_INTEL_ENABLED !== 'true') {
     return apiError('UNAVAILABLE', 'Research creation is disabled until release approval', 503);
   }
@@ -54,12 +60,21 @@ async function createJob(request, env) {
   try {payload = validateResearchRequest(await boundedJson(request));}
   catch (error) {return apiError('INVALID_INPUT', error.message, 400);}
 
-  // This token is a single trusted server-side operator, never a browser identity.
-  const owner = 'phase2-operator';
+  // Identity comes from a validated server-side secret, not client role headers.
+  const owner = principal.id;
   const scopedKey = `${owner}:${key}`;
   const existing = await env.MI_DB.prepare('SELECT job_id FROM chmi_jobs WHERE idempotency_key = ?')
     .bind(scopedKey).first();
-  if (existing) return jsonResult({job: renderJob(await getJob(env.MI_DB, existing.job_id)), reused: true});
+  if (existing) {
+    const row = await getJob(env.MI_DB, existing.job_id);
+    if (!row || !canPerform(principal, 'read_own_job', row.requester_id)) {
+      return apiError('NOT_FOUND', 'Research job not found', 404);
+    }
+    if (JSON.stringify(JSON.parse(row.request_json)) !== JSON.stringify(payload)) {
+      return apiError('IDEMPOTENCY_CONFLICT', 'Idempotency key already used for another request', 409);
+    }
+    return jsonResult({job: renderJob(row), reused: true});
+  }
   const limit = Number(env.PHASE2_MAX_JOBS_DAILY || 5);
   if (!await reserveDaily(env.MI_DB, 'new_jobs', limit)) {
     return apiError('BUDGET_EXCEEDED', 'Daily planning allowance exhausted or unavailable', 429);
@@ -80,36 +95,49 @@ async function createJob(request, env) {
     // Unique-key collision on concurrent retries may use a quota slot; no second job created.
     const raced = await env.MI_DB.prepare('SELECT job_id FROM chmi_jobs WHERE idempotency_key = ?')
       .bind(scopedKey).first();
-    if (raced) return jsonResult({job: renderJob(await getJob(env.MI_DB, raced.job_id)), reused: true});
+    if (raced) {
+      const row = await getJob(env.MI_DB, raced.job_id);
+      if (!row || !canPerform(principal, 'read_own_job', row.requester_id)) {
+        return apiError('NOT_FOUND', 'Research job not found', 404);
+      }
+      if (JSON.stringify(JSON.parse(row.request_json)) !== JSON.stringify(payload)) {
+        return apiError('IDEMPOTENCY_CONFLICT', 'Idempotency key already used for another request', 409);
+      }
+      return jsonResult({job: renderJob(row), reused: true});
+    }
     throw error;
   }
   return jsonResult({job: renderJob(await getJob(env.MI_DB, jobId)), reused: false}, 201);
 }
 
-async function cancelJob(db, jobId) {
-  const existing = await getJob(db, jobId);
-  if (!existing) return apiError('NOT_FOUND', 'Research job not found', 404);
-  if (['approved', 'rejected', 'failed'].includes(existing.state)) {
-    return apiError('INVALID_STATE', 'Finalized job cannot be cancelled', 409);
+async function cancelJob(db, jobId, principal) {
+  const initial = await getJob(db, jobId);
+  if (!initial || !canPerform(principal, 'cancel_own_job', initial.requester_id)) {
+    // Do not confirm existence to callers who do not own the research job.
+    return apiError('NOT_FOUND', 'Research job not found', 404);
   }
-  if (existing.state !== 'cancelled') {
-    await db.batch([
-      db.prepare(`UPDATE chmi_jobs SET state='cancelled', cancel_requested=1,
-        updated_at=CURRENT_TIMESTAMP WHERE job_id=? AND state NOT IN ('cancelled','approved','rejected','failed')`)
-        .bind(jobId),
-      db.prepare(`INSERT INTO chmi_audit(event_id, job_id, actor_id, action)
-        VALUES (?, ?, 'phase2-operator', 'job_cancel_requested')`)
-        .bind(crypto.randomUUID(), jobId),
-    ]);
+  if (initial.state === 'cancelled') {
+    return jsonResult({job: renderJob(initial)});
   }
-  return jsonResult({job: renderJob(await getJob(db, jobId))});
+  if (!canTransition(initial.state, 'cancelled', principal.role)) {
+    return apiError('INVALID_STATE', 'Job is finalized or transition is disallowed', 409);
+  }
+  const changed = await cancelOwnedJob(db, initial, principal, crypto.randomUUID());
+  const latest = await getJob(db, jobId);
+  if (!latest || !canPerform(principal, 'read_own_job', latest.requester_id)) {
+    return apiError('NOT_FOUND', 'Research job not found', 404);
+  }
+  if (!changed && latest.state !== 'cancelled') {
+    return apiError('INVALID_STATE', 'Job changed during cancellation', 409);
+  }
+  return jsonResult({job: renderJob(latest)});
 }
 
 export default {
   async fetch(request, env) {
     const {pathname} = new URL(request.url);
     if (request.method === 'GET' && pathname === '/health') {
-      return jsonResult({status: 'ok', system: 'chph2-mi-api', version: '0.1.3'});
+      return jsonResult({status: 'ok', system: 'chph2-mi-api', version: '0.1.5'});
     }
     if (!env.MI_API_TOKEN || env.MI_API_TOKEN.length < 24) {
       return apiError('UNAVAILABLE', 'API credentials have not been configured', 503);
@@ -117,25 +145,32 @@ export default {
     if (!await bearerAuthorized(request.headers.get('authorization'), env.MI_API_TOKEN)) {
       return apiError('FORBIDDEN', 'Authentication required', 403);
     }
+    const principal = currentOperatorPrincipal();
     if (!env.MI_DB) return apiError('UNAVAILABLE', 'Phase 2 database is not bound', 503);
     try {
       if (pathname === '/v1/system/db-status' && request.method === 'GET') {
+        if (!canPerform(principal, 'check_db')) return apiError('FORBIDDEN', 'Operation not permitted', 403);
         const status = await inspectDatabaseSchema(env.MI_DB);
         return jsonResult({database: 'chph2-mi-db', schema: status}, status.ready ? 200 : 503);
       }
       if (pathname === '/v1/research/jobs' && request.method === 'POST') {
-        return await createJob(request, env);
+        return await createJob(request, env, principal);
       }
       const match = /^\/v1\/research\/jobs\/(job_[0-9a-f-]{36})(\/evidence|\/cancel)?$/.exec(pathname);
       if (!match || !JOB_ID.test(match[1])) return apiError('NOT_FOUND', 'Route not found', 404);
       const [, id, suffix] = match;
       if (!suffix && request.method === 'GET') {
         const row = await getJob(env.MI_DB, id);
-        return row ? jsonResult({job: renderJob(row)}) : apiError('NOT_FOUND', 'Research job not found', 404);
+        return row && canPerform(principal, 'read_own_job', row.requester_id)
+          ? jsonResult({job: renderJob(row)})
+          : apiError('NOT_FOUND', 'Research job not found', 404);
       }
-      if (suffix === '/cancel' && request.method === 'POST') return await cancelJob(env.MI_DB, id);
+      if (suffix === '/cancel' && request.method === 'POST') return await cancelJob(env.MI_DB, id, principal);
       if (suffix === '/evidence' && request.method === 'GET') {
-        if (!await getJob(env.MI_DB, id)) return apiError('NOT_FOUND', 'Research job not found', 404);
+        const row = await getJob(env.MI_DB, id);
+        if (!row || !canPerform(principal, 'read_own_evidence', row.requester_id)) {
+          return apiError('NOT_FOUND', 'Research job not found', 404);
+        }
         const results = await env.MI_DB.prepare(`SELECT e.evidence_id, e.summary, e.certainty, e.claim_type,
           d.canonical_url, d.published_at, d.captured_at, s.organization AS publisher
           FROM chmi_evidence e JOIN chmi_documents d ON d.document_id = e.document_id

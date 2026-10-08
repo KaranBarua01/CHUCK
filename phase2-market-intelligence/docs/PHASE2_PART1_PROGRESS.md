@@ -10,25 +10,25 @@ CHMI-P1-001 through CHMI-P1-012. Its original 873-line TXT was not available.
 | --- | --- | --- | --- |
 | CHMI-P1-001 | Mission and scope | Versioned scope and request contract prepared | Human acceptance and additional case coverage |
 | CHMI-P1-002 | Isolate Phase 1 | Mostly complete | Production regression / baseline release evidence |
-| CHMI-P1-003 | Roles and API contracts | Live API and LYNX-facing contract documented | Trusted requester identity, per-role auth and full failure tests |
-| CHMI-P1-004 | Jobs and review workflow | Partial | Live end-to-end job tests and review state transitions |
+| CHMI-P1-003 | Roles and API contracts | Single-operator ownership and authorization rules implemented | Signed LYNX requester identity and real role issuance not yet active |
+| CHMI-P1-004 | Jobs and review workflow | State guard and conditional cancellation implemented locally | Live transaction tests and independent reviewer workflow |
 | CHMI-P1-005 | Source registry policy | Draft policy implemented | Publisher-specific live approvals, D1 approval storage and collector wiring |
 | CHMI-P1-006 | Search playbook | Preview implemented | Engine-specific operators, approved-source targeting, collection gating |
 | CHMI-P1-007 | Market and signal taxonomy | First version implemented | Industry aliases, long-tail cases and LLM persistence |
 | CHMI-P1-008 | Evidence and provenance | Partial | Claim-level validation, evidence policy, capture lifecycle |
 | CHMI-P1-009 | D1 migrations | Live authenticated D1 readiness passed | Further schema constraint/integrity and end-to-end job checks |
-| CHMI-P1-010 | Authorization and audits | Partial | Per-role/owner enforcement, tamper-safe audit tests |
+| CHMI-P1-010 | Authorization and audits | Owner-scoped read/cancel and atomic cancellation audit implemented | Signed multiuser identities, role assignments and tamper evidence |
 | CHMI-P1-011 | Quotas and stop controls | Partial | Fetch/model reservation paths and usage-based gates |
-| CHMI-P1-012 | Release gate and handoff | CI and authenticated D1 test passed | Full high-risk regression matrix, token rotation and release handoff |
+| CHMI-P1-012 | Release gate and handoff | CI and authenticated D1 test passed, token rotation user-confirmed | New security-suite CI and live acceptance, release handoff |
 
 ## Scoring
 
-Approximate Part 1 completeness: **70%** after source-only database-readiness
-plus verified authenticated live D1 connectivity and a versioned scope/API contract. Estimate based on engineering acceptance criteria,
+Approximate Part 1 completeness: **78%** including the v0.1.5 proposed security controls,
+verified live D1 readiness, and versioned scope/API contracts. This remains an engineering estimate,
 not simply the number of created files or whether a Worker exists.
-Phase 2 as a whole should not be described as 70% complete: Part 1 is only
+Phase 2 as a whole should not be described as 78% complete: Part 1 is only
 approximately 30% of the full three-part program. Rough total completion by
-original scope weighting is **~21%**, with Parts 2 and 3 not yet implemented.
+original scope weighting is **~23%**, with Parts 2 and 3 not yet implemented.
 
 ## Gates that remain closed
 
@@ -63,3 +63,13 @@ All three `MI_DB` Cloudflare bindings are visually confirmed. An in-memory D1 in
 ## v0.1.4 source-only controls
 
 Scope and LYNX server-side API contract are versioned in JSON/docs. Source-only tests prevent accidental enabling of the collector, analyst, paid inference, or Phase 1 database bindings. Token rotation is a required follow-up because a generated secret was visible in a user-provided screenshot. This change **does not deploy** v0.1.4.
+
+## v0.1.5 — source-only security and lifecycle increment
+
+- User confirmed `MI_API_TOKEN` was rotated; no token was supplied to GitHub. The rotation is not independently verified.
+- Trusted operator identity is assigned only after bearer-secret validation; client role/identity headers are ignored.
+- Job reads, evidence reads, and cancellations require verified job ownership (unauthorized requests receive 404).
+- Cancellation guards status with compare-and-swap and writes an audit record inside one D1 batch.
+- Cancel retries do not duplicate audits, final states are immutable through the public endpoint, and reused idempotency keys with different normalized requests return 409.
+- The phase machine defines future collection/analysis/review transitions but **does not expose them as API actions**.
+- The deployed API is still v0.1.3; Part 1 remains unfinished until this source revision passes CI and is independently reviewed.

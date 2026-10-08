@@ -55,3 +55,7 @@ The **API Worker only** was deployed through a guarded GitHub Actions run on 202
 ## Source-only scope and release gates (v0.1.4)
 
 Versioned mission: `config/market-intelligence-scope.v1.json`. Request contract: `contracts/research-request-v1.schema.json` (documentation only; JavaScript validation remains authoritative). Release gates: `docs/PART1_ACCEPTANCE_GATES.md`; LYNX integration boundary: `docs/LYNX_API_V1.md`. No Phase 2 collector or analyst deployment is included. If the operator token was displayed in a screenshot, rotate it in Cloudflare before enabling private operations.
+
+## v0.1.5 security checkpoint (GitHub only)
+
+Current source adds explicit owner checks, a conservative state machine, transactional cancellation/audit, strict idempotency conflict behavior, and negative authorization tests. **No new production deployment**; the public API remains v0.1.3 with job creation disabled. The user has confirmed token rotation, which has not been independently verified. See `docs/AUTHORIZATION_JOB_STATES.md`.

@@ -38,3 +38,7 @@ JSON request schema: `contracts/research-request-v1.schema.json`.
 Runtime validation: `shared/contracts.js`.
 Do not silently treat the documentation schema as deployed validation.
 Breaking changes require a versioned contract and new tests.
+
+## v0.1.5 future LYNX authorization boundary
+
+Source code now includes an explicit operator-only principal and ownership checks. These are **not deployed yet**. A user-provided HTTP header cannot claim a role or requester ID. Multi-user LYNX integration must introduce a separate trusted, short-lived, signed identity before adding researcher/reviewer/observer assignments. See `docs/AUTHORIZATION_JOB_STATES.md`. Until then, do not pass `MI_API_TOKEN` to the browser.

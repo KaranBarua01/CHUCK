@@ -59,7 +59,7 @@ source approvals, and job lifecycle safety gates are complete.
 
 ## Credential rotation follow-up
 
-The user's screenshot displayed a generated cryptographic value in plaintext before the masked token prompt. If this value was used as `MI_API_TOKEN`, treat it as exposed and replace it using a new high-entropy secret in Cloudflare. **Rotation is not yet independently verified**. No token text or screenshot is committed to GitHub.
+On 2026-10-09, the user explicitly reported that `MI_API_TOKEN` was rotated after the screenshot exposure. **This is user-confirmed only**, not independently checked with the new token. No credential values or screenshot have been committed to GitHub.
 
 ## Budget and rollback
 
