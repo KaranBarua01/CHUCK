@@ -1,6 +1,6 @@
 # Chuck Phase 2 — Independent Market Intelligence
 
-**Status:** API v0.1.3 deployed and authenticated D1 readiness verified. Collector and analyst remain undeployed; no live collection or LLM.
+**Status:** API v0.1.5 deployed (public health/auth smoke checks passed); prior v0.1.3 authenticated D1 check passed. Collector and Analyst remain inactive; no live collection or LLM.
 
 This directory is the only development area for Phase 2 on branch `phase2/market-intelligence`.
 It has **no imports, database dependencies, deploy jobs, or runtime bindings to the frozen Phase 1 Workers**.
@@ -59,3 +59,7 @@ Versioned mission: `config/market-intelligence-scope.v1.json`. Request contract:
 ## v0.1.5 security checkpoint (GitHub only)
 
 Current source adds explicit owner checks, a conservative state machine, transactional cancellation/audit, strict idempotency conflict behavior, and negative authorization tests. **No new production deployment**; the public API remains v0.1.3 with job creation disabled. The user has confirmed token rotation, which has not been independently verified. See `docs/AUTHORIZATION_JOB_STATES.md`.
+
+## Live API v0.1.5 (2026-10-08 UTC)
+
+A guarded GitHub Actions run deployed only `chph2-mi-api`, after 33 successful tests and a successful Wrangler dry-run. The deployment verified public health and unauthenticated access controls. See `docs/RELEASE-0.1.5-LIVE-API.md`. The next step is a read-only authenticated D1 check with the rotated server token, performed locally without disclosing that token. Research job creation stays disabled.

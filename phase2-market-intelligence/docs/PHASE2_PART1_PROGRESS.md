@@ -10,25 +10,25 @@ CHMI-P1-001 through CHMI-P1-012. Its original 873-line TXT was not available.
 | --- | --- | --- | --- |
 | CHMI-P1-001 | Mission and scope | Versioned scope and request contract prepared | Human acceptance and additional case coverage |
 | CHMI-P1-002 | Isolate Phase 1 | Mostly complete | Production regression / baseline release evidence |
-| CHMI-P1-003 | Roles and API contracts | Single-operator ownership and authorization rules implemented | Signed LYNX requester identity and real role issuance not yet active |
+| CHMI-P1-003 | Roles and API contracts | Single-operator ownership security deployed as v0.1.5 | Signed LYNX requester identity and real role issuance not yet active |
 | CHMI-P1-004 | Jobs and review workflow | State guard and conditional cancellation implemented locally | Live transaction tests and independent reviewer workflow |
 | CHMI-P1-005 | Source registry policy | Draft policy implemented | Publisher-specific live approvals, D1 approval storage and collector wiring |
 | CHMI-P1-006 | Search playbook | Preview implemented | Engine-specific operators, approved-source targeting, collection gating |
 | CHMI-P1-007 | Market and signal taxonomy | First version implemented | Industry aliases, long-tail cases and LLM persistence |
 | CHMI-P1-008 | Evidence and provenance | Partial | Claim-level validation, evidence policy, capture lifecycle |
 | CHMI-P1-009 | D1 migrations | Live authenticated D1 readiness passed | Further schema constraint/integrity and end-to-end job checks |
-| CHMI-P1-010 | Authorization and audits | Owner-scoped read/cancel and atomic cancellation audit implemented | Signed multiuser identities, role assignments and tamper evidence |
+| CHMI-P1-010 | Authorization and audits | Owner-scoped read/cancel and transactional audit deployed; unauthenticated smoke checks pass | Live authenticated cancellation transaction test, role issuance and tamper evidence |
 | CHMI-P1-011 | Quotas and stop controls | Partial | Fetch/model reservation paths and usage-based gates |
-| CHMI-P1-012 | Release gate and handoff | CI and authenticated D1 test passed, token rotation user-confirmed | New security-suite CI and live acceptance, release handoff |
+| CHMI-P1-012 | Release gate and handoff | 33/33 security tests, API v0.1.5 deployment, health/auth smoke tests passed; rotation user-confirmed | Live authenticated v0.1.5 DB check and Part 1 handoff |
 
 ## Scoring
 
-Approximate Part 1 completeness: **78%** including the v0.1.5 proposed security controls,
+Approximate Part 1 completeness: **82%** including the v0.1.5 proposed security controls,
 verified live D1 readiness, and versioned scope/API contracts. This remains an engineering estimate,
 not simply the number of created files or whether a Worker exists.
-Phase 2 as a whole should not be described as 78% complete: Part 1 is only
+Phase 2 as a whole should not be described as 82% complete: Part 1 is only
 approximately 30% of the full three-part program. Rough total completion by
-original scope weighting is **~23%**, with Parts 2 and 3 not yet implemented.
+original scope weighting is **~25%**, with Parts 2 and 3 not yet implemented.
 
 ## Gates that remain closed
 
@@ -72,4 +72,17 @@ Scope and LYNX server-side API contract are versioned in JSON/docs. Source-only 
 - Cancellation guards status with compare-and-swap and writes an audit record inside one D1 batch.
 - Cancel retries do not duplicate audits, final states are immutable through the public endpoint, and reused idempotency keys with different normalized requests return 409.
 - The phase machine defines future collection/analysis/review transitions but **does not expose them as API actions**.
-- The deployed API is still v0.1.3; Part 1 remains unfinished until this source revision passes CI and is independently reviewed.
+- v0.1.5 source passed CI and was subsequently deployed through a gated API-only workflow. Part 1 still requires live authenticated acceptance and independent review.
+
+## v0.1.5 live release — verified GitHub Actions evidence
+
+- Deployment workflow: https://github.com/KaranBarua01/CHUCK/actions/runs/37829195729
+- Release source commit: `6b028e8b12b8ea9319b196603d1441b1dc99b380`
+- Cloudflare Worker: `chph2-mi-api`; version ID: `d57fef51-83d9-4fe9-b6e9-0b34423592f4`
+- Node tests: 33 passed / 0 failed; API Wrangler dry-run passed.
+- Live `GET /health`: HTTP 200, version `0.1.5`.
+- Live private `GET /v1/system/db-status` without token: HTTP 403.
+- Live private `POST /v1/research/jobs` without token: HTTP 403.
+- No live *authenticated* D1 check against **v0.1.5** yet. v0.1.3 passed authenticated D1 readiness previously.
+- `PHASE2_INTEL_ENABLED=false`, Collector and Analyst remain inactive, and Phase 1 is unchanged.
+- Remaining Part 1 progress estimate: 82% (roughly 25% of full Phase 2); not a production multiuser release.

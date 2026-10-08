@@ -61,3 +61,7 @@ workflow must never be reused.
 ## v0.1.5 source-only protections
 
 See `docs/AUTHORIZATION_JOB_STATES.md` for owner checks, the guarded state machine and transactional audit pattern. New code is not deployed by this documentation. This source change does not add new database tables or migrations. Production still runs the previously verified API v0.1.3 with job creation disabled.
+
+## v0.1.5 deployed API-only gate
+
+The guarded [v0.1.5 release](https://github.com/KaranBarua01/CHUCK/actions/runs/37829195729) passed 33/33 source tests, an API dry-run, successful upload and live public health plus unauthenticated private-route smoke checks. This does **not** prove signed LYNX identities, permission assignment, or a live authenticated D1 transaction for the new Worker version. Phase 1 remains frozen. Keep all collection and model-call gates disabled.
