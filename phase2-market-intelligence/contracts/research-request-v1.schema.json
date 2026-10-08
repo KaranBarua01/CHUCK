@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://chuck.invalid/contracts/research-request-v1",
+  "title": "CHMI Research Request v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "market",
+    "region",
+    "question"
+  ],
+  "properties": {
+    "market": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 120,
+      "description": "Industry or supply-chain segment, not a prospect list"
+    },
+    "region": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 80
+    },
+    "question": {
+      "type": "string",
+      "minLength": 10,
+      "maxLength": 500
+    },
+    "lookbackDays": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 365,
+      "default": 90
+    },
+    "maxSources": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 10
+    },
+    "signalTypes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "uniqueItems": true,
+      "default": [
+        "demand",
+        "capacity",
+        "risk"
+      ],
+      "items": {
+        "type": "string",
+        "enum": [
+          "demand",
+          "capacity",
+          "supply",
+          "cost",
+          "policy",
+          "technology",
+          "risk",
+          "confidence_context"
+        ]
+      }
+    }
+  },
+  "description": "Documentation contract: runtime validation in shared/contracts.js is the enforcement authority. Operator only; no browser token handling."
+}

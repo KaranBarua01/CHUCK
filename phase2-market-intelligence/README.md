@@ -1,6 +1,6 @@
 # Chuck Phase 2 — Independent Market Intelligence
 
-**Status:** Part 1 foundation scaffold; not deployed, no live collection, no live LLM.
+**Status:** API v0.1.3 deployed and authenticated D1 readiness verified. Collector and analyst remain undeployed; no live collection or LLM.
 
 This directory is the only development area for Phase 2 on branch `phase2/market-intelligence`.
 It has **no imports, database dependencies, deploy jobs, or runtime bindings to the frozen Phase 1 Workers**.
@@ -50,4 +50,8 @@ The new `.github/workflows/phase2-validate.yml` runs checks for this branch and 
 
 ## Live API checkpoint (0.1.3)
 
-The **API Worker only** was deployed through a guarded GitHub Actions run on 2026-10-08. Health HTTP 200 and unauthenticated private-route HTTP 403 passed. See `docs/RELEASE-0.1.3-LIVE-API.md` for evidence and the **remaining authenticated D1 readiness check**. Collector, Analyst, crawlers, and inference remain inactive.
+The **API Worker only** was deployed through a guarded GitHub Actions run on 2026-10-08. Health HTTP 200 and unauthenticated private-route HTTP 403 passed. See `docs/RELEASE-0.1.3-LIVE-API.md` for evidence and the **completed authenticated D1 readiness check**. Collector, Analyst, crawlers, and inference remain inactive.
+
+## Source-only scope and release gates (v0.1.4)
+
+Versioned mission: `config/market-intelligence-scope.v1.json`. Request contract: `contracts/research-request-v1.schema.json` (documentation only; JavaScript validation remains authoritative). Release gates: `docs/PART1_ACCEPTANCE_GATES.md`; LYNX integration boundary: `docs/LYNX_API_V1.md`. No Phase 2 collector or analyst deployment is included. If the operator token was displayed in a screenshot, rotate it in Cloudflare before enabling private operations.

@@ -15,7 +15,7 @@
 | GET /health | HTTP 200 |
 | GET /v1/system/db-status **without** token | HTTP 403 |
 | Database binding | `MI_DB` -> `chph2-mi-db`, visually confirmed in all three Worker dashboards |
-| Live authenticated D1 schema check | **NOT YET PERFORMED** |
+| Live authenticated D1 schema check | **PASS** — schema.ready=true, expected=8, missing=[] (user-provided PowerShell response) |
 
 ## Scope guard
 
@@ -54,9 +54,12 @@ try {
 503 means D1 binding or schema may be incomplete; do not reapply migrations
 without examining the error. **Never send the token into chat or screenshots.**
 
-If this check succeeds, record its non-secret JSON result in the release
-acceptance log. Keep `PHASE2_INTEL_ENABLED=false` until business scope,
+This check passed on 2026-10-08. The reported database was `chph2-mi-db`, with `schema.ready=true`, `schema.missing=[]`, `schema.expected=8`. This is a read-only, authenticated connection and table-name test, not a verification of all schema constraints. Keep `PHASE2_INTEL_ENABLED=false` until business scope,
 source approvals, and job lifecycle safety gates are complete.
+
+## Credential rotation follow-up
+
+The user's screenshot displayed a generated cryptographic value in plaintext before the masked token prompt. If this value was used as `MI_API_TOKEN`, treat it as exposed and replace it using a new high-entropy secret in Cloudflare. **Rotation is not yet independently verified**. No token text or screenshot is committed to GitHub.
 
 ## Budget and rollback
 

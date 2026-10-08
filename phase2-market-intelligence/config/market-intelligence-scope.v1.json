@@ -1,0 +1,56 @@
+{
+  "version": "chmi-scope-v1",
+  "status": "part1_foundation_only",
+  "mission": "Evidence-based, multi-angle market intelligence with traceable conclusions and counter-evidence",
+  "allowedResearchLevels": [
+    "industry",
+    "regional_market",
+    "supply_chain_segment",
+    "market_trend"
+  ],
+  "excludedActivities": [
+    "automated company lead generation",
+    "personal contact harvesting",
+    "bypassing paywalls, access controls or source restrictions",
+    "unreviewed automated research publication",
+    "autonomous purchasing or outreach"
+  ],
+  "sourcePolicy": {
+    "registryRequired": true,
+    "approvedSourceOnly": true,
+    "sourceTermsAndRobotsReview": true,
+    "attributionRequired": true,
+    "keepOriginalPublicationDate": true,
+    "rawPageArchivingEnabled": false
+  },
+  "jobLimits": {
+    "maxLookbackDays": 365,
+    "maxSourcesPerJob": 10,
+    "maxNewJobsPerDay": 5
+  },
+  "activationDefaults": {
+    "researchCreation": false,
+    "externalFetching": false,
+    "aiInference": false,
+    "publication": false
+  },
+  "analysisPolicy": {
+    "evidenceCitationsRequired": true,
+    "counterEvidenceRequired": true,
+    "uncertaintyDisclosureRequired": true,
+    "manualReviewBeforePublication": true
+  },
+  "lynxContract": {
+    "futureIntegration": "authenticated server-side API gateway",
+    "browserMayHoldOperatorToken": false,
+    "phase1DatabaseAccess": false
+  },
+  "costTarget": "Existing Cloudflare plan only; usage charges monitored; not a guaranteed account billing cap",
+  "phase1Boundary": {
+    "frozenWorkers": [
+      "chuck-automation",
+      "chuck-data-engine"
+    ],
+    "mayWritePhase1": false
+  }
+}
