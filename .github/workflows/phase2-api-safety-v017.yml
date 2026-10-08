@@ -96,3 +96,5 @@ jobs:
           code="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST "$url/v1/research/jobs")"
           test "$code" = "403"
           echo "PASS: disabled API baseline 0.1.7, no unauthenticated research."
+
+# Trigger note: acceptance-safe baseline v0.1.7, initial guarded release.
