@@ -7,12 +7,12 @@ import {currentOperatorPrincipal, canPerform, ROLES} from '../shared/authorizati
 import {canTransition, TERMINAL_STATES} from '../shared/jobStates.js';
 import api from '../chph2-mi-api/src/index.js';
 import {cancelOwnedJob} from '../shared/jobMutations.js';
+import {SYNTHETIC_REQUEST} from '../shared/acceptanceWindow.js';
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
 const sql = readFileSync(new URL('../db/migrations/0001_phase2_foundation.sql', import.meta.url), 'utf8');
 const token = 'integration-test-only-operator-token-value';
-const sample = {market: 'precision manufacturing', region: 'United States',
-  question: 'Which demand and capacity indicators are changing?'};
+const sample = SYNTHETIC_REQUEST;
 
 function makeDB() {
   const connection = new DatabaseSync(':memory:');
@@ -92,7 +92,7 @@ test('a valid operator token cannot see or cancel a job owned by another actor',
   try {
     seedJob(connection,jobId,'other-person');
     const env = {MI_DB:db,MI_API_TOKEN:token,PHASE2_INTEL_ENABLED:'true'};
-    for (const [suffix,method] of [['','GET'],['/evidence','GET'],['/cancel','POST']]) {
+    for (const [suffix,method] of [['','GET'],['/evidence','GET'],['/audit','GET'],['/cancel','POST']]) {
       const response = await api.fetch(request('/v1/research/jobs/'+jobId+suffix,method,
         {headers:{'x-mi-requester-id':'other-person','x-mi-role':'admin'}}),env);
       assert.equal(response.status,404,'Must not reveal other actors records');
@@ -126,8 +126,13 @@ test('cancellation is atomic, idempotent, audited once and final states are prot
 test('idempotency key reused for a different research question returns 409', async () => {
   const {connection,db} = makeDB();
   try {
-    const env = {MI_DB:db, MI_API_TOKEN:token, PHASE2_INTEL_ENABLED:'true',PHASE2_MAX_JOBS_DAILY:'3'};
-    const idempotencyKey='strict-retry-001';
+    const env = {
+      MI_DB:db, MI_API_TOKEN:token, PHASE2_INTEL_ENABLED:'true',
+      PHASE2_ACCEPTANCE_MODE:'true',PHASE2_MAX_JOBS_DAILY:'1',
+      PHASE2_ACCEPTANCE_START_EPOCH:String(Math.floor(Date.now()/1000)-1),
+      PHASE2_ACCEPTANCE_END_EPOCH:String(Math.floor(Date.now()/1000)+360),
+    };
+    const idempotencyKey='acceptance-'+'c'.repeat(32);
     const create=(body)=>api.fetch(request('/v1/research/jobs','POST',
       {headers:{'idempotency-key':idempotencyKey,'content-type':'application/json'},body}),env);
     assert.equal((await create(sample)).status,201);
@@ -183,9 +188,14 @@ test('an audit write failure rolls back a guarded job cancellation', async () =>
 test('client-supplied identity headers cannot alter the stored request owner', async () => {
   const {connection,db} = makeDB();
   try {
-    const env={MI_DB:db,MI_API_TOKEN:token,PHASE2_INTEL_ENABLED:'true',PHASE2_MAX_JOBS_DAILY:'2'};
+    const env={
+      MI_DB:db,MI_API_TOKEN:token,PHASE2_INTEL_ENABLED:'true',
+      PHASE2_ACCEPTANCE_MODE:'true',PHASE2_MAX_JOBS_DAILY:'1',
+      PHASE2_ACCEPTANCE_START_EPOCH:String(Math.floor(Date.now()/1000)-1),
+      PHASE2_ACCEPTANCE_END_EPOCH:String(Math.floor(Date.now()/1000)+360),
+    };
     const response=await api.fetch(request('/v1/research/jobs','POST',{
-      headers:{'idempotency-key':'identity-proof-001','content-type':'application/json',
+      headers:{'idempotency-key':'acceptance-'+'d'.repeat(32),'content-type':'application/json',
         'x-mi-requester-id':'forged-user', 'x-mi-role':'reviewer'},
       body:sample,
     }),env);

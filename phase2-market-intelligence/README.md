@@ -71,3 +71,11 @@ the deployed API v0.1.5 using the rotated secret. A GitHub-only v0.1.6
 evidence provenance module and tests are staged; they do not alter the
 running Worker, D1 schema, or Phase 1. See
 `docs/EVIDENCE_PROVENANCE.md` and `docs/LIVE_JOB_ACCEPTANCE_PROTOCOL.md`.
+
+## v0.1.7 supervised acceptance preparation
+
+The Phase 2 API now includes an expiring, synthetic-only one-job acceptance
+gate. The source-controlled PowerShell operator script and GitHub workflows
+are described in `docs/LIVE_ACCEPTANCE_WINDOW.md`. Normal research creation
+still defaults to false, and no new crawling or AI capability is enabled.
+The operator must be present before the separate activation commit is made.

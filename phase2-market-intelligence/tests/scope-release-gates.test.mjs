@@ -43,6 +43,11 @@ test('each phase 2 Worker binds its own intended D1 and has safe default flags',
     const config = readFileSync(new URL('../'+name+'/wrangler.jsonc',import.meta.url),'utf8');
     assert.ok(config.includes('"name": "'+name+'"'));
     assert.ok(config.includes('"'+flag+'": "false"'));
+    if (name === 'chph2-mi-api') {
+      assert.ok(config.includes('"PHASE2_ACCEPTANCE_MODE": "false"'));
+      assert.ok(config.includes('"PHASE2_ACCEPTANCE_START_EPOCH": "0"'));
+      assert.ok(config.includes('"PHASE2_ACCEPTANCE_END_EPOCH": "0"'));
+    }
     assert.ok(config.includes('"binding": "MI_DB"'));
     assert.ok(config.includes('"database_name": "chph2-mi-db"'));
     assert.ok(config.includes('"database_id": "0dd4c6e7-98e7-4427-96b4-6e50ccc66618"'));

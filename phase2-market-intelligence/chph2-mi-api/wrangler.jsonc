@@ -8,6 +8,9 @@
   "keep_vars": true,
   "vars": {
     "PHASE2_INTEL_ENABLED": "false",
+    "PHASE2_ACCEPTANCE_MODE": "false",
+    "PHASE2_ACCEPTANCE_START_EPOCH": "0",
+    "PHASE2_ACCEPTANCE_END_EPOCH": "0",
     "PHASE2_MAX_JOBS_DAILY": "5"
   },
   "d1_databases": [

@@ -51,3 +51,17 @@ Abort and disable the feature immediately if:
 
 **Do not run this protocol automatically.** The new source-only v0.1.6 work
 requires no live D1 writes and should be validated in CI first.
+
+## v0.1.7 revision — superseding activation procedure
+
+The user approved the controlled synthetic-job test. To avoid leaving research
+creation enabled if a dashboard session or browser is interrupted, this
+protocol's **manual switch instructions are superseded** by
+`docs/LIVE_ACCEPTANCE_WINDOW.md`.
+
+The new workflow provisions a time-limited, one-job, synthetic-only window,
+then restores the default disabled Wrangler configuration. The user runs
+`scripts/run-live-acceptance.ps1` during that window using the hidden
+operator-token prompt. Do **not** manually edit Worker variables or enable
+crawling or Workers AI. This test window has **not been activated** by adding
+the workflow to GitHub; activation requires a separate, deliberate commit.

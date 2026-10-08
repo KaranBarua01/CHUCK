@@ -5,6 +5,9 @@ import {inspectDatabaseSchema} from '../../shared/schema.js';
 import {currentOperatorPrincipal, canPerform} from '../../shared/authorization.js';
 import {canTransition} from '../../shared/jobStates.js';
 import {cancelOwnedJob} from '../../shared/jobMutations.js';
+import {
+  acceptanceWindowStatus, isSyntheticRequest, isAcceptanceIdempotencyKey,
+} from '../../shared/acceptanceWindow.js';
 
 const JOB_ID = /^job_[0-9a-f-]{36}$/;
 const IDEMPOTENCY = /^[A-Za-z0-9_.:-]{8,128}$/;
@@ -51,11 +54,13 @@ async function createJob(request, env, principal) {
   if (!canPerform(principal, 'create_job')) {
     return apiError('FORBIDDEN', 'Operation not permitted', 403);
   }
-  if (env.PHASE2_INTEL_ENABLED !== 'true') {
-    return apiError('UNAVAILABLE', 'Research creation is disabled until release approval', 503);
+  if (!acceptanceWindowStatus(env).active) {
+    return apiError('UNAVAILABLE', 'Research creation is disabled outside the guarded test window', 503);
   }
   const key = request.headers.get('idempotency-key');
-  if (!IDEMPOTENCY.test(key ?? '')) return apiError('INVALID_INPUT', 'Valid Idempotency-Key required', 400);
+  if (!IDEMPOTENCY.test(key ?? '') || !isAcceptanceIdempotencyKey(key)) {
+    return apiError('INVALID_INPUT', 'Acceptance Idempotency-Key is required', 400);
+  }
   let payload;
   try {payload = validateResearchRequest(await boundedJson(request));}
   catch (error) {return apiError('INVALID_INPUT', error.message, 400);}
@@ -75,7 +80,10 @@ async function createJob(request, env, principal) {
     }
     return jsonResult({job: renderJob(row), reused: true});
   }
-  const limit = Number(env.PHASE2_MAX_JOBS_DAILY || 5);
+  if (!isSyntheticRequest(payload)) {
+    return apiError('INVALID_INPUT', 'Only the approved synthetic acceptance request is allowed', 400);
+  }
+  const limit = Number(env.PHASE2_MAX_JOBS_DAILY);
   if (!await reserveDaily(env.MI_DB, 'new_jobs', limit)) {
     return apiError('BUDGET_EXCEEDED', 'Daily planning allowance exhausted or unavailable', 429);
   }
@@ -137,7 +145,7 @@ export default {
   async fetch(request, env) {
     const {pathname} = new URL(request.url);
     if (request.method === 'GET' && pathname === '/health') {
-      return jsonResult({status: 'ok', system: 'chph2-mi-api', version: '0.1.5'});
+      return jsonResult({status: 'ok', system: 'chph2-mi-api', version: '0.1.7'});
     }
     if (!env.MI_API_TOKEN || env.MI_API_TOKEN.length < 24) {
       return apiError('UNAVAILABLE', 'API credentials have not been configured', 503);
@@ -153,10 +161,14 @@ export default {
         const status = await inspectDatabaseSchema(env.MI_DB);
         return jsonResult({database: 'chph2-mi-db', schema: status}, status.ready ? 200 : 503);
       }
+      if (pathname === '/v1/system/acceptance-status' && request.method === 'GET') {
+        if (!canPerform(principal, 'check_db')) return apiError('FORBIDDEN', 'Operation not permitted', 403);
+        return jsonResult({acceptance: acceptanceWindowStatus(env)});
+      }
       if (pathname === '/v1/research/jobs' && request.method === 'POST') {
         return await createJob(request, env, principal);
       }
-      const match = /^\/v1\/research\/jobs\/(job_[0-9a-f-]{36})(\/evidence|\/cancel)?$/.exec(pathname);
+      const match = /^\/v1\/research\/jobs\/(job_[0-9a-f-]{36})(\/evidence|\/audit|\/cancel)?$/.exec(pathname);
       if (!match || !JOB_ID.test(match[1])) return apiError('NOT_FOUND', 'Route not found', 404);
       const [, id, suffix] = match;
       if (!suffix && request.method === 'GET') {
@@ -166,6 +178,16 @@ export default {
           : apiError('NOT_FOUND', 'Research job not found', 404);
       }
       if (suffix === '/cancel' && request.method === 'POST') return await cancelJob(env.MI_DB, id, principal);
+      if (suffix === '/audit' && request.method === 'GET') {
+        const row = await getJob(env.MI_DB, id);
+        if (!row || !canPerform(principal, 'read_own_job', row.requester_id)) {
+          return apiError('NOT_FOUND', 'Research job not found', 404);
+        }
+        const result = await env.MI_DB.prepare(`SELECT action, reason, created_at
+          FROM chmi_audit WHERE job_id = ? ORDER BY created_at ASC, event_id ASC LIMIT 20`)
+          .bind(id).all();
+        return jsonResult({jobId: id, events: result.results || []});
+      }
       if (suffix === '/evidence' && request.method === 'GET') {
         const row = await getJob(env.MI_DB, id);
         if (!row || !canPerform(principal, 'read_own_evidence', row.requester_id)) {

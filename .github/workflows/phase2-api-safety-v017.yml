@@ -1,0 +1,98 @@
+name: Phase 2 API - Safe Acceptance Baseline v0.1.7
+
+on:
+  push:
+    branches:
+      - phase2/market-intelligence
+    paths:
+      - ".github/workflows/phase2-api-safety-v017.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phase2-api-acceptance-window
+  cancel-in-progress: false
+
+jobs:
+  deploy-safe-api:
+    if: >-
+      github.ref == 'refs/heads/phase2/market-intelligence' &&
+      github.event.head_commit.message == 'deploy(phase2-api): guarded acceptance-safe baseline v0.1.7'
+    name: Deploy Phase 2 API with all research flags disabled
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify API-only target and fail-closed configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const c=JSON.parse(fs.readFileSync('phase2-market-intelligence/chph2-mi-api/wrangler.jsonc','utf8'));
+          const p=JSON.parse(fs.readFileSync('phase2-market-intelligence/package.json','utf8'));
+          const src=fs.readFileSync('phase2-market-intelligence/chph2-mi-api/src/index.js','utf8');
+          const check=(condition,text)=>{if(!condition) throw Error(text);};
+          check(p.version==='0.1.7','Wrong source version');
+          check(c.name==='chph2-mi-api' && c.main==='src/index.js','Wrong Worker target');
+          check(c.keep_vars===true,'Secret preservation flag missing');
+          check(c.vars?.PHASE2_INTEL_ENABLED==='false','Research creation not disabled');
+          check(c.vars?.PHASE2_ACCEPTANCE_MODE==='false','Acceptance mode not disabled');
+          check(c.vars?.PHASE2_ACCEPTANCE_START_EPOCH==='0','Test start is not zero');
+          check(c.vars?.PHASE2_ACCEPTANCE_END_EPOCH==='0','Test expiry is not zero');
+          check(c.vars?.PHASE2_MAX_JOBS_DAILY==='5','Unexpected normal daily quota');
+          check(c.d1_databases?.length===1 && c.d1_databases[0].binding==='MI_DB' &&
+            c.d1_databases[0].database_name==='chph2-mi-db' &&
+            c.d1_databases[0].database_id==='0dd4c6e7-98e7-4427-96b4-6e50ccc66618', 'Unexpected D1 binding');
+          check(!c.services && !c.queues && !c.triggers,'Forbidden service or trigger');
+          check(src.includes("version: '0.1.7'") && src.includes('acceptanceWindowStatus(env).active'),
+            'Expected fail-closed window guard missing');
+          console.log('PASS: Phase 2 API only; disabled acceptance, correct D1, retained secret.');
+          NODE
+
+      - name: Verify Cloudflare credentials without printing values
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$CLOUDFLARE_API_TOKEN"
+
+      - name: Run all Phase 2 safety tests
+        working-directory: phase2-market-intelligence
+        run: npm run check
+
+      - name: API-only Wrangler dry-run
+        working-directory: phase2-market-intelligence/chph2-mi-api
+        run: npx --yes wrangler@4.68.0 deploy --dry-run --outdir dist
+
+      - name: Deploy disabled v0.1.7 API only
+        working-directory: phase2-market-intelligence/chph2-mi-api
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.68.0 deploy --config wrangler.jsonc
+
+      - name: Health and authentication smoke tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          url='https://chph2-mi-api.random-ai010101.workers.dev'
+          code="$(curl -sS --max-time 15 -o "$RUNNER_TEMP/chmi-health.json" -w '%{http_code}' "$url/health")"
+          test "$code" = "200"
+          grep -q '"version":"0.1.7"' "$RUNNER_TEMP/chmi-health.json"
+          code="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$url/v1/system/acceptance-status")"
+          test "$code" = "403"
+          code="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST "$url/v1/research/jobs")"
+          test "$code" = "403"
+          echo "PASS: disabled API baseline 0.1.7, no unauthenticated research."

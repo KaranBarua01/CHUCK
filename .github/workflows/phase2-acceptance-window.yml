@@ -1,0 +1,136 @@
+name: Phase 2 - One-Synthetic-Job Acceptance Window
+
+on:
+  push:
+    branches:
+      - phase2/market-intelligence
+    paths:
+      - ".github/workflows/phase2-acceptance-window.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phase2-api-acceptance-window
+  cancel-in-progress: false
+
+jobs:
+  acceptance-window:
+    if: >-
+      github.ref == 'refs/heads/phase2/market-intelligence' &&
+      github.event.head_commit.message == 'test(phase2-api): open one-shot acceptance window'
+    name: Guarded seven-minute Phase 2 API window
+    runs-on: ubuntu-latest
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify release and exact isolated target
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/phase2/market-intelligence"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const c = JSON.parse(fs.readFileSync('phase2-market-intelligence/chph2-mi-api/wrangler.jsonc','utf8'));
+          const p = JSON.parse(fs.readFileSync('phase2-market-intelligence/package.json','utf8'));
+          const fail = (ok,msg) => {if(!ok)throw Error(msg);};
+          fail(p.version==='0.1.7','Unexpected Phase 2 version');
+          fail(c.name==='chph2-mi-api','Wrong Worker');
+          fail(c.keep_vars===true,'Dashboard-held token must be retained');
+          fail(c.vars.PHASE2_INTEL_ENABLED==='false','Default Worker is not disabled');
+          fail(c.vars.PHASE2_ACCEPTANCE_MODE==='false','Default acceptance mode not disabled');
+          fail(c.vars.PHASE2_MAX_JOBS_DAILY==='5','Unexpected normal quota');
+          fail(c.d1_databases.length===1 && c.d1_databases[0].database_name==='chph2-mi-db' &&
+               c.d1_databases[0].database_id==='0dd4c6e7-98e7-4427-96b4-6e50ccc66618','Wrong database');
+          fail(!c.services&&!c.queues&&!c.triggers,'Unexpected Phase 1 or job bindings');
+          NODE
+
+      - name: Verify Cloudflare credentials exist without printing them
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$CLOUDFLARE_API_TOKEN"
+          echo "Phase 2 deploy permissions present."
+
+      - name: Run all acceptance and security tests
+        working-directory: phase2-market-intelligence
+        run: npm run check
+
+      - name: Generate expiring deployment config (temporary runner file only)
+        working-directory: phase2-market-intelligence/chph2-mi-api
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const config=JSON.parse(fs.readFileSync('wrangler.jsonc','utf8'));
+          const now=Math.floor(Date.now()/1000);
+          config.vars.PHASE2_INTEL_ENABLED='true';
+          config.vars.PHASE2_ACCEPTANCE_MODE='true';
+          config.vars.PHASE2_ACCEPTANCE_START_EPOCH=String(now-15);
+          config.vars.PHASE2_ACCEPTANCE_END_EPOCH=String(now+405);
+          config.vars.PHASE2_MAX_JOBS_DAILY='1';
+          fs.writeFileSync('.acceptance-window.json', JSON.stringify(config,null,2));
+          console.log('One-job acceptance window built with a 420-second hard bound.');
+          NODE
+
+      - name: Activate ONLY chph2-mi-api
+        working-directory: phase2-market-intelligence/chph2-mi-api
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.68.0 deploy --config .acceptance-window.json
+
+      - name: Verify Worker remains authenticated and healthy
+        shell: bash
+        run: |
+          set -euo pipefail
+          base='https://chph2-mi-api.random-ai010101.workers.dev'
+          status="$(curl -sS --max-time 15 -o "$RUNNER_TEMP/phase2-health.json" -w '%{http_code}' "$base/health")"
+          test "$status" = "200"
+          grep -q '"version":"0.1.7"' "$RUNNER_TEMP/phase2-health.json"
+          status="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$base/v1/system/acceptance-status")"
+          test "$status" = "403"
+          status="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST "$base/v1/research/jobs")"
+          test "$status" = "403"
+          echo "Acceptance window deployed. User may now run private synthetic job test."
+          echo "Hard application TTL ends within 7 minutes, regardless of rollback."
+
+      - name: Maintain short operator window
+        shell: bash
+        run: |
+          sleep 420
+
+      - name: Always restore disabled Phase 2 API configuration
+        if: always()
+        working-directory: phase2-market-intelligence/chph2-mi-api
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Restoring PHASE2_INTEL_ENABLED=false, acceptance mode=false, window zero."
+          npx --yes wrangler@4.68.0 deploy --config wrangler.jsonc
+
+      - name: Final read-only public health check
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          base='https://chph2-mi-api.random-ai010101.workers.dev'
+          status="$(curl -sS --max-time 15 -o "$RUNNER_TEMP/phase2-final-health.json" -w '%{http_code}' "$base/health")"
+          test "$status" = "200"
+          grep -q '"version":"0.1.7"' "$RUNNER_TEMP/phase2-final-health.json"
+          echo "Phase 2 API health pass. User should verify acceptance-status false with their rotated private token."

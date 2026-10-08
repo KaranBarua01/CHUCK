@@ -94,3 +94,13 @@ Scope and LYNX server-side API contract are versioned in JSON/docs. Source-only 
 - Review coverage can identify independent-publisher and contradictory-evidence gaps, but it **always returns publishable=false**.
 - No collection, database writes, LLM calls or new Cloudflare deployment in this source update.
 - Before any live job-write lifecycle acceptance, see `docs/LIVE_JOB_ACCEPTANCE_PROTOCOL.md` and obtain explicit authorization for temporarily enabling `PHASE2_INTEL_ENABLED`.
+
+## v0.1.7 — guarded live acceptance preparation
+
+- The user explicitly authorized a single synthetic-job live Phase 2 D1 test.
+- A server-enforced seven-minute acceptance gate with one-job daily quota is staged.
+- Only the exact synthetic request with an `acceptance-` idempotency key is admissible; collection/analysis remain disabled.
+- Private acceptance-status and job-audit endpoints let the operator verify the test without exposing their token.
+- GitHub-only baseline deploy and short-window workflows include safeguards and disabled-configuration rollback.
+- **No acceptance window has been activated yet; no synthetic live job created.**
+- Part 1 estimated completion remains 86% pending live acceptance.
