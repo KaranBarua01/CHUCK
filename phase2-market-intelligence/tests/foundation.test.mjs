@@ -70,3 +70,18 @@ test('collector and analyst have no active outbound processing handlers', async 
   assert.deepEqual(Object.keys(collector), ['fetch']);
   assert.deepEqual(Object.keys(analyst), ['fetch']);
 });
+
+test('authenticated database status reports absent Phase 2 schema without attempting writes', async () => {
+  const token = 'absolutely-long-private-secret-2026';
+  const db = {
+    prepare(sql) {
+      assert.match(sql, /sqlite_master/);
+      return { async all() { return { results: [] }; } };
+    },
+  };
+  const result = await api.fetch(new Request('https://api.example/v1/system/db-status', {
+    headers: { authorization: 'Bearer ' + token },
+  }), {MI_API_TOKEN: token, MI_DB: db});
+  assert.equal(result.status, 503);
+  assert.deepEqual((await result.json()).schema.missing.length, 8);
+});

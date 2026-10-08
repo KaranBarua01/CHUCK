@@ -5,6 +5,6 @@
   "version": "0.1.0",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "npm test && node --check shared/contracts.js && node --check shared/security.js && node --check shared/budget.js && node --check chph2-mi-api/src/index.js && node --check chph2-mi-collector/src/index.js && node --check chph2-mi-analyst/src/index.js"
+    "check": "npm test && node --check shared/contracts.js && node --check shared/security.js && node --check shared/budget.js && node --check shared/schema.js && node --check chph2-mi-api/src/index.js && node --check chph2-mi-collector/src/index.js && node --check chph2-mi-analyst/src/index.js"
   }
 }

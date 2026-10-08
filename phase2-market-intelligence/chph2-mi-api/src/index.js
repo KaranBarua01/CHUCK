@@ -1,6 +1,7 @@
 import {validateResearchRequest, buildResearchPlan} from '../../shared/contracts.js';
 import {bearerAuthorized, jsonResult, apiError} from '../../shared/security.js';
 import {reserveDaily} from '../../shared/budget.js';
+import {inspectDatabaseSchema} from '../../shared/schema.js';
 
 const JOB_ID = /^job_[0-9a-f-]{36}$/;
 const IDEMPOTENCY = /^[A-Za-z0-9_.:-]{8,128}$/;
@@ -118,6 +119,10 @@ export default {
     }
     if (!env.MI_DB) return apiError('UNAVAILABLE', 'Phase 2 database is not bound', 503);
     try {
+      if (pathname === '/v1/system/db-status' && request.method === 'GET') {
+        const status = await inspectDatabaseSchema(env.MI_DB);
+        return jsonResult({database: 'chph2-mi-db', schema: status}, status.ready ? 200 : 503);
+      }
       if (pathname === '/v1/research/jobs' && request.method === 'POST') {
         return await createJob(request, env);
       }

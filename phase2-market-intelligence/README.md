@@ -35,7 +35,11 @@ With Node 22+: `npm test` then `npm run check`.
 
 Part 1 supports bounded **market-level research planning**, not company lead generation.
 `POST /v1/research/jobs` can create a *planned* job only after admin enables the feature and configures the secret/database; it does **not** trigger collection or analysis.
-`GET /v1/research/jobs/:id`, `GET /v1/research/jobs/:id/evidence`, and `POST /v1/research/jobs/:id/cancel` are authenticated.
+`GET /v1/system/db-status` (authenticated schema-readiness), `GET /v1/research/jobs/:id`, `GET /v1/research/jobs/:id/evidence`, and `POST /v1/research/jobs/:id/cancel` are authenticated.
 Idempotency is required for job creation; all research statements remain evidence-linked when Part 2/3 are added.
 
 See `docs/DEPLOYMENT.md` for **manual** migration, secret, and deployment prerequisites.
+
+## Progress
+
+See `docs/PHASE2_PART1_PROGRESS.md` for current completion estimate and open acceptance gates.
