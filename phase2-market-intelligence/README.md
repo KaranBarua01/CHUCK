@@ -1,22 +1,41 @@
-# Chuck Phase 2 — Market Intelligence
+# Chuck Phase 2 — Independent Market Intelligence
 
-This directory is the dedicated workspace for **Chuck Phase 2 Market Intelligence** on branch `phase2/market-intelligence`.
+**Status:** Part 1 foundation scaffold; not deployed, no live collection, no live LLM.
 
-## Worker layout (planned)
+This directory is the only development area for Phase 2 on branch `phase2/market-intelligence`.
+It has **no imports, database dependencies, deploy jobs, or runtime bindings to the frozen Phase 1 Workers**.
 
-- `chph2-mi-api/` — Research requests, authentication, job management, and future LYNX APIs.
-- `chph2-mi-collector/` — Approved-source discovery, crawling, extraction, normalization, and evidence collection.
-- `chph2-mi-analyst/` — Controlled Workers AI/LLM analysis, market theses, citations, and human review.
+## Components
 
-Each directory will contain its own Cloudflare Worker source, Wrangler configuration, package metadata, and tests. Phase 2 will use its own D1 database and queues; it must not write to Phase 1 databases.
+| Directory | Existing Cloudflare Worker | Responsibility |
+| --- | --- | --- |
+| `chph2-mi-api` | `chph2-mi-api` | Secure research-plan creation, status and evidence reads |
+| `chph2-mi-collector` | `chph2-mi-collector` | Future vetted-source crawling; no fetch or queue consumer in Part 1 |
+| `chph2-mi-analyst` | `chph2-mi-analyst` | Future Workers AI analysis; no inference path in Part 1 |
+| `shared` | n/a | Typed-style validation, source access policies, budget reservations |
+| `db/migrations` | `chph2-mi-db` | Namespaced evidence, jobs, sources, observations and audits |
 
-## Phase 1 freeze / scope guard
+Dedicated D1 binding name: `MI_DB`. Database UUID: `0dd4c6e7-98e7-4427-96b4-6e50ccc66618`.
 
-Do **not** modify the frozen Phase 1 directories:
+## Safety default
 
-- `chuck-automation/`
-- `chuck-data-engine/`
+* API `PHASE2_INTEL_ENABLED=false` => no research jobs created by default.
+* API bearer secret `MI_API_TOKEN` is required and must be set separately; health is public.
+* Collector has no fetch/queue/scheduled handlers; no crawling can run.
+* Analyst has no queue/scheduled/inference handlers; configured AI binding makes no model calls.
+* Source catalog starts empty and all future entries must pass manual approval.
+* No paid third-party APIs, cron, Queues, or other resources are provisioned by this source.
+* The $5 Cloudflare target is a product goal, not an enforced billing ceiling.
 
-Do not alter production workflows, shared root configuration, or Phase 1 bindings for this work. Phase 2 development should add files exclusively under `phase2-market-intelligence/` unless a change elsewhere is specifically authorized and reviewed.
+## Run checks
 
-Creating this branch and directory does **not** deploy or connect the three Cloudflare Workers. LYNX integration will be through a future authenticated API.
+With Node 22+: `npm test` then `npm run check`.
+
+## Scope and rollout
+
+Part 1 supports bounded **market-level research planning**, not company lead generation.
+`POST /v1/research/jobs` can create a *planned* job only after admin enables the feature and configures the secret/database; it does **not** trigger collection or analysis.
+`GET /v1/research/jobs/:id`, `GET /v1/research/jobs/:id/evidence`, and `POST /v1/research/jobs/:id/cancel` are authenticated.
+Idempotency is required for job creation; all research statements remain evidence-linked when Part 2/3 are added.
+
+See `docs/DEPLOYMENT.md` for **manual** migration, secret, and deployment prerequisites.

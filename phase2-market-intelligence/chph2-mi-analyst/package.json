@@ -1,0 +1,1 @@
+{"name":"chph2-mi-analyst","private":true,"type":"module","scripts":{"deploy":"wrangler deploy","dry-run":"wrangler deploy --dry-run"}}
