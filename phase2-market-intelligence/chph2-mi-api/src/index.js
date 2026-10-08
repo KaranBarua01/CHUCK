@@ -109,7 +109,7 @@ export default {
   async fetch(request, env) {
     const {pathname} = new URL(request.url);
     if (request.method === 'GET' && pathname === '/health') {
-      return jsonResult({status: 'ok', system: 'chph2-mi-api', version: '0.1.0'});
+      return jsonResult({status: 'ok', system: 'chph2-mi-api', version: '0.1.1'});
     }
     if (!env.MI_API_TOKEN || env.MI_API_TOKEN.length < 24) {
       return apiError('UNAVAILABLE', 'API credentials have not been configured', 503);

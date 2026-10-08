@@ -16,6 +16,8 @@ Review the migration file before applying it. Verify D1 database name and UUID c
 
 ## Future database migration — MANUAL APPROVAL REQUIRED
 
+Dashboard-only setup: see `docs/DB_SETUP_DASHBOARD.md`.
+
 From `phase2-market-intelligence/`, after review, run:
 
 `npx wrangler d1 execute chph2-mi-db --remote --file=./db/migrations/0001_phase2_foundation.sql`
