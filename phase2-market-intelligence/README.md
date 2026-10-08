@@ -63,3 +63,11 @@ Current source adds explicit owner checks, a conservative state machine, transac
 ## Live API v0.1.5 (2026-10-08 UTC)
 
 A guarded GitHub Actions run deployed only `chph2-mi-api`, after 33 successful tests and a successful Wrangler dry-run. The deployment verified public health and unauthenticated access controls. See `docs/RELEASE-0.1.5-LIVE-API.md`. The next step is a read-only authenticated D1 check with the rotated server token, performed locally without disclosing that token. Research job creation stays disabled.
+
+## Live D1 verified / v0.1.6 source-only evidence foundation
+
+On 2026-10-09 (local) the authenticated D1 readiness check passed on
+the deployed API v0.1.5 using the rotated secret. A GitHub-only v0.1.6
+evidence provenance module and tests are staged; they do not alter the
+running Worker, D1 schema, or Phase 1. See
+`docs/EVIDENCE_PROVENANCE.md` and `docs/LIVE_JOB_ACCEPTANCE_PROTOCOL.md`.

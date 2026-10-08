@@ -65,3 +65,16 @@ See `docs/AUTHORIZATION_JOB_STATES.md` for owner checks, the guarded state machi
 ## v0.1.5 deployed API-only gate
 
 The guarded [v0.1.5 release](https://github.com/KaranBarua01/CHUCK/actions/runs/37829195729) passed 33/33 source tests, an API dry-run, successful upload and live public health plus unauthenticated private-route smoke checks. This does **not** prove signed LYNX identities, permission assignment, or a live authenticated D1 transaction for the new Worker version. Phase 1 remains frozen. Keep all collection and model-call gates disabled.
+
+## 2026-10-09 live D1 acceptance completed
+
+The user supplied a screenshot of a successful *authenticated* API
+`GET /v1/system/db-status` using the rotated secret. The v0.1.5 response
+confirms `chph2-mi-db`, `schema.ready=true`, `expected=8` and
+`missing=[]`. This is sufficient for Worker-to-D1 connectivity acceptance;
+it does not prove all D1 constraints or safe job creation/cancellation.
+
+Pure validation of evidence attribution, timestamp, copyright-oriented
+excerpt limits, source review requirements and draft coverage was added in
+source-only v0.1.6. See `docs/EVIDENCE_PROVENANCE.md` and
+`docs/LIVE_JOB_ACCEPTANCE_PROTOCOL.md`. Do not enable collector or LLM.

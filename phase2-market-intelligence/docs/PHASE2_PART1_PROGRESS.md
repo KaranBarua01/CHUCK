@@ -15,20 +15,20 @@ CHMI-P1-001 through CHMI-P1-012. Its original 873-line TXT was not available.
 | CHMI-P1-005 | Source registry policy | Draft policy implemented | Publisher-specific live approvals, D1 approval storage and collector wiring |
 | CHMI-P1-006 | Search playbook | Preview implemented | Engine-specific operators, approved-source targeting, collection gating |
 | CHMI-P1-007 | Market and signal taxonomy | First version implemented | Industry aliases, long-tail cases and LLM persistence |
-| CHMI-P1-008 | Evidence and provenance | Partial | Claim-level validation, evidence policy, capture lifecycle |
-| CHMI-P1-009 | D1 migrations | Live authenticated D1 readiness passed | Further schema constraint/integrity and end-to-end job checks |
+| CHMI-P1-008 | Evidence and provenance | Claim-level staging, source metadata and coverage safeguards added in v0.1.6 | Trusted source hydration, rights persistence and capture lifecycle still pending |
+| CHMI-P1-009 | D1 migrations | Live authenticated readiness passed again with rotated token on deployed v0.1.5 | Detailed schema constraint and live write lifecycle tests |
 | CHMI-P1-010 | Authorization and audits | Owner-scoped read/cancel and transactional audit deployed; unauthenticated smoke checks pass | Live authenticated cancellation transaction test, role issuance and tamper evidence |
 | CHMI-P1-011 | Quotas and stop controls | Partial | Fetch/model reservation paths and usage-based gates |
-| CHMI-P1-012 | Release gate and handoff | 33/33 security tests, API v0.1.5 deployment, health/auth smoke tests passed; rotation user-confirmed | Live authenticated v0.1.5 DB check and Part 1 handoff |
+| CHMI-P1-012 | Release gate and handoff | API v0.1.5 deployed, 33/33 tests and authenticated D1 readiness passed with rotated token | Live controlled job test and Part 1 handoff |
 
 ## Scoring
 
-Approximate Part 1 completeness: **82%** including the v0.1.5 proposed security controls,
+Approximate Part 1 completeness: **86%** including the v0.1.5 proposed security controls,
 verified live D1 readiness, and versioned scope/API contracts. This remains an engineering estimate,
 not simply the number of created files or whether a Worker exists.
-Phase 2 as a whole should not be described as 82% complete: Part 1 is only
+Phase 2 as a whole should not be described as 86% complete: Part 1 is only
 approximately 30% of the full three-part program. Rough total completion by
-original scope weighting is **~25%**, with Parts 2 and 3 not yet implemented.
+original scope weighting is **~26%**, with Parts 2 and 3 not yet implemented.
 
 ## Gates that remain closed
 
@@ -83,6 +83,14 @@ Scope and LYNX server-side API contract are versioned in JSON/docs. Source-only 
 - Live `GET /health`: HTTP 200, version `0.1.5`.
 - Live private `GET /v1/system/db-status` without token: HTTP 403.
 - Live private `POST /v1/research/jobs` without token: HTTP 403.
-- No live *authenticated* D1 check against **v0.1.5** yet. v0.1.3 passed authenticated D1 readiness previously.
+- Authenticated D1 check against **v0.1.5** completed using the rotated token on 2026-10-09 (local): database=chph2-mi-db; ready=true; expected=8; missing=[].
 - `PHASE2_INTEL_ENABLED=false`, Collector and Analyst remain inactive, and Phase 1 is unchanged.
-- Remaining Part 1 progress estimate: 82% (roughly 25% of full Phase 2); not a production multiuser release.
+- Following verified live D1 and source-only v0.1.6 evidence safeguards, Part 1 estimate is 86% (roughly 26% of full Phase 2); not a production multiuser release.
+
+## v0.1.6 source-only evidence gate
+
+- Added strict, pure evidence/provenance validation for reviewed publisher identity, canonical URL, UTC publication/capture dates, document content hash, bounded excerpts, and claim polarity.
+- Added negative tests for unapproved sources, unsafe links, impossible timestamps, long excerpts, fabricated corroboration and lack of independent evidence.
+- Review coverage can identify independent-publisher and contradictory-evidence gaps, but it **always returns publishable=false**.
+- No collection, database writes, LLM calls or new Cloudflare deployment in this source update.
+- Before any live job-write lifecycle acceptance, see `docs/LIVE_JOB_ACCEPTANCE_PROTOCOL.md` and obtain explicit authorization for temporarily enabling `PHASE2_INTEL_ENABLED`.

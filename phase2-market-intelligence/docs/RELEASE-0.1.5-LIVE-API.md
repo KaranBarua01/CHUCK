@@ -15,7 +15,7 @@
 | GET /health | HTTP 200, reports `version: 0.1.5` |
 | GET /v1/system/db-status without token | HTTP 403 |
 | POST /v1/research/jobs without token | HTTP 403 |
-| Live D1 read with rotated token | **Pending**; the previous v0.1.3 Worker passed |
+| Live D1 read with rotated token | **PASS** — user screenshot: ready=true, missing=[], expected=8 |
 | Research creation | `PHASE2_INTEL_ENABLED=false` |
 | Collector and Analyst | Not deployed in this release; no enabled scraping or LLM |
 | Phase 1 | No source tree or Worker changes |
@@ -31,22 +31,22 @@ The v0.1.5 API uses a single trusted operator principal. Owner checks and
 transactional cancellation auditing are implemented. No signed LYNX multi-user
 identity, independent reviewer authorization, ingestion, or inference is active.
 
-## Next non-mutating acceptance step
+## Completed authenticated read-only acceptance
 
-Ask the user to repeat the existing `GET /v1/system/db-status` PowerShell
-test with the **rotated** token via a hidden prompt. They should report only
-the non-secret JSON fields.
-
-Expected:
+On 2026-10-09 (user's local date), the user repeated the private
+`GET /v1/system/db-status` check on the deployed API using the rotated
+`MI_API_TOKEN` through a hidden PowerShell prompt. The screenshot showed:
 
 ```json
 {"database":"chph2-mi-db","schema":{"ready":true,"missing":[],"expected":8}}
 ```
 
-If the response is 403, confirm the new token is the one saved as a Cloudflare
-**Secret** for `chph2-mi-api`, not an ordinary variable. If 503, inspect
-`MI_DB` binding and schema rather than rerunning the migration blindly.
-Do not print or commit the new token.
+No raw token is visible in this verification screenshot. This confirms the
+API accepts the new private credential and reaches the expected eight
+D1 tables. It is a **read-only table-name readiness check**, not a
+full inspection of each column constraint, transaction or audit invariant.
+
+No migration was reapplied and no research feature was enabled.
 
 ## Next implementation work (not yet released)
 
