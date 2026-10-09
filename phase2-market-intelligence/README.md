@@ -228,3 +228,26 @@ migration or crawler activation was made. See
 \`docs/PART2_OFFLINE_D1_INGESTION.md\` and \`docs/PART2_PROGRESS.md\`.
 Next is Build 06: real-source rights review, secure outbound transport,
 enforced usage quotas and separately authorized controlled live pilot.
+
+
+## Part 2 Build 06A — Real source candidate and offline quota reservations
+
+**Part 2 engineering progress: ~50% (+4 percentage points from 46%).**
+The Federal Reserve Board's official press release RSS endpoint is now
+recorded as a possible first collection source. Its access approval
+is **PENDING**; robots.txt and live delivery remain unverified.
+
+\`db/migrations/0003_phase2_pilot_quota.sql\` is a proposed **not applied**
+four-table migration for per-source and global request limits and a
+cross-day request clock. The corresponding **pure** SQL planner is
+tested only in local SQLite, including duplicate and race conditions.
+
+[GitHub Actions run 37973068647](https://github.com/KaranBarua01/CHUCK/actions/runs/37973068647):
+**142/142 tests passed**, plus all three no-deploy Worker dry-runs.
+Read \`docs/PART2_FIRST_REAL_SOURCE_AND_RELEASE_GATES.md\`
+for publisher review, rights, security, Cloudflare and usage gates.
+
+The full Build 06 remains incomplete: no real publisher feed was
+processed by Chuck and no live Cloudflare D1 migration, source approval,
+network call, AI invocation or Worker deployment occurred. The parked
+LYNX/Control Room remains out of scope for this work.

@@ -296,4 +296,13 @@ fetcher or deploy until a separate release review.
 
 **Detailed document:** docs/PART2_FIRST_REAL_SOURCE_AND_RELEASE_GATES.md
 **Completion:** 46% entering, proposed **~50%** if GitHub CI passes.
-**CI status:** pending test run; zero live deployment permitted.
+**CI status: PASSED.** [GitHub Actions run 37973068647](https://github.com/KaranBarua01/CHUCK/actions/runs/37973068647):
+**142/142 tests passed** and API, Collector and Analyst Wrangler dry-runs
+passed. Tested Build 06A source commit:
+`fdbdf720b15928484e19bacf760c3458f139d7f5`.
+First attempt had one invalid negative-test fixture; fixed, then
+successfully rerun. No live migration or network collection.
+
+**Part 2 engineering estimate: ~50% (+4 percentage points)**.
+Build 06 is only **partially complete**: the real source remains
+pending and safe egress plus real D1 concurrency are unresolved.

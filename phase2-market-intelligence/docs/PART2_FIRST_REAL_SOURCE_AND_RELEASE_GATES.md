@@ -1,7 +1,12 @@
 # Chuck Market Intelligence — Build 06A: First Real Source and Quota Gates
 
 **Code version:** v0.2.0-dev.7 on phase2/market-intelligence-collection.
-**Status:** Source-only development; no live collection approval.
+**Status: SOURCE-ONLY ACCEPTED.** [GitHub Actions run 37973068647](https://github.com/KaranBarua01/CHUCK/actions/runs/37973068647):
+**142/142 tests passed**, 0 failed/skipped, plus all three Worker
+Wrangler dry-runs. Tested source commit
+`fdbdf720b15928484e19bacf760c3458f139d7f5`.
+No live collection, source approval, Worker deploy or remote D1
+migration occurred.
 **Original Build 06 full live pilot:** NOT complete.
 
 ## Simple explanation
@@ -123,6 +128,11 @@ Do not claim those tests are already complete.
 
 **No step can be inferred complete from a green local test.**
 
+The Build 06A local atomic-quota tests also covered cross-midnight
+spacing, repeated request IDs, two-source global usage, concurrent
+attempts, expiry, source revocation and schema-level access rules.
+Those results must not be interpreted as measured D1 production behavior.
+
 ## Technical source references
 
 - Federal Reserve RSS listing: https://www.federalreserve.gov/feeds/feeds.htm
@@ -138,7 +148,7 @@ Do not claim those tests are already complete.
 ## Completion estimate
 
 Build 06A is a preparatory stage **inside Build 06**, not the full live
-pilot. Part 2 entered at **46%**. If the source-only CI passes, a cautious
+pilot. Part 2 entered at **46%**. After successful source-only CI, the conservative
 revised engineering estimate is **~50% (+4 percentage points)**.
 The overall three-part Phase 2 estimate becomes approximately **~49%**.
 Those figures indicate source-only engineering progress, not production

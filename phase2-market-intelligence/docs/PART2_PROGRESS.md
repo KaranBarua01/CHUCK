@@ -1,9 +1,9 @@
 # Chuck Phase 2 — Development Completion Tracker
 
 **Updated 2026-10-09. Engineering estimates only.**
-**Latest accepted code:** Build 05 commit
-`209722116563c15f10ffec6b0203d71c2911be7f`,
-[126/126 tests passed](https://github.com/KaranBarua01/CHUCK/actions/runs/37969637031);
+**Latest accepted code:** Build 06A source-only commit
+`fdbdf720b15928484e19bacf760c3458f139d7f5`,
+[142/142 tests passed](https://github.com/KaranBarua01/CHUCK/actions/runs/37973068647);
 three Wrangler dry-runs also passed.
 
 ## Percentage tracker
@@ -11,15 +11,17 @@ three Wrangler dry-runs also passed.
 | Workstream | Estimated completion | Meaning |
 | --- | ---: | --- |
 | Part 1 — Frozen foundation | 100% | Only the bounded, single-operator, non-executing scope |
-| Part 2 — Collection system | **46%** | Offline source review, RSS parsing, safety preflight and document deduplication |
+| Part 2 — Collection system | **50%** | Offline foundations plus real publisher candidate and transactionally tested quota proposal |
 | Part 3 — Intelligence analysis | 0% | No grounded synthesis or live reasoning built |
-| Whole Phase 2 — all parts | **~47%** | Rough engineering estimate, NOT live operational readiness |
+| Whole Phase 2 — all parts | **~49%** | Rough engineering estimate, NOT live operational readiness |
 
-Build 05 increased the Part 2 estimate from **38% to 46%**,
-a gain of **8 percentage points**. These are subjective engineering
-estimates, not counts of build files. The highest-risk live rollout,
-real source rights, account-level cost controls, production D1
-concurrency and actual remote ingestion remain outstanding.
+Build 06A increased the Part 2 estimate from **46% to 50%**,
+a gain of **4 percentage points**. These are subjective engineering
+estimates, not production acceptance measurements. Selecting a
+real source and writing a quota SQL proposal are useful preparation,
+but the publisher's robots rules and machine-access permissions,
+safe live egress, Cloudflare D1 concurrency and the live pilot
+remain unverified.
 
 ## Part 2 status by build
 
@@ -30,7 +32,8 @@ concurrency and actual remote ingestion remain outstanding.
 | 03 | Parse offline fictional RSS into unverified metadata | Passed source-only |
 | 04 | Simulate URL/DNS/budget/timeout/response safety gates | Passed source-only |
 | 05 | Prepare D1 SQL and store synthetic RSS metadata in isolated local SQLite, deduplicate | Passed source-only |
-| 06 | Review one real source, implement production-safe egress and controlled retrieval | Not started |
+| 06A | Federal Reserve candidate selected; source remains pending; local quota reservation SQL tested | Passed source-only; no live approval |
+| 06B | Verify rights/robots; implement trusted egress and real D1 concurrency; controlled pilot | Not started — separate authorization |
 | 07 | Live monitoring, acceptance, freeze | Not started |
 
 ## Hard boundary
@@ -61,3 +64,25 @@ for Part 2 completion. \`main\`, frozen Part 1 and Phase 1 remain untouched.
 - No article bodies, evidence, observations, LLM, external fetches, live
   migrations or remote database changes.
 - Full explanation: \`docs/PART2_OFFLINE_D1_INGESTION.md\`.
+
+
+## Build 06A — Publisher candidate and quota plan verified locally
+
+- [142/142 source tests, three Wrangler dry-runs passed](https://github.com/KaranBarua01/CHUCK/actions/runs/37973068647)
+- Source: Board of Governors of the Federal Reserve System,
+  official RSS directory listing the press release feed.
+- General copyright/license policy found; **robots.txt verification and
+  permission for Chuck's intended automated use still outstanding**.
+- Candidate in \`config/first-real-source-candidate.v1.json\` is
+  PENDING and DISABLED; **not inserted into D1**.
+- Proposed migration \`0003_phase2_pilot_quota.sql\` (NOT APPLIED).
+- Six transactional quota operations tested in local SQLite, including
+  source/day/global counts, exact token replay prevention, and a
+  cross-midnight source wait clock.
+- Limits: 2/source/day, 3 globally/day, one hour minimum gap,
+  64 KiB maximum response, no redirects and no retries.
+- Source code does not send HTTP requests; no Worker activation.
+- Full explanation and release checklist:
+  \`docs/PART2_FIRST_REAL_SOURCE_AND_RELEASE_GATES.md\`.
+
+**Part 2: ~50% (up from 46%)**. The full Build 06 live pilot is NOT done.
