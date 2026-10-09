@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "candidateId": "source_fed_board_press",
+  "organization": "Board of Governors of the Federal Reserve System",
+  "hostname": "www.federalreserve.gov",
+  "sourceClass": "regulator",
+  "method": "rss",
+  "endpointUrl": "https://www.federalreserve.gov/feeds/press_all.xml",
+  "homepageUrl": "https://www.federalreserve.gov/feeds/feeds.htm",
+  "publisherTermsUrl": "https://www.federalreserve.gov/website-linking-policies.htm",
+  "publisherRightsUrl": "https://www.federalreserve.gov/disclaimer.htm",
+  "robotsUrl": "https://www.federalreserve.gov/robots.txt",
+  "checkDate": "2026-10-09",
+  "legalReviewStatus": "general_policy_review_only",
+  "robotsReviewStatus": "not_verified",
+  "feedResponseReviewStatus": "not_validated",
+  "machineAccessReviewStatus": "not_approved",
+  "manualIndependentReviewer": "not_assigned",
+  "trialApprovalStatus": "pending",
+  "sourceRegistryEnabled": false,
+  "collectionEnabled": false,
+  "claimedPublisherApproval": false,
+  "readyForLiveRequest": false,
+  "proposedLimits": {
+    "requestsPerSourcePerDay": 2,
+    "requestsGloballyPerDay": 3,
+    "minimumIntervalSeconds": 3600,
+    "maxResponseBytes": 65536,
+    "maxRedirects": 0,
+    "retries": 0
+  },
+  "notes": [
+    "The publisher lists this exact RSS URL on its official RSS index.",
+    "General Board-produced material is generally public domain with attribution, subject to exceptions; this does not prove access approval for the feed.",
+    "The public retrieval tool could not retrieve robots.txt; its permissions remain UNKNOWN.",
+    "RSS media type was reported text/xml but feed bytes and article host patterns were NOT validated.",
+    "No real RSS collection was performed by Chuck. No live D1 approvals or request reservations were issued.",
+    "External or third-party article content must be separately reviewed for rights and ownership."
+  ]
+}

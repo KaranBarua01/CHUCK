@@ -271,3 +271,29 @@ Tested source commit `209722116563c15f10ffec6b0203d71c2911be7f`.
 No real source approvals, HTTP requests, live D1 writes or analysis
 have occurred. The next task is controlled source selection and
 live-collection readiness, not unrestricted crawler activation.
+
+
+## Build 06A — First real publisher candidate + D1 quota proposal (v0.2.0-dev.7)
+
+**What should happen:** Chuck verifies a real publisher's reuse and
+automated-access rules, checks an exact RSS endpoint, reserves a
+bounded request quota, and only then contacts the site.
+
+**How it works now:** The official Federal Reserve Board RSS index
+provides a candidate feed, recorded as **PENDING, DISABLED**.
+The existing modules can simulate collection, and the new six-step
+quota SQL can be run inside a **local SQLite transaction**. No real
+publisher collection or Cloudflare D1 write has been performed.
+
+**Main problem:** We have not verified robots.txt, actual feed XML, safe
+Cloudflare egress, or live D1 atomicity; a source being generally public
+domain does not automatically authorize our exact automated process.
+
+**Solution:** Keep the candidate unapproved. Test per-day/global
+request reservations, duplicate attempt IDs, simultaneous attempts,
+and the minimum wait across midnight UTC. Do not connect a live
+fetcher or deploy until a separate release review.
+
+**Detailed document:** docs/PART2_FIRST_REAL_SOURCE_AND_RELEASE_GATES.md
+**Completion:** 46% entering, proposed **~50%** if GitHub CI passes.
+**CI status:** pending test run; zero live deployment permitted.

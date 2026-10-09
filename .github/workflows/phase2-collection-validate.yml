@@ -35,10 +35,24 @@ jobs:
           const analyst=JSON.parse(fs.readFileSync(root+'chph2-mi-analyst/wrangler.jsonc','utf8'));
           const check=(ok,message)=>{if(!ok)throw Error(message);};
           check(frozen.freezeState==='frozen_scoped_single_operator','Foundation no longer frozen');
-          check(pkg.version==='0.2.0-dev.6','Not Part 2 development code');
+          check(pkg.version==='0.2.0-dev.7','Not Part 2 development code');
           check(api.vars.PHASE2_INTEL_ENABLED==='false','API creation activated');
           check(api.vars.PHASE2_ACCEPTANCE_MODE==='false','Research test activated');
           check(collector.vars.PHASE2_CRAWLER_ENABLED==='false','Crawler activated');
+          const fedCandidate=JSON.parse(fs.readFileSync(root+'config/first-real-source-candidate.v1.json','utf8'));
+          check(fedCandidate.candidateId==='source_fed_board_press' &&
+            fedCandidate.trialApprovalStatus==='pending' &&
+            fedCandidate.robotsReviewStatus==='not_verified' &&
+            fedCandidate.claimedPublisherApproval===false &&
+            fedCandidate.sourceRegistryEnabled===false &&
+            fedCandidate.collectionEnabled===false &&
+            fedCandidate.readyForLiveRequest===false,
+            'Real publisher candidate claimed approval or was enabled');
+          const pilotMigration=fs.readFileSync(root+'db/migrations/0003_phase2_pilot_quota.sql','utf8');
+          check(pilotMigration.includes('CREATE TABLE IF NOT EXISTS chmi_pilot_source_clock') &&
+            !pilotMigration.includes('INSERT INTO chmi_sources') &&
+            !pilotMigration.includes('DELETE FROM'),
+            'Unexpected live source seeding or destructive pilot migration');
           check(analyst.vars.PHASE2_AI_ENABLED==='false','AI activated');
           check(analyst.vars.PHASE2_MAX_AI_UNITS_DAILY==='0','AI quota nonzero');
           check(collector.workers_dev===false,'Collector exposure enabled');
