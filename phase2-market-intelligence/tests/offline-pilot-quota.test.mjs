@@ -210,8 +210,9 @@ test('pending, rejected, disabled, expired and missing rights block before reser
   {sourceStatus:'rejected',policyStatus:'rejected',sourceLimit:0,policyLimit:0},
   {expiry:'2026-10-09T11:59:59Z'},
   {policyMethod:'public_api'},
-  {sourceLimit:0},{policyLimit:0},{rights:false,policyStatus:'pending'},
-  {redirectLimit:1},{bodyLimit:262144},
+  {sourceLimit:0},{policyLimit:0,policyStatus:'pending'},
+  {rights:false,policyStatus:'pending'},
+  {bodyLimit:262144},
  ];
  for(const changed of changes){
   const db=database();
@@ -221,6 +222,14 @@ test('pending, rejected, disabled, expired and missing rights block before reser
    assert.deepEqual(values(db),{global:0,source:0,reservations:0,clocks:0});
   }finally{db.close();}
  }
+});
+
+test('source review table independently rejects one allowed redirect in test fixtures',()=>{
+ const db=database();
+ try{
+  assert.throws(()=>addLocalSource(db,sourceA,{redirectLimit:1}),/CHECK constraint failed/);
+  assert.equal(count(db,'chmi_pilot_request_reservations'),0);
+ }finally{db.close();}
 });
 
 test('source policy table refuses sub-hour spacing without touching a quota row',()=>{
