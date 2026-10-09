@@ -173,3 +173,20 @@ Full explanation: `docs/PART2_MANUAL_REVIEW.md`.
 
 Next: safe, fixture-based RSS parsing and network-security preflight, then
 manual review of one real source before seeking any live collection approval.
+
+## Part 2 Build 03 — Offline RSS fixture reader
+
+The `phase2/market-intelligence-collection` branch now includes a
+**source-only RSS 2.0 fixture reader**. It accepts synthetic XML bytes
+already in memory and extracts bounded, attributed article metadata:
+headline, canonical HTTPS link, optional publication date and URL digest.
+It discards duplicates and source-external links. Dates are not invented.
+Records stay unverified and cannot be published or analyzed automatically.
+
+[Validation run 37967387694](https://github.com/KaranBarua01/CHUCK/actions/runs/37967387694)
+passed **102/102 tests** and three Wrangler dry-runs. Full simple
+explanation: `docs/PART2_RSS_FIXTURE_READER.md`.
+
+This reader does not issue requests, approve actual publishers, write
+to remote D1, enable the Collector or invoke an LLM. The parked Chuck
+Control Room is not needed for Part 2 work.
