@@ -119,6 +119,17 @@ Scope and LYNX server-side API contract are versioned in JSON/docs. Source-only 
 - One `job_planned` audit event and one `job_cancel_requested` event returned by the authenticated API. Evidence list empty, plan declares collectionEnabled=false and analysisEnabled=false.
 - Guarded run: https://github.com/KaranBarua01/CHUCK/actions/runs/37919353760 — **completed / success**, 2026-10-09 10:51:08 UTC.
 - The `Always restore disabled Phase 2 API configuration` and final health-check steps both passed. Final Cloudflare version: `a06ca485-8d6b-4625-ac58-33038b6db2a3`.
-- The workflow redeployed `PHASE2_INTEL_ENABLED=false`, `PHASE2_ACCEPTANCE_MODE=false`, zero start/end timestamps; direct private `acceptance.active=false` read is optional remaining verification.
+- The workflow redeployed `PHASE2_INTEL_ENABLED=false`, `PHASE2_ACCEPTANCE_MODE=false`, zero start/end timestamps; the user subsequently confirmed authenticated `acceptance.active=false` and `expiresAt=null`.
 - User supplied no token value in the output; asterisks indicate hidden prompt input.
 - No collector/analyst deployment; no approved source fetch or inference path in Part 1.
+
+## Final audit follow-up — read-only D1 check
+
+- User confirmed restored API acceptance `active=false` and `expiresAt=null`.
+- A one-SELECT read-only query, restricted to the dedicated `chph2-mi-db`,
+  has been added under `db/queries/0001_live_acceptance_readonly.sql`.
+- A guarded GitHub Actions workflow validates the synthetic job's final state,
+  exactly two scoped audit events, zero documents/evidence/observations,
+  zero approved enabled publishers, and accepted daily job count.
+- **Pending remote execution result**: do not assert independent D1 accounting
+  is complete until the audit workflow passes.

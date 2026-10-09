@@ -1,0 +1,123 @@
+name: Phase 2 D1 - Read Only Acceptance Audit
+
+on:
+  push:
+    branches:
+      - phase2/market-intelligence
+    paths:
+      - ".github/workflows/phase2-d1-readonly-audit.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phase2-d1-readonly-audit
+  cancel-in-progress: false
+
+jobs:
+  live-d1-readonly:
+    if: >-
+      github.ref == 'refs/heads/phase2/market-intelligence' &&
+      github.event.head_commit.message == 'verify(phase2-d1): scoped read-only acceptance audit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Guard target database and strictly SELECT-only SQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const cfg=JSON.parse(fs.readFileSync('phase2-market-intelligence/chph2-mi-api/wrangler.jsonc','utf8'));
+          const sql=fs.readFileSync('phase2-market-intelligence/db/queries/0001_live_acceptance_readonly.sql','utf8');
+          const body=sql.replace(/^--[^\n]*$/gm,'').trim();
+          const good=cfg.name==='chph2-mi-api' && cfg.keep_vars===true &&
+            cfg.vars?.PHASE2_INTEL_ENABLED==='false' &&
+            cfg.vars?.PHASE2_ACCEPTANCE_MODE==='false' &&
+            cfg.d1_databases?.length===1 &&
+            cfg.d1_databases[0].binding==='MI_DB' &&
+            cfg.d1_databases[0].database_name==='chph2-mi-db' &&
+            cfg.d1_databases[0].database_id==='0dd4c6e7-98e7-4427-96b4-6e50ccc66618' &&
+            /^SELECT\s/i.test(body) && body.endsWith(';') &&
+            (body.match(/;/g)||[]).length===1 &&
+            !/\b(INSERT|UPDATE|DELETE|CREATE|ALTER|DROP|REPLACE|ATTACH|DETACH|VACUUM|PRAGMA)\b/i.test(body) &&
+            body.includes('job_95c654b2-9729-4c6a-b042-af0adc27bfef');
+          if(!good)throw Error('Phase 2 read-only D1 guard failed');
+          console.log('Verified dedicated Phase 2 D1 target and immutable one-SELECT audit.');
+          NODE
+
+      - name: Run full safety and read-only SQL integration tests
+        working-directory: phase2-market-intelligence
+        run: npm run check
+
+      - name: Execute read-only SELECT against remote dedicated Phase 2 D1
+        working-directory: phase2-market-intelligence/chph2-mi-api
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$CLOUDFLARE_API_TOKEN"
+          npx --yes wrangler@4.68.0 d1 execute chph2-mi-db --remote --yes --json \
+            --file ../db/queries/0001_live_acceptance_readonly.sql \
+            > "$RUNNER_TEMP/phase2-d1-readonly-result.json"
+          echo "Remote Phase 2 D1 SELECT completed; response held in private runner file."
+
+      - name: Validate live audit invariants and print numeric summary only
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const filename=process.env.RUNNER_TEMP+'/phase2-d1-readonly-result.json';
+          const parsed=JSON.parse(fs.readFileSync(filename,'utf8'));
+          const blocks=Array.isArray(parsed)?parsed:[parsed];
+          if(blocks.length!==1 || !Array.isArray(blocks[0]?.results) ||
+             blocks[0].results.length!==1 || blocks[0].success===false) {
+            throw Error('No unique live synthetic D1 row');
+          }
+          const r=blocks[0].results[0];
+          const expect={
+            job_id:'job_95c654b2-9729-4c6a-b042-af0adc27bfef',
+            requester_id:'phase2-operator',
+            state:'cancelled',
+            cancel_requested:1,
+            synthetic_jobs:1,
+            audit_events:2,
+            planning_audits:1,
+            cancellation_audits:1,
+            job_evidence:0,
+            job_observations:0,
+            all_documents:0,
+            all_evidence:0,
+            all_observations:0,
+            approved_sources:0,
+            daily_jobs_allowed:1,
+          };
+          for(const [name,want] of Object.entries(expect)){
+            const actual=typeof want==='number'?Number(r[name]):r[name];
+            if(actual!==want){
+              throw Error('Phase 2 D1 acceptance invariant FAILED: '+name+
+                          ' actual='+String(actual).slice(0,64)+', expected='+want);
+            }
+          }
+          if(!Number.isInteger(Number(r.all_jobs)) || Number(r.all_jobs)<1)
+            throw Error('Invalid total Phase 2 job count');
+          console.log('PASS: remote Phase 2 D1 read-only job/audit/integrity verification.');
+          console.log(JSON.stringify({
+            jobId:r.job_id,jobState:r.state,jobCancelled:Boolean(Number(r.cancel_requested)),
+            totalPhase2Jobs:Number(r.all_jobs),syntheticJobs:Number(r.synthetic_jobs),
+            plannedAuditEvents:Number(r.planning_audits),
+            cancellationAuditEvents:Number(r.cancellation_audits),
+            evidence:Number(r.all_evidence),observations:Number(r.all_observations),
+            documents:Number(r.all_documents),approvedSources:Number(r.approved_sources),
+            acceptedNewJobs20261009:Number(r.daily_jobs_allowed),
+          }));
+          NODE

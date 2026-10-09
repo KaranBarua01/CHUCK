@@ -54,6 +54,15 @@ with `PHASE2_INTEL_ENABLED=false`, `PHASE2_ACCEPTANCE_MODE=false`,
 by Wrangler is `a06ca485-8d6b-4625-ac58-33038b6db2a3`. GitHub reported the final API health check
 passing. All 49 source tests passed, with zero failures.
 
+## Post-rollback authenticated API acceptance status — USER CONFIRMED
+
+The user reran the private `GET /v1/system/acceptance-status` PowerShell
+check on the restored API. They confirmed the exact expected JSON:
+`{"acceptance":{"active":false,"expiresAt":null}}`.
+No token was shared. This establishes the API reports its acceptance window
+closed; it is **user-confirmed live evidence**, not a machine-captured API
+trace in GitHub Actions.
+
 **Verification scope:** This confirms the intended disabled config was
 successfully redeployed and its public health route passed. It is **not**
 a separate authenticated read of `/v1/system/acceptance-status` on the
