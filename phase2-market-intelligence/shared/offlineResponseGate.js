@@ -1,5 +1,5 @@
 // Chuck Phase 2 Build 06B.1: bounded response inspection, OFFLINE only.
-// Accepts an already-supplied Response-shaped fixture; NEVER issues fetch().
+// Accepts an already-supplied Response-shaped fixture; NEVER issues outbound HTTP requests.
 // Not connected to the Collector or a live request, D1, or AI.
 export const RESPONSE_PILOT_CAPS=Object.freeze({
   maxDecodedBytes:65536,maxChunks:64,timeoutMs:4000,
