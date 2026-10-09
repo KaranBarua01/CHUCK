@@ -1,0 +1,90 @@
+# Chuck Market Intelligence — Part 2 Build Log
+
+**Development branch:** `phase2/market-intelligence-collection`
+
+**Build 01 — Source approval book (v0.2.0-dev.1, 2026-10-09)**
+
+## In simple terms
+
+Imagine Chuck as a research assistant in a library.
+
+1. **Which books may it read?** The source registry is its list of publishers.
+2. **Does it have permission?** An approval record contains checks of the
+   publisher's access rules, permitted method, and reuse conditions.
+3. **How often can it visit?** Each source has a request limit and minimum wait.
+4. **What does Chuck save?** Later it will save a source link, publication date,
+   content fingerprint and a small attributed evidence summary.
+5. **Does it write a conclusion yet?** No. Conclusions belong to Part 3.
+
+## What's working today
+
+The Part 1 API and D1 have already been tested for one synthetic research job,
+with a successful cancellation, audit and rollback. The API is disabled
+for new production research.
+
+**This Part 2 increment builds the next missing piece in code:**
+- A new *proposed* migration for two Phase 2 tables: source review policy and
+  source review history.
+- A function that stages a new source as **pending and disabled** in a
+  transaction, with a draft audit entry.
+- A dry-run policy preview that checks one *exact* endpoint, method, trusted
+  review metadata, expiry, per-day cap and response limits.
+- Local SQLite tests for successful draft creation, duplicates, missing legal
+  review, expired approval and false permissions.
+- A separate Part 2 GitHub workflow that **only tests and dry-runs builds**.
+
+**None of this has been deployed or run against Cloudflare's live database.**
+There are still **zero approved live collection sources**. The Collector Worker
+still returns 404 and cannot retrieve any pages.
+
+## First problem encountered: no place to save source review decisions
+
+**How it should work:** We record why a specific publisher endpoint was
+approved, by whom, until when, and the fetch limits. The Collector then reads
+these trusted records instead of trusting a URL sent from a browser.
+
+**How it worked before:** The source validator knew the rules, but Part 1's
+D1 table did not store all review dates and permissions. It couldn't prove
+that a publisher was actually reviewed.
+
+**What this build does:** Adds a reviewed-data schema and a disabled drafting
+function. Later, a real reviewer can make an approval decision, but no public
+user can approve sources through the present API.
+
+**Main remaining problem:** Deciding whether a *real* publisher permits
+automated use, then safely fetching it without exceeding our budget.
+We must actually inspect its terms, robots policy, rights, and license.
+A database row alone is **not** permission.
+
+## Other expected problems and simple responses
+
+| Problem | What should happen | What exists now | How we'll solve it |
+| --- | --- | --- | --- |
+| A source disallows crawling | Chuck must refuse it | No approved source, no crawler | Manual source review and explicit rejection |
+| A URL points somewhere dangerous | Chuck must never visit it | Initial HTTPS/hostname checks only | DNS, redirect and IP checks in a later adapter |
+| The source sends too much data | Chuck stops after a strict limit | Policy has response-size cap | Streaming bounded response reader before networking |
+| We have already read the article | Chuck reuses the existing record | D1 has document uniqueness | Deduplication and capture-state integration later |
+| Cloudflare usage grows | Chuck stops before excess work | Source daily caps in draft | Dedicated enforced request/CPU budget and kill switch |
+| Published information is misleading | Keep conflicting evidence for later | Part 1 provenance validator exists | Normalize facts and preserve contradictions in Part 3 |
+
+## What we'll build next (not activated yet)
+
+**Build 02:** A trusted source-review decision workflow and a fetch-plan
+preflight: operator reviews one exact RSS/API endpoint, and Chuck can display
+how many requests it would make **without actually making any**.
+
+**Build 03:** A safe adapter to retrieve one approved RSS or public API
+response, with redirect, DNS, size, timeout and daily-budget protections.
+
+**Build 04:** Store normalized document metadata and deduplicate results in
+D1. No LLM or autonomous source search.
+
+## Safety boundary
+
+- Do not edit frozen Part 1 branch, Phase 1 Workers, or `main`.
+- Never connect an actual fetch or schedule without independent review.
+- This code is not an authorization to collect BLS, other agencies, or any
+  example-test hostname; test fixture URLs are not approved sources.
+- Aiming for $5/month is a cost target, not a Cloudflare billing cap.
+- Live migrations or source approval records require a separate user-approved
+  release after tests and D1 review.

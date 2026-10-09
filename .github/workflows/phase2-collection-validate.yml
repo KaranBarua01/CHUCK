@@ -1,0 +1,71 @@
+name: Phase 2 Part 2 - Collection Development CI (No Deployment)
+
+on:
+  push:
+    branches:
+      - phase2/market-intelligence-collection
+    paths:
+      - "phase2-market-intelligence/**"
+      - ".github/workflows/phase2-collection-validate.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  tests-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify frozen Part 1 and source-only Part 2 defaults
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const root='phase2-market-intelligence/';
+          const frozen=JSON.parse(fs.readFileSync(root+'config/part1-foundation-freeze.v1.json','utf8'));
+          const pkg=JSON.parse(fs.readFileSync(root+'package.json','utf8'));
+          const api=JSON.parse(fs.readFileSync(root+'chph2-mi-api/wrangler.jsonc','utf8'));
+          const collector=JSON.parse(fs.readFileSync(root+'chph2-mi-collector/wrangler.jsonc','utf8'));
+          const analyst=JSON.parse(fs.readFileSync(root+'chph2-mi-analyst/wrangler.jsonc','utf8'));
+          const check=(ok,message)=>{if(!ok)throw Error(message);};
+          check(frozen.freezeState==='frozen_scoped_single_operator','Foundation no longer frozen');
+          check(pkg.version==='0.2.0-dev.1','Not Part 2 development code');
+          check(api.vars.PHASE2_INTEL_ENABLED==='false','API creation activated');
+          check(api.vars.PHASE2_ACCEPTANCE_MODE==='false','Research test activated');
+          check(collector.vars.PHASE2_CRAWLER_ENABLED==='false','Crawler activated');
+          check(analyst.vars.PHASE2_AI_ENABLED==='false','AI activated');
+          check(analyst.vars.PHASE2_MAX_AI_UNITS_DAILY==='0','AI quota nonzero');
+          check(collector.workers_dev===false,'Collector exposure enabled');
+          check(analyst.workers_dev===false,'Analyst exposure enabled');
+          const uuid='0dd4c6e7-98e7-4427-96b4-6e50ccc66618';
+          for(const config of [api,collector,analyst]){
+            check(config.d1_databases.length===1 &&
+              config.d1_databases[0].database_name==='chph2-mi-db' &&
+              config.d1_databases[0].database_id===uuid,'D1 binding changed');
+          }
+          check(!fs.readFileSync(root+'chph2-mi-collector/src/index.js','utf8').includes('scheduled('),
+            'Collector schedule found');
+          console.log('PASS: frozen foundation preserved, Part 2 inactive and isolated.');
+          NODE
+
+      - name: Run full source and D1 migration tests
+        working-directory: phase2-market-intelligence
+        run: npm run check
+
+      - name: Wrangler dry-run API only
+        working-directory: phase2-market-intelligence/chph2-mi-api
+        run: npx --yes wrangler@4.68.0 deploy --dry-run --outdir dist
+
+      - name: Wrangler dry-run Collector only
+        working-directory: phase2-market-intelligence/chph2-mi-collector
+        run: npx --yes wrangler@4.68.0 deploy --dry-run --outdir dist
+
+      - name: Wrangler dry-run Analyst only
+        working-directory: phase2-market-intelligence/chph2-mi-analyst
+        run: npx --yes wrangler@4.68.0 deploy --dry-run --outdir dist
