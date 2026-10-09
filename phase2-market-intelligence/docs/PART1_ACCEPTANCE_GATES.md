@@ -78,3 +78,16 @@ Pure validation of evidence attribution, timestamp, copyright-oriented
 excerpt limits, source review requirements and draft coverage was added in
 source-only v0.1.6. See `docs/EVIDENCE_PROVENANCE.md` and
 `docs/LIVE_JOB_ACCEPTANCE_PROTOCOL.md`. Do not enable collector or LLM.
+
+## 2026-10-09 controlled live synthetic job — accepted by operator script
+
+The operator's authenticated PowerShell run printed the expected `PASS:`
+line for one synthetic Phase 2 job, key replay, conflict 409, one-job
+budget 429, planned-only job retrieval with empty evidence, cancellation
+and idempotent repeat cancellation, and exactly two job audit entries.
+
+The synthetic job ID is `job_95c654b2-9729-4c6a-b042-af0adc27bfef`.
+This is live test evidence from the operator, not an independent direct
+SQLite row-count examination or an assertion that every D1 constraint is
+correct. The workflow must complete its disabled-config restoration before
+the gate is closed. See `docs/RELEASE-0.1.7-LIVE-JOB-ACCEPTANCE.md`.

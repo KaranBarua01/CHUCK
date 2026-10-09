@@ -1,7 +1,7 @@
 # Phase 2 — Authorized live acceptance runbook (one synthetic job)
 
 **Operator approval:** user approved proceeding with the controlled test on
-2026-10-09. **Activation has not started.** Never paste the rotated
+2026-10-09. **Historical setup note:** activation had not started when the runbook was prepared; supervised activation has since occurred. Never paste the rotated
 `MI_API_TOKEN` in any GitHub repository or chat message.
 
 ## Safety design in v0.1.7
@@ -72,3 +72,12 @@ After the workflow ends:
 
 This runbook concerns **only the dedicated Phase 2 D1** and a synthetic
 planned-only job. Do not touch either frozen Phase 1 Worker or database.
+
+## 2026-10-09 operator execution result
+
+One supervised activation of the v0.1.7 API admitted a valid synthetic job,
+and the user supplied a final `PASS:` line covering the documented test
+sequence. Created job: `job_95c654b2-9729-4c6a-b042-af0adc27bfef`;
+final job state `cancelled`. The user did not expose the bearer secret.
+The action to verify final disabled-state rollback is tracked in
+`docs/RELEASE-0.1.7-LIVE-JOB-ACCEPTANCE.md`.

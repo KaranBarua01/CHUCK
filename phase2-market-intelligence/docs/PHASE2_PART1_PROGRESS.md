@@ -11,31 +11,30 @@ CHMI-P1-001 through CHMI-P1-012. Its original 873-line TXT was not available.
 | CHMI-P1-001 | Mission and scope | Versioned scope and request contract prepared | Human acceptance and additional case coverage |
 | CHMI-P1-002 | Isolate Phase 1 | Mostly complete | Production regression / baseline release evidence |
 | CHMI-P1-003 | Roles and API contracts | Single-operator ownership security deployed as v0.1.5 | Signed LYNX requester identity and real role issuance not yet active |
-| CHMI-P1-004 | Jobs and review workflow | State guard and conditional cancellation implemented locally | Live transaction tests and independent reviewer workflow |
+| CHMI-P1-004 | Jobs and review workflow | One live synthetic planned/cancelled job and duplicate/limit checks passed on Phase 2 D1 | Reviewer workflow and full concurrency/integrity matrix |
 | CHMI-P1-005 | Source registry policy | Draft policy implemented | Publisher-specific live approvals, D1 approval storage and collector wiring |
 | CHMI-P1-006 | Search playbook | Preview implemented | Engine-specific operators, approved-source targeting, collection gating |
 | CHMI-P1-007 | Market and signal taxonomy | First version implemented | Industry aliases, long-tail cases and LLM persistence |
 | CHMI-P1-008 | Evidence and provenance | Claim-level staging, source metadata and coverage safeguards added in v0.1.6 | Trusted source hydration, rights persistence and capture lifecycle still pending |
-| CHMI-P1-009 | D1 migrations | Live authenticated readiness passed again with rotated token on deployed v0.1.5 | Detailed schema constraint and live write lifecycle tests |
-| CHMI-P1-010 | Authorization and audits | Owner-scoped read/cancel and transactional audit deployed; unauthenticated smoke checks pass | Live authenticated cancellation transaction test, role issuance and tamper evidence |
+| CHMI-P1-009 | D1 migrations | Live authenticated 8/8 readiness and one write/cancel lifecycle passed on v0.1.7 | Detailed schema constraints and independent live table/row inspection |
+| CHMI-P1-010 | Authorization and audits | Operator confirmed live audit read, one planned plus one cancellation event, and safe retry | Signed multiuser role issuance, tamper evidence and independent D1 audit inspection |
 | CHMI-P1-011 | Quotas and stop controls | Partial | Fetch/model reservation paths and usage-based gates |
-| CHMI-P1-012 | Release gate and handoff | API v0.1.5 deployed, 33/33 tests and authenticated D1 readiness passed with rotated token | Live controlled job test and Part 1 handoff |
+| CHMI-P1-012 | Release gate and handoff | 49/49 tests and one controlled live synthetic job passed; rollback still pending | Verify final disabled deployment, live read-only counts and Part 1 handoff |
 
 ## Scoring
 
-Approximate Part 1 completeness: **86%** including the v0.1.5 proposed security controls,
-verified live D1 readiness, and versioned scope/API contracts. This remains an engineering estimate,
+Approximate Part 1 completeness: **90%** after operator-confirmed synthetic Phase 2 D1 job creation, idempotency, quota, cancellation and audit, in addition to API/source readiness. This remains an engineering estimate,
 not simply the number of created files or whether a Worker exists.
-Phase 2 as a whole should not be described as 86% complete: Part 1 is only
+Phase 2 as a whole should not be described as 90% complete: Part 1 is only
 approximately 30% of the full three-part program. Rough total completion by
-original scope weighting is **~26%**, with Parts 2 and 3 not yet implemented.
+original scope weighting is **~27%**, with Parts 2 and 3 not yet implemented.
 
 ## Gates that remain closed
 
-* Authenticated live D1 table-name readiness passed (8/8); detailed schema/transaction acceptance still open.
+* Authenticated live D1 table-name readiness passed (8/8) and the operator's synthetic-job transaction suite passed; direct schema constraint and independent D1 row/count checks remain open.
 * No approved sources and no outbound crawling.
 * No Workers AI inference or thesis publication.
-* API v0.1.3 deployed; health 200, unauthenticated private-route 403 and authenticated database-readiness passed. Collector/analyst and LYNX remain inactive.
+* API v0.1.7 deployed; operator-confirmed synthetic read/write/cancel audit passed. The separate seven-minute acceptance workflow must finish disabled-state rollback. Collector/analyst and LYNX remain inactive.
 * The frozen Phase 1 directories and workflows remain unchanged.
 
 ## 2026-10-08 evidence
@@ -102,8 +101,8 @@ Scope and LYNX server-side API contract are versioned in JSON/docs. Source-only 
 - Only the exact synthetic request with an `acceptance-` idempotency key is admissible; collection/analysis remain disabled.
 - Private acceptance-status and job-audit endpoints let the operator verify the test without exposing their token.
 - GitHub-only baseline deploy and short-window workflows include safeguards and disabled-configuration rollback.
-- **No acceptance window has been activated yet; no synthetic live job created.**
-- Part 1 estimated completion remains 86% pending live acceptance.
+- **Historical state:** At the time of v0.1.7 preparation no acceptance window was active; a later supervised run successfully created and cancelled one synthetic job. See the live acceptance report.
+- Part 1 estimate is now 90% after live acceptance; final rollback/independent D1 inspection and handoff remain.
 
 ## v0.1.7 safe API baseline deployed
 
@@ -111,4 +110,14 @@ Scope and LYNX server-side API contract are versioned in JSON/docs. Source-only 
 - Live Cloudflare version `3ce7e689-b00c-43de-b6e2-4179d60dd174` of `chph2-mi-api` only.
 - All 49 source tests passed; API build passed; public health v0.1.7 and unauthenticated route rejection passed.
 - Root Wrangler config keeps `PHASE2_INTEL_ENABLED=false`, `PHASE2_ACCEPTANCE_MODE=false`, expiry=0 and no queues/cron/AI paths. Collector/analyst and Phase 1 unchanged.
-- **Not yet tested:** authenticated D1 check on v0.1.7 or live synthetic job writes. Operator coordination required for time-bound activation.
+- **Historical baseline:** v0.1.7 had not yet been tested with the rotated operator token at that checkpoint. The later live synthetic-job test passed.
+
+## 2026-10-09 supervised synthetic live job acceptance
+
+- Operator-provided PowerShell output: `PASS: authenticated D1; one planned-only job; replay; conflict; one-job quota; reads; cancel; audit.`
+- Synthetic job: `job_95c654b2-9729-4c6a-b042-af0adc27bfef`, terminal state `cancelled`.
+- One `job_planned` audit event and one `job_cancel_requested` event returned by the authenticated API. Evidence list empty, plan declares collectionEnabled=false and analysisEnabled=false.
+- Active guarded run: https://github.com/KaranBarua01/CHUCK/actions/runs/37919353760
+- **At recording time, automatic disabled-config restoration had not yet finished**. This is a remaining operational gate, not a completed acceptance claim.
+- User supplied no token value in the output; asterisks indicate hidden prompt input.
+- No collector/analyst deployment; no approved source fetch or inference path in Part 1.
