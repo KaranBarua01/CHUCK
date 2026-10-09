@@ -310,3 +310,29 @@ pending and safe egress plus real D1 concurrency are unresolved.
 ## Build 06B.1 — Offline response gate
 
 Added test-only bounded stream reading with no network requests or live D1 access. Pending GitHub CI. Source candidate remains disabled. See docs/PART2_OFFLINE_RESPONSE_GATE.md.
+
+
+## Build 06B.2 — Offline robots and release readiness (v0.2.0-dev.9)
+
+**Should:** Resolve the true publisher robots policy and machine-access
+rights, validate a production-safe connection, and explicitly authorize
+one limited source.
+
+**Now:** We can parse manually supplied robots.txt fixtures and
+produce an eight-control offline release-blocker report. Neither
+component can approve the Federal Reserve, issue network requests,
+or deploy a Worker.
+
+**Problem:** Public research could not retrieve the actual Federal
+Reserve robots.txt; permission and Cloudflare egress safety are not
+yet independently verified.
+
+**Fix:** Fail closed on unknown/unsupported policy and keep all
+activation switches and real D1 untouched. Document the exact
+remaining release gates; do not substitute a fake DNS result or
+simulated robots Allow for a real permission check.
+
+**Progress:** 53% entering; about 55% if CI passes. These are
+source engineering estimates, NOT live collection readiness.
+
+**CI status:** pending; see docs/PART2_ROBOTS_AND_RELEASE_GATES.md.
