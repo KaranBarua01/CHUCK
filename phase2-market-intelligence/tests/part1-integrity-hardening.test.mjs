@@ -104,8 +104,8 @@ test('valid signal provenance chain is constrained; duplicate evidence links and
   const {connection}=database();
   try{
     seedJob(connection,id1);
-    connection.prepare("INSERT INTO chmi_sources (source_id,organization,hostname) "+
-       "VALUES('source_test','Test Agency','example.org')").run();
+    connection.prepare("INSERT INTO chmi_sources (source_id,organization,hostname,source_class) "+
+       "VALUES('source_test','Test Agency','example.org','official_statistics')").run();
     const doc=connection.prepare(
        'INSERT INTO chmi_documents (document_id,source_id,canonical_url,url_hash,captured_at) VALUES (?,?,?,?,?)');
     doc.run('doc_1','source_test','https://example.org/data','hash_1','2026-10-09');
@@ -138,8 +138,8 @@ test('D1 check constraints reject invalid job, source and budget mutations',()=>
     seedJob(connection,id1);
     assert.throws(()=>connection.prepare("UPDATE chmi_jobs SET state='unreviewed' WHERE job_id=?").run(id1),/CHECK/);
     assert.throws(()=>connection.prepare('UPDATE chmi_jobs SET cancel_requested=5 WHERE job_id=?').run(id1),/CHECK/);
-    assert.throws(()=>connection.prepare("INSERT INTO chmi_sources (source_id,organization,hostname,enabled) "+
-      "VALUES ('source_bad','Test','example.org',2)").run(),/CHECK/);
+    assert.throws(()=>connection.prepare("INSERT INTO chmi_sources (source_id,organization,hostname,source_class,enabled) "+
+      "VALUES ('source_bad','Test','example.org','news',2)").run(),/CHECK/);
     assert.throws(()=>connection.prepare("INSERT INTO chmi_budget_daily "+
       "(day_utc,operation,attempted_count,allowed_count,estimated_units) "+
       "VALUES('2026-10-09','new_jobs',1,-1,0)").run(),/CHECK/);
@@ -213,7 +213,7 @@ test('invalid daily budgets fail closed before database writes; hard daily cap p
     for(const limit of [-1,0,1.5,NaN,1001,Infinity]){
       assert.equal(await reserveDaily(failDB,'new_jobs',limit),false);
     }
-    for(const operation of ['AI','new_jobs; DROP TABLE chmi_jobs',null]){
+    for(const operation of ['AI','new_jobs; DROP TABLE chmi_jobs',null,undefined,42]){
       assert.equal(await reserveDaily(failDB,operation,1),false);
     }
     assert.equal(writes,0);
