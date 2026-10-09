@@ -101,3 +101,32 @@ D1. No LLM or autonomous source search.
 - Aiming for $5/month is a cost target, not a Cloudflare billing cap.
 - Live migrations or source approval records require a separate user-approved
   release after tests and D1 review.
+
+
+## Build 02 — Trusted review decisions (0.2.0-dev.2, source only)
+
+**How it should work:** A human operator checks publisher rights, terms
+and robots guidance and records an approval or rejection with limits and
+an expiration date. Chuck shows the plan before any request.
+
+**How it works in the new code:** The trusted internal helper accepts a
+manual approve/reject/revoke decision and writes an audit entry into
+local test D1 tables. The source remains disabled. The preview reports
+the exact URL and hypothetical request budget, but always zero actual
+network requests.
+
+**The problem:** A true permission decision cannot be inferred from an
+accessible webpage or a user-typed claim. We have no independently
+authenticated external reviewer or actual source review yet.
+
+**How we are solving it:** Require explicit operator attestation and links
+to policy evidence, store decision history, reject expired/missing reviews,
+and leave the separate source-activation switch turned off. Neither
+the review function nor preview has any external HTTP endpoint.
+
+**What comes next:** Build 03's request safety/response limits around
+mock RSS input, then select and manually review one real open source.
+No Cloudflare changes, crawling or AI until a distinct reviewed rollout.
+Details: docs/PART2_MANUAL_REVIEW.md.
+
+**CI status:** pending at the moment this entry was drafted.

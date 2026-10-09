@@ -35,7 +35,7 @@ jobs:
           const analyst=JSON.parse(fs.readFileSync(root+'chph2-mi-analyst/wrangler.jsonc','utf8'));
           const check=(ok,message)=>{if(!ok)throw Error(message);};
           check(frozen.freezeState==='frozen_scoped_single_operator','Foundation no longer frozen');
-          check(pkg.version==='0.2.0-dev.1','Not Part 2 development code');
+          check(pkg.version==='0.2.0-dev.2','Not Part 2 development code');
           check(api.vars.PHASE2_INTEL_ENABLED==='false','API creation activated');
           check(api.vars.PHASE2_ACCEPTANCE_MODE==='false','Research test activated');
           check(collector.vars.PHASE2_CRAWLER_ENABLED==='false','Crawler activated');
