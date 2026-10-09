@@ -134,3 +134,23 @@ market theses, or LYNX multiuser access. All remain disabled.
   `config/part1-foundation-freeze.v1.json` before planning Part 2.
 - **100% refers only to the bounded Part 1 foundation, not the
   Market Intelligence system or original unavailable wider requirements.**
+
+## Part 2 source collection development (new branch only)
+
+Collection development now lives on
+`phase2/market-intelligence-collection`, branching from the frozen
+Part 1 baseline. Its first v0.2.0-dev.1 increment adds a *proposed*
+two-table source-review migration, pending-only draft staging, strict
+readiness preview and local SQLite tests. This is not deployed.
+
+[Collection CI run 37950985357](https://github.com/KaranBarua01/CHUCK/actions/runs/37950985357):
+**77/77 tests passed** plus all three Worker dry-runs.
+
+The exact difference: Chuck can **prepare and test source approval records**,
+but it cannot **collect from those sources**. The Collector Worker still
+returns 404, there are zero approved live publisher endpoints, and live
+migrations require separate explicit operator approval.
+
+Next: Build a trusted manual approval and source-review decision workflow,
+followed by a zero-network-request fetch preview. See
+`docs/PART2_BUILDLOG.md` for the plain-language running explanation.

@@ -4,6 +4,19 @@
 
 **Build 01 — Source approval book (v0.2.0-dev.1, 2026-10-09)**
 
+**Result: source-only build PASS.** On GitHub Actions run
+[37950985357](https://github.com/KaranBarua01/CHUCK/actions/runs/37950985357),
+all **77/77** tests, three Wrangler dry-runs, and the Part 1 isolation
+preflight passed. Development commit `ab516ca017705a7f3479606a41aece46c23bb8a3`.
+No Cloudflare deployment, source approval, D1 migration, or network fetch
+occurred. Frozen Part 1 `a24df66912943591a5372315c0537d17c4d4b97a`
+and Phase 1/main SHA `731c58ead1fab8bb9c917a654669186450ea1e92`
+remain unchanged.
+
+**Corrections during build:** A test typo and a SQLite assertion-prototype
+mismatch caused the first two CI attempts to fail. Both were test-only
+issues, corrected before the successful final validation.
+
 ## In simple terms
 
 Imagine Chuck as a research assistant in a library.

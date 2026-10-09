@@ -53,5 +53,8 @@ $5 account-wide billing cap.
 
 The new branch's `phase2-collection-validate.yml` executes the full
 Phase 2 Node test suite and three Wrangler dry-runs without credentials.
-Only after GitHub CI passes should this build increment be considered
-source-complete. Passing tests **does not** authorize collection activation.
+**Source-level CI result: PASS** — run
+[37950985357](https://github.com/KaranBarua01/CHUCK/actions/runs/37950985357)
+with 77 tests passing and three Wrangler dry-runs. Passing tests
+**does not** authorize collection activation or mean the migration
+was applied to the live database.
