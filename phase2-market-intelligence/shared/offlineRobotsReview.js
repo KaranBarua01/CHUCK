@@ -50,7 +50,7 @@ function matcher(pattern) {
      /[^\x21-\x7e]/.test(pattern)||pattern.includes('%')||
      (pattern.includes('$')&&!pattern.endsWith('$')))return null;
   const ending=pattern.endsWith('$'),base=ending?pattern.slice(0,-1):pattern;
-  if(base.includes('
+  if(base.includes('$')||(base.match(/\*/g)||[]).length>1)return null;
   const meta=new Set(['.','+','?','^','$','{','}','(',')','|','[',']','\\']);
   const escaped=[...base].map(c=>c==='*'?'.*':meta.has(c)?'\\'+c:c).join('');
   try{return {
