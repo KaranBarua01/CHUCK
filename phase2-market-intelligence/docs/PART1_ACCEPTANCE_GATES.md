@@ -94,3 +94,22 @@ redeployed the disabled Phase 2 API; the final public health step passed.
 Final Worker version: `a06ca485-8d6b-4625-ac58-33038b6db2a3`. A direct authenticated acceptance-status
 read and independent database accounting remain optional follow-up checks.
 See `docs/RELEASE-0.1.7-LIVE-JOB-ACCEPTANCE.md`.
+
+## 2026-10-09 manually verified D1 accounting — PASSED
+
+The operator supplied a Cloudflare D1 Console screenshot of the one-SELECT
+inspection of the synthetic job in `chph2-mi-db`. It shows exactly one
+synthetic job and one total job, the correct cancelled state and owner,
+two expected audit events (one planning, one cancellation), one daily
+allowed job, and zero documents, evidence, observations and enabled approved
+sources. This independently corroborates the earlier API lifecycle tests.
+
+The operator also confirmed the authenticated post-rollback API acceptance
+status is inactive. The guarded rollback GitHub workflow passed.
+
+**This satisfies the single-operator Phase 2 Part 1 foundation live
+acceptance checkpoint, not production permission to run collectors or
+Workers AI.** Outstanding multiuser identity, trusted publisher approval,
+complete schema integrity and AI budget enforcement are separate release
+gates. See `docs/PART1_FOUNDATION_HANDOFF.md` for the proposed scope
+freeze and handoff.

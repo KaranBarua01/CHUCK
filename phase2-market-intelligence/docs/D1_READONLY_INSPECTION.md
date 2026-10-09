@@ -71,3 +71,42 @@ passed. There were no Phase 1 or Cloudflare Worker changes.
 Only share the returned row fields or a screenshot without credentials.
 No operator bearer token is required in the dashboard. Do not expand the
 GitHub Actions deployment token's permissions merely to finish this check.
+
+## 2026-10-09 manual Cloudflare D1 Console inspection — PASSED
+
+The operator ran the source-controlled read-only
+`db/queries/0001_live_acceptance_readonly.sql` query in Cloudflare D1
+Console and supplied a screenshot of its one-row result. The result showed
+the exact synthetic job, the expected cancellation and audit counts, and
+no evidence, observations, documents or enabled approved sources.
+
+| Field | Observed |
+| --- | --- |
+| `job_id` | `job_95c654b2-9729-4c6a-b042-af0adc27bfef` |
+| `requester_id` | `phase2-operator` |
+| `state` | `cancelled` |
+| `cancel_requested` | `1` |
+| `synthetic_jobs` | `1` |
+| `all_jobs` | `1` |
+| `audit_events` | `2` |
+| `planning_audits` | `1` |
+| `cancellation_audits` | `1` |
+| `job_evidence` | `0` |
+| `job_observations` | `0` |
+| `all_documents` | `0` |
+| `all_evidence` | `0` |
+| `all_observations` | `0` |
+| `approved_sources` | `0` |
+| `daily_jobs_allowed` | `1` |
+
+**Acceptance determination:** **PASS — user-supplied Cloudflare D1 Console
+screenshot**. This is a manual database read, independent of the earlier
+PowerShell endpoint assertions, but is not a successful GitHub-run remote
+Wrangler audit. The earlier failed GitHub action remains accurately recorded
+as a separate tooling check.
+
+This screenshot demonstrates the database's **observed state at inspection**.
+It does not prove unchanged counts relative to a recorded pre-test baseline,
+the correctness of every schema constraint, audit tamper resistance,
+multi-user role issuance, or ongoing cost compliance. No SQL write, migration,
+Cloudflare deploy, crawler, inference, or Phase 1 change was required.

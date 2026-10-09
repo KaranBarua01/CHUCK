@@ -101,3 +101,17 @@ disabled `chph2-mi-api` configuration. Final Worker version:
 rollback. An authenticated private-status check and independent D1 row
 inspection have not been separately performed after restoration.
 No crawler or AI inference was enabled.
+
+## Phase 2 Part 1 foundation — manual D1 check passed
+
+On 2026-10-09 the operator provided a Cloudflare D1 Console screenshot of
+the one-SELECT acceptance audit. The only Phase 2 job was cancelled and
+had one creation audit and one cancellation audit; database documents,
+evidence and observations were all zero. A private API status check also
+confirmed the seven-minute acceptance window closed. See
+`docs/D1_READONLY_INSPECTION.md` and
+`docs/PART1_FOUNDATION_HANDOFF.md`.
+
+**Important:** Phase 2 Part 1's single-operator foundation is ready for
+a scope/freeze review, not for active external crawling, automated market
+theses, or LYNX multiuser access. Those remain disabled.

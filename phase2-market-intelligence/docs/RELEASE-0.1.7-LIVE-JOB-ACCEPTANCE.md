@@ -63,19 +63,11 @@ No token was shared. This establishes the API reports its acceptance window
 closed; it is **user-confirmed live evidence**, not a machine-captured API
 trace in GitHub Actions.
 
-**Verification scope:** This confirms the intended disabled config was
-successfully redeployed and its public health route passed. It is **not**
-a separate authenticated read of `/v1/system/acceptance-status` on the
-final Worker. The API's hard seven-minute expiry also blocks additional
-research creation after the window even if a Worker setting unexpectedly
-remains enabled.
+**Verification scope:** GitHub confirmed the disabled config redeploy and public health; the user separately confirmed the authenticated acceptance-status endpoint returned `active=false`. The application also has a hard seven-minute expiry.
 
 ## Remaining release gates
 
-* Optional final authenticated read-only `GET /v1/system/acceptance-status` should return `acceptance.active=false` after the confirmed rollback; do not open another test window.
-* Optional read-only Phase 2 D1 integrity/accounting checks using scoped SQL:
-  exactly one synthetic job for the recorded ID, state cancelled; audit records;
-  no unexpected evidence, documents or observations caused by the test.
+* The post-rollback authenticated acceptance-status was user-confirmed inactive, and the independent manual D1 Console one-SELECT inspection subsequently passed. See the dated results below.
 * Further signed requester identity / LYNX and independent reviewer design.
 * Source approval storage, provenance capture lifecycle, cost controls,
   and final documented Part 1 handoff. Part 2/3 crawling and AI remain off.
@@ -93,3 +85,31 @@ Its source safety gate and 51 tests passed, but remote Wrangler D1 execution
 exited 1 without a detailed error in logs. **Independent D1 row counts are
 still unverified.** See `docs/D1_READONLY_INSPECTION.md` for a one-SELECT
 Cloudflare D1 Console fallback that requires no feature enablement.
+
+## Manual D1 acceptance completed — 2026-10-09
+
+The operator supplied a one-row screenshot from Cloudflare D1 Console,
+executing the bounded SELECT in `db/queries/0001_live_acceptance_readonly.sql`.
+The row matched `job_95c654b2-9729-4c6a-b042-af0adc27bfef`, `phase2-operator`, `cancelled`,
+`cancel_requested=1`, `synthetic_jobs=1`, `all_jobs=1`,
+`audit_events=2`, `planning_audits=1`, and
+`cancellation_audits=1`. The six document/evidence/observation
+counts (job-scoped and database-wide) were zero; `approved_sources=0`
+and `daily_jobs_allowed=1`.
+
+**Result: manual D1 inspection PASS.** This closes the manually verified
+single-operator synthetic-job database-accounting checkpoint. It does
+not retroactively turn the failed automated Wrangler run into a pass.
+No Cloudflare production settings or Phase 1 code were changed.
+See `docs/D1_READONLY_INSPECTION.md`.
+
+The previously documented optional post-rollback private status check was
+also user-confirmed (`active=false`, `expiresAt=null`).
+
+### Remaining scope limitations
+
+The narrow v0.1.7 acceptance is *not* a multi-user production release.
+Signed requester identity for LYNX, genuine reviewer permissions, full D1
+schema-constraint testing, publisher approval storage, safe collector fetch
+adapters, and budget-enforced Workers AI remain future release gates.
+No crawling, inference, or automatic market thesis publication is approved.

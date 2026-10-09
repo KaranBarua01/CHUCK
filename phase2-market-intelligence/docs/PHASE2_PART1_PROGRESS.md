@@ -16,25 +16,25 @@ CHMI-P1-001 through CHMI-P1-012. Its original 873-line TXT was not available.
 | CHMI-P1-006 | Search playbook | Preview implemented | Engine-specific operators, approved-source targeting, collection gating |
 | CHMI-P1-007 | Market and signal taxonomy | First version implemented | Industry aliases, long-tail cases and LLM persistence |
 | CHMI-P1-008 | Evidence and provenance | Claim-level staging, source metadata and coverage safeguards added in v0.1.6 | Trusted source hydration, rights persistence and capture lifecycle still pending |
-| CHMI-P1-009 | D1 migrations | Live authenticated 8/8 readiness and one write/cancel lifecycle passed on v0.1.7 | Detailed schema constraints and independent live table/row inspection |
+| CHMI-P1-009 | D1 migrations | Live authenticated 8/8 readiness and one write/cancel lifecycle passed; independent manual D1 table/row inspection passed | Full schema constraint tests remain |
 | CHMI-P1-010 | Authorization and audits | Operator confirmed live audit read, one planned plus one cancellation event, and safe retry | Signed multiuser role issuance, tamper evidence and independent D1 audit inspection |
 | CHMI-P1-011 | Quotas and stop controls | Partial | Fetch/model reservation paths and usage-based gates |
-| CHMI-P1-012 | Release gate and handoff | 49/49 tests, one controlled live synthetic job and successful disabled rollback | Optional private status read, independent D1 accounting and Part 1 handoff |
+| CHMI-P1-012 | Release gate and handoff | 51/51 source tests, live synthetic job, disabled rollback, private acceptance-status and manual D1 accounting passed | Foundation handoff review and decision on deferred gates |
 
 ## Scoring
 
-Approximate Part 1 completeness: **90%** after operator-confirmed synthetic Phase 2 D1 job creation, idempotency, quota, cancellation and audit, in addition to API/source readiness. This remains an engineering estimate,
+Approximate Part 1 completeness: **94%** after operator-confirmed synthetic Phase 2 D1 job creation, idempotency, quota, cancellation and audit, in addition to API/source readiness. This remains an engineering estimate,
 not simply the number of created files or whether a Worker exists.
-Phase 2 as a whole should not be described as 90% complete: Part 1 is only
+Phase 2 as a whole should not be described as 94% complete: Part 1 is only
 approximately 30% of the full three-part program. Rough total completion by
-original scope weighting is **~27%**, with Parts 2 and 3 not yet implemented.
+original scope weighting is **~28%**, with Parts 2 and 3 not yet implemented.
 
 ## Gates that remain closed
 
-* Authenticated live D1 table-name readiness passed (8/8) and the operator's synthetic-job transaction suite passed; direct schema constraint and independent D1 row/count checks remain open.
+* Authenticated D1 readiness (8/8), live synthetic-job lifecycle, and user-provided manual Cloudflare D1 one-SELECT accounting passed. Full schema constraint checks remain open.
 * No approved sources and no outbound crawling.
 * No Workers AI inference or thesis publication.
-* API v0.1.7 deployed; operator-confirmed synthetic read/write/cancel audit passed. The separate seven-minute acceptance workflow must finish disabled-state rollback. Collector/analyst and LYNX remain inactive.
+* API v0.1.7 deployed; operator-confirmed synthetic write/cancel audit, disabled rollback, and private acceptance-status all passed. Collector/analyst and LYNX remain inactive.
 * The frozen Phase 1 directories and workflows remain unchanged.
 
 ## 2026-10-08 evidence
@@ -131,8 +131,7 @@ Scope and LYNX server-side API contract are versioned in JSON/docs. Source-only 
 - A guarded GitHub Actions workflow validates the synthetic job's final state,
   exactly two scoped audit events, zero documents/evidence/observations,
   zero approved enabled publishers, and accepted daily job count.
-- **Pending remote execution result**: do not assert independent D1 accounting
-  is complete until the audit workflow passes.
+- Historical status: automated remote D1 check failed before result validation; the later manual Cloudflare D1 Console screenshot passed the same SELECT.
 
 ## 2026-10-09 independent D1 audit status
 
@@ -140,8 +139,17 @@ Scope and LYNX server-side API contract are versioned in JSON/docs. Source-only 
   validation: https://github.com/KaranBarua01/CHUCK/actions/runs/37922700307
 - Live GitHub D1 query run 37922700436 failed during Wrangler remote
   execution, before result validation. No documented cause was established.
-- User's private authenticated acceptance check is confirmed inactive,
-  but final independent database row counts remain pending.
+- User's private authenticated acceptance check is confirmed inactive, and the later manual Cloudflare D1 Console inspection passed.
 - Cloudflare D1 Studio manual one-SELECT fallback is documented in
   `docs/D1_READONLY_INSPECTION.md`.
-- Part 1 estimate remains 90%. Do not claim full acceptance or enable crawlers/AI.
+- Part 1 foundation estimate is now 94% after the operator's manual D1 inspection and documented handoff preparation. Do not claim a signed multiuser production release or enable crawlers/AI.
+
+## 2026-10-09 D1 Console screenshot acceptance
+
+- One row returned for `job_95c654b2-9729-4c6a-b042-af0adc27bfef`, requester `phase2-operator`, state `cancelled`, cancellation flag `1`.
+- Exactly one synthetic and one total Phase 2 job; two audit events, split one planning and one cancellation.
+- Job evidence, job observations, all documents, all evidence, all observations, and approved enabled sources were all `0`.
+- Daily new-jobs allowance count `1`.
+- **PASS — manual operator-provided D1 Console SELECT screenshot**.
+  The earlier automated Wrangler run remains a failed tooling attempt, not a D1 result failure.
+- See `docs/D1_READONLY_INSPECTION.md` and `docs/PART1_FOUNDATION_HANDOFF.md`.
