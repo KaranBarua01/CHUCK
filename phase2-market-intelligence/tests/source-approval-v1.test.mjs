@@ -197,7 +197,7 @@ test('expired policy, mismatched URL/method, missing rights, oversized budget re
   markReviewedLocally(connection);
   const [row,policy]=approvalRows(connection);
   const cases=[
-    [{url:'https://statistics.example.org/other.xml',method:'rss',now:mockNow'},{}],
+    [{url:'https://statistics.example.org/other.xml',method:'rss',now:mockNow},{}],
     [{url:endpoint,method:'public_api',now:mockNow},{}],
     [{url:endpoint,method:'rss',now:'2027-01-01T00:00:00Z'},{}],
     [{url:endpoint,method:'rss',now:mockNow},{rights_basis:null}],
