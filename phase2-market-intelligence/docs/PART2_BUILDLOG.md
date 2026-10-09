@@ -237,3 +237,28 @@ cost tracking, AI call or remote D1 migration occurred.
 counting the disabled safety/planning prototype, not production crawling.
 Build 05 next: offline metadata persistence/deduplication in a local
 D1-equivalent test database.
+
+
+## Build 05 — Offline D1 document storage (v0.2.0-dev.6)
+
+**How it should work:** After Chuck processes RSS headlines, each
+unique article should become exactly one attributed database record.
+Later re-imports must not create duplicates or change first-seen facts.
+
+**How it works right now:** The source-only function builds
+parameterized D1-compatible INSERT statements for *fictional*
+\`fixture_unverified\` documents. A local SQLite test harness runs those
+statements in a transaction and checks the results. No Cloudflare
+database is contacted and the Collector still returns 404.
+
+**Main problem:** Remote D1 concurrency, reliable writes after real
+fetching, source rights and enforced collection budgets remain untested.
+
+**Our solution:** Use the existing \`chmi_documents\` unique key,
+stable source-specific IDs, fail-closed metadata validation and
+atomic local transaction tests. Do not add a live database migration,
+create market evidence or connect an external fetch in this build.
+
+**Build 05 reference:** \`docs/PART2_OFFLINE_D1_INGESTION.md\`.
+**Progress:** 38% entering; proposed ~46% after successful CI.
+**CI status:** pending tests and three no-deploy Worker dry-runs.
