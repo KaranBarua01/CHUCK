@@ -212,7 +212,9 @@ test('build adds no remote D1 execution or live Worker entrypoint',()=>{
   assert.doesNotMatch(code,/\bfetch\s*\(/);
   assert.doesNotMatch(code,/\bdb\.batch\s*\(|\bdb\.prepare\s*\(/);
   assert.doesNotMatch(code,/\bscheduled\s*\(/);
-  assert.doesNotMatch(worker,/pilotReadinessEvidence|fetch\s*\(/);
+  assert.doesNotMatch(worker,/pilotReadinessEvidence/);
+  assert.match(worker,/async fetch\(\)\s*\{/);
+  assert.match(worker,/status: 404/);
   assert.ok(worker.includes('status: 404'));
   assert.ok(wf.includes('--local'));
   assert.ok(!wf.includes('--remote'));
