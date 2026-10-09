@@ -1,27 +1,27 @@
 # Chuck Phase 2 — Development Completion Tracker
 
 **Updated 2026-10-10. Engineering estimates only.**
-**Latest accepted code:** Build 06B.2 source-only commit
-`3ed2e70630dd424ae8bf9d707431bb6b8936b114`, [GitHub Actions run 37979724517](https://github.com/KaranBarua01/CHUCK/actions/runs/37979724517);
-**165/165 tests passed**, and all three Wrangler dry-runs passed.
-No actual publisher access, remote D1 migration, source approval or live
-Worker deployment occurred.
+**Latest accepted code:** Build 06B.3A source-only commit
+`a9a3afc6790b77bb2ed2cb2b67b442ac06d09993`, [GitHub Actions run 37981295388](https://github.com/KaranBarua01/CHUCK/actions/runs/37981295388);
+**176/176 tests passed**, plus local Wrangler D1 smoke and all three
+Worker dry-runs. No production publisher access, remote D1 migration,
+source approval or live Worker deployment occurred.
 
 ## Percentage tracker
 
 | Workstream | Estimated completion | Meaning |
 | --- | ---: | --- |
 | Part 1 — Frozen foundation | 100% | Only the bounded, single-operator, non-executing scope |
-| Part 2 — Collection system | **55%** | Offline foundations, real-source candidate, quota proposal, bounded response gate, robots fixture inspection and release blockers |
+| Part 2 — Collection system | **57%** | Source evidence dossier, local Wrangler D1 migration validation, prior offline collection and safety planning |
 | Part 3 — Intelligence analysis | 0% | No grounded synthesis or live reasoning built |
-| Whole Phase 2 — all parts | **~51%** | Rough engineering estimate, NOT live operational readiness |
+| Whole Phase 2 — all parts | **~52%** | Rough engineering estimate, NOT live operational readiness |
 
-Build 06B.1 raised Part 2 from 50% to 53%; Build 06B.2 raises
-it to **55%**, an additional **2 percentage points**. These are subjective
-engineering estimates, NOT live production readiness. Robots policy
-inspection is fixture-only; the publisher's true access rules,
-Cloudflare egress safety, real D1 concurrency and live pilot remain
-unverified.
+Build 06B.3A increased Part 2 from **55% to ~57%**, a gain
+of **2 percentage points** for source evidence, fail-closed planning
+and validated Wrangler **local D1** migrations. This is a subjective
+engineering estimate, NOT production readiness. The publisher's true
+robots/access rules, safe live outbound networking, remote D1
+concurrency and any real pilot remain unverified.
 
 ## Part 2 status by build
 
@@ -35,7 +35,8 @@ unverified.
 | 06A | Federal Reserve candidate selected; source remains pending; local quota reservation SQL tested | Passed source-only; no live approval |
 | 06B.1 | Bounded simulated HTTP response reader | Passed source-only, 148 tests |
 | 06B.2 | Bounded robots fixture rules and eight-control release blocker report | Passed source-only, 165 tests |
-| 06B.3 | Verify actual publisher rights, safe Cloudflare egress and isolated real D1 test | Not started — separate authorization |
+| 06B.3A | Document official publisher sources, prevent forged approvals, test migrations with isolated Wrangler local D1 | Passed source-only, 176 tests |
+| 06B.3B | Human rights/robots verification, safe Cloudflare egress and nonproduction remote D1 concurrency | Not started — separate authorization |
 | 07 | Live monitoring, acceptance, freeze | Not started |
 
 ## Hard boundary
@@ -101,3 +102,15 @@ for Part 2 completion. \`main\`, frozen Part 1 and Phase 1 remain untouched.
 - Detailed report: `docs/PART2_ROBOTS_AND_RELEASE_GATES.md`.
 
 **Part 2 ~55%; overall Phase 2 ~51%.** These are engineering estimates rather than operational acceptance figures.
+
+
+## Build 06B.3A — Source evidence and local D1 accepted
+
+- [GitHub Actions run 37981295388](https://github.com/KaranBarua01/CHUCK/actions/runs/37981295388): **176/176 tests**, zero failures, three Worker dry-runs, and a separate Wrangler local D1 schema smoke.
+- Local test used **dummy** D1 ID `00000000-0000-4000-8000-000000000006`, never the production Phase 2 D1 binding.
+- All proposed migrations 0001/0002/0003 applied to local storage; four quota tables confirmed.
+- Evidence dossier records official Fed RSS listing, general public-domain disclaimer with exceptions, and security policy; **real robots and XML remain unknown**.
+- Fixed one-request policy design is not executable. No source permission, crawler activation, remote D1 writes or Cloudflare deployments.
+- See `docs/PART2_EVIDENCE_AND_LOCAL_D1.md`.
+
+**Engineering estimate: Part 2 ~57%; overall Phase 2 ~52%.** Part 3 still 0%. Full 06B.3 live-pilot gate is open.

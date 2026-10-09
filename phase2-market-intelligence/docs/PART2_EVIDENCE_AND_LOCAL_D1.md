@@ -1,7 +1,11 @@
 # Build 06B.3A — Publisher Evidence and Local Wrangler D1 Verification
 
 **Version:** 0.2.0-dev.10
-**Status:** SOURCE-ONLY CANDIDATE. CI pending. Zero deployments.
+**Status: SOURCE-ONLY PASS.** [GitHub Actions run 37981295388](https://github.com/KaranBarua01/CHUCK/actions/runs/37981295388):
+**176/176 tests passed**, zero failures/skips, **local Wrangler D1
+smoke succeeded**, and all three Worker Wrangler dry-runs passed.
+Validated source code commit `a9a3afc6790b77bb2ed2cb2b67b442ac06d09993`.
+No live deployment, production database access or publisher retrieval.
 **Live Build 06B.3 remains incomplete.**
 
 ## What should happen
@@ -93,6 +97,23 @@ race/concurrency test; those production risks remain unresolved.
 
 ## Completion
 
-Part 2 started at ~55%. This source-only sub-build may justify ~57%
-after a green CI run. Full Build 06B.3 and any live pilot remain
-incomplete. The Collector, AI and remote D1 stay untouched.
+Part 2 increased from **55% to ~57% (+2 percentage points)** after
+a green **176-test run**, three Worker dry-runs and the Wrangler local
+D1 smoke. Overall Phase 2 is now estimated at **~52%**. The original
+Build 06B.3 production objectives and live pilot remain incomplete.
+The Collector, AI and remote D1 remain untouched.
+
+
+## Acceptance evidence
+
+- GitHub run: https://github.com/KaranBarua01/CHUCK/actions/runs/37981295388
+- Node tests: **176 passing**, 0 failed or skipped
+- Wrangler local D1: **all three proposed migrations applied** to a
+  dummy local database, **all four pilot quota tables found**
+- Wrangler dry-run: API, Collector, Analyst — all successful
+- Frozen Part 1 and Phase 1/main commits unchanged
+- Federal Reserve source: unapproved, disabled, feed not fetched,
+  actual robots.txt remains unverified
+
+The nonproduction remote D1 test and independently authenticated
+publisher review remain separate future tasks.

@@ -364,6 +364,11 @@ remote D1 concurrency and live spend protection remain unverified.
 an independent human publisher review and separately authorized
 nonproduction D1/egress verification are still required.
 
-**Part 2:** 55% entering; proposed ~57% if CI succeeds.
+**Part 2: ~57% (+2 points from 55%)**, source engineering estimate
+only; no real-feed readiness claimed.
 **Guide:** docs/PART2_EVIDENCE_AND_LOCAL_D1.md.
-**CI:** awaiting full tests and three no-deploy dry-runs.
+**CI: PASSED.** [GitHub Actions run 37981295388](https://github.com/KaranBarua01/CHUCK/actions/runs/37981295388):
+**176/176 tests**, 0 failed/skipped, Wrangler local D1 schema smoke
+(three migrations; four quota tables), and all three Worker dry-runs.
+Validated code commit `a9a3afc6790b77bb2ed2cb2b67b442ac06d09993`. No production deployment,
+external feed request, approval or live D1 modification.

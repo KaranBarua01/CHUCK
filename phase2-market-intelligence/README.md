@@ -259,3 +259,22 @@ LYNX/Control Room remains out of scope for this work.
 [GitHub Actions run 37979724517](https://github.com/KaranBarua01/CHUCK/actions/runs/37979724517): **165/165 source tests passed**, zero failures/skips; three Wrangler dry-runs succeeded. All frozen branches remain intact, and **nothing was deployed or applied to Cloudflare D1**.
 
 See `docs/PART2_ROBOTS_AND_RELEASE_GATES.md` and `docs/PART2_PROGRESS.md`. Next: independently verify real publisher rules, solve Cloudflare egress safety, and separately authorize isolated D1/live-pilot checks.
+
+## Part 2 Build 06B.3A — Evidence and local D1 smoke
+
+**Part 2 estimate: ~57% (+2 points from 55%)**. The new dated
+Federal Reserve review dossier records what official RSS, general reuse
+and security policy pages establish, while explicitly labeling the
+real robots rules, feed bytes and automated-use approval as UNKNOWN.
+The fail-closed module prepares a non-executable, fixed-host one-request
+design; it never retrieves a real feed or changes source approvals.
+
+[GitHub Actions run 37981295388](https://github.com/KaranBarua01/CHUCK/actions/runs/37981295388): **176/176 Node tests** passed, plus three Wrangler Worker
+dry-runs and a **local D1 test** applying the three existing migrations
+to a dummy D1 fixture and verifying the four quota tables. This is
+not a remote D1 test and does not activate live collection.
+
+See `docs/PART2_EVIDENCE_AND_LOCAL_D1.md` and the updated
+`docs/PART2_PROGRESS.md`. Next is an independently reviewed real
+publisher-policy check and a separately authorized isolated remote
+D1/egress proof, not automatic deployment.
