@@ -133,3 +133,15 @@ Scope and LYNX server-side API contract are versioned in JSON/docs. Source-only 
   zero approved enabled publishers, and accepted daily job count.
 - **Pending remote execution result**: do not assert independent D1 accounting
   is complete until the audit workflow passes.
+
+## 2026-10-09 independent D1 audit status
+
+- The read-only audit query and tests passed 51/51 tests; CI no-deployment
+  validation: https://github.com/KaranBarua01/CHUCK/actions/runs/37922700307
+- Live GitHub D1 query run 37922700436 failed during Wrangler remote
+  execution, before result validation. No documented cause was established.
+- User's private authenticated acceptance check is confirmed inactive,
+  but final independent database row counts remain pending.
+- Cloudflare D1 Studio manual one-SELECT fallback is documented in
+  `docs/D1_READONLY_INSPECTION.md`.
+- Part 1 estimate remains 90%. Do not claim full acceptance or enable crawlers/AI.

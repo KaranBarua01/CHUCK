@@ -36,3 +36,38 @@ this workflow may fail without altering resources. The same SELECT file
 can be run manually in Cloudflare D1 Studio for the dedicated database
 without granting new API privileges. Do not re-enable the research
 creation window.
+
+## Independent GitHub check attempt — no conclusion on D1 data
+
+The guarded read-only GitHub Actions run
+https://github.com/KaranBarua01/CHUCK/actions/runs/37922700436
+finished **failure** on the remote `wrangler d1 execute --remote --json`
+step. The SQL safety guard and all 51 unit/integration tests passed; remote
+D1 did not return a machine-verified row, and the downstream result checker
+was skipped. The runner captured command output in a temporary file, so
+GitHub logs only show exit code 1, not a definitive cause. **Do not claim
+the live database audit passed.**
+
+The separate no-deployment source validation at
+https://github.com/KaranBarua01/CHUCK/actions/runs/37922700307
+passed. There were no Phase 1 or Cloudflare Worker changes.
+
+## Manual read-only verification — use the existing Cloudflare dashboard
+
+1. Open Cloudflare Dashboard -> **Storage & Databases** -> **D1**.
+2. Select exactly `chph2-mi-db` (not any Phase 1 database).
+3. Open **Console**, then open `db/queries/0001_live_acceptance_readonly.sql`
+   in this GitHub branch and copy its one complete `SELECT`.
+4. Execute it in the D1 SQL console. Do **not** run migrations, scripts,
+   `INSERT`, `UPDATE`, `DELETE`, or schema changes.
+5. The query returns one row if the synthetic job exists. Verify:
+   `state=cancelled`, `cancel_requested=1`, `audit_events=2`,
+   `planning_audits=1`, `cancellation_audits=1`, `job_evidence=0`,
+   `job_observations=0`, `approved_sources=0`.
+   Database-wide documents, evidence and observations are expected to be
+   zero. `synthetic_jobs=1`, `daily_jobs_allowed=1`. The total `all_jobs`
+   can be reported separately rather than inferred from the synthetic ID.
+
+Only share the returned row fields or a screenshot without credentials.
+No operator bearer token is required in the dashboard. Do not expand the
+GitHub Actions deployment token's permissions merely to finish this check.

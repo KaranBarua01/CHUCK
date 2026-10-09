@@ -82,3 +82,14 @@ remains enabled.
 
 This record does not modify Phase 1, enable collection, provision APIs, or
 authorize a new test.
+
+## Independent D1 audit follow-up
+
+On 2026-10-09 the operator confirmed private `acceptance.active=false`,
+`expiresAt=null` after the successful restore. A separate read-only D1
+audit workflow was attempted:
+https://github.com/KaranBarua01/CHUCK/actions/runs/37922700436.
+Its source safety gate and 51 tests passed, but remote Wrangler D1 execution
+exited 1 without a detailed error in logs. **Independent D1 row counts are
+still unverified.** See `docs/D1_READONLY_INSPECTION.md` for a one-SELECT
+Cloudflare D1 Console fallback that requires no feature enablement.
