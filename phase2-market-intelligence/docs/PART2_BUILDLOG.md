@@ -129,4 +129,10 @@ mock RSS input, then select and manually review one real open source.
 No Cloudflare changes, crawling or AI until a distinct reviewed rollout.
 Details: docs/PART2_MANUAL_REVIEW.md.
 
-**CI status:** pending at the moment this entry was drafted.
+**CI status: PASS.** GitHub Actions
+[37961580233](https://github.com/KaranBarua01/CHUCK/actions/runs/37961580233)
+completed successfully at source commit
+`80a9522ad43c4d43dca0d778b7851b61296543f8`.
+**86/86 tests passed** (0 failed, 0 skipped) and all three Cloudflare
+Worker dry-runs passed. The frozen Part 1 and `main` baselines are unchanged.
+There was no Cloudflare deployment or live migration.

@@ -87,7 +87,10 @@ dashboard. A checked box cannot substitute for genuine rights review.
 
 A new CI test suite checks approve/reject/revoke, invalid rights, unsafe
 URLs, deadlines, cost bounds, stale retries, forbidden actors, and preview
-remaining no-fetch. All three Worker builds must dry-run successfully.
+remaining no-fetch. All three Worker builds must dry-run successfully. They now have:
+[GitHub Actions run 37961580233](https://github.com/KaranBarua01/CHUCK/actions/runs/37961580233)
+— **86/86 source tests PASS**, plus all three Wrangler dry-runs PASS.
+This is a source-only validation; no real publisher is approved.
 
 **Build 03 next:** Implement source-independent fetch preflight and strict
 response limits using fixture data. Before ANY live network retrieval,

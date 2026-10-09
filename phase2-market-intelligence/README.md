@@ -154,3 +154,22 @@ migrations require separate explicit operator approval.
 Next: Build a trusted manual approval and source-review decision workflow,
 followed by a zero-network-request fetch preview. See
 `docs/PART2_BUILDLOG.md` for the plain-language running explanation.
+
+## Part 2 Build 02 — Manual source decisions and preview (source only)
+
+The separate `phase2/market-intelligence-collection` branch now includes
+`shared/sourceReviewDecisions.js`. A trusted internal operator function
+can record **approved**, **rejected**, and **revoked** decisions in local
+D1-adapter tests, with decision reasons and conditional audit writes.
+
+Even after an approval, `chmi_sources.enabled=0` and the source's
+effective daily fetch limit remains 0. The hypothetical preview displays
+an exact feed and bounded request estimate, but it **never fetches data**.
+No real publisher was reviewed, no live migration was applied and the
+Collector Worker is still inert. The helper has **no external API route**.
+
+[86/86 source and safety tests plus three dry-runs PASSED](https://github.com/KaranBarua01/CHUCK/actions/runs/37961580233).
+Full explanation: `docs/PART2_MANUAL_REVIEW.md`.
+
+Next: safe, fixture-based RSS parsing and network-security preflight, then
+manual review of one real source before seeking any live collection approval.
