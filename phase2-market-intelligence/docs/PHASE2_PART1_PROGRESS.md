@@ -19,7 +19,7 @@ CHMI-P1-001 through CHMI-P1-012. Its original 873-line TXT was not available.
 | CHMI-P1-009 | D1 migrations | Live authenticated 8/8 readiness and one write/cancel lifecycle passed on v0.1.7 | Detailed schema constraints and independent live table/row inspection |
 | CHMI-P1-010 | Authorization and audits | Operator confirmed live audit read, one planned plus one cancellation event, and safe retry | Signed multiuser role issuance, tamper evidence and independent D1 audit inspection |
 | CHMI-P1-011 | Quotas and stop controls | Partial | Fetch/model reservation paths and usage-based gates |
-| CHMI-P1-012 | Release gate and handoff | 49/49 tests and one controlled live synthetic job passed; rollback still pending | Verify final disabled deployment, live read-only counts and Part 1 handoff |
+| CHMI-P1-012 | Release gate and handoff | 49/49 tests, one controlled live synthetic job and successful disabled rollback | Optional private status read, independent D1 accounting and Part 1 handoff |
 
 ## Scoring
 
@@ -117,7 +117,8 @@ Scope and LYNX server-side API contract are versioned in JSON/docs. Source-only 
 - Operator-provided PowerShell output: `PASS: authenticated D1; one planned-only job; replay; conflict; one-job quota; reads; cancel; audit.`
 - Synthetic job: `job_95c654b2-9729-4c6a-b042-af0adc27bfef`, terminal state `cancelled`.
 - One `job_planned` audit event and one `job_cancel_requested` event returned by the authenticated API. Evidence list empty, plan declares collectionEnabled=false and analysisEnabled=false.
-- Active guarded run: https://github.com/KaranBarua01/CHUCK/actions/runs/37919353760
-- **At recording time, automatic disabled-config restoration had not yet finished**. This is a remaining operational gate, not a completed acceptance claim.
+- Guarded run: https://github.com/KaranBarua01/CHUCK/actions/runs/37919353760 — **completed / success**, 2026-10-09 10:51:08 UTC.
+- The `Always restore disabled Phase 2 API configuration` and final health-check steps both passed. Final Cloudflare version: `a06ca485-8d6b-4625-ac58-33038b6db2a3`.
+- The workflow redeployed `PHASE2_INTEL_ENABLED=false`, `PHASE2_ACCEPTANCE_MODE=false`, zero start/end timestamps; direct private `acceptance.active=false` read is optional remaining verification.
 - User supplied no token value in the output; asterisks indicate hidden prompt input.
 - No collector/analyst deployment; no approved source fetch or inference path in Part 1.

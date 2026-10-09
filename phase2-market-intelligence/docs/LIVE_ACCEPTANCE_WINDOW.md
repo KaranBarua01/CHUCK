@@ -79,5 +79,7 @@ One supervised activation of the v0.1.7 API admitted a valid synthetic job,
 and the user supplied a final `PASS:` line covering the documented test
 sequence. Created job: `job_95c654b2-9729-4c6a-b042-af0adc27bfef`;
 final job state `cancelled`. The user did not expose the bearer secret.
-The action to verify final disabled-state rollback is tracked in
-`docs/RELEASE-0.1.7-LIVE-JOB-ACCEPTANCE.md`.
+The GitHub run https://github.com/KaranBarua01/CHUCK/actions/runs/37919353760 later completed successfully and its
+rollback plus final health steps passed. The restored Cloudflare Worker
+version ID is `a06ca485-8d6b-4625-ac58-33038b6db2a3`. A final private acceptance-status check
+remains available but is not independently confirmed by this log.

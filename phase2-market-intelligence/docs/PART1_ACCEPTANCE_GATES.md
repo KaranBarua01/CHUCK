@@ -89,5 +89,8 @@ and idempotent repeat cancellation, and exactly two job audit entries.
 The synthetic job ID is `job_95c654b2-9729-4c6a-b042-af0adc27bfef`.
 This is live test evidence from the operator, not an independent direct
 SQLite row-count examination or an assertion that every D1 constraint is
-correct. The workflow must complete its disabled-config restoration before
-the gate is closed. See `docs/RELEASE-0.1.7-LIVE-JOB-ACCEPTANCE.md`.
+correct. The seven-minute workflow subsequently completed successfully and
+redeployed the disabled Phase 2 API; the final public health step passed.
+Final Worker version: `a06ca485-8d6b-4625-ac58-33038b6db2a3`. A direct authenticated acceptance-status
+read and independent database accounting remain optional follow-up checks.
+See `docs/RELEASE-0.1.7-LIVE-JOB-ACCEPTANCE.md`.

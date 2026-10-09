@@ -82,7 +82,7 @@ The operator must be present before the separate activation commit is made.
 
 ## v0.1.7 safe deployment (2026-10-08 UTC)
 
-[GitHub guarded baseline deployment](https://github.com/KaranBarua01/CHUCK/actions/runs/37832584898) passed 49 tests, API dry-run, release and live unauthenticated smoke checks. All research and acceptance-mode flags remain false. See `docs/RELEASE-0.1.7-SAFE-BASELINE.md`. The operator later completed a supervised live synthetic-job test with successful creation, replay protection, cancellation and audit checks. Final disabled-state restoration remains a separate acceptance check.
+[GitHub guarded baseline deployment](https://github.com/KaranBarua01/CHUCK/actions/runs/37832584898) passed 49 tests, API dry-run, release and live unauthenticated smoke checks. All research and acceptance-mode flags remain false. See `docs/RELEASE-0.1.7-SAFE-BASELINE.md`. The operator later completed a supervised live synthetic-job test with successful creation, replay protection, cancellation and audit checks. Final disabled-state restoration and the API health check passed in GitHub Actions (run 37919353760).
 
 ## v0.1.7 real D1 synthetic lifecycle acceptance
 
@@ -92,3 +92,12 @@ quota, cancellation, and audit; the cancelled job ID is
 `job_95c654b2-9729-4c6a-b042-af0adc27bfef`. See
 `docs/RELEASE-0.1.7-LIVE-JOB-ACCEPTANCE.md` for acceptance evidence,
 rollback status and remaining scope.
+
+## One-job live test final rollback verified
+
+The supervised GitHub run https://github.com/KaranBarua01/CHUCK/actions/runs/37919353760 finished successfully and restored the
+disabled `chph2-mi-api` configuration. Final Worker version:
+`a06ca485-8d6b-4625-ac58-33038b6db2a3`. The operator's single synthetic D1 job test passed before
+rollback. An authenticated private-status check and independent D1 row
+inspection have not been separately performed after restoration.
+No crawler or AI inference was enabled.

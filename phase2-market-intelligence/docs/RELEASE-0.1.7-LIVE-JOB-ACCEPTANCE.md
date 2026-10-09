@@ -35,21 +35,35 @@ table constraints or compare independent database baselines. An empty job
 evidence response does not alone prove all database document/observation
 tables were unchanged.
 
-## Rollback checkpoint
+## Rollback checkpoint — VERIFIED
 
-**At first recording:** GitHub run `37919353760` remained **in progress**
-during its bounded hold. The `Always restore disabled Phase 2 API configuration`
-and final health steps had not yet completed. **Do not mark rollback verified
-until GitHub reports those two steps successful.**
+The seven-minute guarded GitHub workflow completed successfully on 2026-10-09
+at 10:51:08 UTC: https://github.com/KaranBarua01/CHUCK/actions/runs/37919353760.
 
-When verified, update this section with the final deployed Worker version
-ID and GitHub completed/success evidence. The code also enforces seven-minute
-expiration even when the temporary config has not yet been restored.
+GitHub Actions reported these individual steps completed with `success`:
+
+* `Maintain short operator window`.
+* `Always restore disabled Phase 2 API configuration`.
+* `Final read-only public health check`.
+
+The rollback deployment ran the source-controlled default Wrangler config
+with `PHASE2_INTEL_ENABLED=false`, `PHASE2_ACCEPTANCE_MODE=false`,
+`PHASE2_ACCEPTANCE_START_EPOCH=0`,
+`PHASE2_ACCEPTANCE_END_EPOCH=0`, and
+`PHASE2_MAX_JOBS_DAILY=5`. The final Cloudflare Worker version ID recorded
+by Wrangler is `a06ca485-8d6b-4625-ac58-33038b6db2a3`. GitHub reported the final API health check
+passing. All 49 source tests passed, with zero failures.
+
+**Verification scope:** This confirms the intended disabled config was
+successfully redeployed and its public health route passed. It is **not**
+a separate authenticated read of `/v1/system/acceptance-status` on the
+final Worker. The API's hard seven-minute expiry also blocks additional
+research creation after the window even if a Worker setting unexpectedly
+remains enabled.
 
 ## Remaining release gates
 
-* Independently verify disabled acceptance mode and research creation after
-  the runner restoration; do not re-open a test window unnecessarily.
+* Optional final authenticated read-only `GET /v1/system/acceptance-status` should return `acceptance.active=false` after the confirmed rollback; do not open another test window.
 * Optional read-only Phase 2 D1 integrity/accounting checks using scoped SQL:
   exactly one synthetic job for the recorded ID, state cancelled; audit records;
   no unexpected evidence, documents or observations caused by the test.
