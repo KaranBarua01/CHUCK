@@ -1,27 +1,27 @@
 # Chuck Phase 2 — Development Completion Tracker
 
-**Updated 2026-10-09. Engineering estimates only.**
-**Latest accepted code:** Build 06A source-only commit
-`fdbdf720b15928484e19bacf760c3458f139d7f5`,
-[142/142 tests passed](https://github.com/KaranBarua01/CHUCK/actions/runs/37973068647);
-three Wrangler dry-runs also passed.
+**Updated 2026-10-10. Engineering estimates only.**
+**Latest accepted code:** Build 06B.2 source-only commit
+`3ed2e70630dd424ae8bf9d707431bb6b8936b114`, [GitHub Actions run 37979724517](https://github.com/KaranBarua01/CHUCK/actions/runs/37979724517);
+**165/165 tests passed**, and all three Wrangler dry-runs passed.
+No actual publisher access, remote D1 migration, source approval or live
+Worker deployment occurred.
 
 ## Percentage tracker
 
 | Workstream | Estimated completion | Meaning |
 | --- | ---: | --- |
 | Part 1 — Frozen foundation | 100% | Only the bounded, single-operator, non-executing scope |
-| Part 2 — Collection system | **50%** | Offline foundations plus real publisher candidate and transactionally tested quota proposal |
+| Part 2 — Collection system | **55%** | Offline foundations, real-source candidate, quota proposal, bounded response gate, robots fixture inspection and release blockers |
 | Part 3 — Intelligence analysis | 0% | No grounded synthesis or live reasoning built |
-| Whole Phase 2 — all parts | **~49%** | Rough engineering estimate, NOT live operational readiness |
+| Whole Phase 2 — all parts | **~51%** | Rough engineering estimate, NOT live operational readiness |
 
-Build 06A increased the Part 2 estimate from **46% to 50%**,
-a gain of **4 percentage points**. These are subjective engineering
-estimates, not production acceptance measurements. Selecting a
-real source and writing a quota SQL proposal are useful preparation,
-but the publisher's robots rules and machine-access permissions,
-safe live egress, Cloudflare D1 concurrency and the live pilot
-remain unverified.
+Build 06B.1 raised Part 2 from 50% to 53%; Build 06B.2 raises
+it to **55%**, an additional **2 percentage points**. These are subjective
+engineering estimates, NOT live production readiness. Robots policy
+inspection is fixture-only; the publisher's true access rules,
+Cloudflare egress safety, real D1 concurrency and live pilot remain
+unverified.
 
 ## Part 2 status by build
 
@@ -33,7 +33,9 @@ remain unverified.
 | 04 | Simulate URL/DNS/budget/timeout/response safety gates | Passed source-only |
 | 05 | Prepare D1 SQL and store synthetic RSS metadata in isolated local SQLite, deduplicate | Passed source-only |
 | 06A | Federal Reserve candidate selected; source remains pending; local quota reservation SQL tested | Passed source-only; no live approval |
-| 06B | Verify rights/robots; implement trusted egress and real D1 concurrency; controlled pilot | Not started — separate authorization |
+| 06B.1 | Bounded simulated HTTP response reader | Passed source-only, 148 tests |
+| 06B.2 | Bounded robots fixture rules and eight-control release blocker report | Passed source-only, 165 tests |
+| 06B.3 | Verify actual publisher rights, safe Cloudflare egress and isolated real D1 test | Not started — separate authorization |
 | 07 | Live monitoring, acceptance, freeze | Not started |
 
 ## Hard boundary
@@ -86,3 +88,16 @@ for Part 2 completion. \`main\`, frozen Part 1 and Phase 1 remain untouched.
   \`docs/PART2_FIRST_REAL_SOURCE_AND_RELEASE_GATES.md\`.
 
 **Part 2: ~50% (up from 46%)**. The full Build 06 live pilot is NOT done.
+
+
+## Build 06B.1 and 06B.2 — Source-only acceptance
+
+- [06B.1 GitHub Actions: 148/148 tests](https://github.com/KaranBarua01/CHUCK/actions/runs/37978403657), plus three Wrangler dry-runs.
+- [GitHub Actions run 37979724517](https://github.com/KaranBarua01/CHUCK/actions/runs/37979724517): **165/165 tests**, zero failures/skips, plus three Wrangler dry-runs.
+- Robots inspect module `shared/offlineRobotsReview.js` evaluates a limited RSS-path policy from **already-provided sample bytes**; it never retrieves the true publisher file or grants permission.
+- Release report `shared/offlineReleaseChecklist.js` lists eight remaining controls and always refuses production activation.
+- Exact Federal Reserve source `source_fed_board_press` remains **pending**, robots **not verified**, machine access **not approved**, feed delivery **not validated**, collection **disabled**.
+- No actual network request, Worker deployment, AI execution or live D1 migration.
+- Detailed report: `docs/PART2_ROBOTS_AND_RELEASE_GATES.md`.
+
+**Part 2 ~55%; overall Phase 2 ~51%.** These are engineering estimates rather than operational acceptance figures.

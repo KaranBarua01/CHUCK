@@ -251,3 +251,11 @@ The full Build 06 remains incomplete: no real publisher feed was
 processed by Chuck and no live Cloudflare D1 migration, source approval,
 network call, AI invocation or Worker deployment occurred. The parked
 LYNX/Control Room remains out of scope for this work.
+
+## Part 2 Build 06B.2 — Offline robots review and release checklist
+
+**Part 2 engineering estimate ~55% (+2 points from 53%).** After Build 06B.1's simulated response gate, Build 06B.2 adds an **offline sample robots.txt reviewer** and eight non-bypassable release blockers. The first Federal Reserve RSS candidate stays pending and disabled. An Allow rule in a fictional robots file does **not** establish legal or automated-access permission.
+
+[GitHub Actions run 37979724517](https://github.com/KaranBarua01/CHUCK/actions/runs/37979724517): **165/165 source tests passed**, zero failures/skips; three Wrangler dry-runs succeeded. All frozen branches remain intact, and **nothing was deployed or applied to Cloudflare D1**.
+
+See `docs/PART2_ROBOTS_AND_RELEASE_GATES.md` and `docs/PART2_PROGRESS.md`. Next: independently verify real publisher rules, solve Cloudflare egress safety, and separately authorize isolated D1/live-pilot checks.

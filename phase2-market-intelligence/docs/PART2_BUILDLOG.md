@@ -309,7 +309,7 @@ pending and safe egress plus real D1 concurrency are unresolved.
 
 ## Build 06B.1 — Offline response gate
 
-Added test-only bounded stream reading with no network requests or live D1 access. Pending GitHub CI. Source candidate remains disabled. See docs/PART2_OFFLINE_RESPONSE_GATE.md.
+Added test-only bounded stream reading with no network requests or live D1 access. [Build 06B.1 CI run 37978403657](https://github.com/KaranBarua01/CHUCK/actions/runs/37978403657): **148/148 tests and all three Worker dry-runs passed**. Source candidate remains disabled. See docs/PART2_OFFLINE_RESPONSE_GATE.md.
 
 
 ## Build 06B.2 — Offline robots and release readiness (v0.2.0-dev.9)
@@ -335,4 +335,11 @@ simulated robots Allow for a real permission check.
 **Progress:** 53% entering; about 55% if CI passes. These are
 source engineering estimates, NOT live collection readiness.
 
-**CI status:** pending; see docs/PART2_ROBOTS_AND_RELEASE_GATES.md.
+**CI status: PASS.** [GitHub Actions run 37979724517](https://github.com/KaranBarua01/CHUCK/actions/runs/37979724517): **165/165 tests passed** (0 failed/skipped),
+plus all three Worker Wrangler dry-runs. Tested source commit
+`3ed2e70630dd424ae8bf9d707431bb6b8936b114`. No live HTTP, Cloudflare D1 migration or Worker deploy.
+
+**Revised Part 2 completion estimate: ~55% (+2 percentage points from 53%).**
+The remaining work is live publisher-access verification, outbound origin
+safety, reviewed production RSS parser, real D1 quota concurrency, and
+separately approved controlled pilot.

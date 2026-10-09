@@ -1,6 +1,8 @@
 # Part 2 Build 06B.2 — Publisher robots review and release blockers
 
-**Status:** source-only candidate, pending CI.
+**Status: SOURCE-ONLY ACCEPTED.** [GitHub Actions run 37979724517](https://github.com/KaranBarua01/CHUCK/actions/runs/37979724517): **165/165 tests passed** (0 failures, 0 skipped),
+and all three Worker Wrangler dry-runs passed. Tested source commit
+`3ed2e70630dd424ae8bf9d707431bb6b8936b114`. No live deployment, remote D1 write or real publisher retrieval.
 **Version:** 0.2.0-dev.9
 **Scope:** independent robots policy fixture inspection and release-readiness reporting.
 **Cloudflare:** no deploy, no remote D1 migration, no new AI work.
@@ -123,7 +125,7 @@ seeded into D1.
 ## Completion and next work
 
 **Starting Part 2 estimate: 53%.**
-**Proposed after green CI: ~55% (+2 percentage points).**
+**Accepted source-engineering estimate: ~55% (+2 percentage points).**
 A real publisher has NOT been approved, and controlled live RSS
 retrieval has NOT occurred.
 
@@ -131,3 +133,13 @@ retrieval has NOT occurred.
 choose and validate Cloudflare outbound origin isolation, then test D1
 quota reservations in a nonproduction D1 environment. Each live
 network/deployment step needs a separate explicit approval.
+
+
+## Confirmed Build 06B.2 acceptance
+
+Tests passed for both offline robots policy matching and the eight
+unmet release controls. Even a forged review claim or fictional
+'Allow' instruction did not enable collecting. Production access
+remains OFF, and the first real source remains pending. All Workers
+built via dry-runs only. The code does **not** resolve the actual
+publisher's robots policy or Cloudflare connection egress.
