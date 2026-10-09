@@ -207,3 +207,24 @@ See `docs/PART2_OFFLINE_COLLECTION_GATE.md` and
 `docs/PART2_PROGRESS.md`. Next is Build 05 (offline D1 staging and
 deduplication). Cloudflare billing remains unverified beyond the
 existing $5 target, and no live crawling is permitted.
+
+
+## Part 2 Build 05 — Offline document storage and deduplication
+
+**Part 2 completion estimate: ~46% (+8 points from 38%).**
+Build 05 uses the existing \`chmi_documents\` table to test
+parameterized D1-compatible inserts and duplicate protection.
+Two fictional RSS documents were saved in an **isolated local SQLite
+database** in tests; importing them again inserted zero additional
+documents. Original headlines, publisher links, dates and metadata
+are preserved. Documents remain \`fixture_unverified\` and create no
+market evidence or AI conclusions.
+
+[GitHub CI run 37969637031](https://github.com/KaranBarua01/CHUCK/actions/runs/37969637031):
+**126/126 tests passed** plus all three Worker dry-runs.
+
+**No live D1, Worker or publisher was contacted.** No new database
+migration or crawler activation was made. See
+\`docs/PART2_OFFLINE_D1_INGESTION.md\` and \`docs/PART2_PROGRESS.md\`.
+Next is Build 06: real-source rights review, secure outbound transport,
+enforced usage quotas and separately authorized controlled live pilot.

@@ -261,4 +261,13 @@ create market evidence or connect an external fetch in this build.
 
 **Build 05 reference:** \`docs/PART2_OFFLINE_D1_INGESTION.md\`.
 **Progress:** 38% entering; proposed ~46% after successful CI.
-**CI status:** pending tests and three no-deploy Worker dry-runs.
+**CI status: PASSED.**
+[Run 37969637031](https://github.com/KaranBarua01/CHUCK/actions/runs/37969637031):
+**126/126 tests passed**, zero failed/skipped, plus all three Worker
+Wrangler dry-runs. Frozen Part 1 and Phase 1 remain untouched.
+Tested source commit `209722116563c15f10ffec6b0203d71c2911be7f`.
+
+**Revised Part 2 engineering estimate: ~46% (+8 percentage points)**.
+No real source approvals, HTTP requests, live D1 writes or analysis
+have occurred. The next task is controlled source selection and
+live-collection readiness, not unrestricted crawler activation.

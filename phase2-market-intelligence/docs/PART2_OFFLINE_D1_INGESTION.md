@@ -1,7 +1,11 @@
 # Part 2 Build 05 — Offline D1 Document Storage and Deduplication
 
 **Version:** 0.2.0-dev.6
-**Status:** source-only development candidate, pending GitHub CI.
+**Status: SOURCE-ONLY PASS.** [GitHub CI run 37969637031](https://github.com/KaranBarua01/CHUCK/actions/runs/37969637031)
+passed **126/126 tests**, zero failures or skips, plus three Wrangler
+dry-runs for API, Collector and Analyst.
+Tested source commit: `209722116563c15f10ffec6b0203d71c2911be7f`.
+No Cloudflare deployment or remote D1 writes occurred.
 **Deployment:** none. This build never contacts Cloudflare or external publishers.
 
 ## What should happen (simple explanation)
@@ -89,10 +93,25 @@ billing lock.
 ## Completion tracking
 
 **Part 2 starting estimate:** 38%.
-**Proposed after green Build 05:** ~46% (+8 percentage points).
-**Whole Phase 2:** approximately ~47% engineering completion after
-acceptance, not 47% live production capability.
+**Build 05 source-only accepted:** ~46% (+8 percentage points).
+**Whole Phase 2:** approximately ~47% engineering completion, not
+47% live production capability.
 
 **Build 06:** Review and safely retrieve one expressly approved real
 source under a separately authorized limited Cloudflare acceptance run.
 Live activation is not part of Build 05.
+
+
+## Confirmed CI acceptance
+
+GitHub Actions run [37969637031](https://github.com/KaranBarua01/CHUCK/actions/runs/37969637031)
+completed successfully with 126 source tests and all three Worker
+build dry-runs. Its tests imported two synthetic records into
+in-memory SQLite, re-imported the same feed without duplicates,
+rejected untrusted metadata, tested FK failures and transaction
+rollback, and verified no evidence or automated market conclusion
+was created.
+
+The D1 SQL remains an **unexecuted plan** outside the local test
+harness, rather than a new live ingestion route. Production D1
+concurrency and the source-rights/egress gates are deferred.
