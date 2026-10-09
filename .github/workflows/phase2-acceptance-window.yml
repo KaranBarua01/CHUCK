@@ -134,3 +134,5 @@ jobs:
           test "$status" = "200"
           grep -q '"version":"0.1.7"' "$RUNNER_TEMP/phase2-final-health.json"
           echo "Phase 2 API health pass. User should verify acceptance-status false with their rotated private token."
+
+# Operator approved supervised one-shot synthetic test; start only after preflight.
