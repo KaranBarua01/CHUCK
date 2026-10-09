@@ -123,8 +123,9 @@ test('staging a source draft writes only pending rows and a reviewed-by-operator
   assert.equal(policy.max_pages_per_day,0);
   assert.equal(policy.endpoint_url,endpoint);
   assert.equal(count(connection,'chmi_source_review_events'),1);
-  assert.deepEqual(connection.prepare('SELECT actor_id,action FROM chmi_source_review_events').get(),
-    {actor_id:'phase2-operator',action:'drafted'});
+  const event=connection.prepare('SELECT actor_id,action FROM chmi_source_review_events').get();
+  assert.equal(event.actor_id,'phase2-operator');
+  assert.equal(event.action,'drafted');
   const preview=previewSourceCollection(row,policy,{url:endpoint,method:'rss',now:mockNow});
   assert.equal(preview.readyForManualReview,false);
   assert.equal(preview.executable,false);
