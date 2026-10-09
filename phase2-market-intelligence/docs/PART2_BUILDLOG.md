@@ -306,3 +306,7 @@ successfully rerun. No live migration or network collection.
 **Part 2 engineering estimate: ~50% (+4 percentage points)**.
 Build 06 is only **partially complete**: the real source remains
 pending and safe egress plus real D1 concurrency are unresolved.
+
+## Build 06B.1 — Offline response gate
+
+Added test-only bounded stream reading with no network requests or live D1 access. Pending GitHub CI. Source candidate remains disabled. See docs/PART2_OFFLINE_RESPONSE_GATE.md.
