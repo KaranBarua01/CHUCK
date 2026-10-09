@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Example Industrial Market Bulletin</title>
+    <link>https://statistics.example.org/</link>
+    <description>Fictional source, for automated tests only.</description>
+    <item>
+      <title>Factory orders &amp; capacity update</title>
+      <link>https://statistics.example.org/news/orders</link>
+      <pubDate>Fri, 09 Oct 2026 06:30:00 GMT</pubDate>
+      <description>This is synthetic test data, not a real report.</description>
+    </item>
+    <item>
+      <title><![CDATA[Manufacturing investment outlook]]></title>
+      <link>https://statistics.example.org/news/investment</link>
+      <description>No publication date supplied. Date should stay unknown.</description>
+    </item>
+    <item>
+      <title>Repeated factory orders</title>
+      <link>https://statistics.example.org/news/orders</link>
+      <pubDate>Fri, 09 Oct 2026 07:30:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>External link should not be imported</title>
+      <link>https://unapproved.example.org/news/elsewhere</link>
+      <pubDate>Fri, 09 Oct 2026 08:30:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

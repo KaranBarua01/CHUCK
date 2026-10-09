@@ -163,3 +163,33 @@ locally to preview. Public hosting and live integrations remain separate
 security decisions. Details: docs/CONTROL_ROOM_DASHBOARD.md.
 
 **CI status:** pending; new tests must pass before calling the website ready.
+
+
+## Build 03 — Offline RSS feed reader (v0.2.0-dev.4)
+
+**How it should work:** After a publisher endpoint is approved and the
+collector is separately activated, Chuck should read a small RSS feed
+and identify the article headlines, dates, original links and publisher.
+
+**How it works now:** The new \`shared/rssFixtureReader.js\` can process
+**only already supplied sample bytes**. It extracts a limited RSS 2.0
+subset, rejects invalid or unsafe data, removes duplicate article URLs,
+and marks every record as **unverified, not publishable**.
+
+**Main problem:** Real websites have inconsistent feeds and may include
+malformed XML, HTML, redirects, links to outside hosts or enormous
+responses. There is also no real approved source yet.
+
+**Our solution:** Start with strict limits (64 KiB, 20 items, one source
+hostname), output metadata only, and fail closed on unsupported formats.
+Do not build a live fetcher until source rights and network controls
+are verified.
+
+**Next:** Design a safe, disabled network adapter and a manual rights
+review for the first real source. The temporary dashboard is parked;
+it is not a dependency of market collection.
+
+**Build 03 detailed notes:** \`docs/PART2_RSS_FIXTURE_READER.md\`.
+
+**CI status:** source code and tests staged; final GitHub verification
+must pass before this entry is called complete.

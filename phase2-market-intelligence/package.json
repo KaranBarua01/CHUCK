@@ -2,9 +2,9 @@
   "name": "chuck-phase2-market-intelligence",
   "private": true,
   "type": "module",
-  "version": "0.2.0-dev.3",
+  "version": "0.2.0-dev.4",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "check": "npm test && node --check shared/contracts.js && node --check shared/security.js && node --check shared/budget.js && node --check shared/schema.js && node --check shared/sourceRegistry.js && node --check shared/sourceApproval.js && node --check shared/sourceReviewDecisions.js && node --check shared/queryPlaybook.js && node --check shared/taxonomy.js && node --check shared/authorization.js && node --check shared/jobStates.js && node --check shared/jobMutations.js && node --check shared/evidenceProvenance.js && node --check shared/acceptanceWindow.js && node --check chph2-mi-api/src/index.js && node --check chph2-mi-collector/src/index.js && node --check chph2-mi-analyst/src/index.js"
+    "check": "npm test && node --check shared/contracts.js && node --check shared/security.js && node --check shared/budget.js && node --check shared/schema.js && node --check shared/sourceRegistry.js && node --check shared/sourceApproval.js && node --check shared/sourceReviewDecisions.js && node --check shared/rssFixtureReader.js && node --check shared/queryPlaybook.js && node --check shared/taxonomy.js && node --check shared/authorization.js && node --check shared/jobStates.js && node --check shared/jobMutations.js && node --check shared/evidenceProvenance.js && node --check shared/acceptanceWindow.js && node --check chph2-mi-api/src/index.js && node --check chph2-mi-collector/src/index.js && node --check chph2-mi-analyst/src/index.js"
   }
 }
