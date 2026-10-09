@@ -226,4 +226,14 @@ permissions before any live trial.
 passing CI run can justify a revised **~38% estimate**. This estimate
 does not mean 38% of real production crawling works.
 
-**CI status:** awaiting GitHub test and three no-deploy Wrangler dry-runs.
+**CI status: PASSED.** [GitHub Actions run 37968402734](https://github.com/KaranBarua01/CHUCK/actions/runs/37968402734):
+**114/114 tests passed** (zero failures/skips), plus API, Collector and
+Analyst Wrangler dry-runs. Tested code commit
+`2e25ef2e49338f5e57ac02b0496270ff89e85597`.
+No Worker deployment, live DNS query, external web request, production
+cost tracking, AI call or remote D1 migration occurred.
+
+**Revised Part 2 engineering estimate: ~38% (+8 percentage points)**,
+counting the disabled safety/planning prototype, not production crawling.
+Build 05 next: offline metadata persistence/deduplication in a local
+D1-equivalent test database.

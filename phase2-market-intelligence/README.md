@@ -190,3 +190,20 @@ explanation: `docs/PART2_RSS_FIXTURE_READER.md`.
 This reader does not issue requests, approve actual publishers, write
 to remote D1, enable the Collector or invoke an LLM. The parked Chuck
 Control Room is not needed for Part 2 work.
+
+## Part 2 Build 04 — Offline safe-collection preflight
+
+**Progress estimate: Part 2 ~38% (+8 points from ~30%).**
+Build 04 adds a public-network/IP policy **simulation**, exact reviewed
+endpoint gate, fake daily-use and spacing ledger, and a bounded
+4-second/64-KiB **simulated response** adapter. It uses the existing
+fixture-only RSS normalization module. It does **not** resolve DNS,
+contact publishers, make HTTP calls, store records in live D1, or
+enable any Worker handler.
+
+[GitHub CI run 37968402734](https://github.com/KaranBarua01/CHUCK/actions/runs/37968402734):
+114 tests and three Worker dry-runs passed.
+See `docs/PART2_OFFLINE_COLLECTION_GATE.md` and
+`docs/PART2_PROGRESS.md`. Next is Build 05 (offline D1 staging and
+deduplication). Cloudflare billing remains unverified beyond the
+existing $5 target, and no live crawling is permitted.

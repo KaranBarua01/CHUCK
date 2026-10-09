@@ -1,7 +1,10 @@
 # Part 2 Build 04 — Secure Collection Preflight (OFFLINE ONLY)
 
 **Version:** 0.2.0-dev.5
-**Status:** Development candidate. GitHub tests and dry-runs required.
+**Status: SOURCE-ONLY PASS.** 114/114 GitHub Node tests passed, 0 failed
+or skipped. API, Collector and Analyst Wrangler dry-runs all passed.
+[Validation run 37968402734](https://github.com/KaranBarua01/CHUCK/actions/runs/37968402734)
+at tested code commit `2e25ef2e49338f5e57ac02b0496270ff89e85597`.
 **Deployment:** NONE. Frozen Part 1, Phase 1, and main remain unchanged.
 
 ## What should happen? (Simple explanation)
@@ -102,4 +105,8 @@ synthetic, normalized RSS metadata and local D1 tests. Real production
 deployment and external fetching require a separate explicit
 review/authorization.
 
-Source test references are published only after GitHub CI succeeds.
+**Source-only acceptance completed.** GitHub CI passed 114 tests and
+three dry-runs. No production rollout was requested or performed.
+Any real network connection still requires a separate, reviewable
+egress implementation; these fixture DNS checks cannot be reused as
+an authorization token for real fetching.
