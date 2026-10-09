@@ -343,3 +343,27 @@ plus all three Worker Wrangler dry-runs. Tested source commit
 The remaining work is live publisher-access verification, outbound origin
 safety, reviewed production RSS parser, real D1 quota concurrency, and
 separately approved controlled pilot.
+
+
+## Build 06B.3A — Publisher dossier and isolated Wrangler local D1 (v0.2.0-dev.10)
+
+**Should:** Verify actual publisher permissions and safe Cloudflare
+networking, and test request quotas before a controlled first trial.
+
+**Now:** A dated five-reference public-source dossier records an
+official RSS listing, general Board reuse rights with exceptions,
+site rules and explicit UNKNOWN robots/feed response states.
+Pure validation rejects forged approvals and produces an inoperable
+single-request design. CI is configured to apply the three proposed
+schema migrations only to a dummy Wrangler local D1 fixture.
+
+**Problem:** Real publisher rights and robots, egress security,
+remote D1 concurrency and live spend protection remain unverified.
+
+**Fix:** Leave every live switch off. Test local D1 schema first;
+an independent human publisher review and separately authorized
+nonproduction D1/egress verification are still required.
+
+**Part 2:** 55% entering; proposed ~57% if CI succeeds.
+**Guide:** docs/PART2_EVIDENCE_AND_LOCAL_D1.md.
+**CI:** awaiting full tests and three no-deploy dry-runs.

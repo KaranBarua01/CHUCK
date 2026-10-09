@@ -35,7 +35,7 @@ jobs:
           const analyst=JSON.parse(fs.readFileSync(root+'chph2-mi-analyst/wrangler.jsonc','utf8'));
           const check=(ok,message)=>{if(!ok)throw Error(message);};
           check(frozen.freezeState==='frozen_scoped_single_operator','Foundation no longer frozen');
-          check(pkg.version==='0.2.0-dev.9','Not Part 2 development code');
+          check(pkg.version==='0.2.0-dev.10','Not Part 2 development code');
           check(api.vars.PHASE2_INTEL_ENABLED==='false','API creation activated');
           check(api.vars.PHASE2_ACCEPTANCE_MODE==='false','Research test activated');
           check(collector.vars.PHASE2_CRAWLER_ENABLED==='false','Crawler activated');
@@ -71,6 +71,45 @@ jobs:
       - name: Run full source and D1 migration tests
         working-directory: phase2-market-intelligence
         run: npm run check
+
+      - name: Smoke-test isolated pilot D1 with Wrangler --local only
+        shell: bash
+        working-directory: phase2-market-intelligence
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import { inspectLocalOnlyD1Fixture } from './shared/pilotReadinessEvidence.js';
+          const local=JSON.parse(fs.readFileSync('tests/fixtures/wrangler.pilot-local.jsonc','utf8'));
+          const prod=JSON.parse(fs.readFileSync('chph2-mi-collector/wrangler.jsonc','utf8'));
+          if(!inspectLocalOnlyD1Fixture(local).configMatchesIsolatedFixture) throw Error('Local fixture is not isolated');
+          if(inspectLocalOnlyD1Fixture(prod).configMatchesIsolatedFixture) throw Error('Production D1 accepted as fixture');
+          console.log('PASS isolated dummy D1 configuration; remote D1 not accessible from this command.');
+          NODE
+          temp_dir="$(mktemp -d)"
+          trap 'rm -rf "$temp_dir"' EXIT
+          config='tests/fixtures/wrangler.pilot-local.jsonc'
+          for schema in \
+            db/migrations/0001_phase2_foundation.sql \
+            db/migrations/0002_phase2_source_reviews.sql \
+            db/migrations/0003_phase2_pilot_quota.sql
+          do
+            npx --yes wrangler@4.68.0 d1 execute chmi-pilot-fixture-local \
+              --config "$config" --local --persist-to "$temp_dir" \
+              --file "$schema" --yes
+          done
+          npx --yes wrangler@4.68.0 d1 execute chmi-pilot-fixture-local \
+            --config "$config" --local --persist-to "$temp_dir" \
+            --command "SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('chmi_pilot_request_global','chmi_pilot_request_source','chmi_pilot_request_reservations','chmi_pilot_source_clock');" \
+            --json > "$temp_dir/schema-check.json"
+          node --input-type=module - "$temp_dir/schema-check.json" <<'NODE'
+          import fs from 'node:fs';
+          const parsed=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+          const rows=Array.isArray(parsed)?parsed.flatMap(q=>q.results??[]):parsed.results??[];
+          if(rows.length!==1||Number(rows[0].n)!==4)
+            throw Error('Expected four pilot quota tables in local-only D1');
+          console.log('PASS Wrangler local D1: three migrations applied; four pilot tables present.');
+          NODE
 
       - name: Wrangler dry-run API only
         working-directory: phase2-market-intelligence/chph2-mi-api

@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "sourceId": "source_fed_board_press",
+  "feedUrl": "https://www.federalreserve.gov/feeds/press_all.xml",
+  "publisher": "Board of Governors of the Federal Reserve System",
+  "researchCheckedDate": "2026-10-10",
+  "researchMethod": "public_reference_lookup_only",
+  "observations": [
+    {
+      "check": "feed_directory",
+      "url": "https://www.federalreserve.gov/feeds/feeds.htm",
+      "finding": "official_feed_listed",
+      "verification": "public_page_observed"
+    },
+    {
+      "check": "general_reuse",
+      "url": "https://www.federalreserve.gov/disclaimer.htm",
+      "finding": "board_content_generally_public_domain_with_exceptions",
+      "verification": "public_page_observed"
+    },
+    {
+      "check": "site_policy",
+      "url": "https://www.federalreserve.gov/website-linking-policies.htm",
+      "finding": "site_security_and_third_party_rights_require_review",
+      "verification": "public_page_observed"
+    },
+    {
+      "check": "robots",
+      "url": "https://www.federalreserve.gov/robots.txt",
+      "finding": "file_not_accessible_for_verification",
+      "verification": "unverified"
+    },
+    {
+      "check": "feed_bytes",
+      "url": "https://www.federalreserve.gov/feeds/press_all.xml",
+      "finding": "xml_bytes_not_inspected",
+      "verification": "unverified"
+    }
+  ],
+  "robotsReviewStatus": "not_verified",
+  "publisherAutomatedAccessPermission": "not_verified",
+  "thirdPartyContentRights": "not_reviewed",
+  "feedBodyCompatibility": "not_validated",
+  "independentHumanReviewer": null,
+  "humanApprovalRecorded": false,
+  "releaseApprovalRecorded": false,
+  "collectorEnabled": false,
+  "notes": "Public source listing and general reuse guidance are not a robots verdict or explicit authorization to activate crawling. No Fed network request was made by a Chuck Worker."
+}
