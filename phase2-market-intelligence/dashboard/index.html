@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <meta name="description" content="A simple, read-only operations dashboard for Chuck Market Intelligence.">
+  <title>Chuck — Control Room</title>
+  <style>
+    :root{color-scheme:dark;--page:#090d14;--sidebar:#0c121c;--surface:#101824;--raised:#131e2b;--stroke:#283545;--subtle:#8fa0b3;--text:#eff6fb;--mint:#83e5c8;--mint-strong:#2dcc9f;--amber:#f7cf80;--blue:#9ebeff;--radius:16px}
+    *{box-sizing:border-box}
+    html{scroll-behavior:smooth}
+    body{margin:0;min-height:100vh;background:var(--page);color:var(--text);font:15px/1.48 ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    body::before{content:"";position:fixed;pointer-events:none;inset:0;background:radial-gradient(ellipse at 70% -30%,rgba(40,117,123,.14),transparent 60%);z-index:-1}
+    a{color:inherit;text-decoration:none}button,input{font:inherit}
+    button{cursor:pointer}
+    button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+    .shell{display:grid;grid-template-columns:235px minmax(0,1fr);min-height:100vh}
+    .sidebar{background:var(--sidebar);border-right:1px solid var(--stroke);padding:30px 18px;display:flex;flex-direction:column;gap:30px}
+    .identity{display:flex;align-items:center;gap:12px;padding:0 10px}
+    .glyph{width:36px;height:36px;display:grid;place-items:center;background:var(--mint);color:#102525;border-radius:11px;font-weight:900;letter-spacing:-2px;font-size:19px}
+    .brand{font-size:18px;font-weight:800;letter-spacing:.12em}
+    .brand-sub{font-size:10px;color:var(--subtle);text-transform:uppercase;letter-spacing:.22em}
+    .navigation{display:grid;gap:6px}
+    .nav{display:flex;align-items:center;gap:12px;border-radius:11px;padding:12px 13px;font-size:13px;color:#a8b5c4}
+    .nav:hover,.nav.active{background:#1c2a35;color:var(--mint)}
+    .nav-icon{font-size:16px;min-width:20px;text-align:center}
+    .sidebar-note{margin-top:auto;border:1px solid #2b473f;background:#132720;border-radius:13px;padding:15px}
+    .sidebar-note strong{color:var(--mint);display:block;margin:5px 0}
+    .sidebar-note p{margin:0;color:#adbdba;font-size:12px}
+    .main{min-width:0;padding:31px clamp(22px,3.8vw,68px) 36px;max-width:1530px;width:100%;margin:0 auto}
+    .topline{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:28px}
+    .eyebrow{font-size:11px;color:#b2c2d2;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
+    .top-meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--subtle);font-size:12px}
+    .snapshot-pill{display:inline-flex;align-items:center;gap:8px;background:#202c3c;border:1px solid #3b4655;color:#d7e4ef;border-radius:999px;padding:7px 12px;font-size:11px;letter-spacing:.04em}
+    .snapshot-pill::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--amber)}
+    .refresh{border:1px solid #375149;border-radius:9px;color:var(--mint);background:#172923;padding:8px 13px;font-weight:700;font-size:12px;transition:background .2s}
+    .refresh:hover{background:#214036}
+    .hero{position:relative;overflow:hidden;display:flex;justify-content:space-between;align-items:center;gap:20px;min-height:198px;padding:30px 32px;background:linear-gradient(118deg,#173a3d,#182b39 58%,#142131);border:1px solid #38635b;border-radius:20px;margin-bottom:24px}
+    .hero::after{content:"";position:absolute;pointer-events:none;width:330px;height:330px;border:1px solid rgba(132,234,205,.22);border-radius:50%;right:-70px;top:-80px;box-shadow:0 0 0 45px rgba(132,234,205,.045),0 0 0 110px rgba(132,234,205,.03)}
+    .hero-content{z-index:1;max-width:710px}
+    .hero h1{font-size:clamp(26px,3vw,38px);letter-spacing:-.04em;line-height:1.12;margin:12px 0}
+    .hero p{max-width:650px;color:#c4d9d8;margin:0;font-size:14px}
+    .hero-status{display:inline-block;border:1px solid #447c6c;border-radius:100px;padding:6px 12px;background:#285246;color:#b9f6dc;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+    .hero-mark{position:relative;z-index:1;min-width:110px;width:110px;height:110px;border-radius:23px;background:linear-gradient(145deg,rgba(180,255,231,.26),rgba(180,255,231,.03));border:1px solid rgba(152,242,213,.26);display:grid;place-items:center;color:var(--mint);font-size:56px;font-weight:800;transform:rotate(-8deg)}
+    .section-label{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin:28px 0 14px}
+    .section-label h2{font-size:16px;letter-spacing:-.01em;margin:0;font-weight:750}
+    .section-label p,.section-sub{color:var(--subtle);font-size:12px;margin:0}
+    .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+    .metric,.panel{background:var(--surface);border:1px solid var(--stroke);border-radius:var(--radius)}
+    .metric{padding:20px;min-height:150px;position:relative}
+    .metric small{display:block;font-size:12px;color:#a5b3c1;font-weight:650}
+    .metric strong{display:block;font-size:37px;line-height:1.25;margin:13px 0 4px;font-weight:780;letter-spacing:-.045em}
+    .metric p{font-size:11px;color:var(--subtle);margin:0}
+    .metric::after{content:"";position:absolute;right:18px;top:21px;width:6px;height:6px;background:var(--mint);border-radius:50%}
+    .metric:nth-child(3)::after{background:var(--blue)}
+    .metric:nth-child(4)::after{background:var(--amber)}
+    .columns{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(310px,.85fr);gap:18px;margin-top:10px}
+    .panel{padding:22px;min-width:0}
+    .panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:18px}
+    .panel h3{margin:0;font-size:15px;letter-spacing:-.015em}
+    .panel-head p{margin:3px 0 0;font-size:12px;color:var(--subtle)}
+    .panel-link{color:var(--mint);font-size:12px;font-weight:700;white-space:nowrap}
+    .activity-controls{display:flex;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+    .filters{display:flex;gap:5px;flex-wrap:wrap}
+    .filter{border:1px solid #30404e;color:#9cadbe;background:transparent;border-radius:999px;font-size:11px;padding:7px 10px}
+    .filter:hover,.filter.active{color:#072a24;background:var(--mint);border-color:var(--mint)}
+    .search{background:#0b131c;border:1px solid var(--stroke);border-radius:9px;padding:8px 11px;color:var(--text);font-size:12px;width:145px;max-width:100%}
+    .timeline{display:grid;gap:0}
+    .event{display:grid;grid-template-columns:13px minmax(0,1fr);gap:14px;position:relative;padding:6px 0 20px}
+    .event:not(:last-child)::before{content:"";position:absolute;left:5px;top:16px;bottom:-1px;width:1px;background:#364351}
+    .event-dot{position:relative;z-index:1;display:block;background:var(--mint);border:2px solid #0e191e;border-radius:50%;height:12px;width:12px;margin-top:5px}
+    .event[ data-kind="database"] .event-dot{background:var(--blue)}
+    .event[data-kind="security"] .event-dot{background:var(--amber)}
+    .event-title{font-size:13px;font-weight:750}
+    .event-title:hover{color:var(--mint)}
+    .event-meta{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:10px;color:var(--subtle);margin-top:3px;text-transform:uppercase;letter-spacing:.06em}
+    .event-body p{margin:7px 0 0;color:#a6b6c5;font-size:12px;line-height:1.65}
+    .status-inline{color:var(--mint);font-weight:800}
+    .side-stack{display:grid;gap:18px;align-content:start}
+    .source-empty{border:1px dashed #39505d;border-radius:12px;background:#101f2b;text-align:center;padding:22px 12px;margin:10px 0 16px}
+    .source-empty strong{display:block;font-size:30px;color:var(--amber)}
+    .source-empty span{font-size:12px;color:#a7b7c6}
+    .flow-row{display:flex;justify-content:space-between;align-items:center;gap:9px;padding:11px 0;border-bottom:1px solid #253241;font-size:12px}
+    .flow-row:last-child{border-bottom:0}
+    .flow-row span{color:#b2c0cb}
+    .tag{border-radius:7px;font-size:10px;padding:4px 7px;border:1px solid #414449;color:#d3dce5;white-space:nowrap}
+    .tag.off{border-color:#555145;color:#f0cc80;background:#28271e}
+    .tag.good{border-color:#305d53;color:var(--mint);background:#18362e}
+    .tag.wait{border-color:#35435a;color:#b0c8fd;background:#1c283a}
+    .system-row{display:flex;align-items:center;gap:11px;padding:13px 0;border-bottom:1px solid #253241}
+    .system-row:last-child{border-bottom:0;padding-bottom:0}
+    .system-dot{height:9px;width:9px;border-radius:50%;background:var(--mint);flex:0 0 auto}
+    .system-dot.off{background:var(--amber)}
+    .system-name{font-size:12px;font-weight:750}
+    .system-desc{margin-top:2px;color:var(--subtle);font-size:11px}
+    .callout{display:flex;gap:12px;border:1px solid #4a4538;background:#241f18;color:#d6c6a8;padding:16px 18px;border-radius:12px;font-size:12px;line-height:1.6;margin-top:20px}
+    .callout strong{color:#f7daa1}
+    .bottom{margin-top:24px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;color:#8e9dae;font-size:11px}
+    .bottom a{color:var(--mint)}
+    .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+    @media(max-width:1090px){.shell{grid-template-columns:195px minmax(0,1fr)}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.columns{grid-template-columns:1fr}.side-stack{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:700px){.shell{display:block}.sidebar{border-right:0;border-bottom:1px solid var(--stroke);padding:15px 17px;gap:12px}.identity{padding:0}.navigation{display:flex;overflow-x:auto;gap:5px}.nav{white-space:nowrap;font-size:12px;padding:10px}.sidebar-note{display:none}.main{padding:23px 16px}.hero{padding:24px;min-height:0}.hero-mark{display:none}.metrics{gap:10px}.metric{min-height:128px;padding:15px}.metric strong{font-size:32px}.side-stack{grid-template-columns:1fr}.panel{padding:18px}.activity-controls{display:block}.search{margin-top:10px;width:100%}}
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.refresh{transition:none}}
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Control room navigation">
+      <div class="identity"><span class="glyph" aria-hidden="true">C</span><div><div class="brand">CHUCK</div><div class="brand-sub">Control room</div></div></div>
+      <nav class="navigation" aria-label="Sections">
+        <a class="nav active" href="#overview"><span class="nav-icon" aria-hidden="true">◈</span>Overview</a>
+        <a class="nav" href="#activity"><span class="nav-icon" aria-hidden="true">☷</span>Activity</a>
+        <a class="nav" href="#sources"><span class="nav-icon" aria-hidden="true">◇</span>Sources</a>
+        <a class="nav" href="#systems"><span class="nav-icon" aria-hidden="true">▣</span>Systems</a>
+      </nav>
+      <div class="sidebar-note"><span class="eyebrow">Safety mode</span><strong>Read-only</strong><p>This page cannot start research, collect websites, or use AI. No secret token is stored in the browser.</p></div>
+    </aside>
+    <main id="overview" class="main">
+      <header class="topline">
+        <div><span class="eyebrow">Operations / Market intelligence</span></div>
+        <div class="top-meta"><span class="snapshot-pill">Verified snapshot, not live</span><span id="snapshot-date">9 Oct 2026</span><button id="refresh" type="button" class="refresh" title="Reload same-origin status.json when hosted">↻ Refresh snapshot</button></div>
+      </header>
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-content"><span class="hero-status">Foundation protected · development ongoing</span><h1 id="hero-title">Part 2 · Build 02 completed</h1><p id="hero-description">Source approval decisions and a zero-fetch preview passed local tests. Collection and analysis remain disabled.</p></div><div class="hero-mark" aria-hidden="true">C.</div>
+      </section>
+      <p class="section-sub" id="refresh-message" aria-live="polite">Showing the latest recorded development snapshot. Live Cloudflare and billing monitoring are not connected.</p>
+      <div class="section-label"><h2>Overview</h2><p>Counts verified at the last recorded inspection — not real-time totals</p></div>
+      <section class="metrics" aria-label="Verified system snapshot">
+        <div class="metric"><small>Approved live sources</small><strong id="metric-sources">0</strong><p>No external collection approved</p></div>
+        <div class="metric"><small>Research jobs</small><strong id="metric-jobs">1</strong><p>Single synthetic job, cancelled</p></div>
+        <div class="metric"><small>Evidence saved</small><strong id="metric-evidence">0</strong><p>No real collection has run</p></div>
+        <div class="metric"><small>Latest CI checks</small><strong id="metric-tests">86/86</strong><p>GitHub build verified</p></div>
+      </section>
+      <div class="columns">
+        <section class="panel" id="activity" aria-labelledby="activity-heading">
+          <div class="panel-head"><div><h3 id="activity-heading">Activity timeline</h3><p>Recorded milestone evidence from GitHub and operator checks</p></div><a class="panel-link" href="https://github.com/KaranBarua01/CHUCK/actions" target="_blank" rel="noopener noreferrer">Open GitHub ↗</a></div>
+          <div class="activity-controls"><div class="filters" role="group" aria-label="Filter activity"><button class="filter active" type="button" data-filter="all" aria-pressed="true">All</button><button class="filter" type="button" data-filter="build" aria-pressed="false">Builds</button><button class="filter" type="button" data-filter="database" aria-pressed="false">Database</button><button class="filter" type="button" data-filter="security" aria-pressed="false">Safety</button></div><label><span class="sr-only">Search activity</span><input class="search" id="search" type="search" placeholder="Search activity"></label></div>
+          <div id="events" class="timeline" aria-live="polite"></div>
+        </section>
+        <div class="side-stack">
+          <section class="panel" id="sources" aria-labelledby="sources-heading">
+            <div class="panel-head"><div><h3 id="sources-heading">Source collection</h3><p>Permission comes before retrieval</p></div><span class="tag off">Not active</span></div>
+            <div class="source-empty"><strong id="source-number">0</strong><span>approved live sources at last inspection</span></div>
+            <div class="flow-row"><span>Approval &amp; rejection workflow</span><span class="tag good">Built · tests</span></div>
+            <div class="flow-row"><span>RSS / public API retrieval</span><span class="tag off">Not built</span></div>
+            <div class="flow-row"><span>Live crawling</span><span class="tag off">Disabled</span></div>
+            <div class="flow-row"><span>AI market analysis</span><span class="tag off">Disabled</span></div>
+          </section>
+          <section class="panel" id="systems" aria-labelledby="systems-heading">
+            <div class="panel-head"><div><h3 id="systems-heading">System components</h3><p>Last verified config; no live telemetry</p></div><a class="panel-link" href="https://chph2-mi-api.random-ai010101.workers.dev/health" target="_blank" rel="noopener noreferrer">API health ↗</a></div>
+            <div id="system-list"></div>
+          </section>
+          <section class="panel" aria-labelledby="budget-heading">
+            <div class="panel-head"><div><h3 id="budget-heading">Spending safeguard</h3><p>Target is not an account billing limit</p></div><span class="tag wait">Not connected</span></div>
+            <div class="flow-row"><span>Cloudflare budget target</span><strong>$5 / month</strong></div>
+            <div class="flow-row"><span>Actual month-to-date spend</span><span class="tag off">Unknown</span></div>
+            <div class="flow-row"><span>Web retrieval / Workers AI</span><span class="tag off">Off</span></div>
+          </section>
+        </div>
+      </div>
+      <aside class="callout"><span aria-hidden="true">ⓘ</span><div><strong>What this page can and cannot show.</strong> This is a static read-only dashboard of verified history. When hosted, its Refresh button can reload a newer same-origin <code>status.json</code> file. It does not directly connect to private D1, GitHub, Cloudflare usage, or Slack. A protected read-only server endpoint will be needed for true live monitoring. Never paste an API token into this page.</div></aside>
+      <footer class="bottom"><span>CHUCK · Control Room v0.1 · Private operations preview</span><span><a href="https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILDLOG.md" target="_blank" rel="noopener noreferrer">Development log ↗</a> · <a href="https://github.com/KaranBarua01/CHUCK/actions" target="_blank" rel="noopener noreferrer">GitHub Actions ↗</a></span></footer>
+    </main>
+  </div>
+<script>
+"use strict";
+const FALLBACK = {
+  "schemaVersion": 1,
+  "recordedAt": "2026-10-09T16:47:05Z",
+  "mode": "verified_snapshot",
+  "headline": "Part 2 · Build 02 completed",
+  "description": "Source approval decisions and a zero-fetch preview passed local tests. Collection and analysis remain disabled.",
+  "milestone": "Market Intelligence Collection",
+  "scope": "Read-only snapshot. No live D1, billing, GitHub, or Cloudflare telemetry is connected.",
+  "metrics": {
+    "sourcesApproved": 0,
+    "researchJobs": 1,
+    "jobsCancelled": 1,
+    "evidenceItems": 0,
+    "documents": 0,
+    "latestTestsPassed": 86,
+    "latestTestsFailed": 0
+  },
+  "systems": [
+    {
+      "id": "mi-api",
+      "name": "Market Intelligence API",
+      "state": "safely_disabled",
+      "description": "Last verified healthy, with new research creation disabled.",
+      "lastVerified": "2026-10-09"
+    },
+    {
+      "id": "collector",
+      "name": "Collector",
+      "state": "inactive",
+      "description": "No requests, schedules, or active feed collection.",
+      "lastVerified": "2026-10-09"
+    },
+    {
+      "id": "analyst",
+      "name": "Analyst",
+      "state": "inactive",
+      "description": "No inference route or paid analysis enabled.",
+      "lastVerified": "2026-10-09"
+    },
+    {
+      "id": "d1",
+      "name": "Phase 2 database",
+      "state": "verified_snapshot",
+      "description": "One cancelled synthetic job; zero stored documents or evidence at inspection.",
+      "lastVerified": "2026-10-09"
+    }
+  ],
+  "safety": {
+    "newResearch": "off",
+    "crawling": "off",
+    "aiInference": "off",
+    "liveMetrics": "not_connected",
+    "monthlySpend": "not_connected",
+    "budgetTarget": "$5/month target — not a guaranteed account cap"
+  },
+  "events": [
+    {
+      "id": "build02",
+      "type": "build",
+      "date": "2026-10-09",
+      "title": "Build 02 — source review decisions",
+      "detail": "86/86 tests and all three Worker dry-runs passed. Approve, reject, revoke, and preview work in source-only tests.",
+      "status": "passed",
+      "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/37961580233"
+    },
+    {
+      "id": "build01",
+      "type": "build",
+      "date": "2026-10-09",
+      "title": "Build 01 — source approval records",
+      "detail": "77/77 tests passed. Pending source reviews, policy storage proposal, and zero-fetch previews created.",
+      "status": "passed",
+      "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/37950985357"
+    },
+    {
+      "id": "part1",
+      "type": "release",
+      "date": "2026-10-09",
+      "title": "Part 1 foundation frozen",
+      "detail": "68/68 tests passed. The frozen single-operator foundation was protected from Part 2 changes.",
+      "status": "passed",
+      "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/37943397327"
+    },
+    {
+      "id": "d1-check",
+      "type": "database",
+      "date": "2026-10-09",
+      "title": "D1 manual inspection verified",
+      "detail": "Operator confirmed one cancelled synthetic job, two audit events, and zero evidence or observations.",
+      "status": "verified",
+      "url": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence/phase2-market-intelligence/docs/D1_READONLY_INSPECTION.md"
+    },
+    {
+      "id": "rollback",
+      "type": "security",
+      "date": "2026-10-09",
+      "title": "Temporary acceptance window closed",
+      "detail": "GitHub verified safe API rollback and final health. The operator confirmed acceptance.active=false.",
+      "status": "passed",
+      "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/37919353760"
+    }
+  ]
+};
+let state=FALLBACK;
+let currentFilter="all";
+const byId=(id)=>document.getElementById(id);
+const allowedTypes=new Set(["build","database","security","release"]);
+function isSafeGitHubLink(value){
+  try{
+    const u=new URL(value);
+    return u.protocol==="https:" && u.hostname==="github.com" && u.pathname.startsWith("/KaranBarua01/CHUCK/") && !u.username && !u.password;
+  }catch{return false;}
+}
+function make(tag,cls,content){
+  const node=document.createElement(tag);
+  if(cls)node.className=cls;
+  if(content!==undefined)node.textContent=String(content);
+  return node;
+}
+function validateSnapshot(value){
+  if(!value||value.schemaVersion!==1||value.mode!=="verified_snapshot"||
+     typeof value.recordedAt!=="string"||!Number.isFinite(Date.parse(value.recordedAt))||
+     !value.metrics||!Array.isArray(value.events)||value.events.length>30||
+     !Array.isArray(value.systems)||value.systems.length>10)return false;
+  const fields=["sourcesApproved","researchJobs","evidenceItems","latestTestsPassed","latestTestsFailed"];
+  if(!fields.every(key=>Number.isSafeInteger(value.metrics[key])&&value.metrics[key]>=0))return false;
+  return value.events.every(e=>e&&typeof e.title==="string"&&typeof e.detail==="string"&&
+     e.title.length<=120&&e.detail.length<=400&&allowedTypes.has(e.type)&&
+     isSafeGitHubLink(e.url))&&value.systems.every(e=>e&&typeof e.name==="string"&&
+     typeof e.description==="string"&&e.name.length<=70&&e.description.length<=300);
+}
+function printDate(value){
+  const date=new Date(value);
+  return Number.isFinite(date.valueOf())?
+    date.toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric",timeZone:"UTC"}):
+    "Date unavailable";
+}
+function renderEvents(){
+  const term=byId("search").value.trim().toLowerCase();
+  const entries=state.events.filter(e=>(currentFilter==="all"||
+    e.type===currentFilter||(currentFilter==="security"&&e.type==="release"))&&
+    (!term||(e.title+" "+e.detail+" "+e.type).toLowerCase().includes(term)));
+  const list=byId("events");
+  list.replaceChildren();
+  if(!entries.length){list.append(make("p","section-sub","No recorded activity matches this filter."));return;}
+  for(const e of entries){
+    const item=make("article","event");
+    item.dataset.kind=e.type;
+    item.append(make("span","event-dot"));
+    const content=make("div","event-body");
+    const title=make("a","event-title",e.title+" ↗");
+    title.href=e.url;title.target="_blank";title.rel="noopener noreferrer";
+    content.append(title);
+    const meta=make("div","event-meta");
+    meta.append(make("span","",printDate(e.date)));
+    meta.append(make("span","status-inline",e.status==="verified"?"Verified":"Passed"));
+    content.append(meta);
+    content.append(make("p","",e.detail));
+    item.append(content);list.append(item);
+  }
+}
+function renderSystems(){
+  const box=byId("system-list");box.replaceChildren();
+  for(const s of state.systems){
+    const row=make("div","system-row");
+    row.append(make("span","system-dot "+(s.state==="inactive"?"off":"")));
+    const text=make("div","");
+    text.append(make("div","system-name",s.name));
+    text.append(make("div","system-desc",s.description));
+    row.append(text);box.append(row);
+  }
+}
+function render(){
+  byId("hero-title").textContent=state.headline;
+  byId("hero-description").textContent=state.description;
+  byId("snapshot-date").textContent="Updated "+printDate(state.recordedAt);
+  byId("metric-sources").textContent=String(state.metrics.sourcesApproved);
+  byId("metric-jobs").textContent=String(state.metrics.researchJobs);
+  byId("metric-evidence").textContent=String(state.metrics.evidenceItems);
+  byId("metric-tests").textContent=String(state.metrics.latestTestsPassed)+"/"+
+     String(state.metrics.latestTestsPassed+state.metrics.latestTestsFailed);
+  byId("source-number").textContent=String(state.metrics.sourcesApproved);
+  renderSystems();renderEvents();
+}
+async function refresh(silent=false){
+  if(location.protocol==="file:"){
+    if(!silent)byId("refresh-message").textContent=
+      "Offline preview: showing embedded verified snapshot. Host both index.html and status.json to enable snapshot refresh.";
+    return;
+  }
+  try{
+    const response=await fetch("./status.json?now="+Date.now(),{cache:"no-store",credentials:"omit"});
+    if(!response.ok)throw Error("status file unavailable");
+    const next=await response.json();
+    if(!validateSnapshot(next))throw Error("invalid status data");
+    if(Date.parse(next.recordedAt)<Date.parse(state.recordedAt))throw Error("older snapshot");
+    state=next;render();
+    if(!silent)byId("refresh-message").textContent=
+      "Snapshot refreshed from same-origin status.json. This is still not live Cloudflare monitoring.";
+  }catch{
+    if(!silent)byId("refresh-message").textContent=
+      "Status file was not available. Continuing to display the last verified snapshot.";
+  }
+}
+for(const button of document.querySelectorAll(".filter")){
+  button.addEventListener("click",()=>{
+    currentFilter=button.dataset.filter;
+    for(const b of document.querySelectorAll(".filter")){
+      const active=b===button;b.classList.toggle("active",active);
+      b.setAttribute("aria-pressed",String(active));
+    }
+    renderEvents();
+  });
+}
+byId("search").addEventListener("input",renderEvents);
+byId("refresh").addEventListener("click",()=>refresh(false));
+if(validateSnapshot(FALLBACK))render();
+if(location.protocol==="https:"||location.protocol==="http:"){
+  refresh(true);setInterval(()=>refresh(true),60000);
+}
+</script>
+</body>
+</html>

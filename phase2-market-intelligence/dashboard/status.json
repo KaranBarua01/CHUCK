@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "recordedAt": "2026-10-09T16:47:05Z",
+  "mode": "verified_snapshot",
+  "headline": "Part 2 · Build 02 completed",
+  "description": "Source approval decisions and a zero-fetch preview passed local tests. Collection and analysis remain disabled.",
+  "milestone": "Market Intelligence Collection",
+  "scope": "Read-only snapshot. No live D1, billing, GitHub, or Cloudflare telemetry is connected.",
+  "metrics": {
+    "sourcesApproved": 0,
+    "researchJobs": 1,
+    "jobsCancelled": 1,
+    "evidenceItems": 0,
+    "documents": 0,
+    "latestTestsPassed": 86,
+    "latestTestsFailed": 0
+  },
+  "systems": [
+    {
+      "id": "mi-api",
+      "name": "Market Intelligence API",
+      "state": "safely_disabled",
+      "description": "Last verified healthy, with new research creation disabled.",
+      "lastVerified": "2026-10-09"
+    },
+    {
+      "id": "collector",
+      "name": "Collector",
+      "state": "inactive",
+      "description": "No requests, schedules, or active feed collection.",
+      "lastVerified": "2026-10-09"
+    },
+    {
+      "id": "analyst",
+      "name": "Analyst",
+      "state": "inactive",
+      "description": "No inference route or paid analysis enabled.",
+      "lastVerified": "2026-10-09"
+    },
+    {
+      "id": "d1",
+      "name": "Phase 2 database",
+      "state": "verified_snapshot",
+      "description": "One cancelled synthetic job; zero stored documents or evidence at inspection.",
+      "lastVerified": "2026-10-09"
+    }
+  ],
+  "safety": {
+    "newResearch": "off",
+    "crawling": "off",
+    "aiInference": "off",
+    "liveMetrics": "not_connected",
+    "monthlySpend": "not_connected",
+    "budgetTarget": "$5/month target — not a guaranteed account cap"
+  },
+  "events": [
+    {
+      "id": "build02",
+      "type": "build",
+      "date": "2026-10-09",
+      "title": "Build 02 — source review decisions",
+      "detail": "86/86 tests and all three Worker dry-runs passed. Approve, reject, revoke, and preview work in source-only tests.",
+      "status": "passed",
+      "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/37961580233"
+    },
+    {
+      "id": "build01",
+      "type": "build",
+      "date": "2026-10-09",
+      "title": "Build 01 — source approval records",
+      "detail": "77/77 tests passed. Pending source reviews, policy storage proposal, and zero-fetch previews created.",
+      "status": "passed",
+      "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/37950985357"
+    },
+    {
+      "id": "part1",
+      "type": "release",
+      "date": "2026-10-09",
+      "title": "Part 1 foundation frozen",
+      "detail": "68/68 tests passed. The frozen single-operator foundation was protected from Part 2 changes.",
+      "status": "passed",
+      "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/37943397327"
+    },
+    {
+      "id": "d1-check",
+      "type": "database",
+      "date": "2026-10-09",
+      "title": "D1 manual inspection verified",
+      "detail": "Operator confirmed one cancelled synthetic job, two audit events, and zero evidence or observations.",
+      "status": "verified",
+      "url": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence/phase2-market-intelligence/docs/D1_READONLY_INSPECTION.md"
+    },
+    {
+      "id": "rollback",
+      "type": "security",
+      "date": "2026-10-09",
+      "title": "Temporary acceptance window closed",
+      "detail": "GitHub verified safe API rollback and final health. The operator confirmed acceptance.active=false.",
+      "status": "passed",
+      "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/37919353760"
+    }
+  ]
+}

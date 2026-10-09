@@ -136,3 +136,30 @@ completed successfully at source commit
 **86/86 tests passed** (0 failed, 0 skipped) and all three Cloudflare
 Worker dry-runs passed. The frozen Part 1 and `main` baselines are unchanged.
 There was no Cloudflare deployment or live migration.
+
+
+## Side project — Chuck Control Room (Dashboard v0.1, source only)
+
+**What we want:** A very basic website that shows what is happening to
+the Chuck Market Intelligence build in a simple dashboard.
+
+**How it works now:** The dashboard displays the most recently verified
+milestones, the synthetic job/database snapshot, source status, and
+Workers' expected safety state. Users can filter activity and follow
+GitHub evidence links. The static page has no authentication secret
+and changes nothing in Cloudflare.
+
+**The problem:** A browser cannot simply read private D1 or GitHub data.
+The existing Phase 2 API also has operator-only endpoints and should
+not expose its secret to a webpage.
+
+**Our solution:** Begin with a self-contained, read-only HTML page and a
+\`status.json\` snapshot. Later we can put it behind authenticated hosting
+and connect a new read-only server-side monitoring endpoint. Until that
+is built, all counts are clearly marked **snapshot, not live**.
+
+**Do we need a deployment now?** No. Download the HTML file and open it
+locally to preview. Public hosting and live integrations remain separate
+security decisions. Details: docs/CONTROL_ROOM_DASHBOARD.md.
+
+**CI status:** pending; new tests must pass before calling the website ready.
