@@ -136,3 +136,5 @@ jobs:
           echo "Phase 2 API health pass. User should verify acceptance-status false with their rotated private token."
 
 # Operator approved supervised one-shot synthetic test; start only after preflight.
+
+# 2026-10-09 user-confirmed second guarded synthetic test window
