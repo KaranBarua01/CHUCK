@@ -196,3 +196,34 @@ completed successfully. **102/102 source tests passed**, 0 failed/skipped,
 plus **three successful Wrangler dry-runs**. Tested code commit
 `1899c8c667d01a99dda977fef045dafb28fae8ab`.
 No Worker deploy, real source fetch, AI inference or remote D1 migration.
+
+
+## Build 04 — Safe collection preflight and simulated transport (v0.2.0-dev.5)
+
+**What it should do:** Before contacting an approved RSS feed, Chuck
+must confirm the reviewed URL, public network destination, publisher
+rights, daily request allowance, rate limit, and safe response size.
+It must stop on errors or unexpected redirects.
+
+**How it works right now:** This build uses *fictional data only*. It
+classifies fake DNS IP addresses, checks review eligibility and a mock
+usage ledger, then processes mock response chunks with a 64 KiB and
+simulated 4-second limit. It does not make requests. The Collector
+Worker still returns 404.
+
+**Main problem:** A fake DNS/IP check cannot prevent real DNS rebinding
+or prove Cloudflare will connect to a checked public address. In-memory
+usage numbers do not enforce Cloudflare budget limits.
+
+**Our solution:** Keep the adapter permanently non-executable in this
+build. Later, use a reviewed outbound-network/egress design, real
+atomic quota storage, actual streaming cancellation, and publisher
+permissions before any live trial.
+
+**Build 04 reference:** \`docs/PART2_OFFLINE_COLLECTION_GATE.md\`.
+
+**Completion estimate:** Part 2 is **30%** entering this build; a
+passing CI run can justify a revised **~38% estimate**. This estimate
+does not mean 38% of real production crawling works.
+
+**CI status:** awaiting GitHub test and three no-deploy Wrangler dry-runs.
