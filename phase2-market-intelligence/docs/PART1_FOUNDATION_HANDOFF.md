@@ -1,9 +1,12 @@
-# Chuck Phase 2 — Part 1 Foundation Handoff (scope-review draft)
+# Chuck Phase 2 — Part 1 Foundation Handoff (scoped freeze)
 
 **Prepared:** 2026-10-09.
 **Branch:** `phase2/market-intelligence` in `KaranBarua01/CHUCK`.
-**Proposed status:** **single-operator foundation acceptance passed**;
-Part 1 not formally frozen or signed off for production multiuser use.
+**Accepted status:** **FROZEN — the single-operator, non-executing Part 1
+foundation acceptance scope is complete (100% of this explicitly bounded
+scope).** This does **not** sign off production multiuser use or live
+Market Intelligence collection. Original wider Part 1 requirements
+are deferred, not silently passed.
 
 ## What is working
 
@@ -17,7 +20,7 @@ Part 1 not formally frozen or signed off for production multiuser use.
 | Rollback | Guarded GitHub Actions run `37919353760` | Success, disabled configuration restored |
 | Private shutdown check | User-run `GET /v1/system/acceptance-status` | `active=false`, `expiresAt=null` |
 | Manual D1 inspection | User-supplied screenshot of one SELECT | Passed; one cancelled job, zero evidence/docs/observations |
-| CI | Run `37922700307` | 51/51 tests; three Worker dry-runs passed |
+| CI | Run `37942797247` | 65/65 tests; three Worker dry-runs passed; no deployment |
 | Source governance | Registry drafts, policy/review requirements, taxonomy, nonexecutable search plans, provenance validators | Source-only; no approved live source |
 | Collector & analyst | `chph2-mi-collector`, `chph2-mi-analyst` | Inert; no scheduled crawling or AI |
 
@@ -86,11 +89,16 @@ of inspection, not a tamper-evident history or full table-constraint proof.
    Cloudflare D1 Console screenshot passed the SELECT, but the GitHub
    remote-tooling failure remains unresolved.
 
-## Proposed handoff decision
+## Final handoff decision
 
-The **single-operator Part 1 foundation** is suitable to *freeze as a
-non-executing research-planning baseline* and use as the basis for
-Part 2 source approval and collector design **only after operator review**.
+The operator approved completing the remaining Part 1 foundation
+verification. CI passed 65/65 tests; local database edge-case,
+ownership, quota, activation and workflow retirement checks passed.
+**The single-operator Part 1 foundation is now frozen as the
+non-executing research-planning baseline** at source commit
+`a600b4139addc4733130c6d3dac5f6349973944b`.
+This is a *scope-limited technical acceptance*, not a certification of
+the unavailable original 873-line Part 1 specification.
 Do not enable research creation, crawling, Queues, Cron, Workers AI, or
 a public LYNX user workflow without dedicated new acceptance.
 
@@ -104,7 +112,17 @@ gates are reviewed.
 - [v0.1.7 supervised live-job workflow](https://github.com/KaranBarua01/CHUCK/actions/runs/37919353760)
 - [v0.1.7 live-job acceptance record](RELEASE-0.1.7-LIVE-JOB-ACCEPTANCE.md)
 - [Manual D1 inspection and historic remote-tooling issue](D1_READONLY_INSPECTION.md)
-- [51/51 source tests and non-deployment dry-runs](https://github.com/KaranBarua01/CHUCK/actions/runs/37922700307)
+- [65/65 source tests and three dry-runs](https://github.com/KaranBarua01/CHUCK/actions/runs/37942797247)
+- [Final verification and deferred gates](PART1_FINAL_VERIFICATION.md)
+- [Machine-readable scoped freeze manifest](../config/part1-foundation-freeze.v1.json)
 - [Part 1 acceptance gates](PART1_ACCEPTANCE_GATES.md)
 
-**Handoff prepared; formal freeze/signoff not yet recorded.**
+**Scoped foundation freeze recorded 2026-10-09; follow-on
+Part 2 design still requires separate permission for each external
+data source and any new Cloudflare deployment.**
+
+**Source/deployed distinction:** the improved `shared/budget.js`
+operation-name check was added *after* the final disabled Cloudflare
+API v0.1.7 deployment. It is source-only and must be promoted
+through a new guarded release if later needed; current production
+research creation remains disabled.

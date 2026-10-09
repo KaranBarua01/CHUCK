@@ -1,6 +1,9 @@
 # Chuck Phase 2 — Independent Market Intelligence
 
-**Status:** API v0.1.7 deployed in disabled acceptance-safe mode. v0.1.5 authenticated D1 check passed using the rotated secret. Collector and Analyst remain inactive; no live collection or LLM.
+**Status:** Part 1 bounded single-operator, non-executing foundation
+**FROZEN** (scope-specific 100% acceptance). Cloudflare API v0.1.7 remains
+deployed with research creation disabled. Collector and Analyst remain
+inactive; no crawling, inference or LYNX multiuser access is enabled.
 
 This directory is the only development area for Phase 2 on branch `phase2/market-intelligence`.
 It has **no imports, database dependencies, deploy jobs, or runtime bindings to the frozen Phase 1 Workers**.
@@ -98,8 +101,8 @@ rollback status and remaining scope.
 The supervised GitHub run https://github.com/KaranBarua01/CHUCK/actions/runs/37919353760 finished successfully and restored the
 disabled `chph2-mi-api` configuration. Final Worker version:
 `a06ca485-8d6b-4625-ac58-33038b6db2a3`. The operator's single synthetic D1 job test passed before
-rollback. An authenticated private-status check and independent D1 row
-inspection have not been separately performed after restoration.
+rollback. An authenticated private-status check and manual independent D1 Console
+inspection both passed after restoration.
 No crawler or AI inference was enabled.
 
 ## Phase 2 Part 1 foundation — manual D1 check passed
@@ -112,6 +115,22 @@ confirmed the seven-minute acceptance window closed. See
 `docs/D1_READONLY_INSPECTION.md` and
 `docs/PART1_FOUNDATION_HANDOFF.md`.
 
-**Important:** Phase 2 Part 1's single-operator foundation is ready for
-a scope/freeze review, not for active external crawling, automated market
-theses, or LYNX multiuser access. Those remain disabled.
+**Important:** Phase 2 Part 1's single-operator foundation has been frozen
+with explicit deferrals. This does not approve external crawling, automated
+market theses, or LYNX multiuser access. All remain disabled.
+
+## 2026-10-09 scoped Part 1 source freeze
+
+- **65/65 tests passed** and all three Worker dry-runs passed
+  ([GitHub Actions run 37942797247](https://github.com/KaranBarua01/CHUCK/actions/runs/37942797247)).
+- One-shot acceptance and failed remote D1 audit workflows have been
+  explicitly retired, avoiding accidental reactivation by a commit trigger.
+- The shared `reserveDaily` helper now rejects non-string operations
+  in source; the fix is **not deployed** and requires reviewed promotion
+  before future active research creation.
+- Frozen tested source: `a600b4139addc4733130c6d3dac5f6349973944b`.
+- Read `docs/PART1_FINAL_VERIFICATION.md`,
+  `docs/PART1_FOUNDATION_HANDOFF.md` and
+  `config/part1-foundation-freeze.v1.json` before planning Part 2.
+- **100% refers only to the bounded Part 1 foundation, not the
+  Market Intelligence system or original unavailable wider requirements.**

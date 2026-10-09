@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "foundation": "CHMI Part 1 - Single-Operator Research Planning",
   "milestone": "Part 1 Foundation",
-  "freezeState": "candidate_pending_ci",
+  "freezeState": "frozen_scoped_single_operator",
   "lastDeployedApi": "0.1.7",
   "lastDeployedApiCloudflareVersion": "a06ca485-8d6b-4625-ac58-33038b6db2a3",
   "dedicatedDatabase": "chph2-mi-db",
@@ -37,8 +37,26 @@
     "liveJobGitHubRun": 37919353760,
     "manualD1Acceptance": "User provided Cloudflare D1 Console screenshot, 2026-10-09",
     "priorSourceTestsRun": 37923459944,
-    "priorSourceTestsPassed": 51
+    "priorSourceTestsPassed": 51,
+    "sourceHardeningTestsRun": 37942797247,
+    "sourceHardeningTestsPassed": 65,
+    "sourceHardeningTestsFailed": 0,
+    "sourceHardeningDryRuns": [
+      "chph2-mi-api",
+      "chph2-mi-collector",
+      "chph2-mi-analyst"
+    ],
+    "retiredActions": [
+      "phase2-acceptance-window.yml",
+      "phase2-d1-readonly-audit.yml"
+    ]
   },
   "costPolicy": "Existing Cloudflare spending target (~$5) is not a verified hard account limit; keep fetching and inference disabled.",
-  "note": "Part 1 scoped foundation freeze is not general-purpose Market Intelligence launch approval."
+  "note": "Part 1 scoped foundation freeze is not general-purpose Market Intelligence launch approval.",
+  "acceptanceScope": "100% of explicitly bounded, non-executing Part 1 single-operator foundation acceptance only; broader original Part 1 requirements beyond this scope are deferred, not claimed complete",
+  "reviewDecision": "User approved finishing and freezing the tested single-operator Part 1 foundation; final CI must pass before reporting closure",
+  "acceptedOn": "2026-10-09",
+  "testedSourceCommit": "a600b4139addc4733130c6d3dac5f6349973944b",
+  "sourceVsProduction": "The budget operation type guard and extended tests are SOURCE-ONLY. Deployed API stays at previously verified disabled Worker v0.1.7 and has not been redeployed for this freeze.",
+  "nextReleaseRequires": "Separate scoped review and new production readiness tests, especially real D1 concurrency, trusted source approvals and enforced external request/inference spending stops."
 }

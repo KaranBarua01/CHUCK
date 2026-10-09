@@ -1,6 +1,10 @@
 # Phase 2 Part 1 progress (foundation)
 
-This is an implementation estimate, not a claim that Part 1 has passed its release gate.
+**Status (2026-10-09): 100% of the agreed, bounded single-operator
+non-executing Part 1 foundation acceptance scope is complete and
+frozen.** The broader original Part 1 requirements are not all
+implemented. This is NOT permission to turn on collection, AI or
+LYNX multiuser access.
 The authoritative checklist is the reconstructed working specification of 12 codes
 CHMI-P1-001 through CHMI-P1-012. Its original 873-line TXT was not available.
 
@@ -9,25 +13,29 @@ CHMI-P1-001 through CHMI-P1-012. Its original 873-line TXT was not available.
 | Task | Focus | State | Remaining acceptance work |
 | --- | --- | --- | --- |
 | CHMI-P1-001 | Mission and scope | Versioned scope and request contract prepared | Human acceptance and additional case coverage |
-| CHMI-P1-002 | Isolate Phase 1 | Mostly complete | Production regression / baseline release evidence |
+| CHMI-P1-002 | Isolate Phase 1 | Passed for isolated Part 1 source and Worker/D1 boundary; unchanged main baseline SHA verified | Future deployments require fresh isolation review |
 | CHMI-P1-003 | Roles and API contracts | Single-operator ownership security deployed as v0.1.5 | Signed LYNX requester identity and real role issuance not yet active |
 | CHMI-P1-004 | Jobs and review workflow | One live synthetic planned/cancelled job and duplicate/limit checks passed on Phase 2 D1 | Reviewer workflow and full concurrency/integrity matrix |
 | CHMI-P1-005 | Source registry policy | Draft policy implemented | Publisher-specific live approvals, D1 approval storage and collector wiring |
 | CHMI-P1-006 | Search playbook | Preview implemented | Engine-specific operators, approved-source targeting, collection gating |
 | CHMI-P1-007 | Market and signal taxonomy | First version implemented | Industry aliases, long-tail cases and LLM persistence |
 | CHMI-P1-008 | Evidence and provenance | Claim-level staging, source metadata and coverage safeguards added in v0.1.6 | Trusted source hydration, rights persistence and capture lifecycle still pending |
-| CHMI-P1-009 | D1 migrations | Live authenticated 8/8 readiness and one write/cancel lifecycle passed; independent manual D1 table/row inspection passed | Full schema constraint tests remain |
+| CHMI-P1-009 | D1 migrations | Live 8/8 readiness and manual D1 rows passed; local FK/check/unique suite passed | Full live production D1 constraint and concurrency qualification deferred |
 | CHMI-P1-010 | Authorization and audits | Operator confirmed live audit read, one planned plus one cancellation event, and safe retry | Signed multiuser role issuance, tamper evidence and independent D1 audit inspection |
-| CHMI-P1-011 | Quotas and stop controls | Partial | Fetch/model reservation paths and usage-based gates |
-| CHMI-P1-012 | Release gate and handoff | 51/51 source tests, live synthetic job, disabled rollback, private acceptance-status and manual D1 accounting passed | Foundation handoff review and decision on deferred gates |
+| CHMI-P1-011 | Quotas and stop controls | Part 1 single-job quota, expiry and fail-closed budget-name validation tested | Fetch/model dollar/usage enforcement deferred; operations remain disabled |
+| CHMI-P1-012 | Release gate and handoff | 65/65 tests, three dry-runs and scoped Part 1 freeze recorded; live acceptance/rollback/D1 inspection passed | Future production multiuser/collector/reviewer readiness remains separately gated |
 
 ## Scoring
 
-Approximate Part 1 completeness: **94%** after operator-confirmed synthetic Phase 2 D1 job creation, idempotency, quota, cancellation and audit, in addition to API/source readiness. This remains an engineering estimate,
-not simply the number of created files or whether a Worker exists.
-Phase 2 as a whole should not be described as 94% complete: Part 1 is only
+**Completion of explicitly accepted Part 1 foundation scope: 100%.**
+The earlier 94% was an engineering estimate of a wider set of Part 1
+aspirations. Additional broader-scope production identity, full
+live D1 concurrency and future external processing controls remain
+open and have been deferred explicitly; they are **not** counted as
+implemented or as hidden acceptance passes.
+Phase 2 as a whole should not be described as 100% complete: Part 1 is only
 approximately 30% of the full three-part program. Rough total completion by
-original scope weighting is **~28%**, with Parts 2 and 3 not yet implemented.
+original scope weighting is **~28–30%**, with Parts 2 and 3 not yet implemented.
 
 ## Gates that remain closed
 
@@ -153,3 +161,25 @@ Scope and LYNX server-side API contract are versioned in JSON/docs. Source-only 
 - **PASS — manual operator-provided D1 Console SELECT screenshot**.
   The earlier automated Wrangler run remains a failed tooling attempt, not a D1 result failure.
 - See `docs/D1_READONLY_INSPECTION.md` and `docs/PART1_FOUNDATION_HANDOFF.md`.
+
+## 2026-10-09 final 65-test source freeze (most recent authoritative status)
+
+- **65/65 source tests passed** and Wrangler dry-runs for API, Collector
+  and Analyst passed at commit `a600b4139addc4733130c6d3dac5f6349973944b`.
+- Added comprehensive local FK, CHECK and unique constraint coverage,
+  serialized concurrent job/cancellation regression checks, identity
+  isolation, bad-body and quota negative tests.
+- Corrected an actual non-string budget operation validation gap in
+  Phase 2 source only; **this is not yet deployed**. The public API
+  v0.1.7 remains disabled.
+- Retired previous acceptance and failed remote D1 audit workflows
+  through hard `false &&` job guards; neither can reopen a window
+  through its historical one-shot commit trigger.
+- Checked root Git tree: Phase 1 Workers, Phase 1 workflows, and
+  the `main` baseline commit are unchanged.
+- **Freeze accepted** for the narrowly scoped single-operator,
+  non-executing foundation only. Future signed LYNX identity,
+  source permissions, live D1 stress tests, crawling and paid
+  inference are separate release gates, not declared done.
+- Full test matrix: `docs/PART1_FINAL_VERIFICATION.md`.
+  Machine freeze record: `config/part1-foundation-freeze.v1.json`.
