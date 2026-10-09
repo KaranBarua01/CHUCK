@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "foundation": "CHMI Part 1 - Single-Operator Research Planning",
+  "milestone": "Part 1 Foundation",
+  "freezeState": "candidate_pending_ci",
+  "lastDeployedApi": "0.1.7",
+  "lastDeployedApiCloudflareVersion": "a06ca485-8d6b-4625-ac58-33038b6db2a3",
+  "dedicatedDatabase": "chph2-mi-db",
+  "dedicatedDatabaseId": "0dd4c6e7-98e7-4427-96b4-6e50ccc66618",
+  "phase1BaselineMainSha": "731c58ead1fab8bb9c917a654669186450ea1e92",
+  "acceptedCapabilities": [
+    "one authenticated administrative principal with owned job reads and cancellation",
+    "one synthetic research job planned, cancelled, idempotency/409/429 checks",
+    "restored acceptance.active=false and seven-minute expiry",
+    "read-only Cloudflare D1 Console observed 1 cancelled job and 2 audit records",
+    "evidence attribution schema and pure validation",
+    "source governance, query preview and industry-signal taxonomy",
+    "dedicated Phase 2-only three-worker and D1 binding isolation"
+  ],
+  "activationDefaults": {
+    "newResearchJobs": false,
+    "remoteFetching": false,
+    "aiInference": false,
+    "publicThesisPublication": false,
+    "multiUserLynx": false
+  },
+  "deferredForNextExplicitlyApprovedReleases": [
+    "signed LYNX identity and multi-user role issuance",
+    "independent reviewer, tamper-evident auditing and retention",
+    "publisher licensing/terms/robots approval persisted per source",
+    "safe network fetch, redirect/DNS/SSRF defenses and crawler budgets",
+    "real-world Cloudflare D1 concurrent load and constraint validation",
+    "Workers AI model cost benchmark and dollar-denominated budget stop",
+    "full automated remote Wrangler D1 audit (manual Console SELECT passed)"
+  ],
+  "evidence": {
+    "liveJobGitHubRun": 37919353760,
+    "manualD1Acceptance": "User provided Cloudflare D1 Console screenshot, 2026-10-09",
+    "priorSourceTestsRun": 37923459944,
+    "priorSourceTestsPassed": 51
+  },
+  "costPolicy": "Existing Cloudflare spending target (~$5) is not a verified hard account limit; keep fetching and inference disabled.",
+  "note": "Part 1 scoped foundation freeze is not general-purpose Market Intelligence launch approval."
+}

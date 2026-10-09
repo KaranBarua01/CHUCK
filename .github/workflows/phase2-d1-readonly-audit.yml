@@ -1,3 +1,4 @@
+# Retired after Part 1 acceptance: fail-closed until an explicit new reviewed release.
 name: Phase 2 D1 - Read Only Acceptance Audit
 
 on:
@@ -17,6 +18,7 @@ concurrency:
 jobs:
   live-d1-readonly:
     if: >-
+      false &&
       github.ref == 'refs/heads/phase2/market-intelligence' &&
       github.event.head_commit.message == 'verify(phase2-d1): scoped read-only acceptance audit'
     runs-on: ubuntu-latest

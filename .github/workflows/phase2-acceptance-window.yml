@@ -1,3 +1,4 @@
+# Retired after Part 1 acceptance: fail-closed until an explicit new reviewed release.
 name: Phase 2 - One-Synthetic-Job Acceptance Window
 
 on:
@@ -17,6 +18,7 @@ concurrency:
 jobs:
   acceptance-window:
     if: >-
+      false &&
       github.ref == 'refs/heads/phase2/market-intelligence' &&
       github.event.head_commit.message == 'test(phase2-api): open one-shot acceptance window'
     name: Guarded seven-minute Phase 2 API window
