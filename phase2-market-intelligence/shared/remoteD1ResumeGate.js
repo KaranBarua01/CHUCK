@@ -51,3 +51,18 @@ export function assertMigratedEmptyRemoteProbe(schemaPayload,countsPayload){
     canRunResumeOnly:true,
   });
 }
+
+/**
+ * Require a successful READ-ONLY query through the running Worker D1 binding
+ * before permitting the separate fictional test driver to seed any records.
+ * This cannot be satisfied by a healthy HTTP listener with a dead proxy.
+ */
+export function assertReadOnlyWorkerD1Ready(snapshot){
+  const counters=['global','source','reservations','clocks'];
+  if(!snapshot || typeof snapshot!=='object' || Array.isArray(snapshot) ||
+     snapshot.mode!=='offline_d1_worker_fixture' ||
+     Object.keys(snapshot).length!==counters.length+1 ||
+     counters.some(k=>!Object.hasOwn(snapshot,k) || snapshot[k]!==0))
+    blocked('worker_d1_binding_not_ready_or_already_used');
+  return Object.freeze({workerD1ReadVerified:true,emptyBeforeProof:true});
+}

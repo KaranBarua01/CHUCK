@@ -212,3 +212,39 @@ test D1 after acceptance, and verify the resource is removed.
 
 **Status:** Source-only resume proof pending acceptance; actual
 remote D1 concurrency and cleanup still pending.
+
+## Build 06B.3D read-only Worker binding gate and preview triage
+
+Before the fictional source seeding begins, the resume-only script now
+requires /fixture/status to execute four read-only D1 SELECTs through
+the actual Worker binding and report four exact numeric zero counters.
+A healthy /fixture/health HTTP listener alone is insufficient.
+Any non-200, missing field, nonzero counter or malformed JSON aborts
+BEFORE synthetic writes. All original remote D1 migrations are preserved.
+
+The operator-only script classifies local Wrangler logs into fixed
+safe messages without printing credential-bearing raw output:
+
+- CLOUDFLARE_ACCESS_CHALLENGE: review Access authentication on the
+  workers.dev / preview hostname, without disabling account protections.
+- INVALID_WORKERS_PREVIEW_CONFIGURATION (e.g. code 1031): review account
+  preview initialization and use sanitized error/Ray IDs for support.
+- WRANGLER_AUTHENTICATION_ERROR: check Wrangler OAuth/account selection.
+- REMOTE_PROXY_SESSION_UNAVAILABLE: inspect account workers.dev and
+  preview setup; gather safely redacted Wrangler debug details.
+
+Cloudflare workers-sdk issues 10773 and 16010 describe different
+underlying failures with a similar outer preview-session error.
+Neither diagnosis has been confirmed for THIS account. Do not change
+workers.dev or Access settings blindly, and do not substitute --local
+or the full migration runner to bypass the failure.
+
+When the account preview issue is corrected, run ONLY the guarded
+resume script from the original authenticated machine and selected
+test account. The remote concurrency proof remains operator-run, not CI.
+Remote test unverified: Part 2 62%, overall Phase 2 approximately 54%.
+
+References:
+- https://github.com/cloudflare/workers-sdk/issues/10773
+- https://github.com/cloudflare/workers-sdk/issues/16010
+- https://developers.cloudflare.com/workers/local-development/

@@ -89,8 +89,24 @@ for attempt in $(seq 1 50); do
 done
 if [ "$ready" -ne 1 ]; then
   echo 'STOP: preview-backed local Worker could not start. NO test records were seeded.' >&2
-  tail -n 50 "$scratch/worker.log" >&2
+  node scripts/remote-preview-diagnose.mjs "$scratch/worker.log" >&2 || true
   echo 'Do not rerun the original migration script; this resume script preserves them.' >&2
+  exit 1
+fi
+
+# /fixture/health does NOT query D1. Require read-only SQL through the actual
+# Worker binding before ANY synthetic insert/reservation attempt.
+if ! curl --silent --fail --max-time 15 \
+  http://127.0.0.1:8789/fixture/status > "$scratch/worker-d1-status.json"
+then
+  echo 'STOP: Worker D1 binding did not answer a read-only status query. NO test records were seeded.' >&2
+  node scripts/remote-preview-diagnose.mjs "$scratch/worker.log" >&2 || true
+  exit 1
+fi
+if ! node scripts/verify-remote-d1-worker.mjs "$scratch/worker-d1-status.json"
+then
+  echo 'STOP: Worker D1 status invalid/nonempty. NO test records were seeded.' >&2
+  node scripts/remote-preview-diagnose.mjs "$scratch/worker.log" >&2 || true
   exit 1
 fi
 
