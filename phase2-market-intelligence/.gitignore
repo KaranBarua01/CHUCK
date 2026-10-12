@@ -9,3 +9,8 @@ tests/fixtures/wrangler.remote-d1-generated.jsonc
 # Private operator vocabulary; never commit research history.
 *.term-memory.json
 chuck-term-memory.json
+
+# Local-only, operator-approved public search budget and temporary locks.
+chuck-gdelt-budget.json
+chuck-gdelt-budget.json.lock/
+*.gdelt-discovery.json
