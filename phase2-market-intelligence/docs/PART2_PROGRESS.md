@@ -40,7 +40,8 @@ of live production capability.
 | 06B.3C | Run six-statement quota transaction through isolated local Worker's D1 binding; concurrent loopback requests | Passed source-only, 193 tests and local batch proof |
 | 06B.3D (prep) | Guarded one-off nonproduction remote D1 test procedure; local Worker with remote binding | Source-only candidate; remote test NOT RUN |
 | 06B.3D (proof) | Run and clean one verified nonproduction remote D1, then record actual results | Pending Cloudflare account execution |
-| 06B.3E | Human robots/rights review, safe Cloudflare egress and publisher pilot | Not started |
+| 06B.3E-A | Bounded offline response to XML validation, RSS metadata and D1 insert plan | CI pending; no live action |
+| 06B.3E-B | Real publisher/robots rights, reviewed XML parser and secure egress | Pending independent review |
 | 07 | Live monitoring, acceptance, freeze | Not started |
 
 ## Hard boundary
@@ -172,3 +173,8 @@ See docs/PART2_REMOTE_D1_NONPROD_RUNBOOK.md. The Federal Reserve feed remains pe
 ### Build 06B.3D preparation accepted, remote proof still blocked
 
 [GitHub Actions run 38243959184](https://github.com/KaranBarua01/CHUCK/actions/runs/38243959184) passed **202/202 source tests**, the local Worker+D1 race test, local D1 migrations, and three Worker dry-runs. No deployed Worker, remote D1 create, remote migration, remote concurrency test or database deletion occurred. The Cloudflare account is not connected to this chat's available tools. Operator-only instructions are in docs/PART2_REMOTE_D1_NONPROD_RUNBOOK.md. **Progress unchanged: Part 2 62%, overall Phase 2 ~54%.**
+
+
+### Build 06B.3E-A — Integrated offline ingestion (candidate)
+
+One fictional supplied RSS response now passes through the bounded response reader, stricter XML structural check, offline metadata extractor and D1-compatible SQL planner. Only isolated SQLite tests execute the plan. The Federal Reserve source cannot enter the fixture path. No remote D1, publisher request or Worker deployment occurred. See docs/PART2_BOUNDED_OFFLINE_RSS_PIPELINE.md. Progress remains **Part 2 62%, overall ~54%** until actual remote and publisher-access milestones complete.

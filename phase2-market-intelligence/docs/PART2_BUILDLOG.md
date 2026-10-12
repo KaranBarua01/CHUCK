@@ -464,3 +464,14 @@ race proof, and API/Collector/Analyst dry-runs. Validated commit:
 431a7fd3d5090fd68777480ac470a59ec6eb7852.
 Actual remote D1 remains uncreated and untested; no Cloudflare
 deployment or publisher request. Part 2 remains **62%**.
+
+
+## Build 06B.3E-A — Integrated offline RSS ingestion (v0.2.0-dev.14)
+
+**Goal:** Connect bounded response, safe XML processing and source-attributed document ingestion before a real publisher request.
+
+**Now:** An offline-only structural validator and pipeline combine existing response, metadata and SQL planning helpers; only disabled fictional example.org sources can pass. No network, D1 binding or production Worker route is used.
+
+**Remaining problems:** XML validation is a limited subset rather than a reviewed production parser. No authentic publisher feed or robots policy has been inspected, and remote D1 test is blocked by lack of a connected Cloudflare account.
+
+**Progress:** Part 2 held at 62%, overall ~54%. CI pending. Guide: docs/PART2_BOUNDED_OFFLINE_RSS_PIPELINE.md.

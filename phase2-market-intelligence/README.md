@@ -330,3 +330,7 @@ Scripts validate Cloudflare account ID, exact new database name/UUID and fresh s
 Current estimate remains Part 2 **62%**, overall Phase 2 **~54%** until a remote test is actually completed. See docs/PART2_REMOTE_D1_NONPROD_RUNBOOK.md.
 
 **Build 06B.3D source validation:** [GitHub Actions run 38243959184](https://github.com/KaranBarua01/CHUCK/actions/runs/38243959184) — 202/202 tests passed, three Worker dry-runs, and the local Worker D1 proof. **This is not remote Cloudflare D1 acceptance.** Actual remote provisioning, testing and deletion are pending. Part 2 remains 62%.
+
+## Part 2 Build 06B.3E-A — Integrated offline RSS safety
+
+A fictional bounded RSS response can be checked for malicious XML structure, transformed into unverified metadata and turned into parameterized D1 insert statements, without live HTTP or D1 writes. SQLite tests verify idempotency. These are not production parser or real-source permissions. Remote D1 testing is still unexecuted, so the engineering estimate remains **Part 2 62%**. See docs/PART2_BOUNDED_OFFLINE_RSS_PIPELINE.md.
