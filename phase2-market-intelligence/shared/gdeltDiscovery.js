@@ -9,7 +9,7 @@ export const GDELT_DOC_ENDPOINT='https://api.gdeltproject.org/api/v2/doc/doc';
 export const GDELT_DISCOVERY_CAPS=Object.freeze({
  maxApiRequests:1,maxReturnedCards:8,maxProviderResponseBytes:98304,
  maxProviderArticles:40,maxSources:10,maxLookbackDays:90,
- maxTimeoutMs:8000,maxLocalRequestsPerUtcDay:2,
+ maxTimeoutMs:15000,maxLocalRequestsPerUtcDay:2,
 });
 const CLOCK=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 const SEARCH=/^[\p{L}\p{N}][\p{L}\p{N} &'.,/-]{1,118}$/u;

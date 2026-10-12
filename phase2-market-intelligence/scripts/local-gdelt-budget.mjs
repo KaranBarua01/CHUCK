@@ -55,3 +55,27 @@ export function reserveOnePublicSearch(path=LOCAL_GDELT_BUDGET_FILE,{nowUtc}={})
   rmdirSync(lock);
  }
 }
+
+
+/** Read-only local status. Never creates, changes or reserves a request. */
+export function inspectLocalPublicSearchBudget(
+ path=LOCAL_GDELT_BUDGET_FILE,{nowUtc}={}
+){
+ if(typeof path!=='string'||path.length>1024||
+  basename(path)!==LOCAL_GDELT_BUDGET_FILE)
+  throw new TypeError('Use the dedicated provider budget filename');
+ if(typeof nowUtc!=='string'||
+  !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(nowUtc)||
+  !Number.isFinite(Date.parse(nowUtc)))
+  throw new TypeError('Explicit UTC clock required for local budget inspection');
+ const prior=readLedger(path);
+ const day=nowUtc.slice(0,10);
+ const used=prior?.dayUtc===day?prior.used:0;
+ return Object.freeze({
+  ledgerPresent:prior!==null,lastLedgerDay:prior?.dayUtc??null,
+  lastLedgerUsed:prior?.used??null,dayUtc:day,usedToday:used,
+  remainingToday:GDELT_DISCOVERY_CAPS.maxLocalRequestsPerUtcDay-used,
+  dailyLimit:GDELT_DISCOVERY_CAPS.maxLocalRequestsPerUtcDay,
+  networkRequests:0,localWrites:0,
+ });
+}

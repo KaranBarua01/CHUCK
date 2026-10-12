@@ -4,7 +4,7 @@ import {GDELT_DOC_ENDPOINT,GDELT_DISCOVERY_CAPS} from '../shared/gdeltDiscovery.
 
 export const GDELT_OPERATOR_CONFIRM='I_APPROVE_ONE_GDELT_PUBLIC_SEARCH';
 export async function requestOnePublicGdeltIndex(plan,{
- confirmation,request=fetch,timeoutMs=8000,
+ confirmation,request=fetch,timeoutMs=15000,
 }={}){
  if(confirmation!==GDELT_OPERATOR_CONFIRM)
   throw new TypeError('Live GDELT query requires explicit one-request confirmation');
@@ -32,11 +32,16 @@ export async function requestOnePublicGdeltIndex(plan,{
   headers:{accept:'application/json'},
   signal:AbortSignal.timeout(timeoutMs),
  });
- if(!response||response.status!==200||response.redirected===true)
-  throw new TypeError('Public search API did not return HTTP 200');
+ if(!response||!Number.isInteger(response.status)||response.status!==200||response.redirected===true){
+  const status=Number.isInteger(response?.status)?response.status:null;
+  if(status!==null&&status>=100&&status<=599)
+   throw new TypeError('GDELT API returned HTTP '+status+
+    (status===429?' rate limit':' instead of HTTP 200'));
+  throw new TypeError('GDELT public API did not complete with HTTP 200');
+ }
  const mime=(response.headers.get('content-type')??'').toLowerCase().split(';')[0].trim();
  if(!['application/json','text/json','text/plain'].includes(mime))
-  throw new TypeError('Public search API returned non-JSON content');
+  throw new TypeError('Public search API returned non-JSON content type');
  const declared=response.headers.get('content-length');
  if(declared!==null&&(!/^\d+$/.test(declared)||
    Number(declared)>GDELT_DISCOVERY_CAPS.maxProviderResponseBytes))

@@ -13,7 +13,8 @@ import {reserveOnePublicSearch,LOCAL_GDELT_BUDGET_FILE}
   from './local-gdelt-budget.mjs';
 import {BRIEF_MODE,buildOfflineMarketBrief,renderOfflineMarketBrief}
   from '../shared/offlineMarketBrief.js';
-import {writeFileSync} from 'node:fs';
+import {writeFileSync,lstatSync} from 'node:fs';
+import {explainPublicDiscoveryFailure} from '../shared/discoveryFailure.js';
 
 const usage=[
  'Usage: npm run research:discover --',
@@ -50,6 +51,8 @@ function extras(argv){
  }
  return {rest,...opts};
 }
+let stage='input_validation';
+let quotaReserved=false;
 try{
  if(process.argv.length===3&&process.argv[2]==='--help'){
   process.stdout.write(usage+'\n');
@@ -57,6 +60,7 @@ try{
   const opts=extras(process.argv.slice(2));
   const args=parseDynamicResearchArgs(opts.rest);
   if(args.cardsFile!==null)throw new TypeError('Live discovery cannot fetch a user-supplied cards file');
+  stage='local_memory_read';
   const memory=args.memoryFile===null?emptyTermMemory():readLocalTermMemory(args.memoryFile);
   const approved=approvedMarketTerms(memory,{...args.research,maxTerms:1});
   const focus=opts.focusReviewed?(approved[0]??null):null;
@@ -83,27 +87,41 @@ try{
     throw new TypeError('Use a local *.gdelt-discovery.json output filename');
    // Budget reservation is consumed even on an API timeout or malformed response:
    // avoids retry storms while the provider is unavailable/rate-limited.
+   if(opts.saveCardsFile!==null){
+    stage='local_output_preflight';
+    try{
+     lstatSync(opts.saveCardsFile);
+     throw new TypeError('Selected output file already exists; choose another filename');
+    }catch(error){if(error?.code!=='ENOENT')throw error;}
+   }
+   stage='local_budget_reservation';
    const budget=reserveOnePublicSearch(LOCAL_GDELT_BUDGET_FILE,{
     nowUtc:now.toISOString().slice(0,19)+'Z',
    });
+   quotaReserved=true;
+   stage='provider_request';
    const response=await requestOnePublicGdeltIndex(plan,{
     confirmation:opts.confirmation,
    });
+   stage='provider_response_normalization';
    const result=normalizeGdeltArticleIndex(response.json,plan);
    const brief=buildOfflineMarketBrief({
     version:BRIEF_MODE,origin:'search_discovered',
     asOf:args.asOf,research:args.research,cards:result.cards,
    });
    let learned=0;
+   stage='local_term_memory_write';
    if(args.memoryFile!==null&&result.cards.length){
     const observation=observeMarketTerms(memory,brief);
     saveLocalTermMemory(args.memoryFile,observation.memory);
     learned=observation.newTerms.length;
    }
+   stage='local_output_write';
    if(opts.saveCardsFile!==null)
     writeFileSync(opts.saveCardsFile,JSON.stringify(result.cards,null,2)+'\n',{
      encoding:'utf8',flag:'wx',mode:0o600,
     });
+   stage='report_rendering';
    process.stdout.write(
     '# CHUCK | REAL Public Index Discovery — UNVERIFIED LINKS\n\n'+
     '**Provider:** GDELT DOC 2.0 public article index (not GDELT Cloud)\n\n'+
@@ -122,10 +140,16 @@ try{
   }
  }
 }catch(e){
- console.error('Public index discovery stopped: '+
-  (e instanceof TypeError?e.message:
-    'The public provider request or local file operation failed'));
- console.error('No automated retries. Any reserved daily request remains consumed.');
+ const diagnostic=explainPublicDiscoveryFailure(e,{
+  stage,quotaReserved,
+ });
+ console.error('Public index discovery stopped.');
+ console.error('Failure stage: '+diagnostic.stage);
+ console.error('Failure category: '+diagnostic.category);
+ console.error('Reason: '+diagnostic.detail);
+ console.error(diagnostic.budgetNotice);
+ console.error('Read-only local status: npm run research:status');
+ console.error('No automatic retry was attempted.');
  console.error(usage);
  process.exitCode=1;
 }
