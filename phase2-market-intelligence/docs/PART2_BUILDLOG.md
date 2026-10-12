@@ -474,4 +474,10 @@ deployment or publisher request. Part 2 remains **62%**.
 
 **Remaining problems:** XML validation is a limited subset rather than a reviewed production parser. No authentic publisher feed or robots policy has been inspected, and remote D1 test is blocked by lack of a connected Cloudflare account.
 
-**Progress:** Part 2 held at 62%, overall ~54%. CI pending. Guide: docs/PART2_BOUNDED_OFFLINE_RSS_PIPELINE.md.
+**CI: PASS.** [GitHub Actions run 38249858473](https://github.com/KaranBarua01/CHUCK/actions/runs/38249858473): 213/213 source tests, 0 failures/skips;
+successful Wrangler local D1 migrations and local Worker quota test;
+all three API/Collector/Analyst dry-runs passed.
+Validated commit c67db347a9330973e6a662770fe16d5c50da398e.
+No remote D1, crawling or deployment.
+**Progress:** Part 2 remains 62%, overall ~54%.
+Guide: docs/PART2_BOUNDED_OFFLINE_RSS_PIPELINE.md.

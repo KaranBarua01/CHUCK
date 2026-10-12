@@ -1,6 +1,10 @@
 # Part 2 Build 06B.3E-A — Bounded Offline RSS Integration
 
-**Status:** Source-only candidate, CI pending. No remote Cloudflare actions.
+**Status: SOURCE-ONLY ACCEPTED.** [GitHub Actions run 38249858473](https://github.com/KaranBarua01/CHUCK/actions/runs/38249858473): 213/213 tests
+passed, zero failed/skipped; local D1 migration test and local Worker
+D1 quota proof passed; all three Worker dry-runs succeeded.
+Validated commit: c67db347a9330973e6a662770fe16d5c50da398e.
+No remote Cloudflare actions.
 
 ## Why this matters
 
@@ -55,7 +59,12 @@ Phase 1, and the production D1 binding are unchanged.
 
 ## Acceptance
 
-Source tests, local D1 migrations, local Worker D1 quota concurrency
-and three Worker dry-runs must pass. No deploy or remote SQL may run.
+All acceptance checks passed: **213/213 source tests**, local D1
+migrations, local Worker D1 quota proof and three Worker dry-runs.
+No deployment or remote SQL occurred.
 
 **Progress holds: Part 2 62%; overall Phase 2 ~54%.**
+
+## Accepted offline example
+
+The fictional sample feed had 4 items: 2 records staged, 1 duplicate skipped and 1 off-source URL rejected. An isolated SQLite transaction inserted 2 metadata-only records; replay inserted 0. The synthetic test produced 0 evidence and 0 observations. The new limited XML structure guard refused unsafe nested fields and doctype/entity payloads.

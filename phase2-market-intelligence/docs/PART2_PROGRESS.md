@@ -1,11 +1,12 @@
 # Chuck Phase 2 — Development Completion Tracker
 
 **Updated 2026-10-12. Engineering estimates only.**
-**Latest accepted code:** Build 06B.3C local Worker integration commit
-81da46c36856eea44e3860336f7226a60ce977ba, [GitHub Actions run 38242069807](https://github.com/KaranBarua01/CHUCK/actions/runs/38242069807): **193/193 source tests passed**,
-local Wrangler D1 schema check and Worker batch concurrency proof,
-plus API, Collector and Analyst dry-runs. No live publisher access,
-remote D1 migration, source approval or Worker deployment occurred.
+**Latest accepted source code:** Build 06B.3E-A commit
+c67db347a9330973e6a662770fe16d5c50da398e,
+[GitHub Actions run 38249858473](https://github.com/KaranBarua01/CHUCK/actions/runs/38249858473): **213/213 source tests passed**, local
+D1 schema check, Worker quota proof, and three Worker dry-runs.
+No live publisher access, remote D1 migration, source approval or
+Worker deployment occurred.
 
 ## Percentage tracker
 
@@ -40,7 +41,7 @@ of live production capability.
 | 06B.3C | Run six-statement quota transaction through isolated local Worker's D1 binding; concurrent loopback requests | Passed source-only, 193 tests and local batch proof |
 | 06B.3D (prep) | Guarded one-off nonproduction remote D1 test procedure; local Worker with remote binding | Source-only candidate; remote test NOT RUN |
 | 06B.3D (proof) | Run and clean one verified nonproduction remote D1, then record actual results | Pending Cloudflare account execution |
-| 06B.3E-A | Bounded offline response to XML validation, RSS metadata and D1 insert plan | CI pending; no live action |
+| 06B.3E-A | Bounded offline response, XML structure, RSS metadata, D1 insert planning | Passed source-only, 213 tests |
 | 06B.3E-B | Real publisher/robots rights, reviewed XML parser and secure egress | Pending independent review |
 | 07 | Live monitoring, acceptance, freeze | Not started |
 
@@ -175,6 +176,15 @@ See docs/PART2_REMOTE_D1_NONPROD_RUNBOOK.md. The Federal Reserve feed remains pe
 [GitHub Actions run 38243959184](https://github.com/KaranBarua01/CHUCK/actions/runs/38243959184) passed **202/202 source tests**, the local Worker+D1 race test, local D1 migrations, and three Worker dry-runs. No deployed Worker, remote D1 create, remote migration, remote concurrency test or database deletion occurred. The Cloudflare account is not connected to this chat's available tools. Operator-only instructions are in docs/PART2_REMOTE_D1_NONPROD_RUNBOOK.md. **Progress unchanged: Part 2 62%, overall Phase 2 ~54%.**
 
 
-### Build 06B.3E-A — Integrated offline ingestion (candidate)
+### Build 06B.3E-A — Integrated offline ingestion (accepted source-only)
 
 One fictional supplied RSS response now passes through the bounded response reader, stricter XML structural check, offline metadata extractor and D1-compatible SQL planner. Only isolated SQLite tests execute the plan. The Federal Reserve source cannot enter the fixture path. No remote D1, publisher request or Worker deployment occurred. See docs/PART2_BOUNDED_OFFLINE_RSS_PIPELINE.md. Progress remains **Part 2 62%, overall ~54%** until actual remote and publisher-access milestones complete.
+
+
+**Build 06B.3E-A acceptance:** [GitHub Actions run 38249858473](https://github.com/KaranBarua01/CHUCK/actions/runs/38249858473), 213/213 tests,
+local Worker D1 quota proof, local D1 migrations and all three
+Wrangler dry-runs passed. The new pipeline only accepts fictional
+pending sources; it is not a real publisher feed collector.
+The remote D1 test and real publisher safety/rights review are
+still outstanding. The percentage remains 62% for Part 2,
+~54% overall.
