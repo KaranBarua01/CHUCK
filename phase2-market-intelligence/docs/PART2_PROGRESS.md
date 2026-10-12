@@ -380,3 +380,22 @@ Bing RSS is unversioned and subject to availability and
 provider conditions. This is source-only development;
 live access remains unverified until operator tests.
 Part 2 and total project percentages remain estimates.
+
+
+### Build 07D.2A — Real Bing response received; zero items accepted
+
+Operator ran the Bing News RSS query for Automotive / USA.
+The public RSS feed responded successfully with 9 items,
+and the pipeline accepted 0 and rejected 9.
+No actual source cards or market facts entered the brief.
+The original normalizer produced no per-rejection diagnostics
+and did not retain a raw response, preventing precise
+post-hoc determination of the reason. Existing code was
+discovered to reject known HTTP Bing tracking wrappers
+even when they contain a HTTPS article target. Fix is
+limited strictly to parsing this one Bing wrapper format.
+Additional safe aggregate reject-reason counts and
+synthetic regression coverage have been introduced.
+No source publisher downloads, D1 changes, Worker deploys,
+paid LLM calls, or extra live provider requests took place.
+Completion estimates unchanged; live accepted sources remain 0.

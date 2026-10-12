@@ -183,3 +183,48 @@ This neither spends nor resets the original GDELT ledger.
 Cloudflare Workers, production D1 and paid LLM calls are
 not accessed. Tests use mocked HTTP responses and synthetic
 XML fixtures only; live Bing connectivity is NOT yet verified.
+
+
+## Build 07D.2A — Rejection diagnostics after first real Bing response
+
+Operator's **first live Bing request succeeded** on 2026-10-12 UTC:
+the public RSS index supplied nine items. Chuck accepted zero
+because every item failed existing metadata validation. The
+old command reported only the TOTAL number rejected and
+discarded the original RSS response after parsing, so the
+precise cause of those nine rejections cannot be reconstructed
+from the terminal output alone.
+
+A documented Bing News RSS format uses an HTTP Bing tracking
+wrapper around a separate HTTPS publisher destination
+(FreshRSS discussion https://github.com/FreshRSS/FreshRSS/discussions/7788).
+The old parser rejected that HTTP tracking wrapper before
+extracting the destination. The updated parser now accepts
+HTTP **ONLY for the exact Bing apiclick.aspx wrapper**, with
+a single validated HTTPS publisher target. It never fetches
+or follows the Bing wrapper, never downloads publisher URLs,
+never upgrades HTTP publisher destinations to HTTPS and
+never approves publishers.
+
+The next opted-in run will show fixed-name COUNT totals for
+each rejected condition: outside_time_window, invalid_title,
+unsafe_link, non_https_publisher, unsupported_bing_wrapper,
+missing_wrapper_target, duplicate_link, source_domain_limit
+and card_limit. No raw link, article body or credential is
+included in diagnostics. This is a metadata parser fix, not
+evidence verification.
+
+IMPORTANT: The first run with --save-cards-file
+automotive.bing-discovery.json probably created a local file
+containing an EMPTY JSON array ([]). The CLI deliberately
+refuses to overwrite existing files. If a further operator-
+authorized request is chosen AFTER reviewing CI and provider
+terms, use a DIFFERENT file such as
+automotive-round2.bing-discovery.json. Do not clear, reset or
+bypass the previous GDELT or Bing ledgers. Read-only status:
+
+    npm run research:bing-status
+
+No second Bing request is authorized, scheduled or executed
+by this commit. GitHub tests use only in-memory synthetic
+RSS fixtures, never the public news service.
