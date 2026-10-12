@@ -284,3 +284,28 @@ clean up the existing test-only D1 using the guarded procedure.
 
 Status unchanged until the real remote test completes:
 Part 2 62%; overall Phase 2 approximately 54%.
+
+
+## Read an existing preview debug log without contacting Cloudflare
+
+After GitHub CI accepts the safe-telemetry update, operators can
+analyze a previously captured Wrangler debug log with NO remote probe:
+
+    git pull --ff-only origin phase2/market-intelligence-collection
+    node scripts/remote-preview-diagnose.mjs \
+      "$HOME/chuck-preview-debug-v2.log"
+
+It outputs ONLY fixed diagnosis labels, an allowlisted error-code set,
+the preview endpoint type (without URL or account ID), observed
+HTTP failure statuses, whether an HTML response is indicated, and
+up to three strictly validated Cloudflare Ray IDs. It does NOT print
+the original log, authorization headers, arbitrary URLs, account
+IDs or tokens. These observations can help distinguish error 1031,
+Access challenges, backend HTTP failures, and an otherwise generic
+remote preview error. If detailed evidence remains unavailable,
+escalate a carefully redacted log privately to Cloudflare support.
+Do NOT upload the raw log to a public GitHub issue or chat.
+
+This offline analysis does not rerun the concurrency test. Production
+configuration and migrated test D1 are unchanged. The remote proof
+remains pending at Part 2 62% / overall Phase 2 ~54%.

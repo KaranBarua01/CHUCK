@@ -22,3 +22,30 @@ if(/<title>[^<]*Cloudflare Access|Sign in[^\n]*Cloudflare Access|cloudflared acc
 console.log('REMOTE_PREVIEW_DIAGNOSIS='+code);
 console.log('NEXT: '+guidance);
 console.log('Raw Wrangler logs intentionally omitted; redact credentials before sharing diagnostics.');
+
+
+// Safe diagnostics from an EXISTING log. Do not echo arbitrary log lines,
+// URLs, request/response headers, session data, access tokens, or Worker names.
+// These fields are observational hints; they do NOT prove the root cause.
+const has=re=>re.test(log);
+const pathType=has(/\/workers\/subdomain\/edge-preview\b/i)
+  ?'SUBDOMAIN_EDGE_PREVIEW'
+  :has(/\/workers\/scripts\/[^\s/]+\/edge-preview\b/i)
+  ?'WORKER_SCRIPT_EDGE_PREVIEW'
+  :has(/\bedge-preview\b/i)?'EDGE_PREVIEW_UNSPECIFIED':'NOT_OBSERVED';
+const allowlistedCodes=['1031','10375','10021','9109','10000'];
+const codes=allowlistedCodes.filter(value=>
+  new RegExp('\\b'+value+'\\b').test(log));
+const failureStatuses=[...new Set(
+  [...log.matchAll(/\b(?:HTTP(?:\/\d+(?:\.\d+)?)?\s+|status(?:Code)?\s*[:=]\s*|response\s+status\s*(?:(?:code|=|:)\s*)?)(400|401|403|404|409|429|500|502|503|504)\b/gi)]
+    .map(match=>match[1]))];
+const rayIds=[...new Set(
+  [...log.matchAll(/\b(?:CF-RAY|Ray[\s-]*ID)\s*[:=]?\s*([a-f0-9]{16,32})\b/gi)]
+    .map(match=>match[1].toLowerCase()))].slice(0,3);
+const yesNo=value=>value?'YES':'NO';
+console.log('PREVIEW_ENDPOINT_TYPE='+pathType);
+console.log('KNOWN_CLOUDFLARE_ERROR_CODES='+ (codes.join(',')||'NOT_OBSERVED'));
+console.log('HTTP_ERROR_STATUSES_SEEN='+ (failureStatuses.join(',')||'NOT_OBSERVED'));
+console.log('HTML_RESPONSE_INDICATOR='+yesNo(has(/<!doctype html\b|<html\b|content-type:\s*text\/html/i)));
+console.log('CLOUDFLARE_RAY_IDS='+ (rayIds.join(',')||'NOT_OBSERVED'));
+console.log('These are sanitized log indicators, not confirmed causes or full response traces.');

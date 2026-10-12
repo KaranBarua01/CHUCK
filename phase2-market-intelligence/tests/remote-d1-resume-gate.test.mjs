@@ -174,3 +174,42 @@ test('Wrangler JSON commands ignore debug settings without disabling preview deb
  assert.match(script,/npx --yes wrangler@4\.68\.0 dev --config/);
  assert.match(script,/node scripts\/verify-remote-d1-resume\.mjs/);
 });
+
+
+test('whitelisted preview debug details do not expose secrets, URLs or account identifiers',async()=>{
+ const {spawnSync}=await import('node:child_process');
+ const {mkdtempSync,writeFileSync,rmSync}=await import('node:fs');
+ const {tmpdir}=await import('node:os');
+ const {join}=await import('node:path');
+ const {fileURLToPath}=await import('node:url');
+ const diagnose=fileURLToPath(new URL('../scripts/remote-preview-diagnose.mjs',import.meta.url));
+ const dir=mkdtempSync(join(tmpdir(),'chmi-preview-debug-'));
+ try{
+  const file=join(dir,'debug.log');
+  writeFileSync(file,[
+   'GET /accounts/0123456789abcdef0123456789abcdef/workers/subdomain/edge-preview',
+   'HTTP 400',
+   'Error 1031 - Invalid Workers Preview configuration.',
+   'Cloudflare Ray ID: a43f015fe804679a',
+   'Content-Type: text/html',
+   'CLOUDFLARE_API_TOKEN=secret-token-value',
+   'Authorization: Bearer secret-token-value',
+   'https://sensitive-account.example.dev/path?key=secret-token-value',
+  ].join('\n'));
+  const output=spawnSync(process.execPath,[diagnose,file],{encoding:'utf8'});
+  assert.equal(output.status,0,output.stderr);
+  assert.match(output.stdout,/REMOTE_PREVIEW_DIAGNOSIS=INVALID_WORKERS_PREVIEW_CONFIGURATION/);
+  assert.match(output.stdout,/PREVIEW_ENDPOINT_TYPE=SUBDOMAIN_EDGE_PREVIEW/);
+  assert.match(output.stdout,/KNOWN_CLOUDFLARE_ERROR_CODES=1031/);
+  assert.match(output.stdout,/HTTP_ERROR_STATUSES_SEEN=400/);
+  assert.match(output.stdout,/HTML_RESPONSE_INDICATOR=YES/);
+  assert.match(output.stdout,/CLOUDFLARE_RAY_IDS=a43f015fe804679a/);
+  assert.doesNotMatch(output.stdout,/0123456789abcdef0123456789abcdef|secret-token-value|Authorization|Bearer|sensitive-account\.example\.dev/);
+  writeFileSync(file,'Could not create remote preview session on your account');
+  const limited=spawnSync(process.execPath,[diagnose,file],{encoding:'utf8'});
+  assert.equal(limited.status,0,limited.stderr);
+  assert.match(limited.stdout,/REMOTE_PREVIEW_DIAGNOSIS=REMOTE_PROXY_SESSION_UNAVAILABLE/);
+  assert.match(limited.stdout,/KNOWN_CLOUDFLARE_ERROR_CODES=NOT_OBSERVED/);
+  assert.match(limited.stdout,/PREVIEW_ENDPOINT_TYPE=NOT_OBSERVED/);
+ }finally{rmSync(dir,{force:true,recursive:true});}
+});
