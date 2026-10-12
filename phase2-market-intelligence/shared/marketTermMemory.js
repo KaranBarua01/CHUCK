@@ -155,15 +155,18 @@ export function observeMarketTerms(memory,brief){
   }
  }
  const existing=new Map(valid.entries.map(e=>[memoryKey(e.market,e.region,e.term),e]));
+ // Deterministic top-N candidate set per input batch. Do not continue
+ // discovering lower-ranked phrases simply because the SAME cards are rerun.
  const ordered=[...pool.values()].sort((a,b)=>
    b.sources.size-a.sources.size||
-   b.score-a.score||a.term.localeCompare(b.term));
+   b.score-a.score||a.term.localeCompare(b.term))
+   .slice(0,TERM_MEMORY_LIMITS.maxCandidatesPerRun);
  const added=[],refreshed=[];
  let available=TERM_MEMORY_LIMITS.maxEntries-valid.entries.length;
  for(const candidate of ordered){
   const key=memoryKey(market,region,candidate.term);
   const old=existing.get(key);
-  if(!old&&(!available||added.length>=TERM_MEMORY_LIMITS.maxCandidatesPerRun))continue;
+  if(!old&&!available)continue;
   if(old?.status==='ignored')continue;
   const original=old?old.observations:[];
   const merged=new Map(original.map(o=>[o.sourceId+'\n'+o.url,o]));
