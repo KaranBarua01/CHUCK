@@ -394,6 +394,10 @@ Actual publisher robots rules and machine-use rights remain unverified.
 Continue independent rights and Cloudflare outbound design reviews,
 then seek separate permission for nonproduction remote D1 and pilot.
 
-**Progress:** 57% entering, ~59% proposed after CI acceptance.
+**Progress: Part 2 ~59% (+2 points from 57%)**, engineering estimate,
+not a live acceptance measurement.
 **Guide:** docs/PART2_LOCAL_CONCURRENCY_AND_EGRESS.md.
-**CI status:** pending no-deployment validation.
+**CI: PASSED.** [GitHub Actions run 38234426376](https://github.com/KaranBarua01/CHUCK/actions/runs/38234426376): **190/190 tests**, 0 failed/skipped,
+local Wrangler D1 schema smoke and three successful Worker dry-runs.
+Accepted code commit: 5d183f721d3e97db0805fe6b750c2adbbcefe0fa. No production deployment,
+real source fetch, AI, source approval or remote D1 write.

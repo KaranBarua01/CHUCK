@@ -2,7 +2,10 @@
 
 **Version:** 0.2.0-dev.11  
 **Scope:** Source-only offline tests. Not approved for production.  
-**CI status:** Pending.
+**CI status: PASS.** [GitHub Actions run 38234426376](https://github.com/KaranBarua01/CHUCK/actions/runs/38234426376): **190/190 tests**,
+0 failed/skipped, local Wrangler D1 migration smoke and API,
+Collector and Analyst dry-runs all passed.
+Tested code commit: 5d183f721d3e97db0805fe6b750c2adbbcefe0fa. Nothing deployed.
 
 ## What should happen?
 
@@ -78,9 +81,18 @@ Cloudflare connection to an IP address.
 
 ## Completion estimate
 
-Part 2 starts at ~57%; after all source tests and three Worker
-dry-runs pass, proposed estimate: ~59% (+2 percentage points).
-Overall Phase 2 would be ~53%. These are engineering estimates,
-not production readiness metrics. The full live Build 06B.3B
-milestone remains incomplete until the rights, egress and
-remote D1 verification are done.
+Part 2 engineering estimate increased from **57% to 59% (+2 percentage
+points)** after 190 tests, three Worker dry-runs and a local Wrangler
+D1 schema smoke passed. Overall Phase 2 is now estimated at **~53%**.
+The complete live collection milestone is NOT accepted. Permission,
+remote D1 and actual Cloudflare egress remain unverified.
+
+
+## Accepted run and no-deployment boundary
+
+- The tests use temporary file-backed SQLite for two-connection locking
+  and the previous Wrangler local fixture for D1 migration smoke.
+- Request construction does not itself send HTTP or authorize a source.
+- Federal Reserve automated use and robots.txt remain unverified.
+- No production D1 migration, outbound request, AI inference,
+  Collector activation or Worker deploy happened.

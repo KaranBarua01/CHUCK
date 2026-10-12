@@ -1,27 +1,27 @@
 # Chuck Phase 2 — Development Completion Tracker
 
-**Updated 2026-10-10. Engineering estimates only.**
-**Latest accepted code:** Build 06B.3A source-only commit
-`a9a3afc6790b77bb2ed2cb2b67b442ac06d09993`, [GitHub Actions run 37981295388](https://github.com/KaranBarua01/CHUCK/actions/runs/37981295388);
-**176/176 tests passed**, plus local Wrangler D1 smoke and all three
-Worker dry-runs. No production publisher access, remote D1 migration,
-source approval or live Worker deployment occurred.
+**Updated 2026-10-12. Engineering estimates only.**
+**Latest accepted code:** Build 06B.3B offline-preparation commit
+5d183f721d3e97db0805fe6b750c2adbbcefe0fa, [GitHub Actions run 38234426376](https://github.com/KaranBarua01/CHUCK/actions/runs/38234426376):
+**190/190 tests passed**, local Wrangler D1 migration smoke and all
+three Worker dry-runs passed. No live publisher access, remote D1
+migration, source approval or deployment occurred.
 
 ## Percentage tracker
 
 | Workstream | Estimated completion | Meaning |
 | --- | ---: | --- |
-| Part 1 — Frozen foundation | 100% | Only the bounded, single-operator, non-executing scope |
-| Part 2 — Collection system | **57%** | Source evidence dossier, local Wrangler D1 migration validation, prior offline collection and safety planning |
+| Part 1 — Frozen foundation | 100% | Bounded single-operator, non-executing scope only |
+| Part 2 — Collection system | **59%** | Local two-connection quota tests, fixed-origin request contract, offline review and D1 migration checks |
 | Part 3 — Intelligence analysis | 0% | No grounded synthesis or live reasoning built |
-| Whole Phase 2 — all parts | **~52%** | Rough engineering estimate, NOT live operational readiness |
+| Whole Phase 2 — all parts | **~53%** | Rough engineering estimate, NOT live readiness |
 
-Build 06B.3A increased Part 2 from **55% to ~57%**, a gain
-of **2 percentage points** for source evidence, fail-closed planning
-and validated Wrangler **local D1** migrations. This is a subjective
-engineering estimate, NOT production readiness. The publisher's true
-robots/access rules, safe live outbound networking, remote D1
-concurrency and any real pilot remain unverified.
+Build 06B.3B increased Part 2 from **57% to 59%**, a gain of **2
+percentage points** for stronger local concurrency tests and a
+static, test-only HTTP request contract. These are subjective
+engineering estimates. Actual publisher permission, secure Cloudflare
+egress, nonproduction remote D1 concurrency and live collection remain
+unverified.
 
 ## Part 2 status by build
 
@@ -36,7 +36,8 @@ concurrency and any real pilot remain unverified.
 | 06B.1 | Bounded simulated HTTP response reader | Passed source-only, 148 tests |
 | 06B.2 | Bounded robots fixture rules and eight-control release blocker report | Passed source-only, 165 tests |
 | 06B.3A | Document official publisher sources, prevent forged approvals, test migrations with isolated Wrangler local D1 | Passed source-only, 176 tests |
-| 06B.3B | Human rights/robots verification, safe Cloudflare egress and nonproduction remote D1 concurrency | Not started — separate authorization |
+| 06B.3B | Two-connection SQLite quota race checks and strict offline Request shape | Passed source-only, 190 tests |
+| 06B.3C | Verify real robots/rights, Cloudflare egress, isolated remote D1 concurrency and controlled pilot | Pending separate authorization |
 | 07 | Live monitoring, acceptance, freeze | Not started |
 
 ## Hard boundary
@@ -114,3 +115,24 @@ for Part 2 completion. \`main\`, frozen Part 1 and Phase 1 remain untouched.
 - See `docs/PART2_EVIDENCE_AND_LOCAL_D1.md`.
 
 **Engineering estimate: Part 2 ~57%; overall Phase 2 ~52%.** Part 3 still 0%. Full 06B.3 live-pilot gate is open.
+
+
+## Build 06B.3B — Local competition and request shape accepted
+
+- [GitHub Actions run 38234426376](https://github.com/KaranBarua01/CHUCK/actions/runs/38234426376):
+  190/190 passing tests, zero failures/skips, local Wrangler D1 migration
+  smoke and API/Collector/Analyst dry-runs.
+- New test suite opens two independent SQLite connections to one
+  temporary database, verifies lock contention, first-writer behavior,
+  rollback, revocation, global quotas and reservation replay prevention.
+- Static outgoing Request shape is hardcoded to the exact Federal
+  Reserve feed, with GET, manual redirects, no caller credentials,
+  cache disabled and an explicit AbortSignal. It has no HTTP caller.
+- Nothing has been deployed or connected to real Cloudflare D1.
+- Actual robots and publisher permission remain unknown; the
+  Federal Reserve source is pending and disabled.
+- Next work: actual rights and robots review, reviewed egress design,
+  cost stop and approved nonproduction remote D1 proof.
+- See docs/PART2_LOCAL_CONCURRENCY_AND_EGRESS.md.
+
+**Part 2 ~59% | Overall Phase 2 ~53% | Part 3 0%.**

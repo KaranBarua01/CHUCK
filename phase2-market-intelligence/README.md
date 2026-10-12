@@ -278,3 +278,25 @@ See `docs/PART2_EVIDENCE_AND_LOCAL_D1.md` and the updated
 `docs/PART2_PROGRESS.md`. Next is an independently reviewed real
 publisher-policy check and a separately authorized isolated remote
 D1/egress proof, not automatic deployment.
+
+
+## Part 2 Build 06B.3B — Multi-connection quota and fixed-origin contract
+
+**Part 2 engineering estimate: ~59% (+2 points from 57%).**
+The build adds separate file-backed SQLite connections to test quota
+contention and reservation rollback. It also constructs and validates
+a no-network Request object for the one exact pending Federal Reserve
+RSS endpoint, rejecting changed URLs, forwarded credentials, automatic
+redirects and missing abort controls.
+
+[GitHub CI run 38234426376](https://github.com/KaranBarua01/CHUCK/actions/runs/38234426376):
+**190/190 tests passed**, plus all three Worker dry-runs and a
+separate Wrangler local D1 schema smoke.
+
+The real source remains pending, no approved machine rights or
+verified robots policy exist, and there is no production fetch
+or remote D1 concurrency proof. No Worker or D1 deployment occurred.
+Read docs/PART2_LOCAL_CONCURRENCY_AND_EGRESS.md and
+docs/PART2_PROGRESS.md. The next stage requires explicit approval
+to test a new nonproduction remote D1 database and separately
+verify outbound network security and publisher permissions.
