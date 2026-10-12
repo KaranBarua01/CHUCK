@@ -25,20 +25,40 @@ function validLink(raw){
   [...url.searchParams.keys()].some(k=>URL_SECRET.test(k)))return null;
  return url;
 }
-function unwrapLink(value){
- const original=validLink(value);
- if(!original)return null;
- if(original.hostname==='www.bing.com'||original.hostname==='bing.com'){
-  if(original.pathname.toLowerCase()!=='/news/apiclick.aspx')return null;
-  const candidates=original.searchParams.getAll('url');
-  if(candidates.length!==1)return null;
-  const destination=validLink(candidates[0]);
-  if(!destination||
-   destination.hostname==='www.bing.com'||destination.hostname==='bing.com')
-   return null;
-  return destination;
+// Bing's RSS index sometimes uses an HTTP *Bing click wrapper* with
+// an embedded HTTPS publisher URL. The wrapper is READ AS DATA ONLY.
+// Never fetch it, never accept a plain HTTP publisher URL and never
+// upgrade a publisher URL's protocol by guessing.
+function resolveArticleLink(value){
+ const invalid=(reason)=>Object.freeze({article:null,reason});
+ if(typeof value!=='string'||value.length>2048||
+  /[<>\[\]()\s]/.test(value))return invalid('unsafe_link');
+ let candidate;
+ try{candidate=new URL(value);}catch{return invalid('unsafe_link');}
+ const isBing=['www.bing.com','bing.com'].includes(candidate.hostname);
+ const click=isBing&&candidate.pathname.toLowerCase()==='/news/apiclick.aspx';
+ if(candidate.protocol==='http:'){
+  if(!click)return invalid('non_https_publisher');
+  if(candidate.username||candidate.password||candidate.port||
+    candidate.hash||candidate.toString()!==value)
+   return invalid('unsafe_link');
+ }else{
+  candidate=validLink(value);
+  if(!candidate)return invalid('unsafe_link');
  }
- return original;
+ if(isBing){
+  if(!click)return invalid('unsupported_bing_wrapper');
+  const targets=candidate.searchParams.getAll('url');
+  if(targets.length!==1||targets[0].length===0)
+   return invalid('missing_wrapper_target');
+  if(targets[0].startsWith('http://'))
+   return invalid('non_https_publisher');
+  const article=validLink(targets[0]);
+  if(!article||['www.bing.com','bing.com'].includes(article.hostname))
+   return invalid('unsafe_link');
+  return Object.freeze({article,reason:null});
+ }
+ return Object.freeze({article:candidate,reason:null});
 }
 function decodeRss(value){
  if(typeof value!=='string'||value.length>8192)return null;
@@ -111,9 +131,17 @@ export function normalizeBingNewsRss(bytes,plan){
  if(opens!==closes||items.length!==opens||structure.itemCount!==opens)
   throw new TypeError('Malformed Bing RSS item structure');
  const cards=[],seen=new Set(),domains=new Set();
- let rejected=0;
+ const rejectCounts={
+  outside_time_window:0,invalid_title:0,unsafe_link:0,
+  non_https_publisher:0,unsupported_bing_wrapper:0,
+  missing_wrapper_target:0,duplicate_link:0,
+  source_domain_limit:0,card_limit:0,
+ };
+ const reject=(reason)=>{rejectCounts[reason]++;};
  for(const item of items){
-  if(cards.length>=BING_NEWS_LIMITS.maxReturnedCards)break;
+  if(cards.length>=BING_NEWS_LIMITS.maxReturnedCards){
+   reject('card_limit');continue;
+  }
   const title=field(item[1],'title'),link=field(item[1],'link');
   const feedDate=field(item[1],'pubDate');
   // RSS time is only an index-feed timestamp; used for exclusion,
@@ -123,13 +151,17 @@ export function normalizeBingNewsRss(bytes,plan){
   const cutoff=Date.parse(p.asOf)-p.lookbackDays*86400000;
   const staleOrFuture=Number.isFinite(indexedAt)&&
    (indexedAt<cutoff||indexedAt>Date.parse(p.asOf)+300000);
-  const article=unwrapLink(link);
-  if(staleOrFuture||!article||!title||title.length<3||title.length>240||
-    /[\[\]<>]/.test(title)||seen.has(article.toString())){
-   rejected++;continue;
+  if(staleOrFuture){reject('outside_time_window');continue;}
+  if(!title||title.length<3||title.length>240||
+   /[\[\]<>]/.test(title)){
+   reject('invalid_title');continue;
   }
+  const resolved=resolveArticleLink(link);
+  if(!resolved.article){reject(resolved.reason);continue;}
+  const article=resolved.article;
+  if(seen.has(article.toString())){reject('duplicate_link');continue;}
   if(!domains.has(article.hostname)&&domains.size>=p.research.maxSources){
-   rejected++;continue;
+   reject('source_domain_limit');continue;
   }
   domains.add(article.hostname);seen.add(article.toString());
   const sourceHash=createHash('sha256').update(article.hostname).digest('hex').slice(0,16);
@@ -141,10 +173,14 @@ export function normalizeBingNewsRss(bytes,plan){
    signalType:p.research.signalTypes[0],polarity:'context_only',note:null,
   }));
  }
+ const rejected=Object.values(rejectCounts).reduce((total,n)=>total+n,0);
+ if(cards.length+rejected!==items.length)
+  throw new TypeError('Bing RSS record accounting inconsistency');
  return Object.freeze({
   mode:'bing_news_rss_metadata_unverified',provider:'Bing News RSS',
   query:p.query,returnedCount:items.length,
   acceptedCount:cards.length,rejectedCount:rejected,
+  rejectionReasons:Object.freeze({...rejectCounts}),
   sourceFetched:false,publisherRequests:0,
   rightsVerified:false,claimsVerified:false,
   indexedDateIsNotPublicationDate:true,

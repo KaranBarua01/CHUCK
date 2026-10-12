@@ -114,6 +114,10 @@ try{
     '**Feed items:** '+results.returnedCount+
     '; accepted article links: '+results.acceptedCount+
     '; rejected or duplicate: '+results.rejectedCount+'\n\n'+
+    '**Rejection reasons (counts only; no source URLs exposed):**\n'+
+    Object.entries(results.rejectionReasons).filter(([,count])=>count>0)
+      .map(([reason,count])=>'- '+reason+': '+count+'\n').join('')+
+    (results.rejectedCount===0?'- None\n':'')+'\n'+
     '**New pending vocabulary:** '+learned+'\n\n'+
     '**Caution:** No article body or claim was verified. Geography and dates remain unverified.\n\n'+
     report+'\n');
