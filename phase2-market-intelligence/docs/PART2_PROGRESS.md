@@ -7,7 +7,7 @@
 D1 migration smoke checks, local Worker quota proof and three Worker
 dry-runs. **Operator-verified remote D1 concurrency PASSED** on
 2026-10-12 using Wrangler 4.149.0 and a separately isolated,
-pre-migrated Cloudflare D1. Remote test DB cleanup is PENDING.
+pre-migrated Cloudflare D1. Remote test DB cleanup is VERIFIED COMPLETE.
 No production Worker deployment or real publisher access occurred.
 
 ## Percentage tracker
@@ -44,7 +44,7 @@ states at the time they were written.
 | 06B.3B | Two-connection SQLite quota race checks and strict offline Request shape | Passed source-only, 190 tests |
 | 06B.3C | Run six-statement quota transaction through isolated local Worker's D1 binding; concurrent loopback requests | Passed source-only, 193 tests and local batch proof |
 | 06B.3D (prep) | Guarded one-off nonproduction remote D1 test procedure; local Worker with remote binding | Source-only candidate; remote test NOT RUN |
-| 06B.3D (proof) | One verified nonproduction remote D1 passed 1/8 concurrent reservations plus replay, caps and revocation; guarded cleanup remains | **Remote concurrency PASS; DB cleanup pending** |
+| 06B.3D (proof) | Verified remote D1 accepted 1 of 8 reservations; replay/caps/revocation passed; isolated test DB deleted and absence confirmed | **Closed: PASS and cleanup verified** |
 | 06B.3E-A | Bounded offline response, XML structure, RSS metadata, D1 insert planning | Passed source-only, 213 tests |
 | 06B.3E-B | Real publisher/robots rights, reviewed XML parser and secure egress | Pending independent review |
 | 07 | Live monitoring, acceptance, freeze | Not started |
@@ -247,3 +247,34 @@ publisher approval and AI remain disabled.
 
 Part 2 estimate **65%**; overall Phase 2 **~55%**. Estimates
 are subjective; live collection and cost guarantees remain OPEN.
+
+### Build 06B.3D — Test database cleanup VERIFIED and milestone CLOSED
+
+**2026-10-12 operator CLI evidence:** Wrangler 4.68.0
+`d1 info chmi-ph2-remote-proof-20261012-a1b2c3`
+confirmed the exact previously tested nonproduction database,
+UUID `e43ee519-2fba-43e1-88d1-5fc494e4c768`, 14 tables, with 52 write queries
+and 137 rows written in the last 24 hours (includes the earlier
+three schema imports and the synthetic concurrency fixture).
+The guarded `cleanup-remote-d1-proof.sh` passed its explicit
+account/name/UUID identity gate and Wrangler reported
+`Deleted 'chmi-ph2-remote-proof-20261012-a1b2c3' successfully.`
+A subsequent read-only `wrangler d1 list --json` showed that the
+test database was **absent**, while `chph2-mi-db`,
+`chuck-intel-db` and the other existing Cloudflare D1 databases
+remained listed. This supports successful cleanup of the
+test resource; no user production database was deleted.
+
+**Build 06B.3D acceptance: CLOSED.** Remote:true binding and
+8-way concurrency passed, fictional writes completed, and
+test-only D1 removal verified. No remaining infrastructure step
+is required for this build. Never recreate the deleted test
+database just to rerun this proof.
+
+**Next priority:** ship a first useful market-intelligence output,
+starting with explicitly reviewed permitted sources, bounded
+collection, evidence metadata and a reproducible report.
+Do not activate real crawling, production D1 writes or
+LLM spending without a separate go-live review. Progress
+estimate remains **Part 2 65% / overall Phase 2 ~55%** because
+cleanup completes the accepted test, not the collection pipeline.
