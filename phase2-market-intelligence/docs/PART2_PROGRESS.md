@@ -431,3 +431,20 @@ This is local workflow development, with zero new Bing/GDELT requests,
 Cloudflare writes, Worker deployments or LLM inference.
 Part 3 grounded market analysis and live readiness remain pending;
 no engineering completion percentages are increased.
+
+
+### Build 08B - Manual evidence and analyst-readiness gate (offline only)
+
+The operator verified Build 08A with an empty Bing RSS discovery card
+file and saved automotive.review-queue.json. The review correctly
+remained NOT READY with zero factual evidence. Build 08B adds an
+offline dossier template and human-assertion completeness checks:
+publisher identity, rights and original article access, regional and
+market relevance, publication date/lookback, claimed primary source,
+observed polarity and counter-evidence. The output explicitly blocks
+automatic analysis, publication, and inferred market direction EVEN
+when all human-entry fields are marked complete. The source-only
+CLI is research:evidence. Neither Bing/GDELT quota, production D1,
+Workers, crawler permissions nor model billing are changed.
+Engineering completion estimates remain unchanged because real
+verified market evidence and live collection are still missing.

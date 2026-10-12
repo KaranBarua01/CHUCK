@@ -469,3 +469,21 @@ IDs. It does NOT read publisher articles or produce verified facts.
 
 The prior Bing output is an empty array, so the queue remains NOT READY.
 Detailed procedures are in docs/PART3_OFFLINE_SOURCE_REVIEW.md.
+
+
+## Build 08B - Offline manual evidence dossier, automated analysis blocked
+
+Build 08A's local saved *.review-queue.json can generate an empty/manual
+evidence form and a conservative human-review readiness report:
+
+    npm run research:evidence -- \
+      --review-file automotive.review-queue.json \
+      --save-template-file automotive.manual-evidence.json
+
+    npm run research:evidence -- \
+      --review-file automotive.review-queue.json \
+      --dossier-file automotive.manual-evidence.json
+
+No news request, article fetch, model invocation or Cloudflare write.
+The current empty Bing discovery produces zero observations and stays
+NOT_READY_FOR_AUTOMATED_ANALYSIS. See docs/PART3_MANUAL_EVIDENCE_DOSSIER.md.

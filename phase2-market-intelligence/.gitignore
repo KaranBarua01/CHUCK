@@ -25,3 +25,7 @@ chuck-bing-news-budget.json.lock/
 
 # Pending local review exports are not publisher evidence.
 *.review-queue.json
+
+# Human-entered, unverified local evidence drafts and readiness reports.
+*.manual-evidence.json
+*.readiness.json
