@@ -1,6 +1,8 @@
 // Build 07C.1: bounded, provenance-linked TERM memory (NOT factual knowledge).
 // Pure, deterministic. Nothing here fetches sources, approves crawler access,
 // verifies real-world claims, writes D1, or calls a language model.
+import {prioritizeTermCandidates} from './marketTermQuality.js';
+
 export const TERM_MEMORY_VERSION='chmi-local-terms-v1';
 export const TERM_MEMORY_LIMITS=Object.freeze({
  maxEntries:150,maxObservationsPerTerm:4,maxCandidatesPerRun:12,
@@ -157,10 +159,9 @@ export function observeMarketTerms(memory,brief){
  const existing=new Map(valid.entries.map(e=>[memoryKey(e.market,e.region,e.term),e]));
  // Deterministic top-N candidate set per input batch. Do not continue
  // discovering lower-ranked phrases simply because the SAME cards are rerun.
- const ordered=[...pool.values()].sort((a,b)=>
-   b.sources.size-a.sources.size||
-   b.score-a.score||a.term.localeCompare(b.term))
-   .slice(0,TERM_MEMORY_LIMITS.maxCandidatesPerRun);
+ const ordered=prioritizeTermCandidates([...pool.values()],{
+   limit:TERM_MEMORY_LIMITS.maxCandidatesPerRun,
+ });
  const added=[],refreshed=[];
  let available=TERM_MEMORY_LIMITS.maxEntries-valid.entries.length;
  for(const candidate of ordered){
