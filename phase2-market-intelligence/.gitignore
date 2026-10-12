@@ -14,3 +14,8 @@ chuck-term-memory.json
 chuck-gdelt-budget.json
 chuck-gdelt-budget.json.lock/
 *.gdelt-discovery.json
+
+# Separate bounded local Bing News RSS discovery ledger.
+chuck-bing-news-budget.json
+chuck-bing-news-budget.json.lock/
+*.bing-discovery.json
