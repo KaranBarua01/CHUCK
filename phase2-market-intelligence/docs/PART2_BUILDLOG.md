@@ -372,3 +372,28 @@ only; no real-feed readiness claimed.
 (three migrations; four quota tables), and all three Worker dry-runs.
 Validated code commit `a9a3afc6790b77bb2ed2cb2b67b442ac06d09993`. No production deployment,
 external feed request, approval or live D1 modification.
+
+
+## Build 06B.3B — File-backed quota races and exact RSS request shape (v0.2.0-dev.11)
+
+**What should happen:** Independently executing Collectors need
+race-safe source quotas and a fixed publisher endpoint, with no
+secret or redirect leakage.
+
+**How it works now:** Two separate, temporary SQLite connections
+compete for the same quota under real file locks, proving local
+rollback, replay, revocation and global quota invariants. A
+Request object is built and inspected offline for fixed-origin GET,
+no caller headers or cookies, manual redirects and AbortSignal.
+
+**Problem:** Local SQLite does not certify remote D1 concurrency.
+A Request object does not prove safe live Cloudflare routing.
+Actual publisher robots rules and machine-use rights remain unverified.
+
+**Fix:** Keep all live Workers, source approvals and D1 untouched.
+Continue independent rights and Cloudflare outbound design reviews,
+then seek separate permission for nonproduction remote D1 and pilot.
+
+**Progress:** 57% entering, ~59% proposed after CI acceptance.
+**Guide:** docs/PART2_LOCAL_CONCURRENCY_AND_EGRESS.md.
+**CI status:** pending no-deployment validation.
