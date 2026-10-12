@@ -38,7 +38,9 @@ of live production capability.
 | 06B.3A | Document official publisher sources, prevent forged approvals, test migrations with isolated Wrangler local D1 | Passed source-only, 176 tests |
 | 06B.3B | Two-connection SQLite quota race checks and strict offline Request shape | Passed source-only, 190 tests |
 | 06B.3C | Run six-statement quota transaction through isolated local Worker's D1 binding; concurrent loopback requests | Passed source-only, 193 tests and local batch proof |
-| 06B.3D | Human robots/rights review, safe Cloudflare egress, separately approved remote D1 race test | Pending explicit operator authorization |
+| 06B.3D (prep) | Guarded one-off nonproduction remote D1 test procedure; local Worker with remote binding | Source-only candidate; remote test NOT RUN |
+| 06B.3D (proof) | Run and clean one verified nonproduction remote D1, then record actual results | Pending Cloudflare account execution |
+| 06B.3E | Human robots/rights review, safe Cloudflare egress and publisher pilot | Not started |
 | 07 | Live monitoring, acceptance, freeze | Not started |
 
 ## Hard boundary
@@ -156,3 +158,12 @@ for Part 2 completion. \`main\`, frozen Part 1 and Phase 1 remain untouched.
 - Detailed notes: docs/PART2_WORKER_D1_BATCH_PROOF.md.
 
 **Part 2 ~62% | Overall Phase 2 ~54% | Part 3 0%.**
+
+
+## Build 06B.3D — Remote D1 test preparation (pending)
+
+Operator approval has been given for ONE separate nonproduction D1 and a restricted temporary test Worker. We identified a safer Cloudflare remote-binding design: the Worker can remain LOCAL while calling remote D1. No public Worker deployment is required.
+
+Source-only guards and a manual test/cleanup procedure are being added. Real Cloudflare D1 creation, remote migration, concurrency test and cleanup have NOT happened because this chat has no connected Cloudflare action. Progress remains **Part 2 62% / Overall Phase 2 ~54%** until remote test acceptance.
+
+See docs/PART2_REMOTE_D1_NONPROD_RUNBOOK.md. The Federal Reserve feed remains pending/unapproved and real crawling disabled.

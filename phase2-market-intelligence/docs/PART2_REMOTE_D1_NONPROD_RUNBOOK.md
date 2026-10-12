@@ -1,0 +1,132 @@
+# Part 2 Build 06B.3D — One-Off Nonproduction Remote D1 Test
+
+**Scope authorized:** One new independent NONPRODUCTION D1 database,
+with a temporary restricted test Worker only if necessary.
+**Chosen implementation:** No Worker deployment is needed. Run the
+test Worker on localhost with Cloudflare remote D1 bindings.
+**Remote run status:** NOT RUN; no Cloudflare account connector exists
+in this chat. GitHub source code is being prepared and verified.
+**Current Part 2 estimate:** 62%. Do not increase until remote proof.
+
+## Why this approach
+
+Cloudflare remote bindings let a locally running Worker access a real
+remote D1 database without publishing the Worker. The local test
+Worker already passed the quota test with local D1. This controlled
+test changes only the database side to a new remote D1 instance.
+
+Worker: tests/worker/localD1QuotaProof.js
+Runner: tests/local-d1-worker-proof.mjs
+
+The Worker accepts only http://127.0.0.1:8789, with a local-only
+environment guard, and only fictional source IDs. It does not fetch
+external websites or perform any AI inference.
+
+## Absolute boundaries
+
+- The existing chph2-mi-db and all Phase 1 resources are forbidden.
+- Only ONE newly created remote D1 database with the dedicated
+  chmi-ph2-remote-proof-YYYYMMDD-XXXXXX naming prefix.
+- Worker runs on local 127.0.0.1; no Cloudflare deployment, route,
+  workers.dev URL, public test endpoint, queue, scheduled job or tunnel.
+- Never commit Cloudflare API tokens, credentials or generated config.
+- No actual RSS publisher source or HTTP request is permitted.
+- Never change production Worker Wrangler bindings or D1 schema.
+- This test may produce Cloudflare operations and costs; the desired
+  $5 monthly target is NOT a verified account spending cap.
+- New remote resources need prompt deletion after the single test.
+
+## Operator preflight: authenticated Cloudflare session
+
+Use a machine with Node.js 22+, Bash, curl and Wrangler 4.68.0,
+and a properly scoped Cloudflare API token.
+
+1. Verify Cloudflare account and current use/billing in the dashboard.
+2. Configure CLOUDFLARE_API_TOKEN securely in the shell environment,
+   without posting it to GitHub, chat or command-line arguments.
+3. Choose an exact test-only database name, e.g.:
+
+    chmi-ph2-remote-proof-20261012-a1b2c3
+
+4. Create that ONE new database in the selected Cloudflare account,
+   either from the dashboard or using:
+
+    npx --yes wrangler@4.68.0 d1 create chmi-ph2-remote-proof-20261012-a1b2c3
+
+5. Copy the resulting new D1 UUID from the dashboard/CLI output.
+   Do not use the pre-existing production D1 UUID.
+
+## Run one restricted test
+
+From the phase2-market-intelligence directory, configure environment
+variables. Use actual confirmed account ID, new test name and UUID,
+not the example database name shown above.
+
+    export CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id
+    export CHUCK_EXPECTED_CLOUDFLARE_ACCOUNT_ID=your_cloudflare_account_id
+    export CHUCK_PROBE_DB_NAME=your_new_test_db_name
+    export CHUCK_PROBE_DB_ID=your_new_test_db_uuid
+    export CHUCK_REMOTE_TEST_CONFIRM=I_APPROVE_ONE_REMOTE_D1_PROBE
+    bash scripts/run-remote-d1-proof.sh
+
+A scoped CLOUDFLARE_API_TOKEN must already be present securely in
+this environment. Do not paste it into the shell history or repository.
+
+The script checks the account, production bindings, DB name and
+new D1 UUID BEFORE applying any SQL. It also verifies the remote
+database has no Chuck tables. If any check fails, it aborts.
+
+After the three migrations have been applied to the isolated D1,
+it starts the Worker locally. Its sole D1 binding has remote:true.
+Do NOT supply --local to this development command: Cloudflare
+documents that doing so disables remote bindings and silently changes
+the meaning of the test.
+
+The runner seeds fictional sources and executes bounded quota tests:
+same-second collisions, token replay, daily caps, cross-day clock,
+revocation and eight simultaneously competing requests. This is a
+small fixed test, not a crawler or a load-testing service.
+
+Expected proof: exactly ONE of eight requests for the same source
+slot succeeds; the other seven reject, and counters reflect only
+permitted reservations. Investigate unexpected 5xx/errors rather
+than retrying unboundedly.
+
+## Cleanup promptly
+
+After inspecting the result, set an additional one-time cleanup gate:
+
+    export CHUCK_REMOTE_CLEANUP_CONFIRM=DELETE_THIS_NONPRODUCTION_D1
+    bash scripts/cleanup-remote-d1-proof.sh
+
+This verifies the same account and exact test name/UUID again, then
+issues a Wrangler delete ONLY for that test DB. Verify deletion in
+the Cloudflare dashboard. If the remote run fails, the DB may remain:
+inspect and delete using the guarded cleanup script.
+
+The scripts do not run themselves through CI and do not schedule
+remote cleanup. They leave no deployed Worker to remove.
+
+## What a successful test will and will not prove
+
+A passing one-shot remote test provides evidence that this specific
+D1 binding and transaction logic handles the tested quota races
+against Cloudflare's remote D1 service.
+
+It does NOT approve real publisher machine access or robots.txt,
+secure actual Cloudflare outbound fetching, build production-safe
+RSS parsing, apply real production migrations, or establish a hard
+Cloudflare billing cap. Those gates remain OPEN.
+
+## References
+
+- https://developers.cloudflare.com/workers/local-development/
+- https://developers.cloudflare.com/changelog/post/2025-09-16-remote-bindings-ga/
+- https://developers.cloudflare.com/d1/wrangler-commands/
+- https://developers.cloudflare.com/workers/wrangler/commands/workers/
+
+## Current acceptance
+
+Source-only code and guards: GitHub CI must pass.
+Real remote D1 creation, concurrency run and cleanup: PENDING.
+Progress: Part 2 62% / overall Phase 2 about 54%.

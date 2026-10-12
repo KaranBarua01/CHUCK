@@ -320,3 +320,11 @@ No Worker was deployed. No live publisher was contacted, and no remote
 D1 migration or rights approval occurred. Remote D1 concurrency,
 true robots policy and outbound connection security remain blocked.
 See docs/PART2_WORKER_D1_BATCH_PROOF.md and docs/PART2_PROGRESS.md.
+
+## Part 2 Build 06B.3D — Nonproduction remote D1 handoff
+
+**Status: source-only preparation, remote execution not yet performed.** The new guarded test procedure uses a separate, newly created D1 database and the existing local-only Worker D1 batch test. The Worker stays bound to 127.0.0.1 and is NOT deployed. Cloudflare remote D1 bindings allow database operations without publishing an endpoint.
+
+Scripts validate Cloudflare account ID, exact new database name/UUID and fresh schema before issuing any remote SQL. A separately gated cleanup script deletes the verified test database after inspection. Neither script is called from GitHub CI, the API, Collector, Analyst, cron or scheduled tasks. No publisher crawling or remote D1 changes have occurred through this build.
+
+Current estimate remains Part 2 **62%**, overall Phase 2 **~54%** until a remote test is actually completed. See docs/PART2_REMOTE_D1_NONPROD_RUNBOOK.md.

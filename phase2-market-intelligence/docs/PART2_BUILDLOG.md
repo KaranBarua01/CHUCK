@@ -427,3 +427,35 @@ successful local Worker D1 batch proof (only 1 of 8 competing
 same-time requests accepted), local D1 migration smoke, and
 three Worker dry-runs. Validated commit: 81da46c36856eea44e3860336f7226a60ce977ba.
 No Cloudflare remote D1, publisher request or Worker deployment.
+
+
+## Build 06B.3D — Approved scope, remote D1 handoff prepared (v0.2.0-dev.13)
+
+**Should:** Prove quota transactions against exactly one distinct
+Cloudflare NONPRODUCTION remote D1 database, with no public Worker
+endpoint and no access to real publisher sources.
+
+**Now:** Pure configuration and preflight guards have been added.
+A separate human-operated script will validate Cloudflare account ID,
+new database name/UUID and empty schema, apply the three isolated
+migrations remotely, then run the existing fictional quota test
+through a LOCAL Worker with remote:true D1 binding. A separate
+cleanup script deletes only the verified test database.
+
+**Important:** These commands are not called by CI, cron, push hooks
+or the deployed Workers. This chat has GitHub access but NO connected
+Cloudflare account operation, so the remote database has NOT been
+created or tested. This build does not claim remote acceptance.
+
+**Safety:** Production D1 IDs/names are rejected; ordinary GitHub CI
+continues its existing local-only tests, with the real Federal Reserve
+source pending, all crawlers disabled and zero AI calls.
+
+**Next:** The operator must run the approved one-off remote script
+using scoped Cloudflare credentials, verify its output, and run the
+guarded deletion. Refer to
+docs/PART2_REMOTE_D1_NONPROD_RUNBOOK.md.
+
+**Part 2:** 62% entering and STAYS 62% until actual nonproduction
+remote D1 acceptance. No estimate is raised for unexecuted code.
+**CI status:** awaiting source-only validation.
