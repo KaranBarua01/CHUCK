@@ -1,0 +1,74 @@
+{
+  "version": "chmi-offline-brief-v1",
+  "origin": "fictional_demo",
+  "asOf": "2026-10-12T16:00:00Z",
+  "research": {
+    "market": "Precision manufacturing equipment",
+    "region": "United States",
+    "question": "Which demand, capacity and risk indicators require further verification in precision manufacturing equipment?",
+    "lookbackDays": 90,
+    "signalTypes": [
+      "demand",
+      "capacity",
+      "risk"
+    ],
+    "maxSources": 5
+  },
+  "cards": [
+    {
+      "sourceId": "source_test_statistics",
+      "publisher": "Example Industrial Statistics",
+      "url": "https://statistics.example.org/bulletins/factory-orders",
+      "title": "Fictional factory orders bulletin",
+      "publishedAt": "2026-10-09T06:30:00Z",
+      "capturedAt": "2026-10-12T14:00:00Z",
+      "signalType": "demand",
+      "polarity": "supports",
+      "note": "Fictional operator note: made-up factory order growth needs verification; this is not a real market finding."
+    },
+    {
+      "sourceId": "source_test_suppliers",
+      "publisher": "Example Supplier Bulletin",
+      "url": "https://supply.example.org/bulletins/order-caution",
+      "title": "Fictional supplier orders caution",
+      "publishedAt": "2026-10-10T06:30:00Z",
+      "capturedAt": "2026-10-12T14:01:00Z",
+      "signalType": "demand",
+      "polarity": "contradicts",
+      "note": "Fictional operator note: invented supplier weakness disagrees with the other fabricated orders headline."
+    },
+    {
+      "sourceId": "source_test_statistics",
+      "publisher": "Example Industrial Statistics",
+      "url": "https://statistics.example.org/bulletins/capacity",
+      "title": "Fictional factory capacity update",
+      "publishedAt": "2026-10-11T06:30:00Z",
+      "capturedAt": "2026-10-12T14:02:00Z",
+      "signalType": "capacity",
+      "polarity": "context_only",
+      "note": null
+    },
+    {
+      "sourceId": "source_test_investment",
+      "publisher": "Example Investment Digest",
+      "url": "https://investment.example.org/bulletins/plant-expansion",
+      "title": "Fictional plant expansion announcement",
+      "publishedAt": "2026-10-08T06:30:00Z",
+      "capturedAt": "2026-10-12T14:03:00Z",
+      "signalType": "capacity",
+      "polarity": "supports",
+      "note": "Fictional operator note: this hypothetical announcement does not prove completed investment or capacity additions."
+    },
+    {
+      "sourceId": "source_test_suppliers",
+      "publisher": "Example Supplier Bulletin",
+      "url": "https://supply.example.org/bulletins/lead-times",
+      "title": "Fictional lead-time overview",
+      "publishedAt": null,
+      "capturedAt": "2026-10-12T14:04:00Z",
+      "signalType": "risk",
+      "polarity": "context_only",
+      "note": null
+    }
+  ]
+}
