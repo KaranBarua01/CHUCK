@@ -5,3 +5,7 @@
 .dev.vars*
 !.dev.vars.example
 tests/fixtures/wrangler.remote-d1-generated.jsonc
+
+# Private operator vocabulary; never commit research history.
+*.term-memory.json
+chuck-term-memory.json

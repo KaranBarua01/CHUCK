@@ -1,0 +1,24 @@
+[
+  {
+    "sourceId": "source_manual_demoalpha",
+    "publisher": "Fictional Demo Publisher Alpha",
+    "url": "https://www.example.com/auto/software-defined-vehicle",
+    "title": "Software-defined vehicles influence component supply planning",
+    "publishedAt": "2026-10-10T08:00:00Z",
+    "capturedAt": "2026-10-12T14:00:00Z",
+    "signalType": "technology",
+    "polarity": "context_only",
+    "note": null
+  },
+  {
+    "sourceId": "source_manual_demobeta",
+    "publisher": "Fictional Demo Publisher Beta",
+    "url": "https://www.example.net/auto/software-defined-platform",
+    "title": "Software-defined vehicles lead a hypothetical supplier update",
+    "publishedAt": "2026-10-11T08:00:00Z",
+    "capturedAt": "2026-10-12T14:01:00Z",
+    "signalType": "technology",
+    "polarity": "context_only",
+    "note": null
+  }
+]
