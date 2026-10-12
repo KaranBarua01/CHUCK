@@ -97,6 +97,8 @@ export function normalizeGdeltArticleIndex(payload,plan){
  const p=validPlan(plan);
  if(!payload||typeof payload!=='object'||Array.isArray(payload))
   throw new TypeError('Invalid GDELT JSON response');
+ if(Object.hasOwn(payload,'error')||Object.hasOwn(payload,'errors'))
+  throw new TypeError('GDELT index returned a provider error');
  const rows=payload.articles??[];
  if(!Array.isArray(rows)||rows.length>GDELT_DISCOVERY_CAPS.maxProviderArticles)
   throw new TypeError('Unbounded GDELT results');

@@ -51,6 +51,7 @@ export function prioritizeTermCandidates(candidates,{limit=8}={}){
  qualified.sort((a,b)=>b.sources.size-a.sources.size||
   b.score-a.score||b.term.length-a.term.length||a.term.localeCompare(b.term));
  const output=[];
+ if(limit===0)return Object.freeze(output);
  for(const c of qualified){
   // When a longer high-confidence expression is present, avoid
   // adding the overlapping shorter duplicate in the same batch.

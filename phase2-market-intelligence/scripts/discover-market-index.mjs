@@ -58,7 +58,7 @@ try{
   const args=parseDynamicResearchArgs(opts.rest);
   if(args.cardsFile!==null)throw new TypeError('Live discovery cannot fetch a user-supplied cards file');
   const memory=args.memoryFile===null?emptyTermMemory():readLocalTermMemory(args.memoryFile);
-  const approved=approvedMarketTerms(memory,args.research,{maxTerms:1});
+  const approved=approvedMarketTerms(memory,{...args.research,maxTerms:1});
   const focus=opts.focusReviewed?(approved[0]??null):null;
   if(opts.focusReviewed&&focus===null)
    throw new TypeError('No reviewed term available in this market/region');
