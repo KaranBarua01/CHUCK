@@ -58,9 +58,10 @@ test('narrow RSS extraction reads article URLs from Bing wrappers with no publis
   c.url.startsWith('https://')&&!c.url.includes('bing.com/news/apiclick')&&
   c.publishedAt===null&&c.polarity==='context_only'&&c.note===null));
  const brief=buildOfflineMarketBrief({version:BRIEF_MODE,
-  origin:'search_discovered',asOf,research,cards:result.cards});
+  origin:'bing_news_discovered',asOf,research,cards:result.cards});
  assert.equal(brief.coverage.cards,3);
  assert.equal(brief.publicationEligible,false);
+ assert.match(renderOfflineMarketBrief(brief),/Bing News RSS LINK metadata only/);
  assert.match(renderOfflineMarketBrief(brief),/NOT READY/);
  const observed=observeMarketTerms(emptyTermMemory(),brief);
  assert.ok(observed.newTerms.includes('software-defined vehicles'));
@@ -82,4 +83,18 @@ test('rejects noncanonical, tampered, malicious feed structure or URLs',()=>{
  assert.equal(normalizeBingNewsRss(malformed,plan()).acceptedCount,0);
  const forged=xmlFeed([record('https://www.bing.com/news/search?q=x','Not an article')]);
  assert.equal(normalizeBingNewsRss(forged,plan()).acceptedCount,0);
+});
+
+
+test('Bing feed date outside the requested window is excluded but not claimed as publication data',()=>{
+ const record=(date,path)=>'<item><title>Factory orders &amp; software-defined vehicles</title>'+
+  '<link>https://industry.example.net/'+path+'</link><pubDate>'+date+'</pubDate></item>';
+ const bytes=xmlFeed([
+  record('Mon, 10 Aug 2026 12:00:00 GMT','stale'),
+  record('Mon, 12 Oct 2026 15:00:00 GMT','recent'),
+ ]);
+ const result=normalizeBingNewsRss(bytes,plan());
+ assert.equal(result.acceptedCount,1);
+ assert.equal(result.rejectedCount,1);
+ assert.equal(result.cards[0].publishedAt,null);
 });

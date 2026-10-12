@@ -363,3 +363,20 @@ output-file collision is rejected before request-budget spending.
 Default HTTP timeout is still bounded (now 15 seconds).
 Live GDELT functionality and rights remain UNVERIFIED pending
 operator evidence. Existing cost/Phase 1/collection restrictions remain.
+
+
+### Build 07D.2 — Independent public RSS fallback after GDELT timeouts
+
+GDELT live discovery is blocked on the operator's Windows
+environment with a network timeout; local GDELT allowance
+was reserved twice on 2026-10-12 UTC. No news index data
+was received and no report file was saved. Chuck now has a
+separate Bing News public RSS preview plus an explicitly
+consented, bounded ONE-request CLI using an independent
+two-per-UTC-day local ledger. Feed titles and publisher
+links remain unverified; no publisher crawling, company
+data collection, D1 writes, Worker deployment or LLM calls.
+Bing RSS is unversioned and subject to availability and
+provider conditions. This is source-only development;
+live access remains unverified until operator tests.
+Part 2 and total project percentages remain estimates.

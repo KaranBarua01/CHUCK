@@ -423,3 +423,18 @@ To explicitly authorize ONE provider metadata query, append:
 A local two-requests-per-UTC-day ledger prevents repeated calls.
 All discovered links are UNVERIFIED and NOT READY.
 See docs/PART2_PUBLIC_INDEX_DISCOVERY.md before opting in.
+
+
+## Build 07D.2 — Alternative public news RSS discovery (opt-in)
+
+A provider connection timeout prevented GDELT searches.
+Chuck now supports a SECOND provider, Bing News public RSS,
+without switching automatically or sharing the GDELT budget.
+
+    npm run research:discover-bing -- \
+      --market "Automotive" --region "USA" \
+      --question "Where are automotive growth opportunities?" \
+      --signals demand,technology,risk --lookback-days 30
+
+Preview mode is fully offline. Live mode requires explicit
+operator consent. Read docs/PART2_PUBLIC_INDEX_DISCOVERY.md.

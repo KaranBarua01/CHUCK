@@ -122,3 +122,64 @@ Only if you decide to issue ANOTHER real provider request, use
 the exact opt-in command from Step 2 and do not bypass the
 two-per-UTC-day local budget. Local tests and source-only CI
 never issue an actual GDELT query.
+
+
+## Build 07D.2 — Bing News RSS as a separate opt-in alternative
+
+Both initial GDELT search attempts returned no article results; the
+second was a confirmed NETWORK_TIMEOUT during provider_request.
+Do NOT reset the GDELT quota ledger or automatically retry it.
+
+Bing News search offers a public RSS format. It is an unversioned
+feed, not a supported/documented News Search REST API. The endpoint
+may change, throttle, refuse access or impose additional terms.
+Operators must review provider conditions before each opted-in use.
+
+First, PREVIEW a query for any market and region. This does not
+contact Bing, write files, or reserve any requests:
+
+    npm run research:discover-bing -- \
+      --market "Automotive" --region "USA" \
+      --question "Where are automotive growth opportunities?" \
+      --signals demand,technology,risk --lookback-days 30
+
+If and only if you choose to make one real RSS request, append
+the separate consent flag and optional filename:
+
+    npm run research:discover-bing -- \
+      --market "Automotive" --region "USA" \
+      --question "Where are automotive growth opportunities?" \
+      --signals demand,technology,risk --lookback-days 30 \
+      --memory-file chuck-term-memory.json \
+      --save-cards-file automotive.bing-discovery.json \
+      --confirm-live-search I_APPROVE_ONE_BING_NEWS_RSS_SEARCH
+
+Safety bounds: one request per consented run, separate Bing
+local quota of TWO requests per UTC day, fixed Bing news RSS
+endpoint, 15-second max timeout, no redirect, no retry,
+64 KiB max response, RSS structure validation, max eight
+accepted unique source links. Local quota is reserved before
+the request; a timeout still counts locally. Never modify
+or delete a budget ledger to bypass its limit.
+
+Read-only Bing quota status, without calling any provider:
+
+    npm run research:bing-status
+
+The RSS item links are only treated as unverified metadata;
+Bing news click wrappers are decoded to HTTPS article URLs but
+no article pages are fetched. Any feed time used for excluding
+old items is NOT considered a verified publisher publication
+date. The brief remains NOT READY for a market verdict, does
+not assert that headlines prove geographic relevance, and
+requires separate evidence and publisher terms reviews.
+
+Optionally, use --focus-reviewed-term yes together with a
+market-scoped memory file. This includes one reviewed term in
+the Bing query, without automatically promoting new terms.
+
+The separate local Bing ledger is chuck-bing-news-budget.json.
+This neither spends nor resets the original GDELT ledger.
+Cloudflare Workers, production D1 and paid LLM calls are
+not accessed. Tests use mocked HTTP responses and synthetic
+XML fixtures only; live Bing connectivity is NOT yet verified.
