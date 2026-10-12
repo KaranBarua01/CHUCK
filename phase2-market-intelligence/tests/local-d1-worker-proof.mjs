@@ -60,7 +60,7 @@ const competing=await Promise.all(Array.from({length:8},(_,i)=>
       'Concurrent request must succeed or explicitly reject, got '+response.status);
     return {code:response.status,body:await response.json()};
   })()
-)));
+));
 assert.equal(competing.filter(x=>x.code===200).length,1);
 assert.equal(competing.filter(x=>x.code===409).length,7);
 await quota({global:4,source:4,reservations:4,clocks:2});
