@@ -35,7 +35,7 @@ jobs:
           const analyst=JSON.parse(fs.readFileSync(root+'chph2-mi-analyst/wrangler.jsonc','utf8'));
           const check=(ok,message)=>{if(!ok)throw Error(message);};
           check(frozen.freezeState==='frozen_scoped_single_operator','Foundation no longer frozen');
-          check(pkg.version==='0.2.0-dev.11','Not Part 2 development code');
+          check(pkg.version==='0.2.0-dev.12','Not Part 2 development code');
           check(api.vars.PHASE2_INTEL_ENABLED==='false','API creation activated');
           check(api.vars.PHASE2_ACCEPTANCE_MODE==='false','Research test activated');
           check(collector.vars.PHASE2_CRAWLER_ENABLED==='false','Crawler activated');
@@ -110,6 +110,75 @@ jobs:
             throw Error('Expected four pilot quota tables in local-only D1');
           console.log('PASS Wrangler local D1: three migrations applied; four pilot tables present.');
           NODE
+
+      - name: Verify local Worker D1 transactional batch in isolated Wrangler dev
+        shell: bash
+        working-directory: phase2-market-intelligence
+        timeout-minutes: 7
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const probe=JSON.parse(fs.readFileSync('tests/fixtures/wrangler.local-d1-proof.jsonc','utf8'));
+          const real=JSON.parse(fs.readFileSync('chph2-mi-collector/wrangler.jsonc','utf8'));
+          if(probe.name!=='chmi-fixture-quota-proof-local' ||
+             probe.main!=='../worker/localD1QuotaProof.js' ||
+             probe.workers_dev!==false || probe.preview_urls!==false ||
+             probe.vars.PHASE2_CRAWLER_ENABLED!=='false' ||
+             probe.vars.CHUCK_PROBE_GATE!=='fixture_runner_local_only' ||
+             probe.d1_databases.length!==1 ||
+             probe.d1_databases[0].binding!=='MI_DB' ||
+             probe.d1_databases[0].database_id!=='00000000-0000-4000-8000-000000000009' ||
+             probe.d1_databases[0].remote!==false ||
+             probe.d1_databases[0].database_id===real.d1_databases[0].database_id)
+            throw Error('Unsafe or non-isolated local Worker D1 binding');
+          console.log('PASS local-only Worker config guard');
+          NODE
+          state="$(mktemp -d)"
+          worker_pid=''
+          cleanup() {
+            if [ -n "$worker_pid" ]; then
+              kill "$worker_pid" 2>/dev/null || true
+              wait "$worker_pid" 2>/dev/null || true
+            fi
+            rm -rf "$state"
+          }
+          trap cleanup EXIT
+          cfg='tests/fixtures/wrangler.local-d1-proof.jsonc'
+          for migration in \
+            db/migrations/0001_phase2_foundation.sql \
+            db/migrations/0002_phase2_source_reviews.sql \
+            db/migrations/0003_phase2_pilot_quota.sql
+          do
+            npx --yes wrangler@4.68.0 d1 execute chmi-fixture-quota-proof-local \
+              --config "$cfg" --local --persist-to "$state" \
+              --file "$migration" --yes > /dev/null
+          done
+          npx --yes wrangler@4.68.0 dev \
+            --config "$cfg" --local --ip 127.0.0.1 --port 8789 \
+            --infer-origin-from-routes=false \
+            --show-interactive-dev-session=false \
+            --persist-to "$state" > "$state/local-worker.log" 2>&1 &
+          worker_pid=$!
+          ready=0
+          for attempt in $(seq 1 50); do
+            if curl --silent --fail --max-time 2 \
+                http://127.0.0.1:8789/fixture/health > /dev/null
+            then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$worker_pid" 2>/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo 'Local-only Wrangler dev did not start:'
+            tail -n 100 "$state/local-worker.log"
+            exit 1
+          fi
+          node tests/local-d1-worker-proof.mjs
 
       - name: Wrangler dry-run API only
         working-directory: phase2-market-intelligence/chph2-mi-api

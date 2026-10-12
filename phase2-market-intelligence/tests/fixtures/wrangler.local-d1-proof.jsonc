@@ -1,0 +1,20 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "chmi-fixture-quota-proof-local",
+  "main": "../worker/localD1QuotaProof.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": {
+    "PHASE2_CRAWLER_ENABLED": "false",
+    "CHUCK_PROBE_GATE": "fixture_runner_local_only"
+  },
+  "d1_databases": [
+    {
+      "binding": "MI_DB",
+      "database_name": "chmi-fixture-quota-proof-local",
+      "database_id": "00000000-0000-4000-8000-000000000009",
+      "remote": false
+    }
+  ]
+}

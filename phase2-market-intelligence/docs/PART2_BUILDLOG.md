@@ -401,3 +401,26 @@ not a live acceptance measurement.
 local Wrangler D1 schema smoke and three successful Worker dry-runs.
 Accepted code commit: 5d183f721d3e97db0805fe6b750c2adbbcefe0fa. No production deployment,
 real source fetch, AI, source approval or remote D1 write.
+
+
+## Build 06B.3C — Isolated Wrangler Worker D1 batch proof (v0.2.0-dev.12)
+
+**Should:** An actual Worker D1 batch should atomically reserve a
+single permitted request without overspending shared source quotas.
+
+**Now:** A test-only Worker with a dummy local D1 binding exercises
+the existing six-statement reservation plan. A Node loopback driver
+tests token replay, quotas, revocation and eight competing requests.
+No live Collector code or source approvals are changed.
+
+**Main problem:** Local D1 is not remote production D1. Real robots,
+publisher rights, safe outbound routing, production XML parsing and
+independent Cloudflare spending controls are still open.
+
+**Fix:** Verify Worker batch behavior locally first; require separate
+explicit authorization for nonproduction remote D1 and any live work.
+
+**Part 2:** 59% entering; ~62% proposed if CI passes.
+**Full guide:** docs/PART2_WORKER_D1_BATCH_PROOF.md.
+**CI status:** pending source tests, local Worker batch check and
+three Wrangler no-deploy dry-runs.
