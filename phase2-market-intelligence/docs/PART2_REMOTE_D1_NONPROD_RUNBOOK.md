@@ -4,8 +4,10 @@
 with a temporary restricted test Worker only if necessary.
 **Chosen implementation:** No Worker deployment is needed. Run the
 test Worker on localhost with Cloudflare remote D1 bindings.
-**Remote run status:** NOT RUN; no Cloudflare account connector exists
-in this chat. GitHub source code is being prepared and verified.
+**Remote run status: NOT RUN.** No Cloudflare account connector exists
+in this chat. **Source-only CI accepted:** [GitHub Actions run 38243959184](https://github.com/KaranBarua01/CHUCK/actions/runs/38243959184), **202/202
+tests passed**, zero failures/skips; local D1 Worker proof and
+all three Wrangler Worker dry-runs also passed.
 **Current Part 2 estimate:** 62%. Do not increase until remote proof.
 
 ## Why this approach
@@ -130,3 +132,7 @@ Cloudflare billing cap. Those gates remain OPEN.
 Source-only code and guards: GitHub CI must pass.
 Real remote D1 creation, concurrency run and cleanup: PENDING.
 Progress: Part 2 62% / overall Phase 2 about 54%.
+
+## Accepted preparation / outstanding remote proof
+
+Code commit 431a7fd3d5090fd68777480ac470a59ec6eb7852 passed the GitHub source-only workflow. The real remote database creation, verification, race test, cleanup and resulting Cloudflare billability evidence are **NOT DONE**. No public Worker was created. Part 2 remains **62%** until the separately authorized real test has actually been completed.

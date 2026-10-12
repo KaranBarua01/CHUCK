@@ -328,3 +328,5 @@ See docs/PART2_WORKER_D1_BATCH_PROOF.md and docs/PART2_PROGRESS.md.
 Scripts validate Cloudflare account ID, exact new database name/UUID and fresh schema before issuing any remote SQL. A separately gated cleanup script deletes the verified test database after inspection. Neither script is called from GitHub CI, the API, Collector, Analyst, cron or scheduled tasks. No publisher crawling or remote D1 changes have occurred through this build.
 
 Current estimate remains Part 2 **62%**, overall Phase 2 **~54%** until a remote test is actually completed. See docs/PART2_REMOTE_D1_NONPROD_RUNBOOK.md.
+
+**Build 06B.3D source validation:** [GitHub Actions run 38243959184](https://github.com/KaranBarua01/CHUCK/actions/runs/38243959184) — 202/202 tests passed, three Worker dry-runs, and the local Worker D1 proof. **This is not remote Cloudflare D1 acceptance.** Actual remote provisioning, testing and deletion are pending. Part 2 remains 62%.
