@@ -173,9 +173,9 @@ export function observeMarketTerms(memory,brief){
     merged.set(item.sourceId+'\n'+item.url,item);
   }
   const observations=[...merged.values()];
-  const firstSeen=old?.firstSeen??observations.map(x=>x.capturedAt).sort()[0];
-  const lastSeen=[old?.lastSeen,...candidate.sources.values().map(x=>x.capturedAt)]
-    .filter(Boolean).sort().at(-1);
+  const observedDates=[...candidate.sources.values()].map(x=>x.capturedAt);
+  const firstSeen=[old?.firstSeen,...observedDates].filter(Boolean).sort()[0];
+  const lastSeen=[old?.lastSeen,...observedDates].filter(Boolean).sort().at(-1);
   existing.set(key,Object.freeze({
    market,region,term:candidate.term,status:old?.status??'pending',
    firstSeen,lastSeen,reviewedAt:old?.reviewedAt??null,

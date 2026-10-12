@@ -308,3 +308,18 @@ Source registry rights, actual retrieval, production crawling and
 analysis remain gated. Build 07B remains a source-only feature;
 progress unchanged at Part 2 65% / overall ~55% until real,
 permitted source data enters the workflow.
+
+
+### Build 07C.1 — Adaptive vocabulary memory (source-only)
+
+Chuck can now record candidate terminology from locally supplied,
+unverified source cards, scoped by market and region, with original
+publisher URL, headline context and capture timestamps. Terms are
+saved in a capped local JSON file and only enter additional search
+query suggestions after explicit operator review. No facts are
+verified, no domain is automatically approved, no live search is
+executed, and no Cloudflare writes or LLM calls occur.
+The mechanism is not an LLM retraining loop; it is guarded
+retrieval vocabulary that can improve future search planning.
+Build 07C.1 acceptance pending CI. No change to Part 2 65%
+or Phase 2 ~55% engineering estimates.

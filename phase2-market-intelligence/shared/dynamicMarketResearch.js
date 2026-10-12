@@ -4,10 +4,12 @@ import {validateResearchRequest} from './contracts.js';
 import {compileSearchPreview} from './queryPlaybook.js';
 import {BRIEF_MODE,buildOfflineMarketBrief,renderOfflineMarketBrief}
   from './offlineMarketBrief.js';
+import {emptyTermMemory,approvedMarketTerms,termMemoryScopeStats}
+  from './marketTermMemory.js';
 
 const REQUIRED_FLAGS=new Set(['market','region','question']);
 const ALLOWED_FLAGS=new Set(['market','region','question','signals',
-  'lookback-days','max-sources','as-of','cards-file']);
+  'lookback-days','max-sources','as-of','cards-file','memory-file']);
 
 function safeResearchText(value){
   return typeof value==='string'&&
@@ -44,10 +46,11 @@ export function parseDynamicResearchArgs(argv){
   if(![research.market,research.region,research.question].every(safeResearchText))
     throw new TypeError('Unsafe research text');
   const asOf=raw['as-of']??new Date().toISOString().replace(/\.\d{3}Z$/,'Z');
-  return Object.freeze({research:Object.freeze(research),asOf,cardsFile:raw['cards-file']??null});
+  return Object.freeze({research:Object.freeze(research),asOf,
+   cardsFile:raw['cards-file']??null,memoryFile:raw['memory-file']??null});
 }
 
-export function prepareDynamicResearch({research,asOf,cards=[]}={}){
+export function prepareDynamicResearch({research,asOf,cards=[],termMemory=emptyTermMemory()}={}){
   const normalized=validateResearchRequest(research);
   if(![normalized.market,normalized.region,normalized.question].every(safeResearchText))
     throw new TypeError('Unsafe research text');
@@ -58,9 +61,20 @@ export function prepareDynamicResearch({research,asOf,cards=[]}={}){
   const search=compileSearchPreview(normalized);
   const dateFloor=new Date(
     Date.parse(asOf)-normalized.lookbackDays*86400000).toISOString().slice(0,10);
+  const approved=approvedMarketTerms(termMemory,normalized);
+  const scopeTerms=termMemoryScopeStats(termMemory,normalized);
   const queries=search.queries.map(item=>Object.freeze({
     id:item.templateId,signal:item.signal,purpose:item.purpose,
     suggestedQuery:item.query+' after:'+dateFloor,
+    approvedSourceIds:Object.freeze([]),executed:false,
+  }));
+  // At most two operator-approved vocabulary terms expand suggestions.
+  // "Approved term" never means verified fact or permitted source access.
+  for(const [index,term] of approved.entries())queries.push(Object.freeze({
+    id:'reviewed_term_'+(index+1),signal:'reviewed_term',
+    purpose:'Explore operator-reviewed market vocabulary (not verified facts)',
+    suggestedQuery:'"'+normalized.market+'" "'+normalized.region+'" "'+
+      term+'" after:'+dateFloor,
     approvedSourceIds:Object.freeze([]),executed:false,
   }));
   return Object.freeze({
@@ -69,6 +83,8 @@ export function prepareDynamicResearch({research,asOf,cards=[]}={}){
     question:normalized.question,asOf,
     lookbackDays:normalized.lookbackDays,
     queries:Object.freeze(queries),
+    reviewedTerms:Object.freeze(approved),
+    rememberedTerms:Object.freeze(scopeTerms),
     brief,sourceSearchExecuted:false,
     eligibleAutomatedSources:0,publicationEligible:false,
     networkRequests:0,cloudflareWrites:0,modelCalls:0,
@@ -97,6 +113,16 @@ export function renderDynamicResearch(packet){
     out.push('**'+query.signal+' — '+query.purpose+'**');
     // Indented code avoids treating query text as a Markdown link or command.
     out.push('','    '+query.suggestedQuery,'');
+  }
+  if(packet.rememberedTerms?.length){
+    out.push('## Learned vocabulary — source-linked, not verified knowledge','');
+    out.push('These terms were observed in manually supplied material. Only explicitly reviewed terms are used to expand research queries.');
+    out.push('');
+    for(const item of packet.rememberedTerms.slice(0,20))
+      out.push('- '+item.term+' — '+item.status+'; source references: '+item.referenceCount);
+    if(packet.rememberedTerms.length>20)
+      out.push('- More terms are retained locally; showing the first 20.');
+    out.push('');
   }
   out.push('---','',renderOfflineMarketBrief(packet.brief),'',
     '**Dynamic research limitation:** These query templates are built from the input market/region, not from search results. The attached brief remains unverified; adding sources requires a separately collected, manually reviewed source-notes file.','','');

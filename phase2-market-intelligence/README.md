@@ -374,3 +374,31 @@ a research brief (empty unless --cards-file is supplied). Search
 suggestions alone are not real market evidence. No network, D1 or
 paid LLM calls are made; the live Collector stays disabled.
 See docs/PART2_FIRST_MARKET_BRIEF.md.
+
+
+## Build 07C.1 — Learning new terminology with provenance
+
+When the dynamic research command includes both --cards-file and
+--memory-file, Chuck saves bounded new term candidates from
+operator-supplied headlines/notes for that market and region.
+Use terms:review to approve or ignore terms before they influence
+future (still unexecuted) search suggestions.
+
+    npm run research:dynamic -- \
+      --market "Automotive" --region "USA" \
+      --question "Where are emerging opportunities in automotive technology?" \
+      --signals technology,risk \
+      --cards-file examples/term-learning-demo-cards.v1.json \
+      --memory-file chuck-term-memory.json
+
+Then:
+
+    npm run terms:review -- \
+      --memory-file chuck-term-memory.json \
+      --market "Automotive" --region "USA" \
+      --term "software-defined vehicles" --action approve
+
+Do not treat a term mention as evidence that a claim is true.
+Term memory is local and Git-ignored. No automatic
+publisher fetching, Cloudflare D1 writes, or paid LLM calls.
+See docs/PART2_TERM_MEMORY.md.

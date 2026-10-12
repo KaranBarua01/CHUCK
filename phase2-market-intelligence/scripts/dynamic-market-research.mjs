@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // CLI runtime inputs; optional local source notes. No web or Cloudflare I/O.
 import {readFileSync,statSync} from 'node:fs';
+import {readLocalTermMemory,saveLocalTermMemory} from './local-term-store.mjs';
+import {observeMarketTerms} from '../shared/marketTermMemory.js';
 import {parseDynamicResearchArgs,prepareDynamicResearch,renderDynamicResearch}
   from '../shared/dynamicMarketResearch.js';
 
@@ -10,7 +12,8 @@ const usage=[
  '  --question "Your research question (10+ characters)"',
  '  [--signals demand,capacity,risk] [--lookback-days 90]',
  '  [--max-sources 10] [--as-of 2026-10-12T16:00:00Z]',
- '  [--cards-file local-reviewed-source-notes.json]',
+ '  [--cards-file local-source-notes.json]',
+ '  [--memory-file chuck-term-memory.json]',
  'Sources are NOT searched or fetched by this command.',
 ].join('\n');
 if(process.argv.length===3&&process.argv[2]==='--help'){
@@ -25,8 +28,19 @@ if(process.argv.length===3&&process.argv[2]==='--help'){
    try{cards=JSON.parse(readFileSync(params.cardsFile,'utf8'));}
    catch{throw new TypeError('Invalid local source-notes JSON');}
   }
+  let memory=params.memoryFile===null?undefined:readLocalTermMemory(params.memoryFile);
+  if(params.memoryFile!==null&&params.cardsFile!==null&&cards.length){
+   const prepared=prepareDynamicResearch({
+    research:params.research,asOf:params.asOf,cards,termMemory:memory,
+   });
+   const result=observeMarketTerms(memory,prepared.brief);
+   memory=saveLocalTermMemory(params.memoryFile,result.memory);
+   console.error('TERMS: remembered '+result.newTerms.length+
+    ' new pending terms; '+result.observedAgain.length+
+    ' previously observed terms. Terms need operator review before query expansion.');
+  }
   process.stdout.write(renderDynamicResearch(prepareDynamicResearch({
-   research:params.research,asOf:params.asOf,cards,
+   research:params.research,asOf:params.asOf,cards,termMemory:memory,
   })));
  }catch(e){
   console.error('Dynamic research stopped: '+

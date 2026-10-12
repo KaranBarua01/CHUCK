@@ -117,3 +117,14 @@ test('new module and CLI do not invoke networks, Workers, AI or production D1',(
   'Example region','What questions matter for this research?')));
  assert.throws(()=>renderDynamicResearch({...first,sourceSearchExecuted:true}),TypeError);
 });
+
+
+test('runtime accepts an optional persistent term-memory filename',()=>{
+ const params=parseDynamicResearchArgs([...base('Automotive','USA',
+  'Where are potential opportunities in automotive technology?',
+  ['demand','technology','risk']), '--memory-file','chuck-term-memory.json']);
+ assert.equal(params.memoryFile,'chuck-term-memory.json');
+ const independent=parseDynamicResearchArgs(base('Automotive','USA',
+  'Where are potential opportunities in automotive technology?'));
+ assert.equal(independent.memoryFile,null);
+});
