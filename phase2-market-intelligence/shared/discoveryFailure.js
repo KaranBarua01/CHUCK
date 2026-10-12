@@ -34,9 +34,9 @@ export function explainPublicDiscoveryFailure(error,{
    !/credential|secret|password|token|key=/i.test(error.message)){
   detail=error.message;
   category=stage==='provider_request'?
-   /^GDELT API returned HTTP 429/.test(detail)?'PROVIDER_RATE_LIMIT':
-   /^GDELT API returned HTTP 5\d\d/.test(detail)?'PROVIDER_SERVER_ERROR':
-   /^GDELT API returned HTTP \d{3}/.test(detail)?'PROVIDER_HTTP_ERROR':
+   /^(?:GDELT API|Bing News RSS) returned HTTP 429/.test(detail)?'PROVIDER_RATE_LIMIT':
+   /^(?:GDELT API|Bing News RSS) returned HTTP 5\d\d/.test(detail)?'PROVIDER_SERVER_ERROR':
+   /^(?:GDELT API|Bing News RSS) returned HTTP \d{3}/.test(detail)?'PROVIDER_HTTP_ERROR':
    /non-JSON|Invalid public search API JSON/.test(detail)?'PROVIDER_FORMAT_ERROR':
    /fetch failed/.test(detail)?'NETWORK_ERROR':'PUBLIC_API_VALIDATION':
    stage.startsWith('local_')?'LOCAL_INPUT_OR_FILE':'VALIDATION';
