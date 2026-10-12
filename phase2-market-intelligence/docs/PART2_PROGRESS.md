@@ -345,3 +345,21 @@ remains UNVERIFIED until an operator opts in and reports results.
 Part 2 remains 65% and overall Phase 2 ~55% estimates because
 live permitted publisher collection and evidence-based analysis
 are still outstanding.
+
+
+### 07D.1 diagnostic hardening after first operator failure
+
+The operator successfully generated the Automotive/USA 30-day
+GDELT request URL in PLAN ONLY mode. The first explicit live
+operator request then returned the v07D.1 generic error:
+"The public provider request or local file operation failed".
+This is not sufficient evidence to distinguish network timeout,
+rate limit, provider format, permission or output path failure.
+No real provider response or indexed source result is confirmed.
+The CLI has now been changed to report sanitized failure stages
+and categories. A read-only local status command inspects the
+UTC request ledger without making new provider calls. A saved
+output-file collision is rejected before request-budget spending.
+Default HTTP timeout is still bounded (now 15 seconds).
+Live GDELT functionality and rights remain UNVERIFIED pending
+operator evidence. Existing cost/Phase 1/collection restrictions remain.

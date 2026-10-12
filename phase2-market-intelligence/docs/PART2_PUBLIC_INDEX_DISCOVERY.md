@@ -89,3 +89,36 @@ uses the market/region only and maximizes discovery breadth.
 - AI market interpretation remains a future separate stage.
 
 Developer tests use MOCKED JSON and never query GDELT on CI.
+
+
+## Failure diagnosis — no live retry required
+
+If the first provider request stops, DON'T run it again immediately
+and DON'T delete or edit the request-budget ledger.
+
+After pulling the newest development branch, run:
+
+    npm run research:status
+
+This reads only chuck-gdelt-budget.json. It reports the most recent
+UTC day, how many local requests were reserved and how many remain.
+It sends zero HTTP requests and changes zero files. A reserved
+request is NOT proof that the remote provider received it.
+
+The earlier v07D.1 command incorrectly hid DOMException timeouts
+and certain local filesystem failures under one generic message.
+The fixed CLI reports a failure STAGE and CATEGORY (for example,
+REQUEST_TIMEOUT, PROVIDER_RATE_LIMIT, DNS_RESOLUTION,
+OUTPUT_FILE_EXISTS). No raw provider payloads, credentials or
+stack traces are printed.
+
+In addition, a pre-existing --save-cards-file destination is now
+rejected BEFORE a provider quota is consumed, and the one-shot
+request timeout is bounded at 15 seconds rather than 8 seconds.
+This does not prove which error caused a past attempt, since the
+original handler discarded its details.
+
+Only if you decide to issue ANOTHER real provider request, use
+the exact opt-in command from Step 2 and do not bypass the
+two-per-UTC-day local budget. Local tests and source-only CI
+never issue an actual GDELT query.
