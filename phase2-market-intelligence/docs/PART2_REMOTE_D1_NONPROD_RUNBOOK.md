@@ -149,3 +149,66 @@ Progress: Part 2 62% / overall Phase 2 about 54%.
 ## Accepted preparation / outstanding remote proof
 
 Code commit 431a7fd3d5090fd68777480ac470a59ec6eb7852 passed the GitHub source-only workflow. The real remote database creation, verification, race test, cleanup and resulting Cloudflare billability evidence are **NOT DONE**. No public Worker was created. Part 2 remains **62%** until the separately authorized real test has actually been completed.
+
+
+## Operator incident: migrations complete, Worker preview could not start
+
+2026-10-12: The test database was created in APAC under the intended
+separate Cloudflare account. Three Wrangler D1 --remote schema imports
+completed. The operator's next read-only d1 info returned 14 tables,
+172032 bytes, 3 write queries (24h), and 50 written rows.
+No fictional source or request-reservation results were reported.
+
+The test-only Wrangler dev recognized the remote binding but failed:
+
+    Could not create remote preview session on your account.
+    Failed to start the remote proxy session.
+
+This is a Workers preview/proxy failure, NOT a schema import failure.
+It does not prove whether D1 remote quotas are safe. Remote concurrency
+remains UNTESTED; Part 2 remains **62%**.
+
+### Diagnose without changing production
+
+- Review the selected account's Workers & Pages workers.dev subdomain
+  initialization and applicable Cloudflare Access protection for
+  previews and workers.dev. Do NOT disable existing security controls
+  or change production routes just to run this test.
+- A Workers Preview configuration problem can also cause this error;
+  the cause on this particular account has not been proven.
+- Escalate the relevant redacted Wrangler diagnostics to Cloudflare
+  if preview sessions remain unavailable.
+- The isolated database can be preserved temporarily for one safe
+  continuation, or deleted via the guarded operator-only cleanup.
+
+Cloudflare docs: https://developers.cloudflare.com/workers/local-development/
+and https://developers.cloudflare.com/workers/configuration/cloudflare-access/
+
+### Resume the migrated D1 (do not rerun the original migrations)
+
+After preview service is available and this script has passed CI,
+from the same Git Bash session, verify credentials, expected account,
+remote test database UUID and a clean checkout. With the saved
+Wrangler OAuth login, run:
+
+    unset CLOUDFLARE_API_TOKEN
+    git pull --ff-only origin phase2/market-intelligence-collection
+    bash scripts/resume-remote-d1-proof.sh
+
+The resume-only script validates exact account and test DB UUID,
+the expected 14 migrated chmi_ tables, and ZERO rows in EVERY
+one. All tests are read-only until the local Worker is ready.
+If any table is missing, additional, malformed, or contains data,
+the script aborts; it does not delete or reset anything.
+It NEVER runs migrations, creates D1 resources, deploys a Worker,
+or accesses a real publisher. A failed preview session does not
+change the existing schema. If it starts successfully, the fixed
+fictional quota test is executed once.
+
+Do not blindly rerun if the test gets past startup and fails partway,
+because fictional records may already be stored. Review logs first.
+Use the separately guarded cleanup script to delete the isolated
+test D1 after acceptance, and verify the resource is removed.
+
+**Status:** Source-only resume proof pending acceptance; actual
+remote D1 concurrency and cleanup still pending.

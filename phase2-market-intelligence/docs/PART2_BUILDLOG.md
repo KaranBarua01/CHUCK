@@ -502,3 +502,19 @@ freshly pulled script ONLY once after the operator checks pass.
 **Status:** Source-only authentication repair pending CI. No remote
 Cloudflare SQL, publisher network, Worker deployment or cleanup done
 by this commit. Progress remains Part 2 **62%**, overall **~54%**.
+
+
+## Build 06B.3D preview-session recovery (v0.2.0-dev.15)
+
+**Actual operator evidence:** Separate nonproduction D1 created; three
+remote migrations succeeded; d1 info reports 14 tables, 3 writes,
+50 written rows, 172032 bytes. Launch of the local Worker with a
+remote D1 binding failed at Workers preview session creation.
+NO remote Worker quota run, publisher collection or AI use.
+
+**Fix:** A resume-only script validates account ID, test-only database
+name/UUID, exact 14-table schema and ZERO stored rows in every table.
+It does not reapply migrations or deploy a Worker. It stops cleanly
+if Cloudflare preview remains unavailable. Added fail-closed tests.
+**Status:** Source-only validation pending; actual remote D1 proof
+still blocked. Part 2 62%; overall Phase 2 ~54%.

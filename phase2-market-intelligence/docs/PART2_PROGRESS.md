@@ -188,3 +188,15 @@ pending sources; it is not a real publisher feed collector.
 The remote D1 test and real publisher safety/rights review are
 still outstanding. The percentage remains 62% for Part 2,
 ~54% overall.
+
+
+### Build 06B.3D operator incident — migrations succeeded, preview blocked
+
+Operator Wrangler output confirms three schema migrations succeeded
+on a separate nonproduction remote D1. Read-only d1 info reports
+14 tables and 3 write queries. The temporary local Worker did not
+start because Cloudflare failed to create a preview/proxy session.
+Real remote quota concurrency was not tested. A new operator-only
+resume script checks exact schema and zero test rows, and never
+reapplies migrations. Production and publisher collection unchanged.
+**Progress remains Part 2 62%; overall Phase 2 ~54%.**

@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {
+ EXPECTED_PROBE_TABLES,
+ rowsFromOneD1Statement,
+ assertMigratedEmptyRemoteProbe,
+} from '../shared/remoteD1ResumeGate.js';
+
+const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
+const payload=rows=>[{success:true,results:rows}];
+const schema=()=>payload(EXPECTED_PROBE_TABLES.map(name=>({name})));
+const empty=()=>payload([Object.fromEntries(EXPECTED_PROBE_TABLES.map(name=>[name,0]))]);
+
+test('resume gate pins exactly the tables created by the three reviewed migrations',()=>{
+ const found=['0001_phase2_foundation.sql','0002_phase2_source_reviews.sql',
+  '0003_phase2_pilot_quota.sql'].flatMap(path=>
+    [...read('../db/migrations/'+path).matchAll(/CREATE TABLE IF NOT EXISTS\s+(chmi_\w+)/g)]
+      .map(x=>x[1]));
+ assert.equal(EXPECTED_PROBE_TABLES.length,14);
+ assert.deepEqual([...EXPECTED_PROBE_TABLES].sort(),found.sort());
+});
+
+test('resume accepts exact migrated schema with all synthetic data tables empty',()=>{
+ const status=assertMigratedEmptyRemoteProbe(schema(),empty());
+ assert.deepEqual(status,{
+  schemaVerified:true,verifiedTableCount:14,emptyBeforeProof:true,
+  canRunResumeOnly:true,
+ });
+ assert.equal(Object.isFrozen(status),true);
+});
+
+test('resume accepts one verified D1 statement object as well as one-item array',()=>{
+ assert.equal(rowsFromOneD1Statement(schema()[0]).length,14);
+ assert.equal(rowsFromOneD1Statement(empty()[0]).length,1);
+ assert.equal(assertMigratedEmptyRemoteProbe(schema()[0],empty()[0]).emptyBeforeProof,true);
+});
+
+test('resume fails on missing, extra, duplicate, or incorrect migrated table names',()=>{
+ const original=schema()[0].results;
+ const cases=[
+  original.slice(1),
+  [...original,{name:'chmi_extra'}],
+  [...original.slice(1),original[1]],
+  original.map((x,i)=>i===1?{name:'sqlite_sequence'}:x),
+  original.map((x,i)=>i===1?{name:null}:x),
+ ];
+ for(const rows of cases)
+  assert.throws(()=>assertMigratedEmptyRemoteProbe(payload(rows),empty()),
+   /Remote D1 resume blocked/);
+});
+
+test('resume refuses ANY previously seeded source, quota, job or document row',()=>{
+ for(const name of EXPECTED_PROBE_TABLES){
+  const nonEmpty=empty();
+  nonEmpty[0].results[0][name]=1;
+  assert.throws(()=>assertMigratedEmptyRemoteProbe(schema(),nonEmpty),
+   /Remote D1 resume blocked/,name);
+ }
+});
+
+test('resume fails closed on malformed, partial, and failed Wrangler JSON results',()=>{
+ const bad=[
+  null,[],{},[{success:false,results:[]}],
+  [{results:null}],[{results:[]},{results:[]}],
+  [{results:{}}],'plain text',
+ ];
+ for(const invalid of bad){
+  assert.throws(()=>assertMigratedEmptyRemoteProbe(invalid,empty()),
+   /Remote D1 resume blocked/);
+  assert.throws(()=>assertMigratedEmptyRemoteProbe(schema(),invalid),
+   /Remote D1 resume blocked/);
+ }
+});
+
+test('resume requires exact numeric 0 for every count and rejects missing result fields',()=>{
+ for(const value of ['0',null,undefined,-1,0.5,NaN,Infinity]){
+  const bad=empty();
+  bad[0].results[0].chmi_sources=value;
+  assert.throws(()=>assertMigratedEmptyRemoteProbe(schema(),bad),
+   /Remote D1 resume blocked/);
+ }
+ for(const missing of ['chmi_sources','chmi_pilot_request_reservations']){
+  const bad=empty();
+  delete bad[0].results[0][missing];
+  assert.throws(()=>assertMigratedEmptyRemoteProbe(schema(),bad),
+   /Remote D1 resume blocked/);
+ }
+});
+
+test('resume script cannot create DBs, repeat migrations, deploy Workers, or fetch publishers',()=>{
+ const script=read('../scripts/resume-remote-d1-proof.sh');
+ const commands=script.split('\n').filter(s=>!/^\s*#/.test(s)).join('\n');
+ assert.match(script,/scripts\/generate-remote-d1-config\.mjs/);
+ assert.match(script,/CHUCK_EXPECTED_CLOUDFLARE_ACCOUNT_ID/);
+ assert.match(script,/CHUCK_PROBE_DB_ID/);
+ assert.match(script,/CHUCK_REMOTE_TEST_CONFIRM/);
+ assert.match(script,/d1 list --json/);
+ assert.match(script,/sqlite_master/);
+ assert.match(script,/verify-remote-d1-resume\.mjs/);
+ assert.match(script,/--remote/);
+ assert.match(script,/--ip 127\.0\.0\.1 --port 8789/);
+ assert.match(script,/node tests\/local-d1-worker-proof\.mjs/);
+ assert.doesNotMatch(commands,/\bd1 create\b|\bd1 delete\b|\bdeploy\b|\b--file\b/);
+ assert.doesNotMatch(commands,/db\/migrations\/000[123]/);
+ assert.doesNotMatch(commands,/www\.federalreserve\.gov/);
+ assert.doesNotMatch(commands,/curl\s+https?:\/\//);
+});
+
+test('resume verifier is pure and the GitHub CI does not perform remote tests',()=>{
+ const helper=read('../scripts/verify-remote-d1-resume.mjs');
+ const ci=read('../../.github/workflows/phase2-collection-validate.yml');
+ assert.match(helper,/assertMigratedEmptyRemoteProbe/);
+ assert.doesNotMatch(helper,/\bfetch\s*\(|\bexec\s*\(|\bspawn\s*\(/);
+ assert.doesNotMatch(ci,/resume-remote-d1-proof\.sh|run-remote-d1-proof\.sh/);
+ assert.doesNotMatch(ci,/d1 execute[^\n]*--remote/);
+});

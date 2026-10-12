@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Build 06B.3D: resume ONLY a previously migrated isolated REMOTE D1 proof.
+# Operator-only. NOT called by GitHub Actions or any production Worker.
+# NO d1 create, NO schema migrations, NO Worker deploys, NO publisher fetch.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+need() {
+  [ -n "$(printenv "$1" 2>/dev/null || true)" ] ||
+    { echo "STOP: missing exported environment $1" >&2; exit 2; }
+}
+for var in CLOUDFLARE_ACCOUNT_ID CHUCK_EXPECTED_CLOUDFLARE_ACCOUNT_ID \
+  CHUCK_PROBE_DB_NAME CHUCK_PROBE_DB_ID CHUCK_REMOTE_TEST_CONFIRM
+do
+  need "$var"
+done
+# Wrangler OAuth is fine; do not export an invalid CLOUDFLARE_API_TOKEN.
+
+cfg='tests/fixtures/wrangler.remote-d1-generated.jsonc'
+if [ -e "$cfg" ]; then
+  echo 'STOP: an old remote config exists; inspect it before continuing.' >&2
+  exit 2
+fi
+
+# Inert local file only; fail closed against production bindings.
+node scripts/generate-remote-d1-config.mjs
+scratch="$(mktemp -d)"
+worker_pid=''
+cleanup() {
+  if [ -n "$worker_pid" ]; then
+    kill "$worker_pid" 2>/dev/null || true
+    wait "$worker_pid" 2>/dev/null || true
+  fi
+  rm -f "$cfg"
+  rm -rf "$scratch"
+}
+trap cleanup EXIT INT TERM
+
+# Confirm exact name AND UUID in the explicitly selected account.
+npx --yes wrangler@4.68.0 d1 list --json > "$scratch/list.json"
+node --input-type=module - "$scratch/list.json" <<'NODE'
+import fs from 'node:fs';
+const data=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+const rows=Array.isArray(data)?data:Array.isArray(data.result)?data.result:
+  Array.isArray(data.databases)?data.databases:[];
+const found=rows.filter(x=>x.name===process.env.CHUCK_PROBE_DB_NAME &&
+  (x.uuid===process.env.CHUCK_PROBE_DB_ID||x.id===process.env.CHUCK_PROBE_DB_ID));
+if(found.length!==1)throw Error('STOP: remote account database name and UUID mismatch');
+if(rows.some(x=>x.name==='chph2-mi-db' &&
+  (x.uuid===process.env.CHUCK_PROBE_DB_ID||x.id===process.env.CHUCK_PROBE_DB_ID)))
+  throw Error('STOP: production database identity detected');
+console.log('PASS: isolated remote D1 identity verified.');
+NODE
+
+# Read-only schema test. All 14 expected tables must ALREADY exist.
+npx --yes wrangler@4.68.0 d1 execute "$CHUCK_PROBE_DB_NAME" \
+  --config "$cfg" --remote \
+  --command "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'chmi_%' ORDER BY name;" \
+  --json > "$scratch/schema.json"
+
+# Generate a READ-ONLY 14-table zero-row query from hardcoded identifiers.
+node --input-type=module > "$scratch/counts.sql" <<'NODE'
+import {EXPECTED_PROBE_TABLES} from './shared/remoteD1ResumeGate.js';
+console.log('SELECT '+EXPECTED_PROBE_TABLES.map(t=>
+  '(SELECT COUNT(*) FROM '+t+') AS '+t).join(', ')+';');
+NODE
+npx --yes wrangler@4.68.0 d1 execute "$CHUCK_PROBE_DB_NAME" \
+  --config "$cfg" --remote \
+  --command "$(cat "$scratch/counts.sql")" \
+  --json > "$scratch/counts.json"
+
+node scripts/verify-remote-d1-resume.mjs "$scratch/schema.json" "$scratch/counts.json"
+echo 'PASS: migrated remote D1 has exact expected 14 tables and zero test rows.'
+echo 'No migrations, database creation, or deletion were performed.'
+
+# This may fail if the ACCOUNT preview proxy is blocked. It does NOT
+# require any migration or reset; diagnose the Cloudflare preview issue.
+npx --yes wrangler@4.68.0 dev --config "$cfg" \
+  --ip 127.0.0.1 --port 8789 \
+  --show-interactive-dev-session=false > "$scratch/worker.log" 2>&1 &
+worker_pid=$!
+ready=0
+for attempt in $(seq 1 50); do
+  if curl --silent --fail --max-time 2 \
+     http://127.0.0.1:8789/fixture/health > /dev/null
+  then ready=1; break; fi
+  if ! kill -0 "$worker_pid" 2>/dev/null; then break; fi
+  sleep 1
+done
+if [ "$ready" -ne 1 ]; then
+  echo 'STOP: preview-backed local Worker could not start. NO test records were seeded.' >&2
+  tail -n 50 "$scratch/worker.log" >&2
+  echo 'Do not rerun the original migration script; this resume script preserves them.' >&2
+  exit 1
+fi
+
+# The ONLY synthetic test writes are made by the fixed local driver below.
+node tests/local-d1-worker-proof.mjs
+echo 'PASS: isolated remote D1 quota concurrency test completed.'
+echo 'Inspect and delete ONLY the confirmed nonproduction DB via guarded cleanup.'
