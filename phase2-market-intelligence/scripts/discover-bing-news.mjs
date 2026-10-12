@@ -16,17 +16,19 @@ const usage=[
  '  [--signals demand,technology,risk] [--lookback-days 30] [--max-sources 5]',
  '  [--memory-file chuck-term-memory.json] [--focus-reviewed-term yes]',
  '  [--save-cards-file name.bing-discovery.json]',
+ '  [--save-feed-file name.bing-feed.xml] (optional local replay snapshot)',
  '  [--confirm-live-search '+BING_NEWS_CONFIRM+']',
  'No confirmation: preview ONLY (zero requests).',
  'Confirmation: one public Bing News RSS request, no publisher crawling.',
 ].join('\n');
 
 function parseExtras(argv){
- const ordinary=[],special={confirmation:null,focus:null,save:null};
+ const ordinary=[],special={confirmation:null,focus:null,save:null,feed:null};
  const mapping={
   '--confirm-live-search':'confirmation',
   '--focus-reviewed-term':'focus',
   '--save-cards-file':'save',
+  '--save-feed-file':'feed',
  };
  for(let i=0;i<argv.length;i++){
   const key=mapping[argv[i]];
@@ -56,7 +58,8 @@ try{
    throw new TypeError('No reviewed terminology in this market/region');
   const plan=planBingNewsDiscovery(args.research,{asOf:args.asOf,termFocus:focus});
   if(opts.confirmation===null){
-   if(opts.save!==null)throw new TypeError('Cannot save results without executing discovery');
+   if(opts.save!==null||opts.feed!==null)
+    throw new TypeError('Cannot save files without executing discovery');
    process.stdout.write('# CHUCK | Bing News RSS — PLAN ONLY\n\n'+
     '**Query:** '+plan.query+'\n\n**URL:** '+plan.requestUrl+'\n\n'+
     '**Network requests: 0.** No sources retrieved or saved.\n'+
@@ -78,6 +81,15 @@ try{
      throw new TypeError('Selected output file already exists; use another name');
     }catch(error){if(error?.code!=='ENOENT')throw error;}
    }
+   if(opts.feed!==null){
+    if(!/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}\.bing-feed\.xml$/.test(opts.feed))
+     throw new TypeError('Use a local *.bing-feed.xml filename');
+    stage='local_feed_preflight';
+    try{
+     lstatSync(opts.feed);
+     throw new TypeError('Selected feed snapshot already exists; use another name');
+    }catch(error){if(error?.code!=='ENOENT')throw error;}
+   }
    stage='local_budget_reservation';
    const budget=reserveOneBingNewsSearch(LOCAL_BING_NEWS_BUDGET_FILE,{
     nowUtc:now.toISOString().slice(0,19)+'Z',
@@ -85,6 +97,12 @@ try{
    quotaReserved=true;
    stage='provider_request';
    const response=await requestOneBingNewsRss(plan,{confirmation:opts.confirmation});
+   if(opts.feed!==null){
+    stage='local_feed_snapshot_write';
+    // Explicitly requested. Keep the 64 KiB RSS metadata locally for
+    // reproducible, zero-network offline diagnosis if normalization fails.
+    writeFileSync(opts.feed,response.bytes,{flag:'wx',mode:0o600});
+   }
    stage='provider_response_normalization';
    const results=normalizeBingNewsRss(response.bytes,plan);
    const brief=buildOfflineMarketBrief({

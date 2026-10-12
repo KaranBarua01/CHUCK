@@ -19,3 +19,6 @@ chuck-gdelt-budget.json.lock/
 chuck-bing-news-budget.json
 chuck-bing-news-budget.json.lock/
 *.bing-discovery.json
+
+# Operator opt-in local RSS snapshots (metadata may be copyrighted).
+*.bing-feed.xml
