@@ -118,6 +118,14 @@ try{
     Object.entries(results.rejectionReasons).filter(([,count])=>count>0)
       .map(([reason,count])=>'- '+reason+': '+count+'\n').join('')+
     (results.rejectedCount===0?'- None\n':'')+'\n'+
+    '**Feed timestamp diagnostics (not verified publisher dates):**\n'+
+    ' - dated: '+results.feedDateDiagnostics.dated+'; undated/unparsed: '+
+      results.feedDateDiagnostics.undatedOrUnparseable+'\n'+
+    ' - within requested period: '+results.feedDateDiagnostics.withinWindow+'\n'+
+    ' - older than lookback: '+results.feedDateDiagnostics.beforeLookback+'\n'+
+    ' - ahead of as-of time: '+results.feedDateDiagnostics.afterCapture+'\n'+
+    ' - earliest feed time: '+(results.feedDateDiagnostics.oldestFeedTimestampUtc??'unknown')+'\n'+
+    ' - latest feed time: '+(results.feedDateDiagnostics.newestFeedTimestampUtc??'unknown')+'\n\n'+
     '**New pending vocabulary:** '+learned+'\n\n'+
     '**Caution:** No article body or claim was verified. Geography and dates remain unverified.\n\n'+
     report+'\n');

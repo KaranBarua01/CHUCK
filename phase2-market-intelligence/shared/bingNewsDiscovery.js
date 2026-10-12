@@ -131,6 +131,12 @@ export function normalizeBingNewsRss(bytes,plan){
  if(opens!==closes||items.length!==opens||structure.itemCount!==opens)
   throw new TypeError('Malformed Bing RSS item structure');
  const cards=[],seen=new Set(),domains=new Set();
+ const captureMs=Date.parse(p.asOf);
+ const cutoff=captureMs-p.lookbackDays*86400000;
+ const dateStats={dated:0,undatedOrUnparseable:0,withinWindow:0,
+  beforeLookback:0,afterCapture:0,oldestFeedTimestampUtc:null,
+  newestFeedTimestampUtc:null};
+ let oldest=Infinity,newest=-Infinity;
  const rejectCounts={
   outside_time_window:0,invalid_title:0,unsafe_link:0,
   non_https_publisher:0,unsupported_bing_wrapper:0,
@@ -148,9 +154,18 @@ export function normalizeBingNewsRss(bytes,plan){
   // not recorded as a publisher publication timestamp.
   const indexedAt=typeof feedDate==='string'&&
    /^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), )?\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} (?:GMT|UT|[+-]\d{4})$/i.test(feedDate)?Date.parse(feedDate):NaN;
-  const cutoff=Date.parse(p.asOf)-p.lookbackDays*86400000;
-  const staleOrFuture=Number.isFinite(indexedAt)&&
-   (indexedAt<cutoff||indexedAt>Date.parse(p.asOf)+300000);
+  // Report feed dates as *provider observations*, never publisher dates.
+  // These counts are computed before URL/title validation, so they explain
+  // which items fail the lookback regardless of other source-link problems.
+  let staleOrFuture=false;
+  if(Number.isFinite(indexedAt)){
+   dateStats.dated++;
+   oldest=Math.min(oldest,indexedAt);
+   newest=Math.max(newest,indexedAt);
+   if(indexedAt<cutoff){dateStats.beforeLookback++;staleOrFuture=true;}
+   else if(indexedAt>captureMs+300000){dateStats.afterCapture++;staleOrFuture=true;}
+   else dateStats.withinWindow++;
+  }else dateStats.undatedOrUnparseable++;
   if(staleOrFuture){reject('outside_time_window');continue;}
   if(!title||title.length<3||title.length>240||
    /[\[\]<>]/.test(title)){
@@ -176,11 +191,20 @@ export function normalizeBingNewsRss(bytes,plan){
  const rejected=Object.values(rejectCounts).reduce((total,n)=>total+n,0);
  if(cards.length+rejected!==items.length)
   throw new TypeError('Bing RSS record accounting inconsistency');
+ if(dateStats.dated+dateStats.undatedOrUnparseable!==items.length||
+    dateStats.withinWindow+dateStats.beforeLookback+
+    dateStats.afterCapture!==dateStats.dated)
+  throw new TypeError('Bing RSS date accounting inconsistency');
+ if(dateStats.dated){
+  dateStats.oldestFeedTimestampUtc=new Date(oldest).toISOString();
+  dateStats.newestFeedTimestampUtc=new Date(newest).toISOString();
+ }
  return Object.freeze({
   mode:'bing_news_rss_metadata_unverified',provider:'Bing News RSS',
   query:p.query,returnedCount:items.length,
   acceptedCount:cards.length,rejectedCount:rejected,
   rejectionReasons:Object.freeze({...rejectCounts}),
+  feedDateDiagnostics:Object.freeze({...dateStats}),
   sourceFetched:false,publisherRequests:0,
   rightsVerified:false,claimsVerified:false,
   indexedDateIsNotPublicationDate:true,

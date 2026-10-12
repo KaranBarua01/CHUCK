@@ -182,3 +182,44 @@ test('card cap rejects overflow deterministically instead of silently skipping R
  assert.equal(result.rejectedCount,1);
  assert.equal(result.rejectionReasons.card_limit,1);
 });
+
+
+test('feed diagnostics separate older-than-lookback from future provider timestamps',()=>{
+ const mk=(time,path)=>{
+  const pub='<pubDate>'+time+'</pubDate>';
+  return '<item><title>Software-defined vehicle supplier investment</title>'+
+   '<link>https://industry.example.net/'+path+'</link>'+pub+'</item>';
+ };
+ const bytes=xmlFeed([
+  mk('Mon, 01 Jun 2026 12:00:00 GMT','historical'),
+  mk('Mon, 12 Oct 2026 15:00:00 GMT','current'),
+  mk('Tue, 13 Oct 2026 09:00:00 GMT','future'),
+  '<item><title>Undated energy components</title>'+
+   '<link>https://industry.example.net/unknown</link></item>',
+ ]);
+ const result=normalizeBingNewsRss(bytes,plan());
+ assert.equal(result.returnedCount,4);
+ assert.equal(result.acceptedCount,2);
+ assert.equal(result.rejectedCount,2);
+ assert.deepEqual(result.feedDateDiagnostics,{
+  dated:3,undatedOrUnparseable:1,withinWindow:1,
+  beforeLookback:1,afterCapture:1,
+  oldestFeedTimestampUtc:'2026-06-01T12:00:00.000Z',
+  newestFeedTimestampUtc:'2026-10-13T09:00:00.000Z',
+ });
+ assert.equal(result.rejectionReasons.outside_time_window,2);
+ assert.equal(result.cards.every(x=>x.publishedAt===null),true);
+});
+
+test('date diagnostics do not relax freshness even when every headline is out of window',()=>{
+ const bytes=xmlFeed(Array.from({length:9},(_,i)=>
+  record('https://news.example.net/story/'+i,'Market research headline '+i)
+   .replace('Mon, 12 Oct 2026 16:00:00 GMT','Mon, 01 Jun 2026 12:00:00 GMT')));
+ const result=normalizeBingNewsRss(bytes,plan());
+ assert.equal(result.returnedCount,9);
+ assert.equal(result.acceptedCount,0);
+ assert.equal(result.rejectedCount,9);
+ assert.equal(result.feedDateDiagnostics.beforeLookback,9);
+ assert.equal(result.feedDateDiagnostics.afterCapture,0);
+ assert.equal(result.rejectionReasons.outside_time_window,9);
+});
