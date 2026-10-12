@@ -3,9 +3,9 @@
   "origin": "operator_supplied",
   "asOf": "2026-10-12T16:00:00Z",
   "research": {
-    "market": "Precision manufacturing equipment",
-    "region": "United States",
-    "question": "Which demand, capacity and risk indicators require further verification in precision manufacturing equipment?",
+    "market": "YOUR MARKET OR INDUSTRY",
+    "region": "YOUR GEOGRAPHIC REGION",
+    "question": "Which signals should be investigated for the market and region you enter?",
     "lookbackDays": 90,
     "signalTypes": [
       "demand",

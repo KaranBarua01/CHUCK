@@ -1,0 +1,13 @@
+[
+  {
+    "sourceId": "source_manual_demojournal",
+    "publisher": "Operator Research Example",
+    "url": "https://www.example.com/research/a",
+    "title": "Example offline operator note about battery research",
+    "publishedAt": "2026-10-10T08:00:00Z",
+    "capturedAt": "2026-10-12T14:00:00Z",
+    "signalType": "demand",
+    "polarity": "context_only",
+    "note": null
+  }
+]

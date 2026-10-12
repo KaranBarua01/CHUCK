@@ -358,3 +358,19 @@ node scripts/build-market-brief.mjs your-input.json > market-brief.md
 These are local tools, NOT an activated collector, verified analysis
 engine, live dashboard or production deployment.
 See docs/PART2_FIRST_MARKET_BRIEF.md.
+
+
+## Build 07B — Dynamic market inputs (no hardcoded market)
+
+    npm run research:dynamic -- \
+      --market "Battery recycling" \
+      --region "European Union" \
+      --question "How are demand and policy pressures changing?" \
+      --signals demand,policy,risk
+
+The market and region are supplied at runtime, not compiled into
+Chuck. The command produces an UNEXECUTED source-search plan and
+a research brief (empty unless --cards-file is supplied). Search
+suggestions alone are not real market evidence. No network, D1 or
+paid LLM calls are made; the live Collector stays disabled.
+See docs/PART2_FIRST_MARKET_BRIEF.md.

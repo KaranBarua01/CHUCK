@@ -293,3 +293,18 @@ show what evidence to verify next, rather than inventing market
 conclusions. Source-only CI acceptance required; no live crawling,
 source permissions, AI or production activation. Part 2 still 65%,
 overall Phase 2 ~55% subjective engineering estimate.
+
+
+### Build 07B — Dynamic request input and search-plan generation
+
+Operator request fields (market, region, question, signal set,
+lookback, source count) now drive search-plan and brief output at
+runtime. The existing queryPlaybook creates signal-specific and
+counter-evidence query suggestions without executing searches.
+Optional supplied source-note files are validated against the
+request and shown as unverified links. No fixed industry or region
+is required; the earlier precision-manufacturing data is demo-only.
+Source registry rights, actual retrieval, production crawling and
+analysis remain gated. Build 07B remains a source-only feature;
+progress unchanged at Part 2 65% / overall ~55% until real,
+permitted source data enters the workflow.

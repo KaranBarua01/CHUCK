@@ -77,3 +77,53 @@ The demonstration identifies a lack of independent corroboration
 rather than inventing an opportunity. This is an actual integration
 of existing collection-preparation code into a reporting output;
 real publisher access and production parsing still require review.
+
+
+## Build 07B — Runtime-selected dynamic research, no hardcoded market
+
+The fixed U.S. precision-manufacturing sample is ONLY a fictional
+demo. Production-oriented input now comes from runtime arguments.
+
+From the project folder:
+
+    npm run research:dynamic -- \
+      --market "Battery recycling" \
+      --region "European Union" \
+      --question "How are demand and regulatory risks changing?" \
+      --signals demand,policy,risk \
+      --lookback-days 120 \
+      --max-sources 6
+
+Run again with ANY different market or region; no source edits,
+deployment or fixed company list is necessary. The command
+generates market-and-region-specific search queries (including
+counter-evidence and an approximate after:YYYY-MM-DD filter) and
+an initially empty, clearly UNVERIFIED market brief. It does
+NOT execute those searches, fetch pages or approve sources.
+
+To include previously *manually collected and checked* source notes:
+
+    npm run research:dynamic -- \
+      --market "Battery reuse" \
+      --region "Europe" \
+      --question "Which evidence should we examine about reuse?" \
+      --signals demand,risk \
+      --cards-file local-cards.json > report.md
+
+The cards file is a JSON array using the same exact card schema
+documented above: source_manual_ ID, publisher, url, title,
+publishedAt, capturedAt, signalType, polarity, note.
+Source URLs are data, not fetch instructions; reports remain
+nonpublishable, non-decision-ready and unverified.
+The --as-of UTC timestamp is optional (the local clock is used
+when omitted); supplying it makes research output reproducible.
+
+**Dynamic means the RESEARCH REQUEST controls the scope**;
+not that the tool autonomously ignores publisher rights or generates
+verified evidence. The eight reusable signal labels form a common
+taxonomy; they are not a hardcoded sector. For future LYNX UI,
+market, region, question, period and signals must come from user
+inputs, not source-code constants. The next major delivery is
+approved-source discovery and bounded collection, with real rights
+review and a hard runtime budget check before fetching. No new
+Cloudflare resources or paid LLM calls in 07B.
