@@ -339,3 +339,22 @@ A fictional bounded RSS response can be checked for malicious XML structure, tra
 passed**, local D1 migration and Worker quota checks passed, and
 three Worker dry-runs passed. No real network or remote Cloudflare
 operations occurred. Part 2 remains 62%, overall ~54%.
+
+
+## Build 07A — First offline market brief (development only)
+
+Generate a multi-source fictional report using:
+npm run brief:demo
+
+Exercise the existing bounded RSS fixture pipeline all the way to
+the Markdown brief (no network or remote D1):
+npm run brief:rss-demo
+
+To produce a real operator-supplied UNVERIFIED brief, copy
+examples/market-brief-template.v1.json, enter your manually
+collected source links and notes, then use
+node scripts/build-market-brief.mjs your-input.json > market-brief.md
+
+These are local tools, NOT an activated collector, verified analysis
+engine, live dashboard or production deployment.
+See docs/PART2_FIRST_MARKET_BRIEF.md.

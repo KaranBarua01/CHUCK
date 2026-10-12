@@ -101,3 +101,24 @@ test('no Collector, Analyst or external source execution is wired by this build'
  assert.throws(()=>renderOfflineMarketBrief({
   ...buildOfflineMarketBrief(demo),publicationEligible:true}),TypeError);
 });
+
+
+test('full offline RSS response-to-D1-plan pipeline produces an unverified Markdown market brief',()=>{
+ const cli=fileURLToPath(new URL('../scripts/demo-rss-market-brief.mjs',import.meta.url));
+ const proc=spawnSync(process.execPath,[cli],{encoding:'utf8'});
+ assert.equal(proc.status,0,proc.stderr);
+ assert.equal(proc.stderr,'');
+ assert.match(proc.stdout,/Market Intelligence Brief — UNVERIFIED/);
+ assert.match(proc.stdout,/Factory orders & capacity update/);
+ assert.match(proc.stdout,/Manufacturing investment outlook/);
+ assert.match(proc.stdout,/No source notes supplied|Headline metadata only/);
+ assert.match(proc.stdout,/NOT READY/);
+ assert.match(proc.stdout,/Cards: 2; source IDs: 1; publishers: 1; domains: 1/);
+ assert.match(proc.stdout,/FICTIONAL DEMO; NOT REAL MARKET DATA/);
+ assert.doesNotMatch(proc.stdout,/verified market conclusion/i);
+ const code=readFileSync(new URL('../scripts/demo-rss-market-brief.mjs',import.meta.url),'utf8');
+ assert.match(code,/planOfflineResponseToD1Documents/);
+ assert.match(code,/integrated\.plan\.statements/);
+ assert.match(code,/normalizeSignal/);
+ assert.doesNotMatch(code,/\bfetch\s*\(|\bMI_DB\b|wrangler\s+deploy/);
+});

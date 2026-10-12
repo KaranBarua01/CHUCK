@@ -54,3 +54,26 @@ is not an account-enforced billing cap.
 
 Phase 1 remains frozen. No production Worker changes or remote D1
 operations occur in this increment.
+
+
+## Integrated demonstration: RSS fixture to first market brief
+
+Run:
+
+    npm run brief:rss-demo
+
+This starts from the EXISTING fictional RSS fixture in
+tests/fixtures/market-sample.rss.xml. Chuck applies the already
+developed bounded response reader, structural XML guard,
+unverified RSS metadata normalization and deterministic D1
+document INSERT planning. Without running any SQL or network calls,
+the demo transforms the two accepted fixture records into a
+human-readable market brief. One duplicate and one off-source
+item are already rejected upstream by the offline parser.
+
+The resulting two cards have context_only polarity and NO
+factual claim; mere headlines cannot establish market direction.
+The demonstration identifies a lack of independent corroboration
+rather than inventing an opportunity. This is an actual integration
+of existing collection-preparation code into a reporting output;
+real publisher access and production parsing still require review.

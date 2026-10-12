@@ -278,3 +278,18 @@ Do not activate real crawling, production D1 writes or
 LLM spending without a separate go-live review. Progress
 estimate remains **Part 2 65% / overall Phase 2 ~55%** because
 cleanup completes the accepted test, not the collection pipeline.
+
+
+### Build 07A — First evidence-linked output demonstration
+
+A bounded offline RSS fixture now passes through the existing
+response/structure/normalization/D1-document-plan modules into a
+Markdown market brief. No SQL execution or outbound HTTP occurs.
+Two accepted fictional RSS metadata records appear as linked
+unverified source cards. A separate manual JSON example produces
+a five-card, three-fictional-publisher brief with opposing claims
+labelled as submitted notes. Both are NOT READY for decisions and
+show what evidence to verify next, rather than inventing market
+conclusions. Source-only CI acceptance required; no live crawling,
+source permissions, AI or production activation. Part 2 still 65%,
+overall Phase 2 ~55% subjective engineering estimate.
