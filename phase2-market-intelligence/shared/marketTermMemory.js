@@ -136,7 +136,7 @@ function makeObservation(card){
 export function observeMarketTerms(memory,brief){
  const valid=validateTermMemory(memory);
  if(!brief||brief.mode!=='offline_unverified_market_brief'||
-  !['operator_supplied','search_discovered'].includes(brief.origin)||!Array.isArray(brief.cards)||
+  !['operator_supplied','search_discovered','bing_news_discovered'].includes(brief.origin)||!Array.isArray(brief.cards)||
   brief.cards.length>TERM_MEMORY_LIMITS.maxInputCards||
   brief.publicationEligible!==false||brief.decisionReady!==false)
   throw new TypeError('Only validated, unverified operator source cards can teach terms');

@@ -88,7 +88,7 @@ try{
    stage='provider_response_normalization';
    const results=normalizeBingNewsRss(response.bytes,plan);
    const brief=buildOfflineMarketBrief({
-    version:BRIEF_MODE,origin:'search_discovered',
+    version:BRIEF_MODE,origin:'bing_news_discovered',
     research:args.research,asOf:args.asOf,cards:results.cards,
    });
    const report=renderOfflineMarketBrief(brief);

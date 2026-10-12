@@ -115,8 +115,16 @@ export function normalizeBingNewsRss(bytes,plan){
  for(const item of items){
   if(cards.length>=BING_NEWS_LIMITS.maxReturnedCards)break;
   const title=field(item[1],'title'),link=field(item[1],'link');
+  const feedDate=field(item[1],'pubDate');
+  // RSS time is only an index-feed timestamp; used for exclusion,
+  // not recorded as a publisher publication timestamp.
+  const indexedAt=typeof feedDate==='string'&&
+   /^(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), )?\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4} \d{2}:\d{2}:\d{2} (?:GMT|UT|[+-]\d{4})$/i.test(feedDate)?Date.parse(feedDate):NaN;
+  const cutoff=Date.parse(p.asOf)-p.lookbackDays*86400000;
+  const staleOrFuture=Number.isFinite(indexedAt)&&
+   (indexedAt<cutoff||indexedAt>Date.parse(p.asOf)+300000);
   const article=unwrapLink(link);
-  if(!article||!title||title.length<3||title.length>240||
+  if(staleOrFuture||!article||!title||title.length<3||title.length>240||
     /[\[\]<>]/.test(title)||seen.has(article.toString())){
    rejected++;continue;
   }

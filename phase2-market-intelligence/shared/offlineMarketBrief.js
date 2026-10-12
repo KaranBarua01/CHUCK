@@ -60,7 +60,7 @@ const date=s=>s===null?'unknown':s.slice(0,10);
 export function buildOfflineMarketBrief(input){
  exact(input,TOP);
  if(input.version!==BRIEF_MODE||
-    !['fictional_demo','operator_supplied','search_discovered'].includes(input.origin))
+    !['fictional_demo','operator_supplied','search_discovered','bing_news_discovered'].includes(input.origin))
    throw new TypeError('Unsupported brief version or origin');
  const now=time(input.asOf),research=validateResearchRequest(input.research);
  if(!Array.isArray(input.cards)||input.cards.length>30)
@@ -69,7 +69,7 @@ export function buildOfflineMarketBrief(input){
  const cards=input.cards.map(card=>{
    exact(card,FIELDS);
    const prefix=input.origin==='fictional_demo'?'source_test_':
-    input.origin==='search_discovered'?'source_discovery_':'source_manual_';
+    ['search_discovered','bing_news_discovered'].includes(input.origin)?'source_discovery_':'source_manual_';
    if(typeof card.sourceId!=='string'||
       !new RegExp('^'+prefix+'[a-z0-9_]{3,45}$').test(card.sourceId)||
       !line(card.publisher,3,160)||!line(card.title,3,240)||
@@ -138,6 +138,8 @@ export function renderOfflineMarketBrief(brief){
   '**Data:** '+(brief.origin==='fictional_demo'?
     'FICTIONAL DEMO; NOT REAL MARKET DATA':brief.origin==='search_discovered'?
     'GDELT-indexed article LINKS only; publisher content not fetched or verified':
+    brief.origin==='bing_news_discovered'?
+    'Bing News RSS LINK metadata only; publisher pages not fetched or verified':
     'Operator-supplied links and notes; not independently verified'),
   '',
   '**Research question:** '+md(r.question),'',
@@ -155,7 +157,7 @@ export function renderOfflineMarketBrief(brief){
    lines.push('| '+a.signal+' | '+a.count+' | '+a.supports+' | '+a.contradicts+
      ' | '+a.mixed+' | '+a.context+' | '+ACTIONS[a.nextResearch]+' |');
  lines.push('','## Source links and notes','',
-  brief.origin==='search_discovered'?
+  ['search_discovered','bing_news_discovered'].includes(brief.origin)?
   'Search-lens tags come from the research request, NOT the article contents; no headline has been fact-checked.':
   'Every polarity is an operator tag, not a fact established by Chuck.','');
  if(!brief.cards.length)lines.push('No source notes supplied. Add links and notes before interpreting the market.','');
