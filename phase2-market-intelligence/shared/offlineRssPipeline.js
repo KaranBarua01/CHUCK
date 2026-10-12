@@ -1,5 +1,5 @@
 // Build 06B.3E: one OFFLINE path from pre-supplied response to D1 SQL plan.
-// No fetch(), D1 database binding, Worker route, AI call or live collection.
+// No outbound HTTP, D1 database binding, Worker route, AI or live collection.
 // Rejects REAL sources; only fictional .example.org fixtures may be staged.
 import {readBoundedOfflinePilotResponse} from './offlineResponseGate.js';
 import {inspectOfflineRssStructure} from './offlineRssStructureGuard.js';
