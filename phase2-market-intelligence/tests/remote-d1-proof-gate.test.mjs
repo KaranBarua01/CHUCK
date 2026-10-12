@@ -155,3 +155,20 @@ test('actual first source remains pending regardless of remote-probe setup',()=>
  const config=valid();
  assert.equal(config.vars.PHASE2_CRAWLER_ENABLED,'false');
 });
+
+test('manual remote test and cleanup accept saved OAuth without mandatory API token override',()=>{
+ const run=read('../scripts/run-remote-d1-proof.sh');
+ const cleanup=read('../scripts/cleanup-remote-d1-proof.sh');
+ for(const script of [run,cleanup]){
+   assert.match(script,/for var in CLOUDFLARE_ACCOUNT_ID/);
+   assert.doesNotMatch(script,/for var in CLOUDFLARE_API_TOKEN/);
+   assert.match(script,/CHUCK_EXPECTED_CLOUDFLARE_ACCOUNT_ID/);
+   assert.match(script,/CHUCK_PROBE_DB_ID/);
+   assert.match(script,/CHUCK_REMOTE_TEST_CONFIRM/);
+   assert.match(script,/d1 list --json/);
+ }
+ assert.match(run,/--remote/);
+ assert.match(run,/--ip 127\.0\.0\.1 --port 8789/);
+ assert.match(cleanup,/CHUCK_REMOTE_CLEANUP_CONFIRM/);
+ assert.match(cleanup,/d1 delete "\$CHUCK_PROBE_DB_NAME"/);
+});

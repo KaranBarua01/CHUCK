@@ -481,3 +481,24 @@ Validated commit c67db347a9330973e6a662770fe16d5c50da398e.
 No remote D1, crawling or deployment.
 **Progress:** Part 2 remains 62%, overall ~54%.
 Guide: docs/PART2_BOUNDED_OFFLINE_RSS_PIPELINE.md.
+
+
+## Build 06B.3D authentication repair — OAuth compatibility (source-only)
+
+The operator's first remote proof stopped at Wrangler D1 list with
+Cloudflare API authentication errors 10000 and 9109. The test
+had generated only a local config; there is no evidence of executed
+remote SQL or a completed concurrency test. Wrangler OAuth login had
+worked before setting the invalid CLOUDFLARE_API_TOKEN override.
+
+**Fix:** The operator-only remote run and guarded cleanup scripts now
+permit a saved Wrangler OAuth login without requiring an exported
+API token. Verified account ID, dedicated test database name and UUID,
+confirmation checks, remote D1 write separation, and cleanup safety
+are unchanged. The operator should unset an invalid token, verify
+the OAuth account and read-only test database details, then run the
+freshly pulled script ONLY once after the operator checks pass.
+
+**Status:** Source-only authentication repair pending CI. No remote
+Cloudflare SQL, publisher network, Worker deployment or cleanup done
+by this commit. Progress remains Part 2 **62%**, overall **~54%**.

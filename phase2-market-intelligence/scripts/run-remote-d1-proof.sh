@@ -8,7 +8,9 @@ need() {
   [ -n "$(printenv "$1" 2>/dev/null || true)" ] ||
     { echo "Missing environment: $1" >&2; exit 2; }
 }
-for var in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID \
+# OAuth from wrangler login is accepted without an API token.
+# A CLOUDFLARE_API_TOKEN override is optional, and takes priority over OAuth.
+for var in CLOUDFLARE_ACCOUNT_ID \
   CHUCK_EXPECTED_CLOUDFLARE_ACCOUNT_ID CHUCK_PROBE_DB_NAME \
   CHUCK_PROBE_DB_ID CHUCK_REMOTE_TEST_CONFIRM
 do

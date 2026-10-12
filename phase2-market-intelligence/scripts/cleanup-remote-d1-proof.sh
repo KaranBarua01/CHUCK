@@ -8,7 +8,9 @@ then
   echo 'Cleanup requires CHUCK_REMOTE_CLEANUP_CONFIRM=DELETE_THIS_NONPRODUCTION_D1' >&2
   exit 2
 fi
-for var in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID \
+# Both stored Wrangler OAuth and explicitly configured API tokens work.
+# Unset any rejected CLOUDFLARE_API_TOKEN to use saved OAuth credentials.
+for var in CLOUDFLARE_ACCOUNT_ID \
   CHUCK_EXPECTED_CLOUDFLARE_ACCOUNT_ID CHUCK_PROBE_DB_NAME \
   CHUCK_PROBE_DB_ID CHUCK_REMOTE_TEST_CONFIRM
 do

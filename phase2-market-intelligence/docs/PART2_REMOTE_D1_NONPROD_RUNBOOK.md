@@ -40,12 +40,21 @@ external websites or perform any AI inference.
 
 ## Operator preflight: authenticated Cloudflare session
 
-Use a machine with Node.js 22+, Bash, curl and Wrangler 4.68.0,
-and a properly scoped Cloudflare API token.
+Use a machine with Node.js 22+, Bash, curl and Wrangler 4.68.0.
+Authenticate using an existing Wrangler OAuth login (`npx --yes
+wrangler@4.68.0 whoami`), or an optional properly scoped Cloudflare
+API token. Cloudflare checks the `CLOUDFLARE_API_TOKEN` environment
+variable before saved OAuth credentials. An INVALID exported token
+prevents your valid OAuth session from being used.
 
 1. Verify Cloudflare account and current use/billing in the dashboard.
-2. Configure CLOUDFLARE_API_TOKEN securely in the shell environment,
-   without posting it to GitHub, chat or command-line arguments.
+2. Check the authenticated session with `npx --yes wrangler@4.68.0
+   whoami`. If you have a working Wrangler OAuth login, do NOT set
+   `CLOUDFLARE_API_TOKEN`. If a previously exported token was rejected
+   with errors 9109/10000, run `unset CLOUDFLARE_API_TOKEN` in the SAME
+   Git Bash session, then verify `whoami` and read-only `d1 info` again.
+   A valid scoped API token is an alternative, not a requirement.
+   Never post tokens to GitHub, chat or command-line arguments.
 3. Choose an exact test-only database name, e.g.:
 
     chmi-ph2-remote-proof-20261012-a1b2c3
@@ -71,8 +80,12 @@ not the example database name shown above.
     export CHUCK_REMOTE_TEST_CONFIRM=I_APPROVE_ONE_REMOTE_D1_PROBE
     bash scripts/run-remote-d1-proof.sh
 
-A scoped CLOUDFLARE_API_TOKEN must already be present securely in
-this environment. Do not paste it into the shell history or repository.
+Authentication may come from the existing Wrangler OAuth session when
+`CLOUDFLARE_API_TOKEN` is UNSET. If using an explicit API token, it must
+be valid and scoped to the intended Cloudflare account. Do not paste
+credentials into shell history or the repository. Errors 10000/9109
+mean authentication failed; STOP, unset the invalid override and
+verify `whoami` + `d1 info` BEFORE considering a new test invocation.
 
 The script checks the account, production bindings, DB name and
 new D1 UUID BEFORE applying any SQL. It also verifies the remote
