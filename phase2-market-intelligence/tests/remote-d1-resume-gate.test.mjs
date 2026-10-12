@@ -164,3 +164,13 @@ test('diagnostic classification never emits raw Wrangler logs or credentials',as
   }
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test('Wrangler JSON commands ignore debug settings without disabling preview debugging',()=>{
+ const script=read('../scripts/resume-remote-d1-proof.sh');
+ assert.match(script,/wrangler_json\(\)[\s\S]*?unset WRANGLER_LOG WRANGLER_LOG_PATH WRANGLER_LOG_SANITIZE/);
+ assert.match(script,/wrangler_json d1 list --json/);
+ assert.equal([...script.matchAll(/wrangler_json d1 execute /g)].length,2);
+ assert.doesNotMatch(script,/npx --yes wrangler@4\.68\.0 d1 (?:list|execute)/);
+ assert.match(script,/npx --yes wrangler@4\.68\.0 dev --config/);
+ assert.match(script,/node scripts\/verify-remote-d1-resume\.mjs/);
+});

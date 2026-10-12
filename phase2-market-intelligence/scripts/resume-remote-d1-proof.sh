@@ -36,8 +36,19 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+# Wrangler debug/file logging emits human-readable banners on stdout even
+# for --json commands. Isolate the THREE read-only JSON calls from those
+# settings, while preserving debug logging for the later Worker preview.
+# Keep all authentication and selected-account variables untouched.
+wrangler_json() {
+  (
+    unset WRANGLER_LOG WRANGLER_LOG_PATH WRANGLER_LOG_SANITIZE
+    npx --yes wrangler@4.68.0 "$@"
+  )
+}
+
 # Confirm exact name AND UUID in the explicitly selected account.
-npx --yes wrangler@4.68.0 d1 list --json > "$scratch/list.json"
+wrangler_json d1 list --json > "$scratch/list.json"
 node --input-type=module - "$scratch/list.json" <<'NODE'
 import fs from 'node:fs';
 const data=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
@@ -53,7 +64,7 @@ console.log('PASS: isolated remote D1 identity verified.');
 NODE
 
 # Read-only schema test. All 14 expected tables must ALREADY exist.
-npx --yes wrangler@4.68.0 d1 execute "$CHUCK_PROBE_DB_NAME" \
+wrangler_json d1 execute "$CHUCK_PROBE_DB_NAME" \
   --config "$cfg" --remote \
   --command "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'chmi_%' ORDER BY name;" \
   --json > "$scratch/schema.json"
@@ -64,7 +75,7 @@ import {EXPECTED_PROBE_TABLES} from './shared/remoteD1ResumeGate.js';
 console.log('SELECT '+EXPECTED_PROBE_TABLES.map(t=>
   '(SELECT COUNT(*) FROM '+t+') AS '+t).join(', ')+';');
 NODE
-npx --yes wrangler@4.68.0 d1 execute "$CHUCK_PROBE_DB_NAME" \
+wrangler_json d1 execute "$CHUCK_PROBE_DB_NAME" \
   --config "$cfg" --remote \
   --command "$(cat "$scratch/counts.sql")" \
   --json > "$scratch/counts.json"

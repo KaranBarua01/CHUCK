@@ -248,3 +248,39 @@ References:
 - https://github.com/cloudflare/workers-sdk/issues/10773
 - https://github.com/cloudflare/workers-sdk/issues/16010
 - https://developers.cloudflare.com/workers/local-development/
+
+## Preview debug banner accidentally prefixed Wrangler JSON (recovery)
+
+If WRANGLER_LOG=debug and WRANGLER_LOG_PATH are set for the whole
+resume-only command, Wrangler 4.68.0 can print a human-readable
+"Writing logs to ..." banner to stdout before --json output. An
+earlier run stopped at JSON.parse during D1 list with this error
+before performing any synthetic writes. This is NOT a database
+migration or Cloudflare proxy result.
+
+The guarded resume script now scopes OFF Wrangler debug/file logging
+only inside each of its THREE read-only machine-JSON Wrangler CLI
+calls. It leaves those variables untouched for the later 'wrangler dev'
+preview process, so a configured debug log can still capture the
+remote proxy error. No migrations, deployments or production changes.
+
+From the existing, authenticated Git Bash session with the correct
+test-only account/name/UUID/confirmation environment variables:
+
+    git pull --ff-only origin phase2/market-intelligence-collection
+    WRANGLER_LOG=debug WRANGLER_LOG_SANITIZE=true \
+      WRANGLER_LOG_PATH="$HOME/chuck-preview-debug.log" \
+      bash scripts/resume-remote-d1-proof.sh
+
+If the preview still fails, classify its local log without sharing
+the raw file (may contain account identifiers or tokens):
+
+    node scripts/remote-preview-diagnose.mjs "$HOME/chuck-preview-debug.log"
+
+If the preview DOES start, the scripted read-only Worker D1 check
+will be followed by the already-authorized one-time fictional
+concurrency run. Do not rerun if any test writes occur; inspect and
+clean up the existing test-only D1 using the guarded procedure.
+
+Status unchanged until the real remote test completes:
+Part 2 62%; overall Phase 2 approximately 54%.
