@@ -156,7 +156,6 @@ jobs:
           done
           npx --yes wrangler@4.68.0 dev \
             --config "$cfg" --local --ip 127.0.0.1 --port 8789 \
-            --infer-origin-from-routes=false \
             --show-interactive-dev-session=false \
             --persist-to "$state" > "$state/local-worker.log" 2>&1 &
           worker_pid=$!
