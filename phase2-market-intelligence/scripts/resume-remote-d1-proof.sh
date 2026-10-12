@@ -15,6 +15,15 @@ do
   need "$var"
 done
 # Wrangler OAuth is fine; do not export an invalid CLOUDFLARE_API_TOKEN.
+# Preview-only mode verifies the already-migrated remote D1 using latest
+# Wrangler, but MUST stop before any fictional fixture writes.
+# Do not accept misspelled/unknown values that could silently run the test.
+preview_only="${CHUCK_PREVIEW_ONLY:-0}"
+if [ "$preview_only" != '0' ] && [ "$preview_only" != '1' ]; then
+  echo 'STOP: CHUCK_PREVIEW_ONLY must be 0 or 1.' >&2
+  exit 2
+fi
+
 
 cfg='tests/fixtures/wrangler.remote-d1-generated.jsonc'
 if [ -e "$cfg" ]; then
@@ -86,9 +95,19 @@ echo 'No migrations, database creation, or deletion were performed.'
 
 # This may fail if the ACCOUNT preview proxy is blocked. It does NOT
 # require any migration or reset; diagnose the Cloudflare preview issue.
-npx --yes wrangler@4.68.0 dev --config "$cfg" \
-  --ip 127.0.0.1 --port 8789 \
-  --show-interactive-dev-session=false > "$scratch/worker.log" 2>&1 &
+# Latest Wrangler is ONLY used for a no-write connectivity diagnostic.
+# Normal, write-enabled quota proof remains pinned to 4.68.0.
+if [ "$preview_only" = '1' ]; then
+  echo 'Preview-only mode: checking latest Wrangler against existing isolated D1.'
+  npx --yes wrangler@latest --version
+  npx --yes wrangler@latest dev --config "$cfg" \
+    --ip 127.0.0.1 --port 8789 \
+    --show-interactive-dev-session=false > "$scratch/worker.log" 2>&1 &
+else
+  npx --yes wrangler@4.68.0 dev --config "$cfg" \
+    --ip 127.0.0.1 --port 8789 \
+    --show-interactive-dev-session=false > "$scratch/worker.log" 2>&1 &
+fi
 worker_pid=$!
 ready=0
 for attempt in $(seq 1 50); do
@@ -119,6 +138,14 @@ then
   echo 'STOP: Worker D1 status invalid/nonempty. NO test records were seeded.' >&2
   node scripts/remote-preview-diagnose.mjs "$scratch/worker.log" >&2 || true
   exit 1
+fi
+
+# A preview-only check MUST terminate after successful READ-ONLY D1 SQL,
+# before calling any seed/reservation/revocation fixture endpoint.
+if [ "$preview_only" = '1' ]; then
+  echo 'PASS: latest Wrangler preview and read-only remote D1 binding succeeded.'
+  echo 'NO fictional records were seeded; concurrency remains UNTESTED.'
+  exit 0
 fi
 
 # The ONLY synthetic test writes are made by the fixed local driver below.

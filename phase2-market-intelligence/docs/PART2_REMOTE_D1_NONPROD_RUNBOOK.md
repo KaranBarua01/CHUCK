@@ -309,3 +309,46 @@ Do NOT upload the raw log to a public GitHub issue or chat.
 This offline analysis does not rerun the concurrency test. Production
 configuration and migrated test D1 are unchanged. The remote proof
 remains pending at Part 2 62% / overall Phase 2 ~54%.
+
+## Latest Wrangler preview-only diagnostic — no concurrency writes
+
+The initial resume-only validation demonstrated exact D1 identity,
+all 14 migrated tables and zero fictional rows. Wrangler 4.68.0
+repeatedly failed to start the Cloudflare remote preview/proxy.
+The sanitized debug output showed SUBDOMAIN_EDGE_PREVIEW but did
+not expose a specific HTTP error, Ray ID or Cloudflare error code.
+That does not establish the root cause.
+
+A narrowly scoped `CHUCK_PREVIEW_ONLY=1` mode now uses current
+`wrangler@latest` **only** to attempt local Worker remote-binding
+initialization. It retains every original database identity/schema/
+empty-data gate, then requires read-only /fixture/status SQL through
+the remote D1 binding. If successful it exits BEFORE fixture seeding,
+quota requests, or the eight-request concurrency runner.
+No D1 migrations, Worker deployment, public routes, real publishers,
+or AI are involved. Normal quota-testing mode stays pinned to 4.68.0.
+
+From the same authenticated Git Bash session, with the original
+correct account ID, nonproduction database name/UUID and confirmation
+exports still present:
+
+    git pull --ff-only origin phase2/market-intelligence-collection
+    CHUCK_PREVIEW_ONLY=1 bash scripts/resume-remote-d1-proof.sh
+
+Optionally set Wrangler debug/log-path variables (as previously
+documented) to gather more diagnostic evidence locally; never paste
+or publish raw logs. Exit means one of:
+
+- PASS latest Wrangler preview AND read-only D1: newer Wrangler
+  can connect; concurrency is still UNTESTED. Resume the separate
+  operator-authorized full proof only after checking the intended
+  Wrangler version and state, or fix the pinned-version mismatch.
+- STOP remote proxy session unavailable: a newer Wrangler alone did
+  not solve the issue. Escalate sanitized evidence to Cloudflare.
+- STOP schema/empty check: do not reset or reapply migrations; inspect.
+
+For users with a $5/month target, remember read-only remote D1
+operations can still count toward service usage; this is one
+bounded diagnostic attempt, not an automatic retry loop.
+Part 2 remains 62%; overall Phase 2 ~54% until the concurrency
+test passes and its counters/cleanup are reviewed.
