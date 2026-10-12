@@ -1,28 +1,32 @@
 # Chuck Phase 2 — Development Completion Tracker
 
 **Updated 2026-10-12. Engineering estimates only.**
-**Latest accepted source code:** Build 06B.3E-A commit
-c67db347a9330973e6a662770fe16d5c50da398e,
-[GitHub Actions run 38249858473](https://github.com/KaranBarua01/CHUCK/actions/runs/38249858473): **213/213 source tests passed**, local
-D1 schema check, Worker quota proof, and three Worker dry-runs.
-No live publisher access, remote D1 migration, source approval or
-Worker deployment occurred.
+**Latest validated source code:** Build 06B.3D commit
+1a0951ceb793c1e17dfa6fbd546c00bcfbaf1d85,
+[GitHub Actions run 38277910597](https://github.com/KaranBarua01/CHUCK/actions/runs/38277910597): successful tests, local
+D1 migration smoke checks, local Worker quota proof and three Worker
+dry-runs. **Operator-verified remote D1 concurrency PASSED** on
+2026-10-12 using Wrangler 4.149.0 and a separately isolated,
+pre-migrated Cloudflare D1. Remote test DB cleanup is PENDING.
+No production Worker deployment or real publisher access occurred.
 
 ## Percentage tracker
 
 | Workstream | Estimated completion | Meaning |
 | --- | ---: | --- |
 | Part 1 — Frozen foundation | 100% | Bounded, single-operator, non-executing scope only |
-| Part 2 — Collection system | **62%** | Local Worker D1 batch concurrency proof, quotas, strict RSS endpoint plan, source reviews and offline parser |
+| Part 2 — Collection system | **65%** | Local and real isolated remote D1 batch concurrency proof, quotas, strict RSS endpoint plan, source reviews and offline parser |
 | Part 3 — Intelligence analysis | 0% | No grounded synthesis or live reasoning built |
-| Whole Phase 2 — all parts | **~54%** | Subjective engineering estimate; NOT live readiness |
+| Whole Phase 2 — all parts | **~55%** | Subjective engineering estimate; NOT live readiness |
 
 Build 06B.3C increased Part 2 from **59% to 62%** (+3 points).
-The local Worker quota proof is stronger than only using a SQLite
-connection, but actual remote D1 concurrency, publisher rights,
-robots policy, live Cloudflare egress, and account cost controls
-remain unverified. These estimates are not verified milestones
-of live production capability.
+The operator-run, **isolated remote D1** eight-request concurrency
+proof passed on 2026-10-12, bringing the engineering estimate to
+**65%** (+3 points). Publisher rights, real robots review, live
+Cloudflare egress, account cost controls and the test-DB cleanup
+remain unverified or unfinished. Estimates are NOT production
+readiness certifications. Historical entries below capture earlier
+states at the time they were written.
 
 ## Part 2 status by build
 
@@ -40,7 +44,7 @@ of live production capability.
 | 06B.3B | Two-connection SQLite quota race checks and strict offline Request shape | Passed source-only, 190 tests |
 | 06B.3C | Run six-statement quota transaction through isolated local Worker's D1 binding; concurrent loopback requests | Passed source-only, 193 tests and local batch proof |
 | 06B.3D (prep) | Guarded one-off nonproduction remote D1 test procedure; local Worker with remote binding | Source-only candidate; remote test NOT RUN |
-| 06B.3D (proof) | Run and clean one verified nonproduction remote D1, then record actual results | Pending Cloudflare account execution |
+| 06B.3D (proof) | One verified nonproduction remote D1 passed 1/8 concurrent reservations plus replay, caps and revocation; guarded cleanup remains | **Remote concurrency PASS; DB cleanup pending** |
 | 06B.3E-A | Bounded offline response, XML structure, RSS metadata, D1 insert planning | Passed source-only, 213 tests |
 | 06B.3E-B | Real publisher/robots rights, reviewed XML parser and secure egress | Pending independent review |
 | 07 | Live monitoring, acceptance, freeze | Not started |
@@ -213,3 +217,33 @@ confirmed all four quota counters were zero. The previous Wrangler
 Next: source-only CI for the pinned-version write proof and one
 operator-run 8-request test, followed by reviewed guarded cleanup.
 Part 2 remains **62%**, overall Phase 2 **~54%**.
+
+### Build 06B.3D — Remote D1 concurrency proof ACCEPTED (operator evidence)
+
+**2026-10-12, Wrangler 4.149.0.** One actual nonproduction D1 test
+was executed on the already-created database
+`chmi-ph2-remote-proof-20261012-a1b2c3`
+(UUID `e43ee519-2fba-43e1-88d1-5fc494e4c768` in the
+operator-selected Cloudflare account; NOT the production
+`chph2-mi-db`). The existing three schema migrations and exactly
+14 empty chmi_ tables passed read-only preflight; the Worker
+remote:true D1 binding performed read-only quota checks successfully
+before the one-time synthetic write test.
+
+**Operator terminal showed PASS** for atomic quota batches, replay,
+over-limit, revocation, and **8 competing same-slot reservations:
+exactly 1 accepted, 7 explicitly rejected**. The fixed runner also
+asserted final quota counters `global=4`, `source=4`,
+`reservations=4`, `clocks=2` and rejection of a real source ID.
+These are test assertions, not independently saved post-run D1 export
+evidence. Fictional sources only; no real publisher HTTP, public
+Worker deployment, or production migration.
+
+**Remaining:** inspect/clean up only the verified nonproduction
+remote test D1 with the operator-only guarded cleanup procedure;
+verify it disappears from Wrangler D1 list. Do **not** rerun the
+one-time fixture against the now-populated DB. Source collection,
+publisher approval and AI remain disabled.
+
+Part 2 estimate **65%**; overall Phase 2 **~55%**. Estimates
+are subjective; live collection and cost guarantees remain OPEN.

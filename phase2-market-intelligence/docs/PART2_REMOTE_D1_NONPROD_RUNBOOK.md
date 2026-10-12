@@ -4,11 +4,15 @@
 with a temporary restricted test Worker only if necessary.
 **Chosen implementation:** No Worker deployment is needed. Run the
 test Worker on localhost with Cloudflare remote D1 bindings.
-**Remote run status: NOT RUN.** No Cloudflare account connector exists
-in this chat. **Source-only CI accepted:** [GitHub Actions run 38243959184](https://github.com/KaranBarua01/CHUCK/actions/runs/38243959184), **202/202
-tests passed**, zero failures/skips; local D1 Worker proof and
-all three Wrangler Worker dry-runs also passed.
-**Current Part 2 estimate:** 62%. Do not increase until remote proof.
+**Remote run status: PASSED on 2026-10-12 (operator-provided
+terminal evidence).** Wrangler 4.149.0 successfully executed the
+isolated remote D1 quota test: exactly 1 of 8 same-slot competing
+requests accepted and 7 rejected; additional quota/replay/revocation
+assertions passed. **Test database deletion: PENDING.**
+No Cloudflare account connector exists in this chat.
+**Source-only CI accepted:** [GitHub Actions run 38277910597](https://github.com/KaranBarua01/CHUCK/actions/runs/38277910597).
+**Current Part 2 estimate:** 65% (overall Phase 2 ~55%);
+this is not production collection approval.
 
 ## Why this approach
 
@@ -393,3 +397,48 @@ Cloudflare goal is not a billing-enforced account limit.
 **Acceptance status:** Worker preview and remote SELECTs VERIFIED.
 Eight-request remote D1 concurrency still PENDING; Part 2 62%,
 overall Phase 2 approximately 54%.
+
+## Accepted remote quota proof — 2026-10-12
+
+**Evidence:** The operator executed
+`CHUCK_PREVIEW_ONLY=0 bash scripts/resume-remote-d1-proof.sh`
+against the existing, schema-migrated nonproduction D1.
+The resume preflight again passed exact database name/UUID,
+all 14 `chmi_` tables and empty fictional rows. The test
+Worker on Wrangler **4.149.0** passed a remote:true D1 read gate.
+The full fictional driver completed quota, replay, caps, revocation
+and the eight-way same-slot race with **one accepted and seven
+rejected**. Four quota counters were asserted as
+`global=4,source=4,reservations=4,clocks=2`.
+
+**Do not rerun the one-time test.** Its fictional writes have
+populated the isolated D1. Do not rerun the original migrations.
+
+**Operator-only cleanup still needed** after capturing evidence.
+In the SAME authenticated Git Bash session (with the exact five
+test-only identity/confirmation exports from the passing run),
+verify the nonproduction identity in `d1 info`, then run:
+
+    unset CLOUDFLARE_API_TOKEN
+    export CHUCK_REMOTE_CLEANUP_CONFIRM=DELETE_THIS_NONPRODUCTION_D1
+    bash scripts/cleanup-remote-d1-proof.sh
+
+This deletes the **entire test-only D1 database**, including
+its fictional rows and schema; deletion is irreversible. The
+guard rejects unknown account/name/UUID and the known
+production database binding. Do not run it if the environment
+is not verified or if the database must be preserved.
+
+After cleanup, run:
+
+    npx --yes wrangler@4.68.0 d1 list --json
+
+and confirm only the test database named
+`chmi-ph2-remote-proof-20261012-a1b2c3` is absent.
+All production databases must remain. Record observed deletion
+separately; source code cannot prove cleanup on behalf of
+the operator. This remote quota proof does not approve
+publisher fetching, live deployments, AI, or a hard $5 cost cap.
+
+**Acceptance:** Remote quota concurrency PASS; cleanup PENDING;
+Part 2 65% / overall Phase 2 ~55% subjective estimates.

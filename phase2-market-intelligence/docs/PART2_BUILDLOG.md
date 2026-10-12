@@ -534,3 +534,31 @@ fixture runner's log accurately distinguish remote from local D1.
 No production Worker changes, live publisher fetch or SQL migration.
 The remote eight-way quota concurrency and isolated DB cleanup are
 STILL PENDING operator execution. Part 2 62%; Phase 2 ~54%.
+
+## Build 06B.3D — Remote D1 concurrency PASS (operator-run, 2026-10-12)
+
+**Evidence from operator terminal:** On commit
+`1a0951ceb793c1e17dfa6fbd546c00bcfbaf1d85`
+(source-only CI success:
+https://github.com/KaranBarua01/CHUCK/actions/runs/38277910597),
+the guarded `CHUCK_PREVIEW_ONLY=0` resume script completed against
+the isolated nonproduction D1 with Wrangler **4.149.0**. It verified
+exact database identity, 14 pre-migrated empty chmi_ tables,
+and an active remote Worker binding answering read-only SQL.
+It then seeded fictional records and exercised transactions.
+
+Test assertions passed: same-slot eight-way reservation race had
+**1 success (HTTP 200) and 7 quota/conflict rejections (HTTP 409)**;
+token replay, source/day/global limits, revocation and foreign
+(nonfictional) source blocking were also tested. The final
+quota counters were asserted at global 4, source 4,
+reservations 4 and clocks 2. The Worker was loopback-only, with
+remote:true D1 binding; no deployment, publisher requests, or
+production mutations. This is an observed single test pass, not
+a general Cloudflare throughput or cost guarantee.
+
+**Unfinished acceptance subtask:** operator-run destructive cleanup
+of the specifically identified test-only D1 and a read-only check
+that it is gone. Do not rerun test writes or original migrations.
+Progress engineering estimate **Part 2 65% / overall ~55%**;
+production collection remains unapproved and disabled.
