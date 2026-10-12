@@ -228,3 +228,63 @@ bypass the previous GDELT or Bing ledgers. Read-only status:
 No second Bing request is authorized, scheduled or executed
 by this commit. GitHub tests use only in-memory synthetic
 RSS fixtures, never the public news service.
+
+
+## Build 07D.2B — All nine live items failed the date window
+
+On the SECOND operator-authorized Bing RSS request, nine of nine
+live RSS items were specifically rejected for outside_time_window
+under a 30-day search window. No article link was accepted.
+The HTTP Bing wrapper fix was not enough to resolve the
+date-rejection problem. Two of two local Bing requests were
+reserved on 2026-10-12 UTC. Do not reset the ledger or immediately
+attempt further Bing/GDELT queries.
+
+Without preserving the original RSS payload, it is NOT possible
+to tell whether those nine feed timestamps were too old,
+unexpectedly future-dated or incorrectly supplied by Bing.
+The strict date filter remains in place. Chuck does not
+relabel stale news as current research evidence.
+
+The normalizer now counts, separately, provider feed timestamps
+that are (1) before lookback, (2) after as-of UTC (with a 5-minute
+tolerance), (3) within the requested window, or (4) missing/
+unparsable, plus the earliest and latest parsed timestamps.
+These are provider-feed observations, NOT independently
+verified publisher article dates.
+
+A future EXPLICITLY approved Bing RSS call can optionally save
+its bounded raw RSS payload (at most 64 KiB) locally:
+
+    --save-feed-file automotive-new.bing-feed.xml
+
+This setting does not authorize an extra call; it only saves
+the one already authorized result to a new local file for
+offline diagnosis. Files are ignored by Git, never sent to
+Cloudflare, and never downloaded from publishers. Feed
+metadata may carry third-party rights obligations; keep any
+local snapshot private, purpose-limited and short-lived.
+
+A saved local snapshot can later be reprocessed with ZERO
+network requests, zero source/publisher downloads, no term
+memory mutations, and no budget reservations:
+
+    npm run research:replay-bing -- \
+      --feed-file automotive-new.bing-feed.xml \
+      --market "Automotive" --region "USA" \
+      --question "Where are automotive growth opportunities?" \
+      --as-of "2026-10-12T18:55:33Z" \
+      --signals demand,technology,risk --lookback-days 30
+
+Use the ACTUAL as-of UTC timestamp from the same original
+capture; the example date above reproduces the prior
+unsaved request ONLY as a clock example. No .bing-feed.xml
+snapshot exists for those prior two Bing runs, so they
+cannot be replayed after the fact. The previous output
+automotive-round2.bing-discovery.json is an empty-card array,
+not a raw RSS response.
+
+The next appropriate action is to inspect the new local
+date diagnostics on a future, separately authorized feed
+capture, not blindly increase the lookback or reinterpret
+historical headlines as fresh growth opportunities.

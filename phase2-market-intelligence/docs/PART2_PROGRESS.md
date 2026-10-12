@@ -399,3 +399,20 @@ synthetic regression coverage have been introduced.
 No source publisher downloads, D1 changes, Worker deploys,
 paid LLM calls, or extra live provider requests took place.
 Completion estimates unchanged; live accepted sources remain 0.
+
+
+### Build 07D.2B — Date diagnostics and offline replay
+
+The second operator-run Bing RSS search returned nine RSS items,
+with all nine rejected exclusively by the lookback timestamp
+filter. No real source articles were accepted and term memory
+was not updated. The parser now differentiates too-old vs
+future-dated provider feed timestamps, reports oldest/newest
+provider dates, and preserves the strict 30-day acceptance
+rules. An optional local snapshot can store the bounded RSS
+metadata from a FUTURE separately authorized request; an
+offline replay command can reprocess such snapshots with
+zero network or D1 activity. The past raw feed was not
+retained and remains impossible to re-examine without a new
+provider query. Original Bing and GDELT quota ledgers remain
+unchanged. Real source evidence collection still incomplete.

@@ -438,3 +438,17 @@ without switching automatically or sharing the GDELT budget.
 
 Preview mode is fully offline. Live mode requires explicit
 operator consent. Read docs/PART2_PUBLIC_INDEX_DISCOVERY.md.
+
+
+## Bing RSS date diagnostics and offline replay (Build 07D.2B)
+
+After a successful Bing RSS connection, the provider returned
+nine items but all nine were excluded by the 30-day feed
+timestamp window. Chuck now distinguishes too-old, future
+and undated feed timestamps rather than silently claiming
+fresh evidence. Future opted-in live runs may include
+--save-feed-file new-name.bing-feed.xml, then replay the local
+XML without network or quota spending with
+npm run research:replay-bing (see
+docs/PART2_PUBLIC_INDEX_DISCOVERY.md). Previous Bing
+responses were not saved and cannot be replayed.
