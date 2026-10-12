@@ -402,3 +402,24 @@ Do not treat a term mention as evidence that a claim is true.
 Term memory is local and Git-ignored. No automatic
 publisher fetching, Cloudflare D1 writes, or paid LLM calls.
 See docs/PART2_TERM_MEMORY.md.
+
+
+## Build 07D.1 — One-shot real public-index discovery (operator consent)
+
+Chuck can now create and optionally execute one real search against
+the public GDELT DOC 2.0 metadata index, for runtime-selected
+markets and regions, without publisher scraping or Cloudflare costs.
+
+    npm run research:discover -- \
+      --market "Automotive" --region "USA" \
+      --question "Where might automotive markets be growing?" \
+      --signals demand,technology,risk
+
+By default this is PLAN ONLY (ZERO network).
+To explicitly authorize ONE provider metadata query, append:
+
+    --confirm-live-search I_APPROVE_ONE_GDELT_PUBLIC_SEARCH
+
+A local two-requests-per-UTC-day ledger prevents repeated calls.
+All discovered links are UNVERIFIED and NOT READY.
+See docs/PART2_PUBLIC_INDEX_DISCOVERY.md before opting in.

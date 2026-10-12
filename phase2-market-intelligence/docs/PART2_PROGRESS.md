@@ -323,3 +323,25 @@ The mechanism is not an LLM retraining loop; it is guarded
 retrieval vocabulary that can improve future search planning.
 Build 07C.1 acceptance pending CI. No change to Part 2 65%
 or Phase 2 ~55% engineering estimates.
+
+
+### Build 07C.2 / 07D.1 — Better vocabulary and opt-in index discovery
+
+Technical term candidates are now filtered to reduce arbitrary
+headline n-grams while retaining repeated and recognizably
+technical expressions; legacy pending vocabulary is preserved
+for manual review. No automatic promotion of learned terms.
+
+Build 07D.1 adds a FIXED-ENDPOINT public GDELT DOC 2.0 article
+index adapter and a separate LOCAL CLI for one provider search
+at a time. The CLI defaults to NO network; one real public
+metadata query requires explicit consent and a local two-per-day
+reservation. Publisher pages are never fetched, and index
+titles are not automatically treated as evidence or claims.
+All source identities are search_discovered, not operator
+approved. No production D1, Workers, deployment, company leads,
+paid AI, or Cloudflare resources. Real provider functionality
+remains UNVERIFIED until an operator opts in and reports results.
+Part 2 remains 65% and overall Phase 2 ~55% estimates because
+live permitted publisher collection and evidence-based analysis
+are still outstanding.
