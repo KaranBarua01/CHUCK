@@ -116,7 +116,7 @@ export function renderDynamicResearch(packet){
   }
   if(packet.rememberedTerms?.length){
     out.push('## Learned vocabulary — source-linked, not verified knowledge','');
-    out.push('These terms were observed in manually supplied material. Only explicitly reviewed terms are used to expand research queries.');
+    out.push('These terms were observed in unverified notes or indexed link metadata. Only explicitly reviewed terms are used to expand research queries.');
     out.push('');
     for(const item of packet.rememberedTerms.slice(0,20))
       out.push('- '+item.term+' — '+item.status+'; source references: '+item.referenceCount);

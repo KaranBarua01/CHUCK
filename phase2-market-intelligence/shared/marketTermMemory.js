@@ -42,7 +42,7 @@ function termKey(value){
  return key;
 }
 function sourceObservation(o){
- if(!exact(o,OBS)||typeof o.sourceId!=='string'||!/^source_manual_[a-z0-9_]{3,45}$/.test(o.sourceId)||
+ if(!exact(o,OBS)||typeof o.sourceId!=='string'||!/^(?:source_manual_|source_discovery_)[a-z0-9_]{3,45}$/.test(o.sourceId)||
   typeof o.publisher!=='string'||o.publisher.length<3||o.publisher.length>160||
   typeof o.url!=='string'||!/^https:\/\/[A-Za-z0-9.-]+\/[^<>\s]{0,2000}$/.test(o.url)||
   typeof o.context!=='string'||o.context.length<3||o.context.length>240||
@@ -136,7 +136,7 @@ function makeObservation(card){
 export function observeMarketTerms(memory,brief){
  const valid=validateTermMemory(memory);
  if(!brief||brief.mode!=='offline_unverified_market_brief'||
-  brief.origin!=='operator_supplied'||!Array.isArray(brief.cards)||
+  !['operator_supplied','search_discovered'].includes(brief.origin)||!Array.isArray(brief.cards)||
   brief.cards.length>TERM_MEMORY_LIMITS.maxInputCards||
   brief.publicationEligible!==false||brief.decisionReady!==false)
   throw new TypeError('Only validated, unverified operator source cards can teach terms');
@@ -144,7 +144,7 @@ export function observeMarketTerms(memory,brief){
  const pool=new Map();
  for(const card of brief.cards){
   // A forged brief can never create source eligibility or verified knowledge.
-  if(!/^source_manual_[a-z0-9_]{3,45}$/.test(card.sourceId)||
+  if(!/^(?:source_manual_|source_discovery_)[a-z0-9_]{3,45}$/.test(card.sourceId)||
    card.verification!=='unverified'||card.publicationEligible!==false)
    throw new TypeError('Unverified source identity is mandatory');
   const obs=makeObservation(card);
