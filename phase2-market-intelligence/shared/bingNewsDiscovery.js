@@ -145,9 +145,6 @@ export function normalizeBingNewsRss(bytes,plan){
  };
  const reject=(reason)=>{rejectCounts[reason]++;};
  for(const item of items){
-  if(cards.length>=BING_NEWS_LIMITS.maxReturnedCards){
-   reject('card_limit');continue;
-  }
   const title=field(item[1],'title'),link=field(item[1],'link');
   const feedDate=field(item[1],'pubDate');
   // RSS time is only an index-feed timestamp; used for exclusion,
@@ -166,6 +163,11 @@ export function normalizeBingNewsRss(bytes,plan){
    else if(indexedAt>captureMs+300000){dateStats.afterCapture++;staleOrFuture=true;}
    else dateStats.withinWindow++;
   }else dateStats.undatedOrUnparseable++;
+  // Date coverage includes every feed entry, including overflow rejected
+  // by the output-card limit. Metadata itself remains untrusted.
+  if(cards.length>=BING_NEWS_LIMITS.maxReturnedCards){
+   reject('card_limit');continue;
+  }
   if(staleOrFuture){reject('outside_time_window');continue;}
   if(!title||title.length<3||title.length>240||
    /[\[\]<>]/.test(title)){
