@@ -518,3 +518,19 @@ It does not reapply migrations or deploy a Worker. It stops cleanly
 if Cloudflare preview remains unavailable. Added fail-closed tests.
 **Status:** Source-only validation pending; actual remote D1 proof
 still blocked. Part 2 62%; overall Phase 2 ~54%.
+
+## Build 06B.3D — Remote preview recovered; one-time concurrency pending
+
+**Operator-verified on 2026-10-12:** Wrangler 4.149.0 successfully
+started the isolated loopback Worker with a remote:true D1 binding.
+The Worker read four quota counters from the verified migrated
+nonproduction remote D1; all were zero. Exact database identity and
+14-table/zero-row preflight also passed. No fictional records seeded.
+
+**Source-only follow-up:** Pin the Worker invocation to the proven
+4.149.0 version in both preview-only and full-proof mode, preserve
+4.68.0 read-only CLI schema gates, add regression checks and make the
+fixture runner's log accurately distinguish remote from local D1.
+No production Worker changes, live publisher fetch or SQL migration.
+The remote eight-way quota concurrency and isolated DB cleanup are
+STILL PENDING operator execution. Part 2 62%; Phase 2 ~54%.

@@ -1,6 +1,14 @@
-// CI-only loopback proof against Wrangler's LOCAL Worker + D1 runtime.
+// Loopback Worker + D1 proof (local-only CI, or operator-run isolated remote D1).
 // Must never be pointed at a remotely deployed Worker or external host.
 import assert from 'node:assert/strict';
+
+// The exact loopback endpoints are identical in CI local D1 and the
+// separately authorized remote D1 binding proof. No external host.
+const remoteProof=process.env.CHUCK_REMOTE_PROOF_ACTIVE==='1';
+if(process.env.CHUCK_REMOTE_PROOF_ACTIVE!==undefined&&!remoteProof)
+  throw new Error('Unsupported CHUCK_REMOTE_PROOF_ACTIVE mode');
+if(remoteProof&&process.env.CHUCK_REMOTE_TEST_CONFIRM!=='I_APPROVE_ONE_REMOTE_D1_PROBE')
+  throw new Error('Remote fixture writes require operator confirmation');
 
 const ORIGIN='http://127.0.0.1:8789';
 const ALPHA='source_test_worker_alpha';
@@ -79,4 +87,6 @@ const missing=await fetch(ORIGIN+'/unknown',{signal:AbortSignal.timeout(5000)});
 assert.equal(missing.status,404);
 
 console.log('PASS local Worker D1 batch: atomically committed quotas, rejected replay/over-limit/revocation, 1 of 8 competing requests accepted.');
-console.log('PASS local-only; fictional sources; zero remote D1, publisher HTTP, Worker deployment or production approval.');
+console.log(remoteProof?
+  'PASS remote test-only D1; fictional sources, no publisher HTTP, Worker deployment or production approval.':
+  'PASS local-only; fictional sources; zero remote D1, publisher HTTP, Worker deployment or production approval.');

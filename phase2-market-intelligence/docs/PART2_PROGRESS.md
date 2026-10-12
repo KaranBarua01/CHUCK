@@ -200,3 +200,16 @@ Real remote quota concurrency was not tested. A new operator-only
 resume script checks exact schema and zero test rows, and never
 reapplies migrations. Production and publisher collection unchanged.
 **Progress remains Part 2 62%; overall Phase 2 ~54%.**
+
+### Build 06B.3D operator result — read-only remote binding accepted
+
+2026-10-12: The isolated migrated test D1 matched the expected account
+and UUID, contained exactly 14 chmi_ tables and no fictional rows.
+The local Worker on Wrangler **4.149.0** successfully started with a
+remote:true D1 binding; /fixture/status executed read-only SQL and
+confirmed all four quota counters were zero. The previous Wrangler
+4.68.0 preview/proxy failure is no longer blocking preview with
+4.149.0. The one-off fictional remote concurrency test has NOT run.
+Next: source-only CI for the pinned-version write proof and one
+operator-run 8-request test, followed by reviewed guarded cleanup.
+Part 2 remains **62%**, overall Phase 2 **~54%**.

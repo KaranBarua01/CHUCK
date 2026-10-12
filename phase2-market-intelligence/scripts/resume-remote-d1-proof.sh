@@ -93,21 +93,19 @@ node scripts/verify-remote-d1-resume.mjs "$scratch/schema.json" "$scratch/counts
 echo 'PASS: migrated remote D1 has exact expected 14 tables and zero test rows.'
 echo 'No migrations, database creation, or deletion were performed.'
 
-# This may fail if the ACCOUNT preview proxy is blocked. It does NOT
-# require any migration or reset; diagnose the Cloudflare preview issue.
-# Latest Wrangler is ONLY used for a no-write connectivity diagnostic.
-# Normal, write-enabled quota proof remains pinned to 4.68.0.
+# 2026-10-12 operator proof: Wrangler 4.149.0 successfully started the
+# remote-binding preview and executed read-only D1 SQL. Wrangler 4.68.0
+# failed before startup. Pin BOTH modes to the verified preview version.
+# The three earlier machine-JSON D1 checks remain pinned to 4.68.0.
 if [ "$preview_only" = '1' ]; then
-  echo 'Preview-only mode: checking latest Wrangler against existing isolated D1.'
-  npx --yes wrangler@latest --version
-  npx --yes wrangler@latest dev --config "$cfg" \
-    --ip 127.0.0.1 --port 8789 \
-    --show-interactive-dev-session=false > "$scratch/worker.log" 2>&1 &
+  echo 'Preview-only mode: checking verified Wrangler 4.149.0 against isolated D1.'
 else
-  npx --yes wrangler@4.68.0 dev --config "$cfg" \
-    --ip 127.0.0.1 --port 8789 \
-    --show-interactive-dev-session=false > "$scratch/worker.log" 2>&1 &
+  echo 'One-time remote quota proof: using verified Wrangler 4.149.0.'
+  echo 'Fictional test writes occur ONLY after schema and Worker D1 read gates pass.'
 fi
+npx --yes wrangler@4.149.0 dev --config "$cfg" \
+  --ip 127.0.0.1 --port 8789 \
+  --show-interactive-dev-session=false > "$scratch/worker.log" 2>&1 &
 worker_pid=$!
 ready=0
 for attempt in $(seq 1 50); do
@@ -143,12 +141,12 @@ fi
 # A preview-only check MUST terminate after successful READ-ONLY D1 SQL,
 # before calling any seed/reservation/revocation fixture endpoint.
 if [ "$preview_only" = '1' ]; then
-  echo 'PASS: latest Wrangler preview and read-only remote D1 binding succeeded.'
+  echo 'PASS: Wrangler 4.149.0 preview and read-only remote D1 binding succeeded.'
   echo 'NO fictional records were seeded; concurrency remains UNTESTED.'
   exit 0
 fi
 
 # The ONLY synthetic test writes are made by the fixed local driver below.
-node tests/local-d1-worker-proof.mjs
+CHUCK_REMOTE_PROOF_ACTIVE=1 node tests/local-d1-worker-proof.mjs
 echo 'PASS: isolated remote D1 quota concurrency test completed.'
 echo 'Inspect and delete ONLY the confirmed nonproduction DB via guarded cleanup.'

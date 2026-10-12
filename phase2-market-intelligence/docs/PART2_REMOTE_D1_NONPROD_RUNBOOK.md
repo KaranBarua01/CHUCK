@@ -352,3 +352,44 @@ operations can still count toward service usage; this is one
 bounded diagnostic attempt, not an automatic retry loop.
 Part 2 remains 62%; overall Phase 2 ~54% until the concurrency
 test passes and its counters/cleanup are reviewed.
+
+## 2026-10-12: preview-only REMOTE D1 SQL succeeded with Wrangler 4.149.0
+
+**Actual operator terminal evidence**: the existing nonproduction D1
+again passed exact account/name/UUID matching, 14 migrated tables and
+zero synthetic rows. Wrangler 4.149.0 started the loopback Worker with
+remote:true and /fixture/status successfully queried the four quota
+counters from real remote D1 (all numeric zero). No writes were seeded.
+This resolves the preview-connectivity blocker on the tested machine
+and Wrangler version, NOT the remote concurrency proof.
+
+The guarded resume script now pins the Worker preview to **4.149.0
+for BOTH no-write and one-time write-enabled modes**. Existing
+wrangler 4.68.0 machine-readable identity/schema checks are retained.
+The separate fictional runner now labels its remote results correctly
+and requires the original operator confirmation in remote mode.
+Source-only CI must pass before continuing.
+
+From the original authenticated Git Bash session, verify the saved
+OAuth account and the same test database environment variables. Do
+not set a raw API token. Once the source-only CI succeeds:
+
+    git pull --ff-only origin phase2/market-intelligence-collection
+    unset CLOUDFLARE_API_TOKEN
+    CHUCK_PREVIEW_ONLY=0 bash scripts/resume-remote-d1-proof.sh
+
+This is the **ONE-TIME fictional remote D1 write test**, NOT a preview-
+only probe. It will seed two fictional sources, run quota/replay/
+revocation checks and eight competing reservations using D1 batch
+transactions. Expect exactly 1 accepted and 7 rejected. Read-only
+identity, 14-table/zero-row and Worker-status gates MUST pass before
+any test writes. If it fails after seeding, do NOT blindly retry; the
+database will no longer be empty. Inspect and report terminal output.
+The separate guarded cleanup script is destructive and must only be
+used after confirming the result and exact test-only database identity.
+Never rerun migrations, deploy a Worker or call a publisher. The $5
+Cloudflare goal is not a billing-enforced account limit.
+
+**Acceptance status:** Worker preview and remote SELECTs VERIFIED.
+Eight-request remote D1 concurrency still PENDING; Part 2 62%,
+overall Phase 2 approximately 54%.

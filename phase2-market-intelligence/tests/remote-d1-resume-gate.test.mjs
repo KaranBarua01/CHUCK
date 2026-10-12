@@ -171,7 +171,7 @@ test('Wrangler JSON commands ignore debug settings without disabling preview deb
  assert.match(script,/wrangler_json d1 list --json/);
  assert.equal([...script.matchAll(/wrangler_json d1 execute /g)].length,2);
  assert.doesNotMatch(script,/npx --yes wrangler@4\.68\.0 d1 (?:list|execute)/);
- assert.match(script,/npx --yes wrangler@4\.68\.0 dev --config/);
+ assert.match(script,/npx --yes wrangler@4\.149\.0 dev --config/);
  assert.match(script,/node scripts\/verify-remote-d1-resume\.mjs/);
 });
 
@@ -214,19 +214,34 @@ test('whitelisted preview debug details do not expose secrets, URLs or account i
  }finally{rmSync(dir,{force:true,recursive:true});}
 });
 
-test('preview-only mode uses latest Wrangler and stops before any fixture writes',()=>{
+test('preview-only mode pins verified Wrangler and stops before any fixture writes',()=>{
  const script=read('../scripts/resume-remote-d1-proof.sh');
  assert.match(script,/CHUCK_PREVIEW_ONLY/);
  assert.match(script,/preview_only="\$\{CHUCK_PREVIEW_ONLY:-0\}"/);
  assert.match(script,/CHUCK_PREVIEW_ONLY must be 0 or 1/);
- assert.match(script,/npx --yes wrangler@latest --version/);
- assert.match(script,/npx --yes wrangler@latest dev --config/);
- assert.match(script,/npx --yes wrangler@4\.68\.0 dev --config/);
+ assert.match(script,/npx --yes wrangler@4\.149\.0 dev --config/);
+ assert.equal([...script.matchAll(/npx --yes wrangler@4\.149\.0 dev --config/g)].length,1);
+ assert.doesNotMatch(script,/npx --yes wrangler@4\.68\.0 dev --config/);
  const readGate=script.indexOf('node scripts/verify-remote-d1-worker.mjs');
- const earlyExit=script.indexOf("if [ \"$preview_only\" = '1' ]; then\n  echo 'PASS: latest Wrangler");
- const seed=script.indexOf('node tests/local-d1-worker-proof.mjs');
+ const earlyExit=script.indexOf("if [ \"$preview_only\" = '1' ]; then\n  echo 'PASS: Wrangler 4.149.0");
+ const seed=script.indexOf('CHUCK_REMOTE_PROOF_ACTIVE=1 node tests/local-d1-worker-proof.mjs');
  assert.ok(readGate>0&&earlyExit>readGate&&seed>earlyExit,
   'preview mode must exit after D1 read verification but before fictional writes');
  const code=script.split('\n').filter(line=>!/^[ \t]*#/.test(line)).join('\n');
  assert.doesNotMatch(code,/\bd1 create\b|\bd1 delete\b|\bdeploy\b|db\/migrations\/000[123]/);
+});
+
+test('remote fixture runner requires confirmation and reports remote results accurately',()=>{
+ const driver=read('../tests/local-d1-worker-proof.mjs');
+ const script=read('../scripts/resume-remote-d1-proof.sh');
+ assert.match(driver,/CHUCK_REMOTE_PROOF_ACTIVE/);
+ assert.match(driver,/CHUCK_REMOTE_TEST_CONFIRM/);
+ assert.match(driver,/I_APPROVE_ONE_REMOTE_D1_PROBE/);
+ assert.match(driver,/PASS remote test-only D1/);
+ assert.match(driver,/PASS local-only/);
+ assert.match(driver,/http:\/\/127\.0\.0\.1:8789/);
+ assert.doesNotMatch(driver,/https?:\/\/[^'"]*\.workers\.dev/);
+ assert.match(script,/CHUCK_REMOTE_PROOF_ACTIVE=1 node tests\/local-d1-worker-proof\.mjs/);
+ assert.doesNotMatch(script,/npx --yes wrangler@latest dev/);
+ assert.doesNotMatch(script,/npx --yes wrangler@4\.68\.0 dev/);
 });
