@@ -1,0 +1,146 @@
+// Build 07D.2: operator-approved Bing News RSS *index* discovery adapter.
+// Pure planning and narrow bounded RSS metadata reading only.
+// No HTTP, D1, publisher fetch, fact verification, source approval, or LLM.
+import {createHash} from 'node:crypto';
+import {planGdeltDiscovery} from './gdeltDiscovery.js';
+import {inspectOfflineRssStructure} from './offlineRssStructureGuard.js';
+
+export const BING_NEWS_ENDPOINT='https://www.bing.com/news/search';
+export const BING_NEWS_LIMITS=Object.freeze({
+ maxProviderRequestsPerRun:1,maxLocalRequestsPerUtcDay:2,
+ maxFeedBytes:65536,maxFeedItems:20,maxReturnedCards:8,
+ maxTimeoutMs:15000,
+});
+const URL_SECRET=/^(token|access_token|api_key|apikey|secret|password|auth|authorization)$/i;
+function validLink(raw){
+ if(typeof raw!=='string'||raw.length>2048||/[<>\[\]()\s]/.test(raw))return null;
+ let url;
+ try{url=new URL(raw);}catch{return null;}
+ if(url.protocol!=='https:'||url.username||url.password||url.port||url.hash||
+  url.toString()!==raw||url.hostname.length>253||
+  !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(url.hostname)||
+  ['localhost','local','internal','onion','test','invalid'].some(x=>
+   url.hostname===x||url.hostname.endsWith('.'+x))||
+  /^\d+(?:\.\d+){3}$/.test(url.hostname)||
+  [...url.searchParams.keys()].some(k=>URL_SECRET.test(k)))return null;
+ return url;
+}
+function unwrapLink(value){
+ const original=validLink(value);
+ if(!original)return null;
+ if(original.hostname==='www.bing.com'||original.hostname==='bing.com'){
+  if(original.pathname.toLowerCase()!=='/news/apiclick.aspx')return null;
+  const candidates=original.searchParams.getAll('url');
+  if(candidates.length!==1)return null;
+  const destination=validLink(candidates[0]);
+  if(!destination||
+   destination.hostname==='www.bing.com'||destination.hostname==='bing.com')
+   return null;
+  return destination;
+ }
+ return original;
+}
+function decodeRss(value){
+ if(typeof value!=='string'||value.length>8192)return null;
+ let source=value.trim();
+ if(source.startsWith('<![CDATA[')&&source.endsWith(']]>'))
+  source=source.slice(9,-3);
+ if(/[<>]/.test(source)||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(source))
+  return null;
+ const named={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"};
+ try{
+  source=source.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);/g,
+   (_,name)=>{
+    if(Object.hasOwn(named,name))return named[name];
+    const cp=name.startsWith('#x')?parseInt(name.slice(2),16):Number(name.slice(1));
+    if(!Number.isInteger(cp)||cp<1||cp>0x10ffff||
+     (cp>=0xd800&&cp<=0xdfff)||cp<32)throw new TypeError('Unsafe entity');
+    return String.fromCodePoint(cp);
+   });
+ }catch{return null;}
+ if(/[<>]/.test(source)||source.includes('&amp;')||
+  /[\u0000-\u001f\u007f]/.test(source))return null;
+ return source.replace(/\s+/g,' ').trim();
+}
+function field(item,name){
+ const re=new RegExp('<'+name+'(?:\\s[^<>]{0,80})?>([\\s\\S]*?)<\\/'+name+'\\s*>','i');
+ const match=re.exec(item);
+ return match?decodeRss(match[1]):null;
+}
+export function planBingNewsDiscovery(research,{asOf,termFocus=null}={}){
+ // Reuses existing strict market/region/UTC/term safety validation;
+ // this does NOT issue a request to GDELT.
+ const checked=planGdeltDiscovery(research,{asOf,termFocus});
+ const endpoint=new URL(BING_NEWS_ENDPOINT);
+ endpoint.searchParams.set('q',checked.query);
+ endpoint.searchParams.set('format','rss');
+ return Object.freeze({
+  mode:'bing_news_rss_index_plan',
+  provider:'Bing News RSS search feed (unversioned public feed)',
+  requestUrl:endpoint.toString(),
+  research:checked.research,asOf:checked.asOf,
+  query:checked.query,lookbackDays:checked.lookbackDays,
+  focusTerm:checked.focusTerm,publisherFetches:0,executed:false,
+  crawlerApproved:false,rightsVerified:false,
+  remoteD1Writes:0,
+ });
+}
+export function assertBingNewsPlan(plan){
+ if(!plan||plan.mode!=='bing_news_rss_index_plan'||
+  plan.executed!==false||plan.publisherFetches!==0||
+  plan.crawlerApproved!==false||plan.rightsVerified!==false||
+  plan.remoteD1Writes!==0)
+  throw new TypeError('Only non-crawling Bing RSS index plans permitted');
+ const recreated=planBingNewsDiscovery(plan.research,{
+  asOf:plan.asOf,termFocus:plan.focusTerm});
+ if(plan.requestUrl!==recreated.requestUrl||
+  plan.query!==recreated.query||plan.asOf!==recreated.asOf)
+  throw new TypeError('Bing RSS request parameters were modified');
+ return recreated;
+}
+export function normalizeBingNewsRss(bytes,plan){
+ const p=assertBingNewsPlan(plan);
+ if(!(bytes instanceof Uint8Array)||bytes.length<1||
+  bytes.length>BING_NEWS_LIMITS.maxFeedBytes)
+  throw new TypeError('Invalid or excessive Bing RSS feed bytes');
+ const structure=inspectOfflineRssStructure({chunks:[bytes]});
+ const xml=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+ const opens=(xml.match(/<item(?:\s|>)/gi)??[]).length;
+ const closes=(xml.match(/<\/item\s*>/gi)??[]).length;
+ const items=[...xml.matchAll(/<item(?:\s[^<>]{0,120})?>([\s\S]*?)<\/item\s*>/gi)];
+ if(opens!==closes||items.length!==opens||structure.itemCount!==opens)
+  throw new TypeError('Malformed Bing RSS item structure');
+ const cards=[],seen=new Set(),domains=new Set();
+ let rejected=0;
+ for(const item of items){
+  if(cards.length>=BING_NEWS_LIMITS.maxReturnedCards)break;
+  const title=field(item[1],'title'),link=field(item[1],'link');
+  const article=unwrapLink(link);
+  if(!article||!title||title.length<3||title.length>240||
+    /[\[\]<>]/.test(title)||seen.has(article.toString())){
+   rejected++;continue;
+  }
+  if(!domains.has(article.hostname)&&domains.size>=p.research.maxSources){
+   rejected++;continue;
+  }
+  domains.add(article.hostname);seen.add(article.toString());
+  const sourceHash=createHash('sha256').update(article.hostname).digest('hex').slice(0,16);
+  cards.push(Object.freeze({
+   sourceId:'source_discovery_'+sourceHash,
+   publisher:article.hostname,url:article.toString(),title,
+   // News feed pubDate is NOT independently verified publisher publication.
+   publishedAt:null,capturedAt:p.asOf,
+   signalType:p.research.signalTypes[0],polarity:'context_only',note:null,
+  }));
+ }
+ return Object.freeze({
+  mode:'bing_news_rss_metadata_unverified',provider:'Bing News RSS',
+  query:p.query,returnedCount:items.length,
+  acceptedCount:cards.length,rejectedCount:rejected,
+  sourceFetched:false,publisherRequests:0,
+  rightsVerified:false,claimsVerified:false,
+  indexedDateIsNotPublicationDate:true,
+  publicationEligible:false,
+  cards:Object.freeze(cards),remoteD1Writes:0,modelCalls:0,
+ });
+}
