@@ -1,7 +1,11 @@
 # Build 06B.3C — Local Worker D1 Batch Proof
 
 **Version:** 0.2.0-dev.12
-**Status:** Source-only, local-runtime candidate; GitHub validation pending.
+**Status: SOURCE-ONLY PASS.** [GitHub Actions run 38242069807](https://github.com/KaranBarua01/CHUCK/actions/runs/38242069807):
+193/193 Node source tests, zero failed/skipped, local D1 migration
+smoke test, local Worker D1 binding concurrency proof, and all three
+Worker dry-runs passed. Tested commit: 81da46c36856eea44e3860336f7226a60ce977ba.
+No Worker deployment, remote D1 write or real website request.
 **Deployment:** None. The Federal Reserve source remains pending.
 
 ## What should happen
@@ -80,7 +84,20 @@ Only then seek explicit approval for a single live collection request.
 
 ## Progress
 
-Starting Part 2 estimate: 59%. Proposed after a green Worker-runtime
-proof and all existing CI checks: approximately 62% (+3 points).
-Overall Phase 2 approximately 54%. These are source engineering
-estimates; live collection remains OFF.
+After successful validation, Part 2 is estimated at **62% (+3
+percentage points from 59%)**, and the overall Phase 2 project at
+**~54%**. Engineering estimates only; real publisher collection
+remains OFF, and actual remote D1 behavior remains untested.
+
+
+## Confirmed local-Worker acceptance
+
+GitHub successfully ran the test-only Worker against dummy local D1.
+Two fictional sources were seeded. The Worker batch accepted permitted
+reservations, blocked quota overspending and token replay, and rejected
+further reservations after source revocation. Of eight simultaneous
+requests for the same source and second, **exactly one succeeded**.
+
+GitHub used LOCAL Wrangler on loopback and the temporary test database.
+This is a meaningful integration test, not a successful remote D1
+acceptance or permission to fetch the Federal Reserve RSS.

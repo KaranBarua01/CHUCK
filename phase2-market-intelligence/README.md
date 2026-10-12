@@ -300,3 +300,23 @@ Read docs/PART2_LOCAL_CONCURRENCY_AND_EGRESS.md and
 docs/PART2_PROGRESS.md. The next stage requires explicit approval
 to test a new nonproduction remote D1 database and separately
 verify outbound network security and publisher permissions.
+
+
+## Part 2 Build 06B.3C — Local Worker D1 atomic batch proof
+
+**Part 2 engineering estimate ~62% (+3 points from 59%).**
+A separate test-only Worker now uses the real D1 Worker binding
+interface while running under LOCAL Wrangler on loopback, with
+fictional sources and a dummy local D1 database. It checks the
+six-statement quota batch, duplicate token rejection, source
+revocation, cross-day behavior and concurrent Worker requests.
+Exactly one of eight competing requests acquired a quota slot.
+
+[GitHub CI run 38242069807](https://github.com/KaranBarua01/CHUCK/actions/runs/38242069807):
+193/193 source tests passed, local Wrangler D1 migration and
+Worker D1 binding proofs succeeded, and three Worker dry-runs passed.
+
+No Worker was deployed. No live publisher was contacted, and no remote
+D1 migration or rights approval occurred. Remote D1 concurrency,
+true robots policy and outbound connection security remain blocked.
+See docs/PART2_WORKER_D1_BATCH_PROOF.md and docs/PART2_PROGRESS.md.

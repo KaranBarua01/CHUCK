@@ -1,27 +1,27 @@
 # Chuck Phase 2 — Development Completion Tracker
 
 **Updated 2026-10-12. Engineering estimates only.**
-**Latest accepted code:** Build 06B.3B offline-preparation commit
-5d183f721d3e97db0805fe6b750c2adbbcefe0fa, [GitHub Actions run 38234426376](https://github.com/KaranBarua01/CHUCK/actions/runs/38234426376):
-**190/190 tests passed**, local Wrangler D1 migration smoke and all
-three Worker dry-runs passed. No live publisher access, remote D1
-migration, source approval or deployment occurred.
+**Latest accepted code:** Build 06B.3C local Worker integration commit
+81da46c36856eea44e3860336f7226a60ce977ba, [GitHub Actions run 38242069807](https://github.com/KaranBarua01/CHUCK/actions/runs/38242069807): **193/193 source tests passed**,
+local Wrangler D1 schema check and Worker batch concurrency proof,
+plus API, Collector and Analyst dry-runs. No live publisher access,
+remote D1 migration, source approval or Worker deployment occurred.
 
 ## Percentage tracker
 
 | Workstream | Estimated completion | Meaning |
 | --- | ---: | --- |
-| Part 1 — Frozen foundation | 100% | Bounded single-operator, non-executing scope only |
-| Part 2 — Collection system | **59%** | Local two-connection quota tests, fixed-origin request contract, offline review and D1 migration checks |
+| Part 1 — Frozen foundation | 100% | Bounded, single-operator, non-executing scope only |
+| Part 2 — Collection system | **62%** | Local Worker D1 batch concurrency proof, quotas, strict RSS endpoint plan, source reviews and offline parser |
 | Part 3 — Intelligence analysis | 0% | No grounded synthesis or live reasoning built |
-| Whole Phase 2 — all parts | **~53%** | Rough engineering estimate, NOT live readiness |
+| Whole Phase 2 — all parts | **~54%** | Subjective engineering estimate; NOT live readiness |
 
-Build 06B.3B increased Part 2 from **57% to 59%**, a gain of **2
-percentage points** for stronger local concurrency tests and a
-static, test-only HTTP request contract. These are subjective
-engineering estimates. Actual publisher permission, secure Cloudflare
-egress, nonproduction remote D1 concurrency and live collection remain
-unverified.
+Build 06B.3C increased Part 2 from **59% to 62%** (+3 points).
+The local Worker quota proof is stronger than only using a SQLite
+connection, but actual remote D1 concurrency, publisher rights,
+robots policy, live Cloudflare egress, and account cost controls
+remain unverified. These estimates are not verified milestones
+of live production capability.
 
 ## Part 2 status by build
 
@@ -37,7 +37,8 @@ unverified.
 | 06B.2 | Bounded robots fixture rules and eight-control release blocker report | Passed source-only, 165 tests |
 | 06B.3A | Document official publisher sources, prevent forged approvals, test migrations with isolated Wrangler local D1 | Passed source-only, 176 tests |
 | 06B.3B | Two-connection SQLite quota race checks and strict offline Request shape | Passed source-only, 190 tests |
-| 06B.3C | Verify real robots/rights, Cloudflare egress, isolated remote D1 concurrency and controlled pilot | Pending separate authorization |
+| 06B.3C | Run six-statement quota transaction through isolated local Worker's D1 binding; concurrent loopback requests | Passed source-only, 193 tests and local batch proof |
+| 06B.3D | Human robots/rights review, safe Cloudflare egress, separately approved remote D1 race test | Pending explicit operator authorization |
 | 07 | Live monitoring, acceptance, freeze | Not started |
 
 ## Hard boundary
@@ -136,3 +137,22 @@ for Part 2 completion. \`main\`, frozen Part 1 and Phase 1 remain untouched.
 - See docs/PART2_LOCAL_CONCURRENCY_AND_EGRESS.md.
 
 **Part 2 ~59% | Overall Phase 2 ~53% | Part 3 0%.**
+
+
+## Build 06B.3C — Local Worker D1 binding accepted
+
+- [GitHub Actions run 38242069807](https://github.com/KaranBarua01/CHUCK/actions/runs/38242069807)
+  passed 193/193 source tests and the existing local D1 schema smoke.
+- New test-only Worker used its local D1 batch binding to enforce
+  rate/usage limits and duplicate reservation prevention.
+- Eight concurrent local requests competed for a source slot at the
+  same instant: **one accepted, seven rejected**.
+- Local test used dummy D1 identifier ending in 0009 and a separate
+  test-only config; it cannot reach the production database.
+- API, Collector and Analyst Worker Wrangler dry-runs all passed.
+- The real Federal Reserve source remains unapproved and disabled;
+  actual robots file, RSS content, Cloudflare egress, remote D1
+  concurrency and spend stop are not verified.
+- Detailed notes: docs/PART2_WORKER_D1_BATCH_PROOF.md.
+
+**Part 2 ~62% | Overall Phase 2 ~54% | Part 3 0%.**

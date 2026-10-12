@@ -420,7 +420,10 @@ independent Cloudflare spending controls are still open.
 **Fix:** Verify Worker batch behavior locally first; require separate
 explicit authorization for nonproduction remote D1 and any live work.
 
-**Part 2:** 59% entering; ~62% proposed if CI passes.
+**Part 2: ~62% (+3 points from 59%)**, engineering estimate only.
 **Full guide:** docs/PART2_WORKER_D1_BATCH_PROOF.md.
-**CI status:** pending source tests, local Worker batch check and
-three Wrangler no-deploy dry-runs.
+**CI: PASSED.** [GitHub Actions run 38242069807](https://github.com/KaranBarua01/CHUCK/actions/runs/38242069807): 193/193 source tests, 0 failed/skipped,
+successful local Worker D1 batch proof (only 1 of 8 competing
+same-time requests accepted), local D1 migration smoke, and
+three Worker dry-runs. Validated commit: 81da46c36856eea44e3860336f7226a60ce977ba.
+No Cloudflare remote D1, publisher request or Worker deployment.
