@@ -416,3 +416,18 @@ zero network or D1 activity. The past raw feed was not
 retained and remains impossible to re-examine without a new
 provider query. Original Bing and GDELT quota ledgers remain
 unchanged. Real source evidence collection still incomplete.
+
+
+### Build 08A — Offline source-review workflow, while search quota is closed
+
+The pending discovery-link review layer now validates bounded local
+Bing/GDELT source cards for dynamic markets and regions. It produces
+stable human-review IDs, publisher-domain groupings, explicit source
+verification gates and actionable checklists. Every source remains
+unverified; headlines are not factual signals, rights are unknown,
+and different domains are not assumed independent. The prior Bing
+card files are still EMPTY and no verified market evidence exists.
+This is local workflow development, with zero new Bing/GDELT requests,
+Cloudflare writes, Worker deployments or LLM inference.
+Part 3 grounded market analysis and live readiness remain pending;
+no engineering completion percentages are increased.

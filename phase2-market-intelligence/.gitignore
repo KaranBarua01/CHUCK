@@ -22,3 +22,6 @@ chuck-bing-news-budget.json.lock/
 
 # Operator opt-in local RSS snapshots (metadata may be copyrighted).
 *.bing-feed.xml
+
+# Pending local review exports are not publisher evidence.
+*.review-queue.json

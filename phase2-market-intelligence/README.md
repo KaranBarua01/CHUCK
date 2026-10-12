@@ -452,3 +452,20 @@ XML without network or quota spending with
 npm run research:replay-bing (see
 docs/PART2_PUBLIC_INDEX_DISCOVERY.md). Previous Bing
 responses were not saved and cannot be replayed.
+
+
+## Build 08A — Local source verification queue (no live network)
+
+A new fully offline command organizes saved Bing or GDELT index-link
+JSON files into unverified publisher-review checklists with stable review
+IDs. It does NOT read publisher articles or produce verified facts.
+
+    npm run research:triage -- \
+      --market "Automotive" --region "USA" \
+      --question "Where are emerging automotive growth opportunities?" \
+      --signals demand,technology,risk \
+      --provider bing \
+      --cards-file automotive-round2.bing-discovery.json
+
+The prior Bing output is an empty array, so the queue remains NOT READY.
+Detailed procedures are in docs/PART3_OFFLINE_SOURCE_REVIEW.md.
