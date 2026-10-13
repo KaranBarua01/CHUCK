@@ -42,3 +42,7 @@ FRB_G17.csv
 # Build 10C: operator-submitted unverified source review and blocked packets.
 *.frb-source-review.json
 *.frb-source-verification.json
+
+# Build 10D: operator-supplied G.17 official-format text + local normalized output.
+auto_sa.txt
+*.g17-text-normalized.json
