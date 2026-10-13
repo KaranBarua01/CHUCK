@@ -280,7 +280,7 @@ test('CLI refuses path traversal, symlinks, arbitrary URLs and live mode',t=>{
    [...standard,'--output','../bad.cbp-state.csv'],
    [...standard,'--output','bad.csv'],
    [...standard,'--as-of','2026-02-30T00:00:00Z'],
-   [...standard,'--codes','333242'],
+   [...standard,'--codes','999999'],
   ]){
    const r=spawnSync(process.execPath,[CLI,...bad],{cwd:dir,encoding:'utf8'});
    assert.notEqual(r.status,0,JSON.stringify(bad));
