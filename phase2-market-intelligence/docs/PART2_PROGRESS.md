@@ -557,4 +557,20 @@ Part 2 remains **65%**, overall Phase 2 **~55%**, Part 3 **0%**.
 
 ## Build 10D — Offline G.17 TXT
 
-Validated 3,912 operator-supplied decimal observations locally. No source approval or live collection.
+Operator-provided 47,538-byte file (SHA-256
+`6abf084a95d32d38407262ebc4d19548540fc00badd376010a89821f395a48c9`)
+parsed locally: 6 series, 716 months (1967-01 to 2026-08),
+3,912 exact-decimal observations and last total 10.4255.
+
+A new 64-KiB local text parser and CLI preserve original decimal
+strings, check headings/periods, and optionally compare with an
+operator-provided CSV. Seven new tests use synthetic files. The
+original 10B CSV was not uploaded again, so the real record-by-record
+comparison is PENDING.
+
+[GitHub CI 38422643399](https://github.com/KaranBarua01/CHUCK/actions/runs/38422643399)
+passed on accepted 10D source SHA
+`7c014957ea3a008dd9edfdd668edcbbab1aba685`.
+No actual source approval, collection, D1 writes, deployments
+or model calls occurred. Part 2 remains 65%, whole Phase 2
+approximately 55% and Part 3 0%.
