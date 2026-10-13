@@ -138,7 +138,7 @@ no calls to publisher/Cloudflare/AI, no production effects.
 See `docs/PART2_NHTSA_OFFLINE_RECALLS_ADAPTER.md`.
 Estimates remain Part 2 65%, whole Phase 2 ~55%, Part 3 0%.
 
-**Build 10G (SOURCE-ONLY ACCEPTED):** Added 100
+**Build 10G (SOURCE-ONLY ACCEPTED; WINDOWS VERIFIED):** Added 100
 operator-provided manufacturing, casting, CNC, heavy-equipment,
 regional investment and supply-chain websites to a *disabled*
 human-discovery watchlist with 99 unique hostnames. No article
@@ -154,6 +154,13 @@ along with local D1 checks and Worker dry-runs. See
 `config/manufacturing-observers.v1.json` and
 `docs/PART2_MANUFACTURING_OBSERVER_WATCHLIST.md`.
 Part 2 remains 65%, total Phase 2 ~55%, Part 3 0%.
+
+On 2026-10-13, the operator's Windows PowerShell output confirmed
+`node --test tests/manufacturing-watchlist.test.mjs` passed **6/6**
+with zero failures or skips, and the source preview displayed
+exactly 100 leads, 99 hostnames, six sectors and 10 disabled
+examples. This matches GitHub CI and closes local Build 10G
+verification. These are discovery leads, not live verified data.
 
 **Status unchanged by continuity documentation:** No new publisher
 requests, test D1 resources, production Worker changes, paid AI use
@@ -171,16 +178,17 @@ or real market-thesis publication are authorized by this handoff.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe activity:** Ask the operator to pull the
-development branch and run `research:industry-watchlist`
-OFFLINE on Windows. Confirm 100 cataloged candidates, 99
-unique hostnames, no publication or automatic collection.
-Then pick a SMALL published-access subset (for example
-Federal Register's documented official API) to verify
-licensing, quotas, attribution, schema and a bounded single
-source test in a separate explicitly authorized milestone.
-Do not contact publishers, scrape trade magazines or add
-the full 100-site watchlist to the live Collector.
+**NEXT safe activity:** Build 10G local verification is
+now complete. Begin Build 10H as a no-contact, source-documentation
+review of a SMALL set of official public APIs, starting with the
+Federal Register policy feed, to establish exact endpoint, published
+reuse terms, quotas, schema and citation-to-official-text rules.
+This is research/documentation only; do not activate a publisher
+GET, collector schedule, paid model, D1 writes or deployment
+without a separate scoped operator authorization and bounded cost
+/egress controls. Keep all 100 magazine/association sources
+as unapproved lead-only entries; never treat RSS as a full-text
+reuse license.
 
 ## E. Milestone-based conversation protocol (user-approved)
 
