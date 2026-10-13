@@ -1,12 +1,12 @@
 # Chuck Phase 2 — Development Completion Tracker
 
 **Updated 2026-10-13. Engineering estimates only.**
-**Latest accepted feature:** Build 10D at
-`7c014957ea3a008dd9edfdd668edcbbab1aba685`,
-[GitHub CI 38422643399](https://github.com/KaranBarua01/CHUCK/actions/runs/38422643399):
+**Latest accepted feature:** Build 10G at
+`f7ada02c6563412d1038e248faab7e4d7ed15f0d`,
+[GitHub CI 38436914177](https://github.com/KaranBarua01/CHUCK/actions/runs/38436914177):
 source tests, isolated local D1 checks and three Worker dry-runs PASSED.
-Build 10D parses operator-supplied G.17 historical TXT offline. Publisher
-rights/robots are not approved; no live download or ingestion activation.
+Build 10G records 100 operator-submitted industrial websites in a
+DISABLED discovery watchlist. Zero sources gained API/RSS collection approval.
 Previously **operator-verified remote D1 concurrency PASSED** during
 Build 06B.3D using isolated Cloudflare D1; test DB cleanup is VERIFIED
 COMPLETE. No production Worker deployment or real publisher automation
@@ -673,3 +673,53 @@ No source approval, publisher GET, D1 or Worker deployment, paid AI
 or production operation occurred. Engineering estimates remain
 Part 2 **65%**, whole Phase 2 **~55%**, Part 3 **0%**.
 See `docs/PART2_NHTSA_OFFLINE_RECALLS_ADAPTER.md`.
+
+
+## Build 10G — Manufacturing publisher watchlist (SOURCE-ONLY ACCEPTED)
+
+The operator provided a list of 100 industrial, foundry, CNC,
+heavy equipment, economic development and supply-chain websites.
+The original descriptions and domains were ingested as
+**UNVERIFIED DISCOVERY LEADS**, not factual market evidence,
+approved news feeds, licensed articles or automated collection
+targets. The entries cover six sectors (20/20/20/15/15/10)
+and 99 hostnames; asminternational.org appears twice with
+different submitted paths.
+
+Files:
+- `config/manufacturing-observers.v1.json`: all 100 entries,
+  group/sector, name, submitted locator/description and status
+  `discovery_candidate_only`; full-text and RSS/API access disabled.
+- `shared/manufacturingWatchlist.js`: strict read-only
+  source inventory validator and research preview.
+- `scripts/preview-manufacturing-watchlist.mjs`: locally
+  printed preview, up to 10 example sources per request.
+- `tests/manufacturing-watchlist.test.mjs`: six new tests
+  covering 100 entries, 99 hosts, expected preliminary policy
+  flags, forged approval rejection, region scope, invalid
+  links, no network transport and disabled budget.
+- `docs/PART2_MANUFACTURING_OBSERVER_WATCHLIST.md`: known
+  published limitations and manual research workflow.
+
+Preliminary published-terms review identified 4 list entries
+with stated automated-scraping prohibitions (three Industry
+Dive brands plus Thomasnet), 2 subscription/licence
+examples (Fastmarkets and ENR), and one official documented
+no-key API candidate (Federal Register). The other 93
+entries were NOT individually audited. These labels are
+not approvals of any feed or collection endpoint.
+
+Source-only feature SHA `f7ada02c6563412d1038e248faab7e4d7ed15f0d`
+passed [CI 38436914177](https://github.com/KaranBarua01/CHUCK/actions/runs/38436914177):
+full tests, local D1 proof, frozen-branch guardrails and
+all three Worker dry-runs. The initial regression CI found
+one preview-output assertion mismatch; it was corrected
+before the successful acceptance run.
+
+**No publisher crawling, bulk RSS ingestion, production D1
+writes, paid models, Worker deployments, subscription fees or
+outreach.** This extends the *research lead catalog*, not
+operational readiness. Part 2 remains 65%, total Phase 2
+about 55% and Part 3 0%. Review a limited compatible
+public API/RSS candidate set rather than monitoring all
+100 sites automatically.
