@@ -122,3 +122,11 @@ test('full offline RSS response-to-D1-plan pipeline produces an unverified Markd
  assert.match(code,/normalizeSignal/);
  assert.doesNotMatch(code,/\bfetch\s*\(|\bMI_DB\b|wrangler\s+deploy/);
 });
+
+test('undated publisher evidence is not incorrectly labelled as a stale feed record',()=>{
+ const brief=buildOfflineMarketBrief({...demo,cards:demo.cards.map(c=>({...c,publishedAt:null}))});
+ const rendered=renderOfflineMarketBrief(brief);
+ assert.match(rendered,/Publisher publication date unknown or outside/);
+ assert.match(rendered,/publisher publication date unverified; feed recency checked separately/);
+ assert.doesNotMatch(rendered,/date unknown or outside lookback/);
+});

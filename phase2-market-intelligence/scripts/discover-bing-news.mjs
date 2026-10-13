@@ -130,7 +130,7 @@ try{
     '**Today local Bing RSS budget:** '+budget.used+'/'+budget.dailyLimit+
     ' (UTC '+budget.dayUtc+')\n\n'+
     '**Feed items:** '+results.returnedCount+
-    '; accepted article links: '+results.acceptedCount+
+    '; candidate URLs retained (RSS date and URL checks only): '+results.acceptedCount+
     '; rejected or duplicate: '+results.rejectedCount+'\n\n'+
     '**Rejection reasons (counts only; no source URLs exposed):**\n'+
     Object.entries(results.rejectionReasons).filter(([,count])=>count>0)

@@ -147,7 +147,7 @@ export function renderOfflineMarketBrief(brief){
   '## Coverage','',
   '- Cards: '+c.cards+'; source IDs: '+c.sourceIds+'; publishers: '+
     c.publishers+'; domains: '+c.domains,
-  '- Undated or outside '+r.lookbackDays+'-day window: '+c.unknownOrOld,
+  '- Publisher publication date unknown or outside '+r.lookbackDays+'-day window: '+c.unknownOrOld,
   '- Operator-tagged contradictions: '+c.contradictoryCards,'',
   '## Signal map (submitted notes, not market movements)','',
   '| Angle | Cards | Supports | Contradicts | Mixed | Context | Investigate next |',
@@ -166,7 +166,7 @@ export function renderOfflineMarketBrief(brief){
      md(item.title)+']('+item.url+')');
    lines.push('  - '+md(item.publisher)+'; published '+date(item.publishedAt)+
      '; captured '+date(item.capturedAt)+
-     (item.outsideWindow?'; **date unknown or outside lookback**':''));
+     (item.publishedAt===null?'; **publisher publication date unverified; feed recency checked separately**':item.outsideWindow?'; **publisher publication date outside lookback**':''));
    lines.push('  - Note: '+(item.note===null?'Headline metadata only; no claim.':
      md(item.note)+' **(unverified)**'));
  }

@@ -154,3 +154,24 @@ test('new code has no network, D1, LLM or production Worker hooks',()=>{
   assert.doesNotMatch(code,/\bfetch\s*\(|\bMI_DB\b|api\.openai\.com|wrangler\s+deploy/);
  }
 });
+
+test('a recent Bing category page remains only a flagged URL candidate, not market evidence',()=>{
+ const url='https://www.chartmill.com/stock/markets/usa/industry/122-automotive-retail';
+ const candidate=make(url,'Automotive Retail Industry Stocks & Companies | USA',
+  'demand','source_discovery_66a6ff50b10010aa','www.chartmill.com');
+ const packet=buildOfflineSourceReview({research,asOf,provider:'bing',cards:[candidate]});
+ assert.equal(packet.items.length,1);
+ assert.equal(packet.items[0].pageShapeHint,'possible_directory_or_listing');
+ assert.equal(packet.summary.possibleListingPages,1);
+ assert.equal(packet.items[0].claimVerified,false);
+ assert.equal(packet.summary.eligibleEvidence,0);
+ assert.equal(packet.decisionReady,false);
+ assert.match(renderOfflineSourceReview(packet),/may be a directory or listing/);
+});
+
+test('normal-looking link shapes still require manual inspection; no auto-approval',()=>{
+ const packet=buildOfflineSourceReview({research,asOf,provider:'bing',cards});
+ assert.equal(packet.summary.possibleListingPages,0);
+ assert.ok(packet.items.every(c=>c.pageShapeHint==='unclassified_unverified_page'));
+ assert.ok(packet.items.every(c=>c.claimVerified===false));
+});

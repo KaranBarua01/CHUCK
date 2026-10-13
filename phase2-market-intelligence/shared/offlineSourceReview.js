@@ -3,6 +3,16 @@
 import {createHash} from 'node:crypto';
 import {BRIEF_MODE,buildOfflineMarketBrief} from './offlineMarketBrief.js';
 
+// URL/title SHAPE hints only: not article-content checks or source rejection.
+function pageShapeHint(url,title){
+ const path=new URL(url).pathname.toLowerCase();
+ const label=title.toLowerCase();
+ const looksListing=path.includes('/stock/markets/')||
+  path.includes('/directory/')||path.includes('/categories/')||
+  label.includes('stocks & companies')||label.includes('stocks and companies');
+ return looksListing?'possible_directory_or_listing':'unclassified_unverified_page';
+}
+
 export const TRIAGE_MODE='chmi-offline-source-review-v1';
 const PROVIDERS=Object.freeze({bing:'bing_news_discovered',gdelt:'search_discovered'});
 const CHECKS=Object.freeze([
@@ -28,6 +38,7 @@ export function buildOfflineSourceReview({research,asOf,cards=[],provider}={}){
       .digest('hex').slice(0,24),
    sourceId:card.sourceId,url:card.url,
    publisher:card.publisher,domain:card.host,title:card.title,
+   pageShapeHint:pageShapeHint(card.url,card.title),
    searchLens:card.signalType,capturedAt:card.capturedAt,
    publisherPublishedAt:null,status:'pending_operator_review',
    publisherVerified:false,sourceAccessApproved:false,
@@ -59,7 +70,9 @@ export function buildOfflineSourceReview({research,asOf,cards=[],provider}={}){
   asOf:brief.asOf,research:Object.freeze({...brief.research}),
   summary:Object.freeze({
    indexedLinks:items.length,uniqueDomains:domains.length,
-   publisherDatesUnverified:items.length,verifiedClaims:0,
+   publisherDatesUnverified:items.length,
+   possibleListingPages:items.filter(x=>x.pageShapeHint==='possible_directory_or_listing').length,
+   verifiedClaims:0,
    sourceDownloads:0,eligibleEvidence:0,independentSourcesVerified:0,
   }),
   searchLensCounts,domains,checks:CHECKS,
@@ -84,12 +97,15 @@ export function renderOfflineSourceReview(packet){
   '- Discovered links: '+s.indexedLinks,
   '- Domains: '+s.uniqueDomains+' (NOT independent-source verification)',
   '- Publisher publication dates unverified: '+s.publisherDatesUnverified,
+  '- Potential directory/listing pages (URL/title hint only): '+s.possibleListingPages,
   '- Article downloads: 0; verified claims: 0; eligible evidence: 0','',
   '## Pending link queue',''];
  if(!packet.items.length)
   out.push('No indexed source links available. Keep evidence gates blocked.','');
  for(const item of packet.items){
   out.push('- **'+md(item.title)+'** — ['+md(item.publisher)+']('+item.url+')');
+  if(item.pageShapeHint==='possible_directory_or_listing')
+   out.push('  - **Review priority:** This link may be a directory or listing rather than a news article. Manually verify source relevance.');
   out.push('  - '+item.id+'; search lens: '+item.searchLens+
    '; captured UTC: '+item.capturedAt);
   out.push('  - Pending: publisher identity, location relevance, publication date, source rights and actual article claims.');
