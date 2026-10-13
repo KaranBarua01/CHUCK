@@ -7,8 +7,8 @@
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
 **Last accepted FEATURE source snapshot checked:**
-`fca0c8578691ef41c1c8878f6afa241763b187a3` (Build 10E open-data-first planner).
-**Feature snapshot CI:** [38433325794](https://github.com/KaranBarua01/CHUCK/actions/runs/38433325794)
+`5acf32e2e00146bf0c759afe69d38c8b071bfa66` (Build 10F offline NHTSA recall adapter).
+**Feature snapshot CI:** [38435169465](https://github.com/KaranBarua01/CHUCK/actions/runs/38435169465)
 completed successfully: full source checks, local D1 integration and all three
 Worker dry-runs. Later documentation-only commits do not automatically
 imply a newly accepted feature build.
@@ -121,6 +121,23 @@ See `docs/PART2_OPEN_DATA_FIRST_SEARCH.md` and source-only CI
 [38433325794](https://github.com/KaranBarua01/CHUCK/actions/runs/38433325794).
 Part 2 stays 65%, overall Phase 2 ~55%, Part 3 0%.
 
+**Build 10F (source-only ACCEPTED):** After the operator verified
+the offline `research:open-data` preview on Windows, a local
+NHTSA vehicle-recall JSON adapter was implemented with a NONEXECUTABLE
+exact make/model/model-year GET plan, SHA-256 file identity, bounded
+strict response validation, two explicitly FICTIONAL recall records,
+and local no-overwrite export. No actual NHTSA API response
+was fetched or authenticated. Eight focused synthetic/security tests
+and full source suite passed
+[CI 38435169465](https://github.com/KaranBarua01/CHUCK/actions/runs/38435169465);
+the frozen Part 1 checks, local D1 proof and three Worker dry-runs
+passed as well. Published source terms/traffic limits and the exact
+response layout need independently reviewed verification before
+any separately authorized live request. No source was approved,
+no calls to publisher/Cloudflare/AI, no production effects.
+See `docs/PART2_NHTSA_OFFLINE_RECALLS_ADAPTER.md`.
+Estimates remain Part 2 65%, whole Phase 2 ~55%, Part 3 0%.
+
 **Status unchanged by continuity documentation:** No new publisher
 requests, test D1 resources, production Worker changes, paid AI use
 or real market-thesis publication are authorized by this handoff.
@@ -137,13 +154,16 @@ or real market-thesis publication are authorized by this handoff.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe activity:** Run the new OFFLINE open-data source preview
-with a runtime market/region and identify which selected public APIs
-have suitable *published* commercial/data reuse terms. No publisher
-contact or scraping is needed. Skip any endpoint requiring individual
-permission; do not conflate free API access with an unrestricted
-licence. Future live API queries, production D1 and deployment require
-a separately reviewed operator authorization and cost/egress gates.
+**NEXT safe activity:** Have the operator run the focused
+Build 10F tests and the bundled fictional NHTSA recall CLI
+entirely OFFLINE on Windows. Check that the output is
+non-executable, preserves two synthetic entries and refuses
+any source or production approval. Then review NHTSA's
+published API-specific access/reuse policy. A live request is
+outside Build 10F and requires separate explicit approval and
+cost/response/egress controls. No individual outreach.
+If terms are incompatible or unclear, choose another published
+open-data source instead of seeking special permission.
 
 ## E. Milestone-based conversation protocol (user-approved)
 
