@@ -22,9 +22,10 @@ test('open data first ranks source documents without making any provider request
  const p=plan();
  assert.equal(catalog.version,OPEN_DATA_CATALOG_VERSION);
  assert.equal(p.mode,OPEN_DATA_PLAN_MODE);
- assert.equal(p.sources.length,4);
+ assert.equal(p.sources.length,6);
  assert.deepEqual(p.sources.map(x=>x.id),[
-  'world_bank_indicators','nhtsa_vehicle_catalog','nhtsa_recalls','bls_public_v1']);
+  'world_bank_indicators','nhtsa_vehicle_catalog','nhtsa_recalls','bls_public_v1',
+  'census_cbp_state_2023','bls_qcew_annual']);
  assert.deepEqual(p.uncoveredSignals,[]);
  assert.equal(p.requiresIndividualPermissionRequest,false);
  assert.equal(p.outreachPlanned,false);
@@ -40,7 +41,7 @@ test('open data first ranks source documents without making any provider request
   assert.equal(s.automaticCollectionEnabled,false);
   assert.equal(s.eligibleAutomatedEvidence,0);
   assert.equal(s.outreachPlanned,false);
-  assert.equal(s.publishedAccessRequirement,'no_signup_public_api');
+  assert.ok(['no_signup_public_api','public_bulk_csv'].includes(s.publishedAccessRequirement));
  }
  const md=renderOpenDataPlan(p);
  assert.match(md,/No publisher outreach is planned/);
@@ -120,4 +121,13 @@ test('open data discovery has no network, cloud, model or external tool call pat
   const code=readFileSync(new URL(path,import.meta.url),'utf8');
   assert.doesNotMatch(code,/\bfetch\s*\(|\bMI_DB\b|wrangler\s+deploy|api\.openai\.com|https\.request\s*\(/);
  }
+});
+
+test('CBP and QCEW are local CSV candidates only, with no automated rights',()=>{
+ const p=plan();
+ const bulk=p.sources.filter(x=>x.publishedAccessRequirement==='public_bulk_csv');
+ assert.deepEqual(bulk.map(x=>x.id),['census_cbp_state_2023','bls_qcew_annual']);
+ assert.ok(bulk.every(x=>x.proposedMethod==='operator_supplied_offline_csv'));
+ assert.ok(bulk.every(x=>x.automaticCollectionEnabled===false&&
+  x.accessAndReuseFullyVerified===false&&x.exactEndpointApproved===false));
 });
