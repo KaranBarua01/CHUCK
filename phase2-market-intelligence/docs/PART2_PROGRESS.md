@@ -1,9 +1,9 @@
 # Chuck Phase 2 — Development Completion Tracker
 
 **Updated 2026-10-13. Engineering estimates only.**
-**Latest accepted feature:** Build 10H source-only core at
-`93d9243b08de00c8aba809dcd595f351c0452e87`,
-[GitHub CI 38442674138](https://github.com/KaranBarua01/CHUCK/actions/runs/38442674138):
+**Latest accepted feature:** Build 10H source-only feature at
+`3264e28b3eb009dac3634e78a56488eed88675e1`,
+[GitHub CI 38442868160](https://github.com/KaranBarua01/CHUCK/actions/runs/38442868160):
 source tests, isolated local D1 checks and three Worker dry-runs PASSED.
 Build 10H adds bounded OFFLINE CBP/QCEW CSV readers, NAICS 2022 target-sector
 hypothesis preview, candidate metadata for Census AIES/robotics, and
@@ -803,11 +803,10 @@ All fixture statistics are FICTIONAL. CSV input is operator-local
 and capped at 256 KiB / 1,000 rows. It is NOT a full ZIP/bulk
 dataset ingester; no actual government data was downloaded.
 
-Source-code CI
-[38442674138](https://github.com/KaranBarua01/CHUCK/actions/runs/38442674138)
-PASSED the normal full test suite, local D1 checks and Worker
-dry-runs. Additional metadata-only guard test added after
-that source snapshot; see the branch's newer CI for its result.
+Source-only feature CI
+[38442868160](https://github.com/KaranBarua01/CHUCK/actions/runs/38442868160)
+PASSED the full source test suite (including the metadata-only
+AIES/robotics guard), local D1 checks and Worker dry-runs.
 The original list of 100 industrial trade sites remains
 a disabled lead-only watchlist.
 
