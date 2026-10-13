@@ -1,5 +1,23 @@
 # Chuck Phase 2 — Independent Market Intelligence
 
+## Session continuity and build handoff (active collection branch)
+
+The canonical handoff for the CURRENT development branch
+`phase2/market-intelligence-collection` is
+[docs/CHUCK_CANONICAL_HANDOFF.md](docs/CHUCK_CANONICAL_HANDOFF.md).
+Its milestone-closeout and permission-based new-chat rules are also
+summarized in [AGENTS.md](AGENTS.md). At every accepted major build,
+update the handoff **in the same development-branch commit**, using
+current source, CI and operator evidence; do not automatically create
+or switch ChatGPT conversations. When a build is complete and a fresh
+chat would help, **ask the user first**. On approval, supply a
+copy-ready starter and instruct the user to create a new conversation
+inside the existing Chuck Project. The previous conversation remains
+accessible but should not be relied on as the sole technical record.
+
+This section applies only to the active collection branch. The frozen
+Phase 1 `main` and Phase 2 Part 1 branches are NOT reopened.
+
 **Status:** Part 1 bounded single-operator, non-executing foundation
 **FROZEN** (scope-specific 100% acceptance). Cloudflare API v0.1.7 remains
 deployed with research creation disabled. Collector and Analyst remain

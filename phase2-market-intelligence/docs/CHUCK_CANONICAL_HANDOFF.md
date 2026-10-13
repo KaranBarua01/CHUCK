@@ -1,0 +1,182 @@
+# CHUCK — Canonical Development Handoff and Chat Continuity
+
+**Applies to:** Phase 2 market-intelligence collection, branch
+`phase2/market-intelligence-collection` in
+[the CHUCK repository](https://github.com/KaranBarua01/CHUCK).
+**Snapshot reviewed:** 2026-10-13. This is the durable reference for
+starting new Chuck Project conversations, **not** a substitute for
+checking the current branch and CI.
+**Last accepted FEATURE source snapshot checked:**
+`8cba693d2755c57a25270cee5589c53877bc14f8` (Build 10B).
+**Feature snapshot CI:** [38386391628](https://github.com/KaranBarua01/CHUCK/actions/runs/38386391628)
+completed successfully. Later documentation-only commits do not
+automatically imply a newly accepted feature build.
+
+## A. Sources of truth (priority order)
+
+1. The LIVE GitHub development branch HEAD and its modified files.
+2. Successful CI for the relevant HEAD, plus explicitly captured
+   operator results for real Cloudflare behavior; never confuse
+   CI success with production readiness or real-world evidence.
+3. The current `docs/PART2_PROGRESS.md`, applicable runbooks, and
+   `README.md`. Prefer newer dated acceptance records over historical
+   intermediate statements, which can describe superseded blockers.
+4. This handoff: concise status, boundaries and proposed next actions.
+   If stale, reconcile it with 1-3 before further work.
+5. Prior chat messages: helpful for discussion, but may be incomplete
+   or unavailable in a new conversation.
+
+The handoff file is a lightweight, manually updated checkpoint.
+GitHub CI can check code, but does not verify Cloudflare production,
+publisher permissions or ChatGPT conversation context.
+
+## B. Scope, repository, and production boundaries
+
+- Phase 1 lives on frozen `main`; do not touch the live
+  `chuck-automation` or `chuck-data-engine` Workers.
+- Phase 2 Part 1 lives on frozen `phase2/market-intelligence`
+  (scoped 100% accepted); do not change it.
+- ALL Phase 2 Part 2 collection work belongs to the isolated branch
+  `phase2/market-intelligence-collection` and directory
+  `phase2-market-intelligence/`.
+- Future architecture: `chph2-mi-api` (planning/data access),
+  `chph2-mi-collector` (disabled collection), and
+  `chph2-mi-analyst` (disabled model reasoning). Keep inactive
+  capabilities inactive until a separate, authorized release.
+- Production D1 `chph2-mi-db` UUID
+  `0dd4c6e7-98e7-4427-96b4-6e50ccc66618` is NOT for testing.
+- Cloudflare budget target is around $5/month; it is not a
+  technical spending limit or spending guarantee. Check costs before
+  enabling any billed resource.
+- No unapproved real crawling, publisher fetch, remote D1 writes,
+  paid LLM calls, deployment, promotion or destructive cleanup.
+
+## C. Latest verified project state (2026-10-13)
+
+| Workstream | Estimate | Evidence / meaning |
+| --- | ---: | --- |
+| Phase 2 Part 1 | 100% (frozen) | Scoped planning-only foundation, not live collection |
+| Phase 2 Part 2 | **65%** | Bounded offline ingestion, publisher review workflows and isolated remote D1 quota proof |
+| Phase 2 Part 3 | 0% | No approved grounded analysis or market-thesis production |
+| Overall Phase 2 | **~55%** | Engineering estimate, NOT live readiness |
+
+**06B.3D: CLOSED.** Operator-provided terminal evidence showed
+successful eight-request concurrent D1 reservation proof (1 accepted,
+7 rejected) on an independent nonproduction D1 using a loopback
+Worker; the guarded cleanup deleted that temporary test database and
+its absence was verified. Do NOT recreate, migrate or rerun the
+deleted test resource. For details, read
+`docs/PART2_REMOTE_D1_NONPROD_RUNBOOK.md` and the recent acceptance
+entries in `docs/PART2_PROGRESS.md`.
+
+**Offline ingestion and source review:** Bounded offline RSS reader,
+source-review processes, Bing/GDELT experiments and official
+publisher-first Automotive/USA candidates exist. Limited actual
+search feeds did not yield verified publisher facts; these are NOT
+market intelligence conclusions. Four official source candidates
+are review-only: US Census retail data, Federal Reserve motor vehicle
+assembly, NHTSA vehicle safety and US federal EV-charging references.
+No source candidate is auto-approved.
+
+**10B: Latest accepted feature checkpoint.** An operator-provided
+Federal Reserve G.17 CSV (35,071 bytes) was parsed LOCALLY by a
+strict no-network adapter, yielding six series, 716 monthly periods
+through 2026-08, and 3,912 populated decimal readings. The source
+file's authenticity, rights, robots conditions and automated download
+permission are NOT established by successful parsing. The upload
+itself remains Git-ignored; only code and documented findings are in
+the repository. See
+`docs/PART2_FRB_G17_OFFLINE_INGESTION.md`.
+
+**Status unchanged by continuity documentation:** No new publisher
+requests, test D1 resources, production Worker changes, paid AI use
+or real market-thesis publication are authorized by this handoff.
+
+## D. Current blockers and safe next milestone
+
+- Approve a specific publisher endpoint only after reviewing
+  exact HTTPS URL, current terms/rights, robots, publication dates
+  and revision behavior; existing candidate drafts are DISABLED.
+- Bound egress, request/response size, rate/quota, source legitimacy
+  and $5-budget risks before any real collection.
+- Distinguish uploaded source bytes from independently verified
+  market evidence. Verify evidence provenance and competing signals
+  before analysis or market-direction claims.
+- Part 3 analysis and automated conclusions remain unimplemented.
+
+**Proposed NEXT safe activity:** Design a manual, review-first
+verification packet for the exact Federal Reserve G.17 endpoint,
+release timestamp, rights and robots checks, and bounded ingestion
+release gates, using OFFLINE code and documentation only until the
+operator explicitly approves a real network/Cloudflare step.
+Alternatively ask the operator which major milestone to prioritize.
+Do not assume approved go-live.
+
+## E. Milestone-based conversation protocol (user-approved)
+
+**Goal:** Avoid the ChatGPT conversation length ceiling while
+preserving decisions, code and accepted evidence in GitHub.
+
+1. Use one conversation for a substantive major build/milestone when
+   sensible. Multiple small fixes may remain in the same chat.
+2. During the build, keep working in the present conversation and
+   isolated dev branch. Avoid dumping enormous historical logs when
+   pointers to the canonical record are enough.
+3. At build completion, verify evidence and update this handoff in
+   the SAME dev-branch milestone commit when practical. Record:
+   build ID, feature SHA/CI URL, operator proof and confidence,
+   changed scope, progress, outstanding risks, exact next step.
+4. In the chat, provide a short closeout with the confirmed build
+   state and ask permission for a new conversation ONLY if the
+   current thread is long or the next major milestone warrants it.
+   Suggested wording: "This build is complete. A fresh chat inside
+   the Chuck Project would help for the next milestone. Should we
+   switch? I'll provide the handoff prompt if you approve."
+5. Do NOT create/switch to a new chat automatically. If approved,
+   give the starter prompt below, ask the user to open New Chat in
+   the existing Chuck Project and paste it. If declined, continue
+   here. No recurring clock-time reminders are involved.
+6. If the current chat is nearing its maximum length mid-build,
+   update the handoff at a safe stopping point, explain the
+   checkpoint and ask the user before switching. Never silently
+   interrupt a mutation, migration or running test.
+
+**Limits:** A GitHub document cannot make ChatGPT automatically
+read it, create a chat, set Project instructions, or guarantee
+future memory. The user starts a new chat in the Chuck Project;
+the first message should explicitly request the new assistant to
+load/reconcile this handoff from GitHub.
+
+## F. Copy-ready starter for a NEW chat (only after approval)
+
+> Continue CHUCK Phase 2 Market Intelligence in my existing Chuck
+> Project. Before coding, open the connected GitHub repository
+> `KaranBarua01/CHUCK`, branch
+> `phase2/market-intelligence-collection`, and read
+> `phase2-market-intelligence/docs/CHUCK_CANONICAL_HANDOFF.md`.
+> Verify the latest branch HEAD, recent Actions results, README,
+> `docs/PART2_PROGRESS.md`, and relevant milestone runbook.
+> Respect frozen Phase 1 and Part 1; do not activate real crawling,
+> spending, production mutations or AI without my explicit
+> approval. Tell me the latest accepted build, progress, current
+> blockers and the next safe task before taking action. Work only
+> in the isolated development branch. At the end of an accepted
+> major build, update the canonical handoff and suggest starting
+> a new chat only if useful, waiting for my approval.
+
+## G. Maintainer update checklist — EVERY accepted major build
+
+- [ ] Validate active development branch HEAD; check no frozen
+      branch, Phase 1 Worker or production D1 modifications.
+- [ ] Verify source tests/CI and any separately observed real
+      Cloudflare/publisher evidence; record failures honestly.
+- [ ] Update section C with latest ACCEPTED feature, evidence and
+      estimate; don't treat doc-only commits as feature completion.
+- [ ] Update section D with exact current blocker and safe next task.
+- [ ] Record new build details in `docs/PART2_PROGRESS.md` and
+      relevant build/runbook document.
+- [ ] Commit the updated canonical handoff to the active branch.
+- [ ] End the milestone with a user-facing concise closeout.
+- [ ] If the chat is long / new milestone large, ASK the operator
+      whether to switch to a fresh Chuck Project chat; wait for
+      permission before supplying the starter.
