@@ -1,0 +1,32 @@
+{
+  "Count": 2,
+  "Message": "SYNTHETIC EXAMPLE ONLY — not a real NHTSA response",
+  "results": [
+    {
+      "Manufacturer": "Example Motors (fictional)",
+      "NHTSACampaignNumber": "25V999991",
+      "ReportReceivedDate": "02/04/2025",
+      "Component": "ELECTRICAL SYSTEM",
+      "Summary": "Fictional model's test module could overheat.",
+      "Consequence": "Fictional overheating risk for adapter testing.",
+      "Remedy": "Fictional replacement described only for tests.",
+      "Notes": "These test records are entirely invented.",
+      "parkIt": false,
+      "parkOutSide": false,
+      "overTheAirUpdate": false
+    },
+    {
+      "Manufacturer": "Example Motors (fictional)",
+      "NHTSACampaignNumber": "25V999992",
+      "ReportReceivedDate": "18/05/2025",
+      "Component": "SERVICE BRAKES",
+      "Summary": "Fictional test brake sensor may send an incorrect status.",
+      "Consequence": "Fictional maintenance warning risk.",
+      "Remedy": "Fictional software correction for demonstration.",
+      "Notes": "No real manufacturer or recall is represented.",
+      "parkIt": false,
+      "parkOutSide": false,
+      "overTheAirUpdate": true
+    }
+  ]
+}
