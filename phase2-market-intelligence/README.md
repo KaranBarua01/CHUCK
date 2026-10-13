@@ -2,14 +2,13 @@
 
 ## Session continuity and build handoff (active collection branch)
 
-**Build 10G source-only checkpoint (2026-10-13):**
-Accepted manufacturing-observer catalog commit
-`f7ada02c6563412d1038e248faab7e4d7ed15f0d` passed
-[GitHub Actions 38436914177](https://github.com/KaranBarua01/CHUCK/actions/runs/38436914177).
-The canonical handoff records 10D's G.17 local comparison, 10E's
-open-data/no-contact policy, 10F's NHTSA offline adapter and
-10G's DISABLED 100-site manufacturing research watchlist.
-No source is approved and production remains disabled.
+**Build 10H source-only checkpoint (2026-10-13):**
+The new offline Census CBP / BLS QCEW adapters, strict CSV reader,
+NAICS vintage preview, expanded no-key source catalog and synthetic
+tests passed [GitHub Actions 38442674138](https://github.com/KaranBarua01/CHUCK/actions/runs/38442674138).
+AIES 2024 and experimental Census Robotics 2022 remain metadata-only.
+The successful Build 10G 100-site watchlist stays disabled.
+No publisher access, model, production D1 or Collector was enabled.
 
 
 
@@ -739,3 +738,35 @@ all 100 remain cataloged with disabled permissions.
 Start any future live collection with a much smaller
 set of demonstrably compatible published APIs/RSS feeds,
 not a 100-site scraper or a licensing bypass.
+
+
+## Build 10H — Offline official industrial statistics
+
+**Source-code only, no live data collection.** We added:
+- Census NAICS 2022 industrial sector hypotheses, explicitly gated
+  against 2017/2022 classification-vintage mismatches.
+- Census CBP 2023 state CSV fixture adapter (2017 NAICS,
+  establishment/mid-March employment and noise-flagged payroll).
+- BLS QCEW annual CSV fixture adapter (private ownership,
+  annual-average employment, annual wages and suppression rules).
+- Source-discovery entries for CBP and QCEW public bulk CSV.
+  Census AIES 2024 and Census Robotics 2022 are registered
+  **metadata only** until their separate layouts are reviewed.
+
+Offline Windows commands from this directory:
+
+```powershell
+node --test tests/industry-official-statistics.test.mjs
+npm.cmd run research:naics-targets -- --vintage 2017
+npm.cmd run research:industry-stats -- --dataset cbp_state_2023 --file examples/synthetic.cbp-state.csv --year 2023 --naics-vintage 2017 --codes 336412,333242
+npm.cmd run research:industry-stats -- --dataset qcew_annual --file examples/synthetic.qcew-annual.csv --year 2025 --naics-vintage 2022 --codes 336412,333242
+```
+
+**All example statistics are fabricated.** They validate parsing
+only and may not appear in market reports as real claims.
+Both readers limit local CSV extracts to 256 KiB / 1,000 rows,
+and issue no API requests. CBP annual payroll has units of
+thousands of USD; QCEW annual wages are USD. Neither contains
+individual company identities. Publishing, economic conclusions,
+production D1 writes and live collectors remain disabled.
+Read [Build 10H runbook](docs/PART2_OFFICIAL_INDUSTRIAL_STATISTICS.md).
