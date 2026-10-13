@@ -147,3 +147,7 @@ publisher calls.
 Part 2 engineering estimate stays around **65%**, whole
 Phase 2 around **55%**, Part 3 **0%** until separately
 accepted real-source collection.
+
+## Windows focused test acceptance — 2026-10-13
+
+Operator reported **10 tests, 9 passed, 0 failed, 1 Windows symlink privilege skip** using `node --test tests/industry-official-statistics.test.mjs` after updating branch to `466bee5`. The dedicated import CLI demo with synthetic CBP/QCEW CSV has not yet been reported from Windows. Perform the CBP demo next, then the QCEW demo; neither invokes network or production. The symlink test skip is a Windows privilege constraint, not an unexpected failure; Linux GitHub CI has exercised the check.
