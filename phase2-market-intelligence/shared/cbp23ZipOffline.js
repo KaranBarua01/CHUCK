@@ -179,7 +179,7 @@ export async function projectCbp23Zip(bytes,{codes,states=[],asOf}={}){
  rejectIf(typeof asOf!=='string'||
   !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(asOf)||
   !Number.isFinite(Date.parse(asOf))||
-  new Date(asOf).toISOString()!==asOf,
+  new Date(asOf).toISOString().slice(0,19)!==asOf.slice(0,19),
   'strict UTC as-of time required');
  rejectIf(!Array.isArray(codes)||codes.length<1||codes.length>10||
   codes.some(x=>typeof x!=='string'||!/^\d{6}$/.test(x))||
