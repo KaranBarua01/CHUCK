@@ -198,6 +198,7 @@ export async function projectCbp23Zip(bytes,{codes,states=[],asOf}={}){
  let seenBytes=0,crc=0xffffffff,scanned=0,matched=0,lineNumber=0;
  let tail='',sawHeader=false,head=null;
  const projected=[CBP23_TOTALS_FIELDS.join(',')];
+ let projectedByteCount=Buffer.byteLength(projected[0])+1;
  const codeSet=new Set(codes),stateSet=new Set(states);
  function acceptLine(line){
   rejectIf(line.length>CBP23_MAX_CSV_LINE_CHARS,'overlong source row');
@@ -225,9 +226,11 @@ export async function projectCbp23Zip(bytes,{codes,states=[],asOf}={}){
    (stateSet.size&&!stateSet.has(state))||lfo!=='-')return;
   matched++;
   rejectIf(matched>1000,'too many filtered rows for 10H CSV adapter');
-  projected.push(encodeCsv(cells.slice(0,10)));
-  const size=projected.reduce((n,s)=>n+Buffer.byteLength(s)+1,0);
-  rejectIf(size>262144,'projection exceeds 10H 256 KiB CSV limit');
+  const line=encodeCsv(cells.slice(0,10));
+  projectedByteCount+=Buffer.byteLength(line)+1;
+  rejectIf(projectedByteCount>262144,
+   'projection exceeds 10H 256 KiB CSV limit');
+  projected.push(line);
  }
  function processText(text){
   let start=0,at;
