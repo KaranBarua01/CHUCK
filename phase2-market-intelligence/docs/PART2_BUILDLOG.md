@@ -722,3 +722,47 @@ Part 2 65%, Phase 2 ~55%, Part 3 0%.
 ### Build 10G — Operator Windows acceptance (2026-10-13)
 
 The operator pulled development HEAD `45fe686` with a clean fast-forward. On Windows PowerShell, `node --test tests/manufacturing-watchlist.test.mjs` completed with **6 passes, 0 failures, 0 skips**. The `research:industry-watchlist` preview for Automotive/USA displayed 100 candidates, 99 unique hostnames, 6 sectors and 10 disabled leads. It reported 4 scraping-restricted examples, 2 paid-access examples, 1 documented official public API candidate and 93 individual policies not reviewed. No source was automatically approved and no provider/Cloudflare/model requests occurred. Source-only Build 10G local verification is now CLOSED; active collection remains disabled.
+
+
+## Build 10H — Official NAICS, Census CBP and BLS QCEW offline import (2026-10-13)
+
+Operator authorized implementation of those proposed industry
+macro-statistical sources with usable public documentation.
+Code and fixtures were committed ONLY to
+`phase2/market-intelligence-collection`.
+
+- Implemented strict bounded UTF-8 CSV decoder (256 KiB/1000 rows)
+  and two real-format-compatible **operator-local** parsers:
+  Census CBP 2023 state and BLS annual QCEW NAICS slices.
+- Added a fail-closed 2022 NAICS sector-hypothesis map for five
+  proposed industries (9 codes); no silent 2017-vs-2022
+  cross-vintage joins or "hot sector" claims.
+- Expanded the no-registration source discovery catalog with
+  CBP public CSV and QCEW published CSV slices.
+- Registered Census AIES 2024 and 2022 Economic Census robotics
+  as METADATA-ONLY because exact table-specific schemas and
+  experimental statistical quality flags need another review.
+- Created two **fictional** CSV fixtures and added local command
+  interfaces; real publisher files have not been downloaded,
+  parsed, authenticated or added to a database.
+
+Source-only acceptance:
+[GitHub CI 38442868160](https://github.com/KaranBarua01/CHUCK/actions/runs/38442868160)
+passed for source SHA
+`3264e28b3eb009dac3634e78a56488eed88675e1`.
+The full test suite, local D1 migration/binding proof, frozen
+Part 1 safety guard and all three Worker dry-runs passed.
+Earlier transient CI failures after adding two new catalog
+entries were caused by old four-source test assertions;
+new tests now explicitly check both additional entries
+are unapproved CSV candidates. No programmatic publisher
+queries or paid calls were issued.
+
+**Still blocked:** Missing real-source sample validation,
+historical revisions, publisher attribution/reuse review,
+NAICS vintage crosswalk, stream-safe full bulk importer,
+independent evidence, production D1 writes and automated
+market analysis. Production deploy and source approval remain
+OFF. Engineering progress estimate stays Part 2 ~65%,
+overall Phase 2 ~55%, Part 3 0%.
+See `docs/PART2_OFFICIAL_INDUSTRIAL_STATISTICS.md`.
