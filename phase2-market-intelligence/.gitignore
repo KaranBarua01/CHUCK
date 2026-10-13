@@ -29,3 +29,7 @@ chuck-bing-news-budget.json.lock/
 # Human-entered, unverified local evidence drafts and readiness reports.
 *.manual-evidence.json
 *.readiness.json
+
+
+# Build 10A: locally edited operator source-review packets are unverified.
+*.publisher-review.json

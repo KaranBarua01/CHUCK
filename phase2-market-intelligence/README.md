@@ -530,3 +530,23 @@ files, Worker deployment, D1 write or AI call. Labels and capture times
 are operator-declared, NOT attested by the raw RSS bytes. Comparison
 does not prove Bing operator behavior or the relevance of any source.
 See docs/PART2_BING_FEED_QUALITY_COMPARISON.md.
+
+
+## Build 10A — Official publisher-first Automotive/USA source candidates
+
+The two real Bing searches returned only one weak listing-page candidate,
+so source selection has moved to an explicit, HUMAN-REVIEW-ONLY official
+publisher shortlist. Preview four source-specific research candidates
+for US automotive demand, capacity, technology and risk:
+
+    npm run research:publisher-first -- \
+      --market "Automotive" --region "USA" \
+      --question "Where are emerging automotive growth opportunities?" \
+      --signals demand,capacity,technology,risk
+
+The four candidates are federal Census retail data, Federal Reserve motor
+vehicle assembly statistics, NHTSA safety data and federal EV-charging
+dataset pointers. Every item is a disabled source review draft, NOT an
+approved data endpoint or verified factual claim. No Bing credits,
+publisher downloads, remote D1 writes, Workers, AI or deployments.
+See docs/PART2_PUBLISHER_FIRST_PILOT.md before any real source collection.

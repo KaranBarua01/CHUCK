@@ -488,3 +488,26 @@ No new live requests, fees, Cloudflare writes, model inference or
 publisher access were introduced. Source-only CI uses synthetic
 fixtures because real saved RSS snapshots are local to the operator.
 Existing readiness estimates and disabled deployment gates are unchanged.
+
+
+### Build 10A — Publisher-first source pilot, manual review only
+
+The operator's Build 09B comparison reproduced the historical Bing samples
+without making requests: broad 9 RSS items / 1 retained listing-shaped
+candidate; technology 2 items / zero retained candidates. Both queries
+provided ZERO verified evidence. A subsequent review of four public
+official US source landing pages identified a scoped Automotive/USA
+research pilot: Census retail sales (demand), Federal Reserve vehicle
+assemblies (capacity), NHTSA vehicle safety datasets (risk), and federal
+EV charging information (technology).
+
+Build 10A integrates a strict local candidate manifest with Chuck's
+existing source-registry and pending approval-draft validators.
+Its CLI generates a human verification checklist and an optional ignored
+local JSON review packet. All source candidates remain disabled with
+zero page budget; no terms, rights, robots, machine endpoint, claim or
+publication-date approval is inferred from public page existence.
+No publisher was crawled or automatically registered in D1.
+No new Bing/GDELT provider calls, cloud charges, deployments or AI
+inference occurred. The Part 2 engineering estimate remains **65%**:
+live approved-source collection and real evidence remain outstanding.

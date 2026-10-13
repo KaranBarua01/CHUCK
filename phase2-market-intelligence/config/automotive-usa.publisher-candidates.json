@@ -1,0 +1,71 @@
+{
+  "version": "chmi-publisher-first-catalog-v1",
+  "market": "Automotive",
+  "region": "USA",
+  "candidates": [
+    {
+      "signal": "demand",
+      "researchUse": "Investigate motor vehicle and parts dealer retail sales as one demand indicator, not vehicle units or proven market growth.",
+      "reviewPriority": "Check measurement definitions, adjustment basis, release schedule, reuse terms, robots instructions and machine-data endpoints.",
+      "source": {
+        "id": "source_us_census_auto_retail",
+        "organization": "U.S. Census Bureau - Monthly Retail Trade",
+        "hostname": "www.census.gov",
+        "sourceClass": "official_statistics",
+        "allowedMethods": [
+          "public_html"
+        ],
+        "seedUrl": "https://www.census.gov/retail/marts/www/timeseries.html"
+      },
+      "method": "public_html"
+    },
+    {
+      "signal": "capacity",
+      "researchUse": "Investigate motor vehicle assemblies as one US production and capacity-context measure, not proof of future opportunities.",
+      "reviewPriority": "Identify exact release table format, valid refresh cadence, licensing, robots rules and source publication date.",
+      "source": {
+        "id": "source_us_fed_motor_assemblies",
+        "organization": "Federal Reserve Board - G.17 Motor Vehicle Assemblies",
+        "hostname": "www.federalreserve.gov",
+        "sourceClass": "official_statistics",
+        "allowedMethods": [
+          "public_html"
+        ],
+        "seedUrl": "https://www.federalreserve.gov/releases/g17/current/table3.htm"
+      },
+      "method": "public_html"
+    },
+    {
+      "signal": "risk",
+      "researchUse": "Locate documented vehicle safety recalls and investigative data as one automotive risk lens, not a verified market decline.",
+      "reviewPriority": "Select a bounded records API or official publication, check update dates, robots, access rules and data semantics.",
+      "source": {
+        "id": "source_us_nhtsa_vehicle_recalls",
+        "organization": "National Highway Traffic Safety Administration - Datasets",
+        "hostname": "www.nhtsa.gov",
+        "sourceClass": "regulator",
+        "allowedMethods": [
+          "public_html"
+        ],
+        "seedUrl": "https://www.nhtsa.gov/nhtsa-datasets-and-apis"
+      },
+      "method": "public_html"
+    },
+    {
+      "signal": "technology",
+      "researchUse": "Investigate federal EV charging infrastructure datasets as a technology-adoption context, not evidence of investment returns.",
+      "reviewPriority": "Identify the original underlying dataset and release date, data reuse terms, robots policy and appropriate API endpoint.",
+      "source": {
+        "id": "source_us_joint_office_ev_charging",
+        "organization": "Joint Office of Energy and Transportation - Charging Data",
+        "hostname": "driveelectric.gov",
+        "sourceClass": "official_statistics",
+        "allowedMethods": [
+          "public_html"
+        ],
+        "seedUrl": "https://driveelectric.gov/data-analytics"
+      },
+      "method": "public_html"
+    }
+  ]
+}
