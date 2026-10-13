@@ -653,3 +653,27 @@ and eight-gate summary are in
 [docs/PART2_FRB_G17_SOURCE_VERIFICATION.md](docs/PART2_FRB_G17_SOURCE_VERIFICATION.md).
 No automated access, publisher approval, Cloudflare or AI changes. 10E
 is a pending permission-review milestone, not an accepted live release.
+
+
+## Build 10E — Open-data-first discovery (no publisher contact)
+
+The operator has replaced the contact-first Federal Reserve access strategy
+with a **documented open-data, no-individual-permission-contact** policy.
+The previously drafted inquiry was NEVER sent and is superseded.
+The historical G.17 offline TXT/CSV parser and cross-format match remain valid.
+
+New offline preview (no API calls or Cloudflare changes):
+
+```powershell
+npm.cmd run research:open-data -- --market "Automotive" --region "USA" --question "Where are emerging automotive market opportunities?" --signals demand,capacity,technology,risk
+```
+
+This matches a curated, no-signup official API catalog to runtime market,
+region and research angles. It identifies missing coverage, source definitions,
+published access/reuse references and contrary research angles, but
+approves NO source and collects NO data. No scraping search-engine result
+pages. See [docs/PART2_OPEN_DATA_FIRST_SEARCH.md](docs/PART2_OPEN_DATA_FIRST_SEARCH.md).
+A documented free data API is not necessarily unrestricted for commercial
+reuse, AI analysis or bulk crawling. Skip unclear/restricted sources rather
+than requesting special access. Production budgets and all approval gates
+stay disabled until a separate scoped release.
