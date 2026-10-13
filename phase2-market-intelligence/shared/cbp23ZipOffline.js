@@ -226,11 +226,11 @@ export async function projectCbp23Zip(bytes,{codes,states=[],asOf}={}){
    (stateSet.size&&!stateSet.has(state))||lfo!=='-')return;
   matched++;
   rejectIf(matched>1000,'too many filtered rows for 10H CSV adapter');
-  const line=encodeCsv(cells.slice(0,10));
-  projectedByteCount+=Buffer.byteLength(line)+1;
+  const projectedLine=encodeCsv(cells.slice(0,10));
+  projectedByteCount+=Buffer.byteLength(projectedLine)+1;
   rejectIf(projectedByteCount>262144,
    'projection exceeds 10H 256 KiB CSV limit');
-  projected.push(line);
+  projected.push(projectedLine);
  }
  function processText(text){
   let start=0,at;
