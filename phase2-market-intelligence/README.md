@@ -2,12 +2,13 @@
 
 ## Session continuity and build handoff (active collection branch)
 
-**Build 10D checkpoint (2026-10-13):** Accepted source commit
-`7c014957ea3a008dd9edfdd668edcbbab1aba685` passed
-[GitHub Actions 38422643399](https://github.com/KaranBarua01/CHUCK/actions/runs/38422643399).
-The canonical handoff now records Build 10D's accepted local evidence and
-Build 10E's OPEN publisher-permissions review. All G.17 publisher
-approval and production capabilities remain disabled.
+**Build 10E open-data-first source-only checkpoint (2026-10-13):**
+Accepted planner source commit
+`fca0c8578691ef41c1c8878f6afa241763b187a3` passed
+[GitHub Actions 38433325794](https://github.com/KaranBarua01/CHUCK/actions/runs/38433325794).
+The canonical handoff records Build 10D's successful local G.17 comparison,
+the new no-contact open-data discovery policy, and continuing disabled
+production/source approvals.
 
 
 
