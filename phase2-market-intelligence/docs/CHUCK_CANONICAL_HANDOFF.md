@@ -7,8 +7,8 @@
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
 **Last accepted FEATURE source snapshot checked:**
-`7c014957ea3a008dd9edfdd668edcbbab1aba685` (Build 10D).
-**Feature snapshot CI:** [38422643399](https://github.com/KaranBarua01/CHUCK/actions/runs/38422643399)
+`fca0c8578691ef41c1c8878f6afa241763b187a3` (Build 10E open-data-first planner).
+**Feature snapshot CI:** [38433325794](https://github.com/KaranBarua01/CHUCK/actions/runs/38433325794)
 completed successfully: full source checks, local D1 integration and all three
 Worker dry-runs. Later documentation-only commits do not automatically
 imply a newly accepted feature build.
@@ -106,11 +106,20 @@ series/month decimal matches, zero mismatches and original file hashes
 reconfirmed. CI verified source-only code. Publisher authenticity and
 access rights remain unresolved.
 
-**Build 10E in progress:** Official Board source-policy review and an
-UNSENT inquiry draft are recorded in
-`docs/PART2_FRB_G17_SOURCE_VERIFICATION.md`. No real publisher
-permission or trusted evidence release exists. Progress estimates
-remain Part 2 65%, overall Phase 2 ~55%, Part 3 0%.
+**Build 10E course correction (open-data-first; source-only accepted):**
+The operator explicitly rejected contacting publishers for individual
+permission. An earlier Federal Reserve inquiry was NEVER sent and is
+SUPERSEDED. The new offline `research:open-data` command searches a
+curated list of no-signup public API documentation for runtime-selected
+market, region and evidence lenses. NHTSA vPIC/recalls, World Bank
+Indicators and BLS v1 are preliminary candidates; no publisher/data
+API has been contacted or enabled. Exact published terms, dataset
+licences, no-signup method and indicator definitions must be reviewed
+before source approval. Census economic indicators and the current
+Data.gov catalog API require free API keys and remain deferred.
+See `docs/PART2_OPEN_DATA_FIRST_SEARCH.md` and source-only CI
+[38433325794](https://github.com/KaranBarua01/CHUCK/actions/runs/38433325794).
+Part 2 stays 65%, overall Phase 2 ~55%, Part 3 0%.
 
 **Status unchanged by continuity documentation:** No new publisher
 requests, test D1 resources, production Worker changes, paid AI use
@@ -128,11 +137,13 @@ or real market-thesis publication are authorized by this handoff.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe activity:** Ask the operator to review the specific G.17 publisher endpoint,
-release timestamp, current terms/reuse rules, robots instructions and
-revision documentation. Operator notes alone never mark the source
-approved: independently verify any claim and use the separate trusted
-release gate under fresh explicit authorization. Do not assume go-live.
+**NEXT safe activity:** Run the new OFFLINE open-data source preview
+with a runtime market/region and identify which selected public APIs
+have suitable *published* commercial/data reuse terms. No publisher
+contact or scraping is needed. Skip any endpoint requiring individual
+permission; do not conflate free API access with an unrestricted
+licence. Future live API queries, production D1 and deployment require
+a separately reviewed operator authorization and cost/egress gates.
 
 ## E. Milestone-based conversation protocol (user-approved)
 
