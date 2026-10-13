@@ -718,3 +718,7 @@ status line. Full source suite, isolated local D1 and three
 Worker dry-runs PASSED. No fees, deployed code, production
 D1 writes, LLM calls, source approval or publisher outreach.
 Part 2 65%, Phase 2 ~55%, Part 3 0%.
+
+### Build 10G — Operator Windows acceptance (2026-10-13)
+
+The operator pulled development HEAD `45fe686` with a clean fast-forward. On Windows PowerShell, `node --test tests/manufacturing-watchlist.test.mjs` completed with **6 passes, 0 failures, 0 skips**. The `research:industry-watchlist` preview for Automotive/USA displayed 100 candidates, 99 unique hostnames, 6 sectors and 10 disabled leads. It reported 4 scraping-restricted examples, 2 paid-access examples, 1 documented official public API candidate and 93 individual policies not reviewed. No source was automatically approved and no provider/Cloudflare/model requests occurred. Source-only Build 10G local verification is now CLOSED; active collection remains disabled.
