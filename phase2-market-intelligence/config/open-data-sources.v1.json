@@ -1,0 +1,96 @@
+{
+  "version": "chmi-open-data-catalog-v1",
+  "sources": [
+    {
+      "id": "world_bank_indicators",
+      "name": "World Bank Indicators API",
+      "publisher": "World Bank",
+      "marketTags": [
+        "*"
+      ],
+      "regions": [
+        "*"
+      ],
+      "signals": [
+        "demand",
+        "capacity",
+        "cost",
+        "confidence_context"
+      ],
+      "documentationUrl": "https://datahelpdesk.worldbank.org/knowledgebase/articles/889392",
+      "termsUrl": "https://data.worldbank.org/summary-terms-of-use",
+      "access": "no_signup_public_api",
+      "reuse": "default_cc_by_review_dataset_exceptions",
+      "sourceStatus": "candidate_only",
+      "interpretation": "Country-level context; macro indicators are not direct evidence of automotive sales or specific investment opportunities."
+    },
+    {
+      "id": "nhtsa_vehicle_catalog",
+      "name": "NHTSA vPIC Vehicle API",
+      "publisher": "National Highway Traffic Safety Administration",
+      "marketTags": [
+        "Automotive",
+        "Transportation",
+        "Electric Vehicles"
+      ],
+      "regions": [
+        "USA"
+      ],
+      "signals": [
+        "technology",
+        "confidence_context"
+      ],
+      "documentationUrl": "https://vpic.nhtsa.dot.gov/api/Home/Index",
+      "termsUrl": "https://vpic.nhtsa.dot.gov/api/Home/Index/FAQ",
+      "access": "no_signup_public_api",
+      "reuse": "published_public_access_check_reuse",
+      "sourceStatus": "candidate_only",
+      "interpretation": "Manufacturer/model and equipment metadata; not a measurement of sales, market share or production quantities."
+    },
+    {
+      "id": "nhtsa_recalls",
+      "name": "NHTSA Vehicle Recalls and Complaints APIs",
+      "publisher": "National Highway Traffic Safety Administration",
+      "marketTags": [
+        "Automotive",
+        "Transportation",
+        "Electric Vehicles"
+      ],
+      "regions": [
+        "USA"
+      ],
+      "signals": [
+        "risk",
+        "policy"
+      ],
+      "documentationUrl": "https://www.nhtsa.gov/nhtsa-datasets-and-apis",
+      "termsUrl": "https://www.nhtsa.gov/nhtsa-datasets-and-apis",
+      "access": "no_signup_public_api",
+      "reuse": "published_public_access_check_reuse",
+      "sourceStatus": "candidate_only",
+      "interpretation": "Records product safety signals; recall counts alone do not measure vehicle quality or commercial demand."
+    },
+    {
+      "id": "bls_public_v1",
+      "name": "BLS Public Data API v1",
+      "publisher": "U.S. Bureau of Labor Statistics",
+      "marketTags": [
+        "*"
+      ],
+      "regions": [
+        "USA"
+      ],
+      "signals": [
+        "capacity",
+        "cost",
+        "risk"
+      ],
+      "documentationUrl": "https://www.bls.gov/developers/home.htm",
+      "termsUrl": "https://www.bls.gov/developers/api_faqs.htm",
+      "access": "no_signup_public_api",
+      "reuse": "published_public_access_check_reuse",
+      "sourceStatus": "candidate_only",
+      "interpretation": "Employment and wage indicators may serve as contextual industrial labor signals; select appropriate series and check definitions before use."
+    }
+  ]
+}
