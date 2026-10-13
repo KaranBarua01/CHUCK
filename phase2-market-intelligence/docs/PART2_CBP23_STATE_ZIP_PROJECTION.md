@@ -1,0 +1,144 @@
+# CHUCK Build 10I — Offline Census CBP 2023 STATE ZIP Projection
+
+**Milestone:** A ZIP-to-filtered-CSV adapter for the official-format
+County Business Patterns 2023 state archive. **This is a source-only
+build, not a real data collection or an approved automated fetch.**
+Only branch `phase2/market-intelligence-collection` was modified;
+frozen Phase 1/main and frozen Part 1 remain unchanged.
+
+## Why this is a separate adapter
+
+The Bureau offers one State ZIP archive (listed as approximately
+10.9 MB), with an embedded text/CSV member covering employment,
+payroll, establishments, and multiple establishment-size bins.
+It is NOT the ten-column synthetic CSV used by Build 10H and
+must NOT be fed as a ZIP to `research:industry-stats`.
+
+**Publisher references:**
+- Dataset, published June 26, 2025:
+  https://www.census.gov/data/datasets/2023/econ/cbp/2023-cbp.html
+- Exact state ZIP candidate:
+  https://www2.census.gov/programs-surveys/cbp/datasets/2023/cbp23st.zip
+- **State record-layout dictionary (2020-2023):**
+  https://www2.census.gov/programs-surveys/cbp/technical-documentation/records-layouts/2020_record_layouts/state-layout-2020.txt
+- Publisher methodology states 2017-2023 CBP use 2017 NAICS:
+  https://www.census.gov/programs-surveys/cbp/technical-documentation/methodology.html
+- Census notes 2023 is still the latest available CBP reference year:
+  https://www.census.gov/programs-surveys/cbp/data.html
+
+## Implemented logic
+
+1. `shared/cbp23ZipOffline.js`: inspects a **single-member**,
+   32-bit ZIP in a bounded in-memory archive (at most 24 MiB).
+   Only the root member `cbp23st.txt` or `cbp23st.csv` is
+   accepted. ZIP64, multi-disk, encrypted, multi-member, member
+   traversal, nested paths, unsafe special file types, archives
+   with trailing garbage and mismatched local/central metadata
+   are refused. Allows stored/DEFLATE data and an optional
+   standard data descriptor.
+2. DEFLATE member contents are **decompressed as a stream**
+   with a strict 256 MiB expanded-byte limit; no giant
+   expanded buffer is allocated. CRC32 is checked against
+   the central ZIP directory, as are declared expanded byte
+   count, original inner-member SHA-256 and ZIP SHA-256.
+3. Parses the complete state CSV **73-column** published layout,
+   including special labels like `E<5NF` and `N<5`.
+   No silent positional/partial schema changes are accepted.
+   UTF-8 validity, CSV quoting, row widths, strict state,
+   legal form, NAICS and max row sizes are validated. At most
+   1,000,000 source rows may be examined.
+4. Filters **exact six-digit NAICS** codes and optional two-digit
+   FIPS state codes. Selects only `LFO = -` (all legal forms)
+   to avoid double counting. Other rows are not output.
+5. Projects the ten total columns in the exact Build 10H
+   CSV format, preserving the publisher noise flags:
+   `fipstate,naics,lfo,emp_nf,emp,qp1_nf,qp1,ap_nf,ap,est`.
+   Output is limited to 1,000 matches and 256 KiB; it is run
+   back through the existing Build 10H Census CBP validator,
+   so suppressed `N` values are displayed as **SUPPRESSED**,
+   never mistaken for zero. CBP Q1 and annual payroll units
+   are **thousands of USD**, not dollars.
+6. Every normalized record retains 2023 reference year and
+   2017 NAICS vintage. A 2022 industry hypothesis cannot
+   be automatically joined without an independently verified
+   vintage-specific NAICS crosswalk.
+
+**Important provenance distinctions:**
+Matching the documented file structure, CRC32 and SHA-256
+proves only the **local ZIP is internally consistent**.
+It does **not authenticate the publisher**, verify a download
+occurred from the Board/Census site, authorize future automated
+requests or establish that a row measures 2026 economic growth.
+The hash of a local source file is NOT an official signature.
+The ZIP itself is never committed.
+
+## Local Windows workflow — ONLY after source-code test passes
+
+Place the manually downloaded file `cbp23st.zip` in
+`CHUCK\phase2-market-intelligence`. Verify its source was the exact
+official Census download link above, rather than an unknown mirror.
+
+Then run in PowerShell:
+
+```powershell
+npm.cmd run research:project-cbp23 -- --zip-file cbp23st.zip --codes 336412,333242 --states 09,39
+```
+
+This is read-only. It prints local ZIP/CSV SHA-256, source row
+count, matching rows, noise flags and correct payroll units.
+**There are no network requests.** To create an optional local
+no-overwrite filtered file:
+
+```powershell
+npm.cmd run research:project-cbp23 -- --zip-file cbp23st.zip --codes 336412,333242 --states 09,39 --output example.cbp-state.csv
+```
+
+Then the previously accepted 10H importer can read it:
+
+```powershell
+npm.cmd run research:industry-stats -- --dataset cbp_state_2023 --file example.cbp-state.csv --year 2023 --naics-vintage 2017 --codes 336412,333242
+```
+
+The input ZIP and local exported CSV are Git-ignored. Output
+writing is **opt-in** and exclusive/no-clobber: rerunning
+with the same output basename fails rather than overwriting.
+
+A **zero-network synthetic ZIP test** is available even when no
+real Census ZIP has been downloaded:
+
+```powershell
+node --test tests/cbp23-state-zip-offline.test.mjs
+```
+
+The test creates fictitious Census-shaped ZIP content in memory.
+All test state/headcount/payroll numbers are invented and must
+never be presented as real market indicators.
+
+## Explicit blockers and limitations
+
+- A genuine original Census ZIP has **not yet been downloaded,
+  parsed or compared** in this build. Real ZIP files may have
+  layout or ZIP feature differences and the importer must fail
+  safely until independently reviewed, not bypass checks.
+- The original archive needs to be below 24 MiB and contain
+  exactly one supported file; 256 MiB maximum expanded CSV,
+  one million data rows, 1,000 matches, 256 KiB projected CSV.
+- Does not process the **county, nationwide, ZIP-code industry,
+  multiple-year, BLS, AIES or Census robotics** archive formats.
+- Does not infer capital expenditure, market demand, company
+  identity or growth from establishment counts alone.
+- No web scraping, downloader, scheduled jobs, API key,
+  Cloudflare/D1 writes, Worker deployments, publisher contact
+  or model inference.
+- Subsequent official-data authenticity review must also
+  check citation requirements, publication and revision dates,
+  NAICS vintage and any errata before any genuine evidence
+  may be considered verified.
+
+**Release gates:** `trustedSourceApproval=false`,
+`sourceCollectionEnabled=false`, `productionReady=false`;
+request, model and Cloudflare write counts remain zero.
+
+**Progress estimates unchanged:** Part 2 ~65%; overall Phase 2
+~55%; Part 3 0%, pending independently validated genuine
+government data and separately authorized live collection.
