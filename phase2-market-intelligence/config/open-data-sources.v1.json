@@ -91,6 +91,50 @@
       "reuse": "published_public_access_check_reuse",
       "sourceStatus": "candidate_only",
       "interpretation": "Employment and wage indicators may serve as contextual industrial labor signals; select appropriate series and check definitions before use."
+    },
+    {
+      "id": "census_cbp_state_2023",
+      "name": "Census County Business Patterns 2023 state CSV",
+      "publisher": "U.S. Census Bureau",
+      "marketTags": [
+        "*"
+      ],
+      "regions": [
+        "USA"
+      ],
+      "signals": [
+        "capacity",
+        "confidence_context"
+      ],
+      "documentationUrl": "https://www.census.gov/programs-surveys/cbp/data/datasets.html",
+      "termsUrl": "https://www.census.gov/about/policies/citation.html",
+      "access": "public_bulk_csv",
+      "reuse": "published_public_access_check_reuse",
+      "sourceStatus": "candidate_only",
+      "interpretation": "Annual 2023 state establishments and March employment using 2017 NAICS, with noise flags. Establishments are not individual named companies or current-year investment."
+    },
+    {
+      "id": "bls_qcew_annual",
+      "name": "BLS QCEW annual industry CSV slices",
+      "publisher": "U.S. Bureau of Labor Statistics",
+      "marketTags": [
+        "*"
+      ],
+      "regions": [
+        "USA"
+      ],
+      "signals": [
+        "capacity",
+        "cost",
+        "risk",
+        "confidence_context"
+      ],
+      "documentationUrl": "https://www.bls.gov/cew/additional-resources/open-data/",
+      "termsUrl": "https://www.bls.gov/opub/copyright-information.htm",
+      "access": "public_bulk_csv",
+      "reuse": "published_public_access_check_reuse",
+      "sourceStatus": "candidate_only",
+      "interpretation": "Published QCEW annual industry employment, establishment and wage aggregates with disclosure rules; reference year and NAICS vintage must be verified per data release."
     }
   ]
 }
