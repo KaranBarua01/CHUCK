@@ -150,7 +150,9 @@ export function renderManufacturingWatchlist(p){
   '**Research question:** '+safe(p.question),
   '**Date UTC:** '+p.asOf,
   '**Cataloged:** '+p.totalSubmittedSources+' submitted entries on '+
-   p.uniqueHostnames+' hostnames.','',
+   p.uniqueHostnames+' hostnames.',
+  '**Status:** DISCOVERY_ONLY_NOT_OPEN_DATA; selected for preview: '+
+   p.previewSources.length+'.','',
   '## Submitted sectors',''];
  for(const g of p.categories)lines.push('- '+safe(g.label)+': '+g.count+
   ' candidates (potential: '+g.potentialSignals.join(', ')+')');
