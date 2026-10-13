@@ -1,13 +1,13 @@
 # Chuck Phase 2 — Development Completion Tracker
 
 **Updated 2026-10-13. Engineering estimates only.**
-**Latest accepted feature:** Build 10H source-only feature at
-`3264e28b3eb009dac3634e78a56488eed88675e1`,
-[GitHub CI 38442868160](https://github.com/KaranBarua01/CHUCK/actions/runs/38442868160):
-source tests, isolated local D1 checks and three Worker dry-runs PASSED.
-Build 10H adds bounded OFFLINE CBP/QCEW CSV readers, NAICS 2022 target-sector
-hypothesis preview, candidate metadata for Census AIES/robotics, and
-Census/BLS data to open-source discovery. No collection approval.
+**Latest accepted feature:** Build 10I source-only ZIP adapter at
+`21fc914ec2945dc16b59ddaea87cb92fc37d57f8`,
+[GitHub CI 38454750567](https://github.com/KaranBarua01/CHUCK/actions/runs/38454750567):
+10 focused ZIP security/projection tests, complete source suite,
+isolated local D1 checks and three Worker dry-runs PASSED.
+Build 10I projects an operator-local Census CBP 2023 STATE ZIP
+into bounded validated CBP 10H CSV, with no live downloads.
 Previously **operator-verified remote D1 concurrency PASSED** during
 Build 06B.3D using isolated Cloudflare D1; test DB cleanup is VERIFIED
 COMPLETE. No production Worker deployment or real publisher automation
@@ -865,3 +865,67 @@ publisher's current layout, flags, licence, reference vintage
 and provenance. Do not activate live requests, bulk ingestion,
 source approval, production D1, Worker deploys or paid models.
 Progress unchanged: Part 2 65%, whole Phase 2 ~55%, Part 3 0%.
+
+
+## Build 10I — Census CBP 2023 state ZIP projection (SOURCE-ONLY ACCEPTED)
+
+**Operator request:** implement Build 10I *in this conversation*,
+on the isolated `phase2/market-intelligence-collection` branch,
+without returning to a different chat or enabling production.
+
+Census official 2023 CBP state release lists an approximately
+10.9 MB ZIP, `cbp23st.zip`; its published 2020–2023 state
+record layout has **73 ordered columns** (10 total-statistic
+columns plus 9 employee-size classes of 7 fields each).
+2017 NAICS definitions apply in 2023. Genuine ZIP bytes
+have NOT been downloaded or tested.
+
+The new `shared/cbp23ZipOffline.js` validates one
+local archive member (`cbp23st.txt` or `cbp23st.csv`),
+central/local ZIP integrity, CRC32, SHA-256, stored or
+streamed DEFLATE format, bounded metadata and source size,
+full 73-field Census header, CSV syntax and row widths.
+It rejects ZIP slip/nested names, symlinks/special files,
+multiple members, encryption, ZIP64, malformed data
+descriptors and inconsistent compressed/expanded sizes.
+
+It selects explicitly requested **6-digit 2017-NAICS**
+codes and optional two-digit state FIPS, keeping only
+`LFO=-` totals. The 10-column projection preserves
+CBP noise flags and is run through Build 10H's strict
+CBP suppression/unit validator. No 2017/2022 NAICS
+crosswalk is inferred.
+
+**Limits:** 24 MiB compressed ZIP, 256 MiB streaming
+expanded CSV, 1 million input rows, 1,000 matches and
+256 KiB output. Original ZIP and projected CSV remain
+Git-ignored. Default CLI is read-only; `--output`
+is explicit and exclusive/no-clobber. Zero external
+requests, Cloudflare writes, Worker changes or AI calls.
+Codes and tests in
+`tests/cbp23-state-zip-offline.test.mjs` and
+`scripts/project-cbp23-state-zip.mjs`.
+
+**Validation:** source commit
+`21fc914ec2945dc16b59ddaea87cb92fc37d57f8`,
+[CI 38454750567](https://github.com/KaranBarua01/CHUCK/actions/runs/38454750567)
+PASSED all source tests, local D1 integration, frozen-branch
+safety checks and three Worker dry-runs. First CI found an
+operator-precedence condition rejecting safe DEFLATE;
+later a byte-counter refactor introduced a duplicate variable;
+both were fixed and the entire suite rerun to GREEN.
+No actual Census ZIP was used: every archive in the tests
+contained **fictional** observations created in memory.
+
+**Next safe action:** operator runs the focused synthetic
+ZIP tests locally on Windows. Thereafter, optionally
+downloads the official CBP 2023 ZIP manually in a browser,
+checks publisher origin, and invokes the bounded ZIP
+preview locally. Review any genuine format differences
+before asserting source compatibility. No automated
+publisher fetch, D1 migration, production deployment,
+paid model or live collector until separately approved.
+
+Part 2 engineering estimate stays **65%**, overall
+Phase 2 **~55%**, Part 3 **0%**. Details in
+`docs/PART2_CBP23_STATE_ZIP_PROJECTION.md`.
