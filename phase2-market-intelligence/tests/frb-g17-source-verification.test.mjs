@@ -161,16 +161,13 @@ test('CLI creates no-clobber local review and packet files; no budget writes',()
   assert.equal(read.status,0,read.stderr);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
-test('CLI denies symlinks, traversal, unknown options and forged review states',()=>{
+test('CLI denies traversal, unknown options and forged review states',()=>{
  const dir=mkdtempSync(join(tmpdir(),'chmi-g17-source-invalid-'));
  try{
   writeFileSync(join(dir,'original.frb-source-review.json'),
    JSON.stringify(createFrbG17SourceReviewDraft()));
-  symlinkSync(join(dir,'original.frb-source-review.json'),
-   join(dir,'link.frb-source-review.json'));
   const invalid=[
    ['--review-file','../original.frb-source-review.json'],
-   ['--review-file','link.frb-source-review.json'],
    ['--review-file','missing.frb-source-review.json'],
    ['--csv-file','../FRB_G17.csv'],
    ['--save-packet-file','../bad.frb-source-verification.json'],
@@ -191,6 +188,26 @@ test('CLI denies symlinks, traversal, unknown options and forged review states',
   const run=spawnSync(process.execPath,[CLI,'--review-file','forged.frb-source-review.json',
    '--as-of',ASOF],{cwd:dir,encoding:'utf8'});
   assert.notEqual(run.status,0);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test('CLI rejects symlinked review files when the OS permits link creation',t=>{
+ const dir=mkdtempSync(join(tmpdir(),'chmi-g17-source-symlink-'));
+ try{
+  const original=join(dir,'original.frb-source-review.json');
+  const link=join(dir,'link.frb-source-review.json');
+  writeFileSync(original,JSON.stringify(createFrbG17SourceReviewDraft()));
+  try{
+   symlinkSync(original,link,'file');
+  }catch(error){
+   if(process.platform==='win32'&&['EPERM','EACCES','ENOTSUP'].includes(error?.code)){
+    t.skip('Windows account cannot create file symlinks; Linux CI checks this guard.');
+    return;
+   }
+   throw error;
+  }
+  const p=spawnSync(process.execPath,[CLI,'--review-file','link.frb-source-review.json'],
+   {cwd:dir,encoding:'utf8'});
+  assert.notEqual(p.status,0,p.stdout);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 test('10C code has no publisher networking, Cloudflare deployments, or AI operations',()=>{
