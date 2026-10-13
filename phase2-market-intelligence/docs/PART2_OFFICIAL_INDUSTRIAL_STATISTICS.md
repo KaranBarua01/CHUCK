@@ -155,3 +155,51 @@ Operator reported **10 tests, 9 passed, 0 failed, 1 Windows symlink privilege sk
 ## Windows CBP and QCEW fixture import acceptance (2026-10-14)
 
 The operator successfully ran both documented synthetic CSV commands after passing the focused tests. CBP 2023/2017-NAICS: **5 CSV data rows / 3 filtered**, local file SHA-256 `15ce7a0ecee3d49818ebf1e1cceaa6122e90b9237b3237c9c36b5efcb3def8b5`; the state 09/NAICS 336412 employment/payroll fields showed `SUPPRESSED`, with payroll correctly labelled in **thousands of USD**. BLS QCEW annual 2025/2022-NAICS: **4 CSV data rows / 3 filtered**, local file SHA-256 `d58eeba227ed0d8d4870c211acac8be71a1016c00c867ca216613c9a7bdbf126`; the state area 39000/NAICS 333242 measurements showed `SUPPRESSED`, with wage figures labelled **USD**. No errors were reported. The hashes identify only local fictional fixture bytes; neither publisher source identity nor currently published file format has been verified. The source-only Build 10H Windows acceptance steps are complete. **Next:** obtain and examine an official, bounded authentic CSV extract and compare against actual release documentation before changing a parser or scheduling downloads.
+
+
+## Build 10I preparatory review — official CBP 2023 ZIP and record layout
+
+The current Census Bureau official 2023 CBP page:
+https://www.census.gov/data/datasets/2023/econ/cbp/2023-cbp.html
+identifies a **10.9 MB state ZIP download**, publicly indexed as
+`cbp23st.zip` under
+https://www2.census.gov/programs-surveys/cbp/datasets/2023/ .
+The Census data portal says **2023 remains the most recent reference
+year** as of October 2026 and does not announce a 2024 release
+date:
+https://www.census.gov/programs-surveys/cbp/data.html
+
+The official 2020-2023 STATE record layout is linked from
+https://www.census.gov/programs-surveys/cbp/technical-documentation/record-layouts/state-record-layout.html
+and declares the fields `FIPSTATE,NAICS,LFO,EMP_NF,EMP,QP1_NF,QP1,AP_NF,AP,EST`
+plus numerous establishment/employment size-class columns.
+Some additional official field names contain `<` (for example
+`E<5NF`). **The current strict local CSV decoder rejects
+non-alphanumeric/underscore field names and has a 256 KiB/1000
+data-row cap**, so the true full state archive must not be passed
+to the current importer unchanged. Passing a ZIP also fails
+because the importer accepts CSV only.
+
+The current fixture command validates a *projected 10-column
+slice*, not the full publisher ZIP. Do NOT mislabel a modified
+or projected sample as an unmodified official CSV. Real ingestion
+requires a new SOURCE-ONLY transform which:
+(a) checks that the origin is exactly the documented archive,
+(b) bounds ZIP decompression and rejects zip-slip/archive bombs,
+(c) validates the official full header and record layout,
+(d) selects complete rows by exact requested 6-digit NAICS,
+all-LFO totals and geographic region, (e) preserves 2017
+NAICS vintage, flags, column provenance and original ZIP/CSV
+SHA-256, and (f) produces an explicitly marked verified-layout
+projection below the existing parser's 256 KiB/1000-row bounds.
+Independently check file corrections and the published
+disclosure/noise policy. **No live download or extract has
+yet been performed.**
+
+An operator may manually download the Census ZIP through
+the official page once the workflow is prepared; CHUCK has
+NO approved automated request or production entitlement.
+Avoid a provider API key, publisher contact or commercial
+scraping. The code for 10I is not yet implemented, and
+neither 10H fictional importer has processed real Census
+or BLS bytes.
