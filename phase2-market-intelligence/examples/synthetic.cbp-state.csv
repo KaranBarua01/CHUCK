@@ -1,0 +1,7 @@
+# SYNTHETIC ONLY. All numbers and company/region observations below are invented for CHUCK parser tests.
+fipstate,naics,lfo,emp_nf,emp,qp1_nf,qp1,ap_nf,ap,est
+39,336412,-,G,5600,H,80000,J,350000,45
+09,336412,-,N,0,N,0,N,0,10
+39,333242,-,G,18000,G,90000,H,400000,84
+39,336412,C,G,100,G,2000,G,8000,7
+39,336413,-,G,1500,H,15000,H,60000,18
