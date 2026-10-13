@@ -209,3 +209,20 @@ test('Build 10H modules contain no network, deployment, D1 binding or AI calls',
   assert.doesNotMatch(text,/\bfetch\s*\(|https\.request\s*\(|\bMI_DB\b|wrangler\s+deploy|api\.openai\.com/);
  }
 });
+
+test('metadata-only AIES and experimental robotics cannot enter the live collector',()=>{
+ const data=JSON.parse(readFileSync(
+  new URL('../config/industrial-statistics-datasets.v1.json',import.meta.url),'utf8'));
+ assert.equal(data.collectorEnabled,false);
+ assert.equal(data.publisherOutreachPlanned,false);
+ assert.equal(data.liveApiCallsPermitted,0);
+ assert.equal(data.datasets.length,5);
+ const map=new Map(data.datasets.map(x=>[x.id,x]));
+ assert.equal(map.get('census_naics_2022').implementation,'offline_hypothesis_map');
+ assert.equal(map.get('census_cbp_state_2023').implementation,'bounded_offline_csv_parser');
+ assert.equal(map.get('bls_qcew_annual').implementation,'bounded_offline_csv_parser');
+ assert.equal(map.get('census_aies_2024').implementation,'metadata_registered_only');
+ assert.equal(map.get('census_robotics_2022').implementation,'metadata_registered_only');
+ assert.match(map.get('census_robotics_2022').limitations.join(' '),/Experimental|experimental/i);
+ assert.ok(data.datasets.every(x=>x.status!=='approved'&&x.status!=='live'));
+});
