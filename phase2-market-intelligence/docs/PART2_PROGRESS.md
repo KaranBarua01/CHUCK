@@ -565,8 +565,10 @@ parsed locally: 6 series, 716 months (1967-01 to 2026-08),
 A new 64-KiB local text parser and CLI preserve original decimal
 strings, check headings/periods, and optionally compare with an
 operator-provided CSV. Seven new tests use synthetic files. The
-original 10B CSV was not uploaded again, so the real record-by-record
-comparison is PENDING.
+operator subsequently ran the original TXT and CSV comparison on Windows:
+all 3,912 series/month decimal strings matched exactly, with zero
+mismatches. The local files match previous recorded checksums. This
+proves local cross-format consistency, NOT publisher authentication.
 
 [GitHub CI 38422643399](https://github.com/KaranBarua01/CHUCK/actions/runs/38422643399)
 passed on accepted 10D source SHA
