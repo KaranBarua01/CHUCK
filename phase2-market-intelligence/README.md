@@ -2,13 +2,13 @@
 
 ## Session continuity and build handoff (active collection branch)
 
-**Build 10E open-data-first source-only checkpoint (2026-10-13):**
-Accepted planner source commit
-`fca0c8578691ef41c1c8878f6afa241763b187a3` passed
-[GitHub Actions 38433325794](https://github.com/KaranBarua01/CHUCK/actions/runs/38433325794).
-The canonical handoff records Build 10D's successful local G.17 comparison,
-the new no-contact open-data discovery policy, and continuing disabled
-production/source approvals.
+**Build 10F source-only checkpoint (2026-10-13):**
+Accepted offline NHTSA adapter commit
+`5acf32e2e00146bf0c759afe69d38c8b071bfa66` passed
+[GitHub Actions 38435169465](https://github.com/KaranBarua01/CHUCK/actions/runs/38435169465).
+The canonical handoff records Build 10D's local G.17 comparison, 10E's
+no-contact open-data policy, and 10F's disabled local NHTSA parser.
+No source is approved and production remains disabled.
 
 
 
@@ -678,3 +678,31 @@ A documented free data API is not necessarily unrestricted for commercial
 reuse, AI analysis or bulk crawling. Skip unclear/restricted sources rather
 than requesting special access. Production budgets and all approval gates
 stay disabled until a separate scoped release.
+
+## Build 10F — Local NHTSA vehicle-recall reader, no API calls
+
+Source-only implementation of one official public-data **risk** facet.
+The request builder outputs a non-executable NHTSA `recallsByVehicle`
+GET URL for a make, model and year, but NEVER sends that GET.
+The local JSON parser validates at most 64 KiB and 64 campaign rows.
+It records a file hash and preserves original narrative fields as
+UNVERIFIED data. The committed synthetic example contains two
+completely invented records and no genuine product-safety claims.
+
+Offline Windows verification from this directory:
+
+```powershell
+node --test tests/nhtsa-recalls-offline.test.mjs
+npm.cmd run research:preview-nhtsa -- --make "Example Motors" --model "Prototype" --year 2025 --json-file examples/synthetic.nhtsa-recalls.json
+```
+
+The report must show `NOT executed`, two fictional campaigns and
+`NOT VERIFIED EVIDENCE`. The files and limits are documented in
+[docs/PART2_NHTSA_OFFLINE_RECALLS_ADAPTER.md](docs/PART2_NHTSA_OFFLINE_RECALLS_ADAPTER.md).
+The official NHTSA API traffic policy restricts bulk VIN lookups;
+the offline adapter has no VIN or automatic publisher access code.
+Published source terms and a separate operator release are required
+for any future single live API test. Do not contact any publisher
+to negotiate permission; use compatible published open-data terms
+or skip the candidate. Production D1, Workers, models and spending
+remain disabled.
