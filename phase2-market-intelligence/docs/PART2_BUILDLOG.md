@@ -632,3 +632,29 @@ submitted. A signed response, access/reuse terms and independent
 corroboration are pending. The eight Build 10C review gates remain
 nonapproved; no production resource was modified or model called.
 Tracker estimates are unchanged.
+
+
+## Build 10E — Open-data-first pivot (2026-10-13)
+
+The operator explicitly rejected the suggested individual publisher
+contact workflow. The Federal Reserve inquiry remained UNSENT; its
+draft is now historical and does not block new source selection.
+The six-series, 3,912-observation G.17 TXT-vs-CSV exact local
+comparison remains an accepted offline technical result.
+
+A new offline `research:open-data` source planner selects documented
+no-registration public APIs for any runtime-selected market, region
+and research signal. The candidate catalog begins with NHTSA vehicle
+metadata and recalls, World Bank Indicators, and BLS public API v1.
+Source scope, attribution/reuse references and interpretation caveats
+are explicit. It rejects forged approvals, paid/registration-only
+candidates, unsafe documentation links and market/region mismatches.
+Its six new synthetic Node tests passed
+[CI 38433325794](https://github.com/KaranBarua01/CHUCK/actions/runs/38433325794)
+with full source testing and Worker dry-runs.
+
+There were no real provider/publisher requests and no source approvals,
+Cloudflare/D1 changes, Worker deployment, billed AI or publisher contact.
+The new release policy is to use compatible **published** licensing
+or move to a different open source; individual outreach is not part
+of CHUCK's pipeline. Part 2 65%, total Phase 2 ~55%, Part 3 0%.
