@@ -27,7 +27,8 @@ function load(zip){
  if(!before.isFile()||before.isSymbolicLink()||before.size<104||
   before.size>CBP23_ZIP_MAX_BYTES)
   throw new TypeError('ZIP must be a regular bounded local file, not a symlink');
- const fd=openSync(zip,constants.O_RDONLY|(constants.O_NOFOLLOW||0));
+ const noFollow=process.platform==='win32'?0:(constants.O_NOFOLLOW||0);
+ const fd=openSync(zip,constants.O_RDONLY|noFollow);
  try{
   const after=fstatSync(fd);
   if(!after.isFile()||after.size!==before.size||
