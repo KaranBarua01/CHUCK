@@ -609,3 +609,8 @@ An optional operator-provided local CSV hash may be linked without claiming
 publisher authentication. No G.17 official machine endpoint, robots
 allowance or rights grant has been independently confirmed. Completion
 estimates unchanged: Part 2 65%, Phase 2 ~55%, Part 3 0%.
+
+
+## Build 10D — Offline G.17 historical text
+
+Local operator TXT parsed: 47,538 bytes, 716 periods and 3,912 observations. Seven synthetic tests passed. GitHub CI 38422643399 succeeded. Original CSV still needed for an independent record-by-record comparison. All source and production approvals remain blocked.
