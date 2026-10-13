@@ -90,3 +90,56 @@ The next task can design a *separately authorized* exact endpoint and
 published-date verification workflow. No new active connection is
 implemented here. Part 2 collection remains estimated at 65% until
 approved real-data collection succeeds safely.
+
+## Build 10D — Historical G.17 TXT extension (2026-10-13)
+
+The operator separately uploaded the original `auto_sa.txt` from the
+publisher-hosted historical Table 3 download page. The local file
+was parsed **offline** (without fetching any official endpoint):
+
+- 47,538 bytes (ASCII/CRLF), 333 lines.
+- SHA-256: `6abf084a95d32d38407262ebc4d19548540fc00badd376010a89821f395a48c9`.
+- Exactly six sections: TOTASS, AUTOAS, TRUCKS, LTTRCK, HMTRCK, AUTLTT.
+- 716 monthly periods from 1967-01 through 2026-08.
+- 3,912 exact-decimal observations (716, 716, 716, 596, 572, 596).
+- 2026-08 total motor vehicle assemblies: 10.4255.
+- TXT does **not** embed units or publication date. The accompanying
+  publisher HTML describes *millions of units, seasonally adjusted annual
+  rate* and displays the September 18, 2026 G.17 release date.
+
+The new `shared/offlineFrbG17Text.js` parser rejects unexpected
+section order/identity, malformed decimals, year gaps, partial interior
+years, inconsistent final months, future months, disallowed characters
+and inputs larger than 64 KiB. Output retains decimal text and
+original series/month keys. It deliberately uses a new TXT-specific
+disabled mode rather than passing an unverified TXT record through
+the Build 10C CSV review gate.
+
+`scripts/ingest-frb-g17-text.mjs` offers a local-file-only CLI.
+A saved normalized packet is optional, Git-ignored and exclusive
+(no overwrite). Local CSV comparison, only when explicitly supplied,
+compares every series/month's **exact decimal string** and blocks
+saving on mismatch. A local exact match is NOT publisher authentication.
+
+**Operator Windows commands** from
+`C:\Users\Karanbarua01\CHUCK\phase2-market-intelligence`:
+
+```powershell
+node --test tests/frb-g17-offline-text.test.mjs
+npm.cmd run research:ingest-frb-text -- --file auto_sa.txt
+npm.cmd run research:ingest-frb-text -- --file auto_sa.txt --csv-file FRB_G17.csv
+```
+
+The third command requires that the original real CSV also be present.
+**The real TXT and original real CSV have not been compared byte-by-byte
+or record-by-record during this build** because the earlier CSV was
+not provided again; only the respective historical summary counts
+and latest total agree. Seven new synthetic Node tests and GitHub
+Actions [38422643399](https://github.com/KaranBarua01/CHUCK/actions/runs/38422643399)
+passed; that CI check includes the full source suite, local D1 proof
+and dry-run checks, not real publisher or Cloudflare writes.
+
+Source authenticity, publisher rights/robots, automated endpoint
+authorization and independent corroboration remain unverified.
+Nothing has been deployed or made public. Source collection budget=0;
+Part 2 estimate still 65%, overall Phase 2 ~55%, Part 3 0%.
