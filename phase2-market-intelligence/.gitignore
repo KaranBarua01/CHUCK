@@ -46,3 +46,8 @@ FRB_G17.csv
 # Build 10D: operator-supplied G.17 official-format text + local normalized output.
 auto_sa.txt
 *.g17-text-normalized.json
+
+# Build 10F: operator-supplied local NHTSA JSON and unverified outputs.
+*.nhtsa-recalls.json
+!examples/synthetic.nhtsa-recalls.json
+*.nhtsa-recalls-normalized.json
