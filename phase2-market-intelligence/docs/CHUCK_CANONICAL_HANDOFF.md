@@ -162,7 +162,7 @@ exactly 100 leads, 99 hostnames, six sectors and 10 disabled
 examples. This matches GitHub CI and closes local Build 10G
 verification. These are discovery leads, not live verified data.
 
-**Build 10H (SOURCE-ONLY ACCEPTED; WINDOWS FOCUSED TESTS PASSED):**
+**Build 10H (SOURCE-ONLY ACCEPTED; ALL WINDOWS FIXTURES PASSED):**
 The operator selected no-contact official statistics from the
 trend-to-target source proposal. Code-only implementation adds
 Census NAICS 2022 five-sector/nine-code hypothesis mapping;
@@ -192,13 +192,23 @@ or paid models. See
 `docs/PART2_OFFICIAL_INDUSTRIAL_STATISTICS.md`.
 Part 2 remains 65%, whole Phase 2 ~55%, Part 3 0%.
 
-**Operator Windows check (2026-10-13):** Local `466bee5` after a
-fast-forward pull passed **9 of 10 focused Node tests, 0 failed,
-1 expected Windows symlink-privilege skip**. The corresponding
-symlink guard ran in successful Linux CI. This completes the
-local code-test check, but **does not complete the standalone
-CBP/QCEW fictional CSV CLI demonstration** and does not
-validate genuine government data.
+**Operator Windows acceptance (2026-10-13/14):** Local
+`466bee5` after a fast-forward pull passed **9 of 10
+focused Node tests, 0 failed, 1 expected Windows
+symlink-privilege skip**; the symlink security test
+also passed through successful Linux GitHub CI.
+Both subsequent operator-run synthetic local importer
+CLIs succeeded: CBP read 5 rows/3 matched, output
+SHA `15ce7a0ecee3d49818ebf1e1cceaa6122e90b9237b3237c9c36b5efcb3def8b5`;
+QCEW read 4 rows/3 matched, output
+SHA `d58eeba227ed0d8d4870c211acac8be71a1016c00c867ca216613c9a7bdbf126`.
+CBP state 09/336412 and QCEW area 39000/333242
+displayed suppressed measures, not fictitious zeros.
+CBP payroll units remain thousands of USD; QCEW
+total wages are USD. These are all fictional samples,
+NOT authenticated publisher data. **Local Build 10H
+fixture acceptance is COMPLETE**, independent-source
+validation and access review are NOT.
 
 **Status unchanged by continuity documentation:** No new publisher
 requests, test D1 resources, production Worker changes, paid AI use
@@ -216,18 +226,20 @@ or real market-thesis publication are authorized by this handoff.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe activity:** The operator's Build 10H
-Windows focused tests have PASSED (9/10, one expected
-Windows symlink skip, zero failures). Now run only the
-OFFLINE fictional CBP 2023 state CSV import CLI,
-inspect noise flags, state/NAICS results and payroll
-units, then run the separate fictional QCEW CLI next.
-Both commands operate on bundled local fixtures and must
-issue zero publisher/API/Cloudflare/LLM requests.
-Do not infer real industrial market trends from test data.
-Later real-publisher file-format review and data provenance
-need a separate scoped decision. No individual outreach,
-news scraping, paid services or production deployment.
+**NEXT safe activity:** Build 10H operator fixture
+tests and both Windows CSV CLI imports are COMPLETE.
+For Build 10I, review the official Census CBP 2023
+STATE record layout and locate a small, genuine,
+operator-supplied publisher extract. Compare exact
+column names, noise/confidentiality flags, NAICS
+vintage, units, publisher URL, reference year and
+release revision information to the strict local
+parser before claiming real-source compatibility.
+Do NOT instruct automated scraping, paid requests,
+live Collector fetches, production D1 changes or
+Cloudflare deployments; no publisher contact is needed.
+The existing 2022 NAICS industry hypotheses cannot
+be auto-joined to 2017 CBP statistics.
 
 ## E. Milestone-based conversation protocol (user-approved)
 
