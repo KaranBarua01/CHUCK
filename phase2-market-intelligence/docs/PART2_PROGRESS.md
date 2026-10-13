@@ -1,9 +1,9 @@
 # Chuck Phase 2 — Development Completion Tracker
 
 **Updated 2026-10-13. Engineering estimates only.**
-**Latest accepted feature:** Build 10C at
-`679b8ded647e68defc11095f0b237293ffecb895`,
-[GitHub CI 38398163002](https://github.com/KaranBarua01/CHUCK/actions/runs/38398163002):
+**Latest accepted feature:** Build 10D at
+`7c014957ea3a008dd9edfdd668edcbbab1aba685`,
+[GitHub CI 38422643399](https://github.com/KaranBarua01/CHUCK/actions/runs/38422643399):
 source tests, isolated local D1 checks and three Worker dry-runs PASSED.
 Build 10C is local G.17 source-review instrumentation ONLY: no human
 publisher rights/robots verification, no live download/ingestion approval.
