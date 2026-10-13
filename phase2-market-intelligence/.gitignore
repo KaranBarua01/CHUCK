@@ -38,3 +38,7 @@ chuck-bing-news-budget.json.lock/
 # Build 10B: locally downloaded G.17 raw data and derived normalized packet.
 FRB_G17.csv
 *.g17-normalized.json
+
+# Build 10C: operator-submitted unverified source review and blocked packets.
+*.frb-source-review.json
+*.frb-source-verification.json

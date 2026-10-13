@@ -590,3 +590,29 @@ with SHA-256, exact source decimal strings and blocked publisher/evidence
 status. No HTTP, D1, models or Cloudflare calls occur. Release date,
 rights and robots require independent publisher review. See
 docs/PART2_FRB_G17_OFFLINE_INGESTION.md.
+
+
+## Build 10C — Operator-only Federal Reserve G.17 source verification gates
+
+This is a source review workflow, NOT source approval. It creates an eight-step
+manual review worksheet for the existing official Federal Reserve candidate.
+Each operator-reported observation remains unverified. No new live endpoint,
+HTTP request, official source permission, Worker deployment, D1 write or
+AI call is made; max active publisher requests per day stays ZERO.
+
+Create a local blank worksheet with:
+
+    npm run research:verify-frb-source -- \
+      --save-draft-file automotive.frb-source-review.json
+
+Review that JSON file manually, then run the local checks again:
+
+    npm run research:verify-frb-source -- \
+      --review-file automotive.frb-source-review.json \
+      --save-packet-file automotive.frb-source-verification.json
+
+Optionally add an operator-provided local `--csv-file FRB_G17.csv` to
+include its bounded content hash/period summary (still NOT authenticated
+publisher evidence). All output files are ignored by Git and cannot be
+reused to activate source approval. See
+[docs/PART2_FRB_G17_SOURCE_VERIFICATION.md](docs/PART2_FRB_G17_SOURCE_VERIFICATION.md).

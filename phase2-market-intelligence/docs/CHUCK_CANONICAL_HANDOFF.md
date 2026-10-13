@@ -78,7 +78,7 @@ are review-only: US Census retail data, Federal Reserve motor vehicle
 assembly, NHTSA vehicle safety and US federal EV-charging references.
 No source candidate is auto-approved.
 
-**10B: Latest accepted feature checkpoint.** An operator-provided
+**10B: Last fully accepted feature checkpoint at start of Build 10C.** An operator-provided
 Federal Reserve G.17 CSV (35,071 bytes) was parsed LOCALLY by a
 strict no-network adapter, yielding six series, 716 monthly periods
 through 2026-08, and 3,912 populated decimal readings. The source
@@ -87,6 +87,15 @@ permission are NOT established by successful parsing. The upload
 itself remains Git-ignored; only code and documented findings are in
 the repository. See
 `docs/PART2_FRB_G17_OFFLINE_INGESTION.md`.
+
+**Build 10C (source-only implementation, CI pending):** A restricted
+operator-entered G.17 source-verification worksheet and offline gate
+has been added. It rejects forged approvals, requires manual supporting
+references for reported checkpoints, and leaves all true source-approval
+and publication flags FALSE. No publisher machine endpoint has been
+verified, no collection permission granted, no paid services activated.
+See `docs/PART2_FRB_G17_SOURCE_VERIFICATION.md`. Completion estimates
+remain unchanged pending evidence and acceptance.
 
 **Status unchanged by continuity documentation:** No new publisher
 requests, test D1 resources, production Worker changes, paid AI use
@@ -104,13 +113,12 @@ or real market-thesis publication are authorized by this handoff.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**Proposed NEXT safe activity:** Design a manual, review-first
-verification packet for the exact Federal Reserve G.17 endpoint,
-release timestamp, rights and robots checks, and bounded ingestion
-release gates, using OFFLINE code and documentation only until the
-operator explicitly approves a real network/Cloudflare step.
-Alternatively ask the operator which major milestone to prioritize.
-Do not assume approved go-live.
+**NEXT safe activity:** Validate the Build 10C offline source-only CI,
+then ask the operator to review the specific G.17 publisher endpoint,
+release timestamp, current terms/reuse rules, robots instructions and
+revision documentation. Operator notes alone never mark the source
+approved: independently verify any claim and use the separate trusted
+release gate under fresh explicit authorization. Do not assume go-live.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

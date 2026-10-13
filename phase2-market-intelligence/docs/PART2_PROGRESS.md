@@ -534,3 +534,18 @@ Source-candidate approval, rights/robots review, safe exact automated
 publisher endpoint, remote D1 ingestion and real Analyst reasoning
 remain disabled. Part 2 stays at **65%**, pending a separately approved
 real collection release. No additional API/Cloudflare charges occurred.
+
+
+### Build 10C — Offline Federal Reserve G.17 source-verification gates (validation pending)
+
+A local, source-specific, fail-closed manual review workflow is prepared
+on the isolated development branch. The operator can create a bounded
+review worksheet covering official source identity, exact machine endpoint,
+release date, revisions, terms/reuse, robots instructions, units/method and
+independent corroboration. Even if an operator fills every field, the new
+packet cannot approve any source or enable network collection.
+Optional local G.17 CSV parsing links the already-validated structural
+metadata and SHA-256 only, without authenticating the publisher bytes.
+No remote publisher request, live D1 write, Worker deployment or model
+inference is performed by these changes. Source-only CI acceptance is
+pending; Part 2 remains **65%**, overall Phase 2 **~55%**, Part 3 **0%**.
