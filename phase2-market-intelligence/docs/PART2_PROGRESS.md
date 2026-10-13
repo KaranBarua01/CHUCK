@@ -1,12 +1,13 @@
 # Chuck Phase 2 — Development Completion Tracker
 
 **Updated 2026-10-13. Engineering estimates only.**
-**Latest accepted feature:** Build 10G at
-`f7ada02c6563412d1038e248faab7e4d7ed15f0d`,
-[GitHub CI 38436914177](https://github.com/KaranBarua01/CHUCK/actions/runs/38436914177):
+**Latest accepted feature:** Build 10H source-only core at
+`93d9243b08de00c8aba809dcd595f351c0452e87`,
+[GitHub CI 38442674138](https://github.com/KaranBarua01/CHUCK/actions/runs/38442674138):
 source tests, isolated local D1 checks and three Worker dry-runs PASSED.
-Build 10G records 100 operator-submitted industrial websites in a
-DISABLED discovery watchlist. Zero sources gained API/RSS collection approval.
+Build 10H adds bounded OFFLINE CBP/QCEW CSV readers, NAICS 2022 target-sector
+hypothesis preview, candidate metadata for Census AIES/robotics, and
+Census/BLS data to open-source discovery. No collection approval.
 Previously **operator-verified remote D1 concurrency PASSED** during
 Build 06B.3D using isolated Cloudflare D1; test DB cleanup is VERIFIED
 COMPLETE. No production Worker deployment or real publisher automation
@@ -756,3 +757,66 @@ quotas, attribution, schema and revision/official-text caveats.
 Keep editorial publisher sites as non-executing leads and avoid
 individual permission requests. Do not start live requests without
 separate operator authorization and bounded egress controls.
+
+
+## Build 10H — Official industrial data and NAICS vintage-safe importers (SOURCE ONLY)
+
+**Triggered by operator direction:** Implement sources from the
+proposed 2026/27 NAICS/trend-to-target plan where public,
+no-negotiation reuse sources and official bulk data exist.
+No company-contact databases or lead harvesting is required.
+
+- Official Census NAICS 2022: five proposed industrial sectors
+  and nine six-digit *candidate* classifications; 2017/2022
+  crosswalk deliberately blocked until verified. This is NOT a
+  list of growing industries or purchasing budgets.
+- Census 2023 County Business Patterns **state CSV**:
+  fixed 2017 NAICS vintage; source noise/confidentiality flags,
+  establishments, mid-March employees, quarterly and annual
+  payroll in thousands of USD. Unknown/suppressed values are
+  NOT zero. Data are not a list of companies or 2026 trends.
+- BLS annual QCEW **NAICS CSV**:
+  operator-declared version and reference year, private-sector
+  all-size-class annual estimates, wages in USD, per-row
+  disclosure and optional location quotient. QCEW and CBP
+  statistics cannot be merged without explicit denominator,
+  year and classification reconciliation.
+- Census AIES 2024 and Census Robotics 2022:
+  metadata-only source records. They are NOT parsed until
+  exact published table/XML/CSV/XLSX structure, NAICS
+  granularity and quality criteria are specified. Census
+  robotics is experimental and at 2/3-digit aggregation.
+- Public-data discovery catalog now includes Census CBP bulk
+  CSV and BLS QCEW annual CSV as **unapproved candidates**,
+  not active API endpoints. Existing open-data-first no-contact
+  rule is preserved.
+
+Files: `shared/industrialCsvReader.js`,
+`shared/offlineIndustryStatistics.js`,
+`shared/naicsHypothesisPreview.js`,
+`config/industrial-naics-hypotheses.v1.json`,
+`config/industrial-statistics-datasets.v1.json`,
+`examples/synthetic.{cbp-state,qcew-annual}.csv`,
+`scripts/{import-industry-statistics,preview-naics-targets}.mjs`,
+`tests/industry-official-statistics.test.mjs`.
+All fixture statistics are FICTIONAL. CSV input is operator-local
+and capped at 256 KiB / 1,000 rows. It is NOT a full ZIP/bulk
+dataset ingester; no actual government data was downloaded.
+
+Source-code CI
+[38442674138](https://github.com/KaranBarua01/CHUCK/actions/runs/38442674138)
+PASSED the normal full test suite, local D1 checks and Worker
+dry-runs. Additional metadata-only guard test added after
+that source snapshot; see the branch's newer CI for its result.
+The original list of 100 industrial trade sites remains
+a disabled lead-only watchlist.
+
+**No live HTTP, downloaded files, production D1 migration,
+Cloudflare deployment, source approval, paid LLM/API,
+automatic industry ranking or new spending.**
+Engineering estimates unchanged: Part 2 **65%**,
+overall Phase 2 **~55%**, Part 3 **0%**.
+Next acceptance: Windows synthetic fixture replay, then
+a separate source-authenticity/format and bounded live-data
+authorization decision. See
+`docs/PART2_OFFICIAL_INDUSTRIAL_STATISTICS.md`.
