@@ -2,13 +2,16 @@
 
 ## Session continuity and build handoff (active collection branch)
 
-**Build 10H source-only checkpoint (2026-10-13):**
-The new offline Census CBP / BLS QCEW adapters, strict CSV reader,
-NAICS vintage preview, expanded no-key source catalog and synthetic
-tests passed [GitHub Actions 38442674138](https://github.com/KaranBarua01/CHUCK/actions/runs/38442674138).
-AIES 2024 and experimental Census Robotics 2022 remain metadata-only.
-The successful Build 10G 100-site watchlist stays disabled.
-No publisher access, model, production D1 or Collector was enabled.
+**Build 10I source-only checkpoint (2026-10-13):**
+Accepted full-header Census CBP 2023 state ZIP projector source
+`21fc914ec2945dc16b59ddaea87cb92fc37d57f8` passed
+[GitHub Actions 38454750567](https://github.com/KaranBarua01/CHUCK/actions/runs/38454750567):
+ten ZIP integrity/CSV/CLI security tests, full source suite,
+isolated local D1 checks and three Worker dry-runs. Archive bytes
+were synthetic: no authentic publisher file has been ingested,
+no source approved and no production, API or LLM calls made.
+Build 10H offline CBP/QCEW fixture imports were operator-accepted
+and the 100-site manufacturing lead catalog remains disabled.
 
 
 
