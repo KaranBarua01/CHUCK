@@ -819,3 +819,7 @@ Next acceptance: Windows synthetic fixture replay, then
 a separate source-authenticity/format and bounded live-data
 authorization decision. See
 `docs/PART2_OFFICIAL_INDUSTRIAL_STATISTICS.md`.
+
+### Windows operator test acceptance — Build 10H (2026-10-13)
+
+Operator ran `git pull --ff-only origin phase2/market-intelligence-collection` and fast-forwarded local development HEAD from `45fe686` to `466bee5`. PowerShell `node --test tests/industry-official-statistics.test.mjs` completed in about 991 ms: **10 registered tests, 9 passed, 0 failed, 1 skipped**. The skip was the Windows symlink-creation privilege case; the prior full GitHub Linux CI covered that test. All applicable Census CBP suppression/unit, BLS QCEW ownership/disclosure, NAICS-vintage, malformed CSV/CLI and no-network safety tests passed. This CLOSES the local focused test prerequisite but is NOT yet a standalone operator CLI demonstration of both fictional CSV fixtures. Next safe step: run the read-only CBP synthetic fixture import; then QCEW. No real government data, source approval, D1 writes or deployment. Engineering estimates unchanged.
