@@ -766,3 +766,7 @@ market analysis. Production deploy and source approval remain
 OFF. Engineering progress estimate stays Part 2 ~65%,
 overall Phase 2 ~55%, Part 3 0%.
 See `docs/PART2_OFFICIAL_INDUSTRIAL_STATISTICS.md`.
+
+### Build 10H — Windows test proof
+
+Operator Windows PowerShell provided the literal test runner result: **9 pass, 0 fail, 1 skip out of 10**, duration ~990.762 ms, on local `466bee5` after a clean fast-forward pull. Windows symlink-creation privileges were unavailable; corresponding test is exercised in Linux CI. CBP, QCEW, NAICS vintage protections and all runnable negative/zero-network tests passed. Focused local test gate accepted; the separately requested synthetic fixture CLI replays and genuine publisher-format checks remain open. No network collection, production changes or paid API/AI usage was enabled.
