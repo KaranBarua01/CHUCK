@@ -1,4 +1,3 @@
-# SYNTHETIC ONLY. All numbers and company/region observations below are invented for CHUCK parser tests.
 area_fips,own_code,industry_code,agglvl_code,size_code,year,qtr,disclosure_code,area_title,industry_title,annual_avg_estabs_count,annual_avg_emplvl,total_annual_wages,annual_avg_wkly_wage,lq_disclosure_code,lq_annual_avg_emplvl
 39000,5,336412,76,0,2025,A,,"Ohio","Aircraft engine, parts",51,5400,482000000,1716,,1.60
 09000,5,336412,76,0,2025,A,,"Connecticut","Aircraft engine, parts",37,4300,360000000,1609,,1.20
