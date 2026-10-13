@@ -33,3 +33,8 @@ chuck-bing-news-budget.json.lock/
 
 # Build 10A: locally edited operator source-review packets are unverified.
 *.publisher-review.json
+
+
+# Build 10B: locally downloaded G.17 raw data and derived normalized packet.
+FRB_G17.csv
+*.g17-normalized.json

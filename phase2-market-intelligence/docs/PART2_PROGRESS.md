@@ -511,3 +511,26 @@ No publisher was crawled or automatically registered in D1.
 No new Bing/GDELT provider calls, cloud charges, deployments or AI
 inference occurred. The Part 2 engineering estimate remains **65%**:
 live approved-source collection and real evidence remain outstanding.
+
+
+### Build 10B - First operator-uploaded real publisher CSV parsed offline
+
+The operator supplied FRB_G17.csv (35,071 bytes; SHA-256
+2c4e10c9b870234b95b9d3a3880fd6a6bfcb72ee851930c114687cecfa976101).
+A strict offline parser accepted 6 original G.17 assembly series, 716
+consecutive monthly columns (1967-01 to 2026-08), and 3,912 populated
+values. Last reported total is 10.4255 (file multiplier 1,000,000).
+The Federal Reserve's September 18, 2026 release Table 3 presents the
+corresponding August values rounded to two decimals. This external
+reference does not authenticate the uploaded bytes.
+
+Build 10B adds a local-only, fail-closed parser and optional no-overwrite
+normalized JSON export. It preserves exact decimal text and records
+source hash, capture timestamp, original metadata, missing-prefix
+counts, and all readings, while refusing to promote any data to verified
+automated market evidence. CI runs synthetic/malformed-input tests.
+A sandbox test additionally ran this parser against the real upload.
+Source-candidate approval, rights/robots review, safe exact automated
+publisher endpoint, remote D1 ingestion and real Analyst reasoning
+remain disabled. Part 2 stays at **65%**, pending a separately approved
+real collection release. No additional API/Cloudflare charges occurred.

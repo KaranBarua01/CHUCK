@@ -550,3 +550,25 @@ dataset pointers. Every item is a disabled source review draft, NOT an
 approved data endpoint or verified factual claim. No Bing credits,
 publisher downloads, remote D1 writes, Workers, AI or deployments.
 See docs/PART2_PUBLISHER_FIRST_PILOT.md before any real source collection.
+
+
+## Build 10B - Local Federal Reserve G.17 CSV ingestion (NO NETWORK)
+
+A manually uploaded Federal Reserve G.17 Table 3 CSV (35,071 bytes)
+was structurally parsed in an isolated development environment:
+6 monthly series, 1967-01 through 2026-08, 716 periods and 3,912
+populated readings. File contents are NOT independent publisher
+verification or approval to download automatically.
+
+Copy your manually downloaded FRB_G17.csv to this directory (Git ignored),
+then run:
+
+    npm run research:ingest-frb -- \
+      --file FRB_G17.csv \
+      --save-normalized-file automotive-g17-aug2026.g17-normalized.json
+
+This produces an optional local, no-overwrite normalized JSON packet,
+with SHA-256, exact source decimal strings and blocked publisher/evidence
+status. No HTTP, D1, models or Cloudflare calls occur. Release date,
+rights and robots require independent publisher review. See
+docs/PART2_FRB_G17_OFFLINE_INGESTION.md.
