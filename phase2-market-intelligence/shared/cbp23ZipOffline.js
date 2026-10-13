@@ -80,7 +80,7 @@ export function inspectCbp23Zip(bytes){
   c+46+nameLen+extraLen+commentLen!==end,
   'invalid single-member central directory');
  rejectIf(![0,8].includes(method)||((flags&~0x080e)!==0)||
-  (method===0&&flags&6)!==0,'unsupported ZIP method or flags');
+  (method===0&&(flags&6)!==0),'unsupported ZIP method or flags');
  rejectIf(compressed<=0||compressed>CBP23_ZIP_MAX_BYTES||
   uncompressed<=0||uncompressed>CBP23_CSV_MAX_BYTES,
   'declared input or expanded size exceeds limits');
