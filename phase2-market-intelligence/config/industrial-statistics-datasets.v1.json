@@ -1,0 +1,86 @@
+{
+  "version": "chmi-industrial-statistical-datasets-v1",
+  "decision": "Favor published official data with no required subscriptions; sources remain unapproved for automated collection.",
+  "collectorEnabled": false,
+  "publisherOutreachPlanned": false,
+  "liveApiCallsPermitted": 0,
+  "datasets": [
+    {
+      "id": "census_naics_2022",
+      "name": "Official Census NAICS classifications",
+      "sourceUrl": "https://www.census.gov/naics/",
+      "referenceVintage": "2022",
+      "format": "reference taxonomy",
+      "implementation": "offline_hypothesis_map",
+      "status": "non_executable",
+      "limitations": [
+        "Classification is not investment evidence",
+        "2017-vs-2022 crosswalk not verified",
+        "No named-company data or contact list"
+      ]
+    },
+    {
+      "id": "census_cbp_state_2023",
+      "name": "Census 2023 CBP state CSV",
+      "sourceUrl": "https://www.census.gov/programs-surveys/cbp/data/datasets.html",
+      "referenceVintage": "2017",
+      "referenceYear": 2023,
+      "format": "CSV (state record layout)",
+      "implementation": "bounded_offline_csv_parser",
+      "status": "synthetic_fixture_only",
+      "limitations": [
+        "Latest CBP reference year on publisher page is 2023 as of Oct 2026",
+        "State aggregates not named companies",
+        "2023 CBP has noise-infused employment/payroll and flags",
+        "Local CSV importer max 256 KiB and 1000 rows, not full national bulk"
+      ]
+    },
+    {
+      "id": "bls_qcew_annual",
+      "name": "BLS QCEW annual NAICS CSV slices",
+      "sourceUrl": "https://www.bls.gov/cew/additional-resources/open-data/",
+      "referenceVintage": "operator_must_supply_and_verify",
+      "format": "CSV (NAICS-based annual by area/industry)",
+      "implementation": "bounded_offline_csv_parser",
+      "status": "synthetic_fixture_only",
+      "limitations": [
+        "Ownership/private sector and disclosure suppression must be respected",
+        "Annual averages are not monthly CBP mid-March counts",
+        "Annual wages measured in USD, unlike CBP payroll in thousands of USD",
+        "Local importer max 256 KiB and 1000 rows"
+      ]
+    },
+    {
+      "id": "census_aies_2024",
+      "name": "Census Annual Integrated Economic Survey 2024",
+      "sourceUrl": "https://www.census.gov/data/tables/2024/econ/aies/2024-aies-tables.html",
+      "referenceYear": 2024,
+      "referenceVintage": "dataset_specific_check_2017",
+      "format": "CSV ZIP/API tables, table-specific schemas",
+      "implementation": "metadata_registered_only",
+      "status": "needs_specific_table_schema_and_validation",
+      "limitations": [
+        "AIES tables use different measures and metadata",
+        "Capital expenditures supplement is an experimental product",
+        "Not a manufacturer company directory",
+        "No CSV parser until exact table schema and units are verified"
+      ]
+    },
+    {
+      "id": "census_robotics_2022",
+      "name": "Census Manufacturing Industrial Robotic Equipment 2022",
+      "sourceUrl": "https://www.census.gov/data/experimental-data-products/manufacturing-industrial-robotic-equipment.html",
+      "referenceYear": 2022,
+      "referenceVintage": "2022",
+      "format": "experimental tables XLSX with methodology PDF",
+      "implementation": "metadata_registered_only",
+      "status": "needs_xlsx_schema_and_quality_gate",
+      "limitations": [
+        "Published by 2 and 3 digit NAICS groups, not the six-digit target codes",
+        "Experimental statistics may not meet all quality standards",
+        "Disclosure protection and low unit response rates affect precision",
+        "Do not infer 2026-2027 robot demand directly from 2022"
+      ]
+    }
+  ]
+}
