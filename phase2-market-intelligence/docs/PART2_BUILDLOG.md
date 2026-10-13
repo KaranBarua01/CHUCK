@@ -774,3 +774,54 @@ Operator Windows PowerShell provided the literal test runner result: **9 pass, 0
 ### Build 10H — Both synthetic CSV import CLIs verified on Windows
 
 The operator ran both real PowerShell import commands after the 9-pass/1-skip focused test suite. The fictional Census CBP 2023 state extract read **5 source rows / 3 matching rows**, preserved 2017 NAICS as declared and displayed state 09 suppressed employment/payroll and payroll in **thousands of USD**; file SHA-256 `15ce7a0ecee3d49818ebf1e1cceaa6122e90b9237b3237c9c36b5efcb3def8b5`. The fictional BLS QCEW annual 2025 extract read **4 source rows / 3 matching rows**, preserved 2022 NAICS as declared, displayed suppressed 39000/333242 measurements, and labelled annual wages in **USD**; file SHA-256 `d58eeba227ed0d8d4870c211acac8be71a1016c00c867ca216613c9a7bdbf126`. Neither command failed or implied official publication authentication. Both local fixture-import demonstrations are accepted; no real government sample has yet been processed and all external collectors remain disabled.
+
+
+## Build 10I — Safe ZIP-to-CBP state CSV projection (2026-10-13 UTC)
+
+The operator explicitly directed implementation in the same
+CHUCK Project conversation. Implemented on the isolated
+`phase2/market-intelligence-collection` GitHub branch.
+
+An OFFLINE ZIP adapter reads an operator-provided CBP 2023 STATE
+archive up to 24 MiB. It enforces a one-member root filename,
+stored or streamed raw DEFLATE compression, ZIP central/local
+agreement, CRC32 and local SHA-256, expanded CSV cap of
+256 MiB, 73-column complete state layout, UTF-8/CSV integrity
+and up to 1 million source rows. It rejects archive traversal,
+encryption, special files, multi-member ZIPs, ZIP64, corrupt
+checksums, unsupported ZIP options, oversize records and
+repeated state/NAICS totals. Filtered six-digit 2017 NAICS
+and optional state selection requires `LFO=-` and outputs
+at most 1000 rows / 256 KiB into the existing 10H validator,
+preserving suppression and thousand-USD payroll units.
+Source ZIPs are Git-ignored; exports require opt-in and
+exclusive no-overwrite mode.
+
+Synthetic ZIPs were generated in memory by the tests.
+All observations were invented. No government ZIP was
+retrieved, parsed, authenticated or written to D1.
+Source-only code includes
+`shared/cbp23ZipOffline.js`,
+`scripts/project-cbp23-state-zip.mjs`,
+`tests/cbp23-state-zip-offline.test.mjs`,
+`docs/PART2_CBP23_STATE_ZIP_PROJECTION.md`
+and npm `research:project-cbp23`.
+
+Intermediate test CI failures were diagnosed and corrected:
+- The first flag-check expression erroneously rejected
+  a valid deflated ZIP because of Boolean/number comparison.
+- The subsequent O(1) output-byte-accounting optimization
+  accidentally shadowed an existing CSV line argument,
+  causing a source syntax error.
+Both were fixed, without relaxing ZIP validation, before
+**full CI [38454750567](https://github.com/KaranBarua01/CHUCK/actions/runs/38454750567) PASSED** for source
+SHA `21fc914ec2945dc16b59ddaea87cb92fc37d57f8`.
+Ten focused tests, the complete source regression suite,
+isolated local D1 migration/binding tests and all three
+Worker dry-runs passed.
+
+No publisher requests, paid sources, Cloudflare deployments,
+production D1 writes, LLM calls or source approvals.
+Actual archive byte-for-byte layout compatibility remains
+unverified until the operator supplies an authentic bounded
+archive. Part 2 65%, Phase 2 ~55%, Part 3 0%.
