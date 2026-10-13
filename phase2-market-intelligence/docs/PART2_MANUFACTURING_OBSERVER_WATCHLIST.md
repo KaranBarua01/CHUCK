@@ -131,3 +131,7 @@ is not a guaranteed billing ceiling.
 **Next safe action:** validate local watchlist preview and
 select a small group of publishers for *published-terms*
 verification, not an automatic 100-site scraper.
+
+## Windows local acceptance (2026-10-13)
+
+Operator replay confirmed **6/6 focused tests passed**, and the offline CLI reported **100 entries / 99 hostnames / six sectors**, with a limit of ten preview sources. Published terms for 93 entries remain unreviewed. The output was explicitly labelled `DISCOVERY_ONLY_NOT_OPEN_DATA`; no active collection, market thesis or permissions were established. This satisfies Build 10G local acceptance without moving any site into an executable source registry.
