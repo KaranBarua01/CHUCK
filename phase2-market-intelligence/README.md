@@ -2,12 +2,13 @@
 
 ## Session continuity and build handoff (active collection branch)
 
-**Build 10F source-only checkpoint (2026-10-13):**
-Accepted offline NHTSA adapter commit
-`5acf32e2e00146bf0c759afe69d38c8b071bfa66` passed
-[GitHub Actions 38435169465](https://github.com/KaranBarua01/CHUCK/actions/runs/38435169465).
-The canonical handoff records Build 10D's local G.17 comparison, 10E's
-no-contact open-data policy, and 10F's disabled local NHTSA parser.
+**Build 10G source-only checkpoint (2026-10-13):**
+Accepted manufacturing-observer catalog commit
+`f7ada02c6563412d1038e248faab7e4d7ed15f0d` passed
+[GitHub Actions 38436914177](https://github.com/KaranBarua01/CHUCK/actions/runs/38436914177).
+The canonical handoff records 10D's G.17 local comparison, 10E's
+open-data/no-contact policy, 10F's NHTSA offline adapter and
+10G's DISABLED 100-site manufacturing research watchlist.
 No source is approved and production remains disabled.
 
 
@@ -706,3 +707,35 @@ for any future single live API test. Do not contact any publisher
 to negotiate permission; use compatible published open-data terms
 or skip the candidate. Production D1, Workers, models and spending
 remain disabled.
+
+
+## Build 10G — Operator-supplied 100-site manufacturing discovery watchlist
+
+The six industrial-sector groups cover 100 submitted entries and
+99 distinct hosts. Sites include trade publications, associations,
+site-selection portals and some government publications, which
+are NOT all open data or approved scraping targets.
+Four catalog entries have documented scraping restrictions,
+two have subscription/licensing limitations, one is an
+official documented API candidate, and the other 93 need
+individual published-terms review.
+
+This watchlist is explicitly **manual research/discovery only**:
+no live publisher requests, full-text extraction, RSS feed
+activation, D1 writes, paid data, AI inference or Cloudflare
+deployment. It is kept separate from the existing trusted
+source registry.
+
+Read-only Windows CLI preview:
+
+```powershell
+npm.cmd run research:industry-watchlist -- --market "Automotive" --region "USA" --question "Find evidence of US manufacturing expansion and supplier opportunities" --signals capacity,supply,technology,risk --max-sources 10
+```
+
+View [source catalog](config/manufacturing-observers.v1.json)
+and [review/limitations](docs/PART2_MANUFACTURING_OBSERVER_WATCHLIST.md).
+The preview shows up to ten cross-sector examples;
+all 100 remain cataloged with disabled permissions.
+Start any future live collection with a much smaller
+set of demonstrably compatible published APIs/RSS feeds,
+not a 100-site scraper or a licensing bypass.
