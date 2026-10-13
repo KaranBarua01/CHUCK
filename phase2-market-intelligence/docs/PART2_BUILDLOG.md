@@ -614,3 +614,21 @@ estimates unchanged: Part 2 65%, Phase 2 ~55%, Part 3 0%.
 ## Build 10D — Offline G.17 historical text
 
 Local operator TXT parsed: 47,538 bytes, 716 periods and 3,912 observations. Seven synthetic tests passed. GitHub CI 38422643399 succeeded. The subsequent operator Windows run supplied both original files and proved an exact 3,912/3,912 local decimal match with zero mismatches. CSV/TXT file hashes match the previously recorded 10B/10D hashes. This does not authenticate publisher bytes or authorize live collection. All source and production approvals remain blocked.
+
+## Build 10E — Board publisher permission research (OPEN, not approved)
+
+The official Board G.17 Table 3 release, historical data index,
+download-format notes, DDP automated-systems help, annual revisions,
+DDP transition notice and website security policies were reviewed
+without activating the CHUCK collector. This identifies a
+candidate `auto_sa.txt` path and confirms published monthly
+format/revision information, but does not authorize recurring
+requests or commercial/AI reuse. The reported missing
+`robots.txt` remains an unresolved policy signal.
+
+A formal question set is prepared for the Board Contact Us form,
+Economic Data -> G.17 - Industrial Production. No message has been
+submitted. A signed response, access/reuse terms and independent
+corroboration are pending. The eight Build 10C review gates remain
+nonapproved; no production resource was modified or model called.
+Tracker estimates are unchanged.
