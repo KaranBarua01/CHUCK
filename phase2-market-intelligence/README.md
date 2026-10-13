@@ -770,3 +770,46 @@ thousands of USD; QCEW annual wages are USD. Neither contains
 individual company identities. Publishing, economic conclusions,
 production D1 writes and live collectors remain disabled.
 Read [Build 10H runbook](docs/PART2_OFFICIAL_INDUSTRIAL_STATISTICS.md).
+
+
+## Build 10I — Census CBP 2023 state ZIP full-layout projection
+
+Build 10I adds a new `research:project-cbp23` command for
+**operator-local** Census state ZIP archives. It is NOT a
+downloader, web crawler, Cloudflare feature or verified market
+thesis. The archive reader validates one canonical state-data
+member in a bounded ZIP (24 MiB maximum), streams at most
+256 MiB of expanded source CSV, matches the 73-column
+published Census 2020–2023 state layout, validates CRC32 and
+local hashes, and filters six-digit NAICS / state records
+(`LFO=-` only). It produces a bounded 10-column CBP CSV
+projection and runs it through the existing Build 10H
+parser, retaining 2017 NAICS and noise/suppression flags.
+
+Offline synthetic regression tests (do NOT need publisher data):
+
+```powershell
+node --test tests/cbp23-state-zip-offline.test.mjs
+```
+
+After a separately documented manual browser download of
+`cbp23st.zip` from the official U.S. Census 2023 CBP
+State dataset page into this directory, preview ONLY:
+
+```powershell
+npm.cmd run research:project-cbp23 -- --zip-file cbp23st.zip --codes 336412,333242 --states 09,39
+```
+
+To save a local, Git-ignored no-overwrite projection, add:
+`--output filtered.cbp-state.csv`. No ZIP or real CSV data
+are committed or automatically collected. The reported
+file digests authenticate only the operator-local bytes;
+their genuine publisher origin and revision status remain
+unverified until an independent source review.
+
+Official references, limitations, ZIP feature exclusions,
+publisher-vintage rules and optional export procedure:
+[Build 10I runbook](docs/PART2_CBP23_STATE_ZIP_PROJECTION.md).
+The 100-site trade publisher list remains review-only,
+and live sources, D1, Cloudflare Workers and LLMs remain
+disabled. Part 2 remains approximately 65% engineering.
