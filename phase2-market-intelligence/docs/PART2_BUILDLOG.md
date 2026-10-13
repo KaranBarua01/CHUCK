@@ -658,3 +658,33 @@ Cloudflare/D1 changes, Worker deployment, billed AI or publisher contact.
 The new release policy is to use compatible **published** licensing
 or move to a different open source; individual outreach is not part
 of CHUCK's pipeline. Part 2 65%, total Phase 2 ~55%, Part 3 0%.
+
+
+## Build 10F — NHTSA recall fixture adapter (source-only acceptance)
+
+Following the successful operator Windows `research:open-data` preview,
+NHTSA's documented recalls-by-vehicle API was selected for one
+Automotive/USA **risk** pilot. Unlike a news aggregator, this is
+structured official safety data, NOT a vehicle-sales or investment
+opportunity indicator. Published API examples do not show signup
+credentials, but bulk VIN queries are restricted and this build
+authorizes ZERO publisher requests.
+
+Implemented disabled GET URL construction, bounded UTF-8 JSON
+validation, campaign ID/received-date integrity checks, SHA-256
+provenance, an opt-in local no-overwrite export and fictional
+two-record sample. The offline test suite covers invalid responses,
+future dates, malicious fields, duplicate rows, directory traversal,
+symlinks and unsupported live mode.
+
+CI [38435169465](https://github.com/KaranBarua01/CHUCK/actions/runs/38435169465)
+PASSED on feature source SHA
+`5acf32e2e00146bf0c759afe69d38c8b071bfa66`: full source
+suite, local D1 proof, frozen-branch safety preflight and three
+Worker dry-runs. A preceding assertion-formatting failure was
+corrected before acceptance; it was not a production issue.
+
+No real NHTSA API response was retrieved or validated; live provider
+access, individual-use terms, permission gates, and production
+capabilities remain blocked. Source-only scope accepted with
+Part 2 65%, overall Phase 2 ~55% and Part 3 0%.
