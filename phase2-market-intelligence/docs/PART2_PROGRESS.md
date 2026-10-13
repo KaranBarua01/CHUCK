@@ -823,3 +823,45 @@ authorization decision. See
 ### Windows operator test acceptance — Build 10H (2026-10-13)
 
 Operator ran `git pull --ff-only origin phase2/market-intelligence-collection` and fast-forwarded local development HEAD from `45fe686` to `466bee5`. PowerShell `node --test tests/industry-official-statistics.test.mjs` completed in about 991 ms: **10 registered tests, 9 passed, 0 failed, 1 skipped**. The skip was the Windows symlink-creation privilege case; the prior full GitHub Linux CI covered that test. All applicable Census CBP suppression/unit, BLS QCEW ownership/disclosure, NAICS-vintage, malformed CSV/CLI and no-network safety tests passed. This CLOSES the local focused test prerequisite but is NOT yet a standalone operator CLI demonstration of both fictional CSV fixtures. Next safe step: run the read-only CBP synthetic fixture import; then QCEW. No real government data, source approval, D1 writes or deployment. Engineering estimates unchanged.
+
+
+## Windows synthetic CSV CLI acceptance — Build 10H (2026-10-14)
+
+The operator successfully executed BOTH independent Windows
+PowerShell fixture imports using the existing `research:industry-stats`
+command, without updating production or making provider calls.
+
+**CBP synthetic demonstration (earlier operator output):**
+`--dataset cbp_state_2023 --file examples/synthetic.cbp-state.csv
+--year 2023 --naics-vintage 2017 --codes 336412,333242`.
+Five CSV data rows read, three matched. Local SHA-256
+`15ce7a0ecee3d49818ebf1e1cceaa6122e90b9237b3237c9c36b5efcb3def8b5`.
+State FIPS `09` / NAICS `336412` correctly displayed suppressed
+employment/payroll; state `39` showed the fictional values for
+`333242` and `336412`. Payroll units stated **thousands of USD**.
+
+**QCEW synthetic demonstration (this operator output):**
+`--dataset qcew_annual --file examples/synthetic.qcew-annual.csv
+--year 2025 --naics-vintage 2022 --codes 336412,333242`.
+Four CSV data rows read, three matched. Local SHA-256
+`d58eeba227ed0d8d4870c211acac8be71a1016c00c867ca216613c9a7bdbf126`.
+The 09000/336412 and 39000/336412 fictitious rows displayed annual
+average employment (4,300 and 5,400) and total wages (360,000,000
+and 482,000,000 **USD**); 39000/333242 correctly displayed
+SUPPRESSED for all reported measures.
+
+**ACCEPTED:** Both fixture CLI replays performed successfully,
+with zero reported CLI failures. Numeric values and years above
+are **fictional fixture content**, not publisher-authenticated
+2023/2025 Census/BLS statistics. The user's output does not
+confirm a published NAICS crosswalk, real downloaded file
+compatibility, geographic growth or source-approval gates.
+
+**Build 10H offline LOCAL acceptance now CLOSED.** GitHub source
+CI [38442868160](https://github.com/KaranBarua01/CHUCK/actions/runs/38442868160)
+already passed. Next: examine one genuine operator-obtained,
+bounded official CSV **header and small extract**, inspect the
+publisher's current layout, flags, licence, reference vintage
+and provenance. Do not activate live requests, bulk ingestion,
+source approval, production D1, Worker deploys or paid models.
+Progress unchanged: Part 2 65%, whole Phase 2 ~55%, Part 3 0%.
