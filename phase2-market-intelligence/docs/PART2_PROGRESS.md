@@ -604,3 +604,38 @@ does not mark any of the eight 10C gates approved.
 PENDING. Automated sources remain disabled. Part 2 engineering
 estimate remains 65%, overall Phase 2 ~55%, Part 3 0%.
 No external publisher automation, Cloudflare or AI activity.
+
+
+## Build 10E — Open-data-first research policy (operator-directed pivot)
+
+The operator REJECTED contacting publishers for individual permission.
+The earlier Federal Reserve inquiry was **never sent** and is
+**superseded**, not a prerequisite for CHUCK market intelligence.
+Keep the successful G.17 TXT/CSV offline verification as a reusable
+parser test, but do not enable G.17 automated collection until its
+published rights and access conditions can be established.
+
+A new no-network `research:open-data` CLI reads a bounded catalog of
+no-signup public APIs and matches them to the research market, region,
+and requested evidence signals. Its initial documentation-only sources:
+NHTSA vPIC, NHTSA recalls, World Bank Indicators, and BLS public API
+v1. World Bank's default CC BY 4.0 data licence has exceptions;
+other sources' permitted reuse still requires terms review. The
+current Census economic API examples and Data.gov's v4 catalog
+require free self-service keys and are deferred rather than made
+a required dependency. All candidate rights/endpoint approvals remain
+FALSE; unsupported research angles are reported as gaps.
+
+`shared/openDataFirstDiscovery.js`,
+`scripts/preview-open-data-sources.mjs`,
+`config/open-data-sources.v1.json` and
+`tests/open-data-first-discovery.test.mjs` implement/test this
+OFFLINE method. [CI 38433325794](https://github.com/KaranBarua01/CHUCK/actions/runs/38433325794)
+passed full source checks, local D1 proof and Worker dry-runs.
+No data search, provider request, production D1 mutation,
+Worker deployment or paid model call was performed.
+
+**Source-only feature scope accepted; published-terms review and
+any live API piloting remain pending.** Engineering estimates remain
+Part 2 65%, whole Phase 2 about 55%, Part 3 0%.
+See `docs/PART2_OPEN_DATA_FIRST_SEARCH.md`.
