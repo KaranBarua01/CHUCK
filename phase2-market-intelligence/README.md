@@ -2,6 +2,15 @@
 
 ## Session continuity and build handoff (active collection branch)
 
+**Build 10D checkpoint (2026-10-13):** Accepted source commit
+`7c014957ea3a008dd9edfdd668edcbbab1aba685` passed
+[GitHub Actions 38422643399](https://github.com/KaranBarua01/CHUCK/actions/runs/38422643399).
+The latest canonical handoff document still records Build 10C; reconcile it
+against live branch HEAD and `docs/PART2_PROGRESS.md`. All G.17 publisher
+approval and production capabilities remain disabled.
+
+
+
 The canonical handoff for the CURRENT development branch
 `phase2/market-intelligence-collection` is
 [docs/CHUCK_CANONICAL_HANDOFF.md](docs/CHUCK_CANONICAL_HANDOFF.md).
