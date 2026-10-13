@@ -1,0 +1,96 @@
+{
+  "version": "chmi-naics-industrial-hypotheses-2022-v1",
+  "publisherReference": "https://www.census.gov/naics/",
+  "taxonomyVintage": "2022",
+  "sourceOfSectorHypotheses": "operator_provided_candidates",
+  "actualIndustryClassificationVerified": false,
+  "naicsCrosswalkVerified": false,
+  "scope": "Industry-category hypotheses only. Do not treat the codes as budget, company directory, or growth evidence.",
+  "sectors": [
+    {
+      "id": "aerospace_engines_parts",
+      "label": "Aircraft engines and aircraft parts",
+      "hypothesis": "Possible aerospace propulsion/component demand; not verified 2026-2027 growth.",
+      "codes": [
+        {
+          "code": "336412",
+          "title": "Aircraft Engine and Engine Parts Manufacturing",
+          "relationship": "direct"
+        },
+        {
+          "code": "336413",
+          "title": "Other Aircraft Parts and Auxiliary Equipment Manufacturing",
+          "relationship": "adjacent"
+        }
+      ],
+      "caveat": "Aerospace equipment data does not isolate foundries or machining suppliers."
+    },
+    {
+      "id": "turbines_generators",
+      "label": "Turbine and motor-generator machinery",
+      "hypothesis": "Possible demand for power and energy equipment; not all sales relate to wind or solar.",
+      "codes": [
+        {
+          "code": "333611",
+          "title": "Turbine and Turbine Generator Set Units Manufacturing",
+          "relationship": "direct"
+        },
+        {
+          "code": "335312",
+          "title": "Motor and Generator Manufacturing",
+          "relationship": "adjacent"
+        }
+      ],
+      "caveat": "Generator and turbine manufacturing cannot proxy for renewable investment without technology-specific evidence."
+    },
+    {
+      "id": "medical_devices",
+      "label": "Surgical instruments and appliances",
+      "hypothesis": "Potential surgical robotics and precision components; no evidence of budget or sales by itself.",
+      "codes": [
+        {
+          "code": "339112",
+          "title": "Surgical and Medical Instrument Manufacturing",
+          "relationship": "direct"
+        },
+        {
+          "code": "339113",
+          "title": "Surgical Appliance and Supplies Manufacturing",
+          "relationship": "adjacent"
+        }
+      ],
+      "caveat": "Surgical robotics spans additional machinery/medical electronics categories; implants differ from instruments."
+    },
+    {
+      "id": "semiconductor_equipment",
+      "label": "Semiconductor fabrication machinery",
+      "hypothesis": "Potential precision chamber, vacuum and handling equipment; fab announcements do not equal orders.",
+      "codes": [
+        {
+          "code": "333242",
+          "title": "Semiconductor Machinery Manufacturing",
+          "relationship": "direct"
+        }
+      ],
+      "caveat": "Some vacuum pumps, clean-room systems and motion parts use other industry classifications."
+    },
+    {
+      "id": "industrial_robotics",
+      "label": "Industrial robot systems and material handling",
+      "hypothesis": "Potential plant automation and robot structural component demand; not guaranteed.",
+      "codes": [
+        {
+          "code": "333998",
+          "title": "All Other Miscellaneous General Purpose Machinery Manufacturing",
+          "relationship": "broad"
+        },
+        {
+          "code": "333924",
+          "title": "Industrial Truck, Tractor, Trailer, and Stacker Machinery Manufacturing",
+          "relationship": "adjacent"
+        }
+      ],
+      "caveat": "333998 is broader than robots; 333924 primarily covers industrial trucks and stackers, not robots in general."
+    }
+  ]
+}
