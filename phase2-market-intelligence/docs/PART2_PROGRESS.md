@@ -639,3 +639,37 @@ Worker deployment or paid model call was performed.
 any live API piloting remain pending.** Engineering estimates remain
 Part 2 65%, whole Phase 2 about 55%, Part 3 0%.
 See `docs/PART2_OPEN_DATA_FIRST_SEARCH.md`.
+
+
+## Build 10F — Offline NHTSA recalls adapter (SOURCE ONLY ACCEPTED; 2026-10-13)
+
+After the operator confirmed the open-data-first search preview locally,
+the initial automotive **risk** candidate was selected: NHTSA vehicle
+recall listings by make/model/model year. Official API documentation
+includes a query example with no API key; published API traffic policy
+restricts bulk VIN lookups. There is no CHUCK VIN lookup or bulk collector.
+
+The new `shared/nhtsaRecallOffline.js` prepares a NONEXECUTABLE exact
+request URL and strictly parses at most 64 KiB of OPERATOR-LOCAL JSON,
+up to 64 campaign rows. `scripts/preview-nhtsa-recalls.mjs` provides
+the offline CLI. `examples/synthetic.nhtsa-recalls.json` is
+**completely fictional**; neither tests nor CLI made real API calls.
+Normalized local packets, if explicitly saved, are Git-ignored and
+not eligible for analysis or publication.
+
+Eight focused fixture/CLI security tests passed, including malformed
+campaign IDs/dates, duplicate campaigns, unsafe paths, unreviewed
+approvals, and disabled live access. The initial test revision
+failed only because an assertion omitted Markdown bold markers;
+this was corrected at source commit
+`5acf32e2e00146bf0c759afe69d38c8b071bfa66`.
+[GitHub Actions 38435169465](https://github.com/KaranBarua01/CHUCK/actions/runs/38435169465)
+PASSED full source, local D1, and API/Collector/Analyst dry-runs.
+The real NHTSA response schema and record authenticity remain
+unverified until a later separately authorized single-request pilot;
+published endpoint terms and quotas require exact review.
+
+No source approval, publisher GET, D1 or Worker deployment, paid AI
+or production operation occurred. Engineering estimates remain
+Part 2 **65%**, whole Phase 2 **~55%**, Part 3 **0%**.
+See `docs/PART2_NHTSA_OFFLINE_RECALLS_ADAPTER.md`.
