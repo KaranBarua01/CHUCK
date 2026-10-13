@@ -616,3 +616,16 @@ include its bounded content hash/period summary (still NOT authenticated
 publisher evidence). All output files are ignored by Git and cannot be
 reused to activate source approval. See
 [docs/PART2_FRB_G17_SOURCE_VERIFICATION.md](docs/PART2_FRB_G17_SOURCE_VERIFICATION.md).
+
+
+## Build 10D — Local G.17 historical text reader (OFFLINE ONLY)
+
+The new `research:ingest-frb-text` command parses a manually supplied `auto_sa.txt`
+(up to 64 KiB) into unverified exact-decimal G.17 observations. Optional
+`--csv-file FRB_G17.csv` compares against the independently supplied CSV.
+Missing CSV means **no cross-format comparison was performed**.
+No crawler activation, source approval, D1 write, Worker deployment, or AI.
+
+From this folder run `node --test tests/frb-g17-offline-text.test.mjs`, then
+`npm.cmd run research:ingest-frb-text -- --file auto_sa.txt`. The local TXT
+file and optional `*.g17-text-normalized.json` are Git-ignored.
