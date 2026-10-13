@@ -1,5 +1,16 @@
 # Build 10C — Federal Reserve G.17 Source Verification (OFFLINE ONLY)
 
+**SUPERSEDED DIRECTION (2026-10-13):** The operator explicitly selected
+an **open-data-first, no-individual-permission-contact** source strategy.
+The Build 10E Federal Reserve inquiry below was NEVER submitted and is
+now retained as historical draft documentation ONLY, not a next step.
+Do not contact any publisher. Prefer separately documented no-signup
+public APIs with compatible published reuse terms; skip sources that
+need individual permission or have unresolved restrictions. See
+`docs/PART2_OPEN_DATA_FIRST_SEARCH.md`. G.17 local parsing remains valid;
+its automatic source collection stays disabled.
+
+
 **Current scope:** Local operator review worksheet and a fail-closed
 verification report. No official endpoint approved, no source registered
 for crawling, no HTTP request initiated, no Cloudflare/D1 write, no
