@@ -5,8 +5,8 @@
 `7c014957ea3a008dd9edfdd668edcbbab1aba685`,
 [GitHub CI 38422643399](https://github.com/KaranBarua01/CHUCK/actions/runs/38422643399):
 source tests, isolated local D1 checks and three Worker dry-runs PASSED.
-Build 10C is local G.17 source-review instrumentation ONLY: no human
-publisher rights/robots verification, no live download/ingestion approval.
+Build 10D parses operator-supplied G.17 historical TXT offline. Publisher
+rights/robots are not approved; no live download or ingestion activation.
 Previously **operator-verified remote D1 concurrency PASSED** during
 Build 06B.3D using isolated Cloudflare D1; test DB cleanup is VERIFIED
 COMPLETE. No production Worker deployment or real publisher automation
@@ -25,8 +25,8 @@ Build 06B.3C increased Part 2 from **59% to 62%** (+3 points).
 The operator-run, **isolated remote D1** eight-request concurrency
 proof passed on 2026-10-12, bringing the engineering estimate to
 **65%** (+3 points). Publisher rights, real robots review, live
-Cloudflare egress, account cost controls and the test-DB cleanup
-remain unverified or unfinished. Estimates are NOT production
+Cloudflare egress, account cost controls remain unverified or unfinished;
+nonproduction test-DB cleanup has been confirmed. Estimates are NOT production
 readiness certifications. Historical entries below capture earlier
 states at the time they were written.
 
