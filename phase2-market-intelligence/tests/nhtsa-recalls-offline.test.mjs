@@ -106,7 +106,7 @@ test('CLI parses only an operator local file, optionally saves unverified no-clo
    '--save-normalized-file','sample.nhtsa-recalls-normalized.json'];
   const run=spawnSync(process.execPath,[CLI,...args],{cwd:dir,encoding:'utf8'});
   assert.equal(run.status,0,run.stderr);
-  assert.match(run.stdout,/Recall records parsed: 2/);
+  assert.match(run.stdout,/\\*\\*Recall records parsed:\\*\\* 2/);
   const out=JSON.parse(readFileSync(join(dir,'sample.nhtsa-recalls-normalized.json'),'utf8'));
   assert.equal(out.observationCount,2);
   assert.equal(out.sourceCollectionEnabled,false);
