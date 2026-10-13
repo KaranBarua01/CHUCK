@@ -210,7 +210,7 @@ NOT authenticated publisher data. **Local Build 10H
 fixture acceptance is COMPLETE**, independent-source
 validation and access review are NOT.
 
-**Build 10I (SOURCE-ONLY ACCEPTED; WINDOWS PENDING):**
+**Build 10I (SOURCE-ONLY ACCEPTED; WINDOWS SYNTHETIC TESTS PASSED):**
 The operator requested implementation in this SAME CHUCK
 Project conversation. A bounded, zero-network Census
 CBP 2023 STATE ZIP projector now accepts an operator-local
@@ -243,6 +243,22 @@ production operations, AI calls or new costs.
 See `docs/PART2_CBP23_STATE_ZIP_PROJECTION.md`.
 Part 2 remains 65%, total Phase 2 ~55%, Part 3 0%.
 
+**Build 10I Windows operator acceptance (2026-10-14):**
+The operator's Windows PowerShell fast-forward from
+`466bee5` to `e9dbd53` succeeded. Focused
+`node --test tests/cbp23-state-zip-offline.test.mjs`
+passed **10/10**, zero failures and zero skipped,
+in about 1.08 seconds. All source-only ZIP security,
+CSV projection, 73-field Census state layout,
+suppression and payroll-units tests passed.
+Windows symlink creation was unavailable (a diagnostic,
+not a skipped full test), while successful Linux CI
+validated the symlink rejection path. **LOCAL SYNTHETIC
+ACCEPTANCE IS COMPLETE.** No real Census archive was
+downloaded or inspected. Source ownership, exact
+publisher byte format and release revisions remain
+unverified; no production enablement follows.
+
 **Status unchanged by continuity documentation:** No new publisher
 requests, test D1 resources, production Worker changes, paid AI use
 or real market-thesis publication are authorized by this handoff.
@@ -259,21 +275,24 @@ or real market-thesis publication are authorized by this handoff.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe activity:** Build 10I source-only implementation
-and Linux CI are COMPLETE. The operator should pull
-`phase2/market-intelligence-collection` and run
-`node --test tests/cbp23-state-zip-offline.test.mjs`
-on Windows; this uses only synthetic ZIPs created
-in-memory. When that passes, the operator may
-manually obtain the published Census `cbp23st.zip`
-with a browser and run a READ-ONLY local
-`research:project-cbp23` preview to compare
-genuine headers, filtered state/NAICS rows, noise
-flags and file hashes with the official documentation.
-Any mismatch must fail closed and be reviewed.
-No new publisher GET code, source approval,
-Cloudflare/D1 writes, LLM calls, paid access,
-production deploy or magazine scraping.
+**NEXT safe activity:** Build 10I full CI and
+all ten operator Windows synthetic ZIP tests have PASSED.
+Operator may now manually download only the official
+2023 CBP STATE archive `cbp23st.zip` from the
+Census 2023 dataset page, save it under the local
+`phase2-market-intelligence` directory, and run
+the existing READ-ONLY `research:project-cbp23`
+preview using selected six-digit 2017 NAICS codes
+and state FIPS (start with codes `336412,333242`
+and states `09,39`). Capture genuine archive SHA-256,
+source record count, actual header compatibility,
+noise/suppression flags and payroll units. Treat
+matching format and CRC as local integrity, not
+publisher authentication or release approval.
+If the original ZIP is rejected, collect the
+exact error rather than relax ZIP limits or bypass
+the safety checks. No programmatic publisher downloads,
+Cloudflare/D1 writes, LLMs or production deploys.
 
 ## E. Milestone-based conversation protocol (user-approved)
 
