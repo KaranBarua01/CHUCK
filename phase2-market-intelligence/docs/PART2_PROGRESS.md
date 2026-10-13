@@ -448,3 +448,21 @@ CLI is research:evidence. Neither Bing/GDELT quota, production D1,
 Workers, crawler permissions nor model billing are changed.
 Engineering completion estimates remain unchanged because real
 verified market evidence and live collection are still missing.
+
+
+### Build 09A - Bounded per-angle Bing News query plans
+
+The real 2026-10-13 Bing feed contained 9 entries, 8 stale and 1
+generic stock-industry listing candidate. Build 09A adds separate
+deterministic Bing News RSS planning lenses (demand, technology,
+risk, counter-evidence, and other explicitly requested signals).
+The new planner prints query candidates and encoded URLs offline.
+The existing opt-in one-shot Bing discovery can use EXACTLY ONE
+selected lens only when the operator provides the original
+live-search consent token, with the same two-per-day request
+ledger, 15-second timeout and 64 KiB safety controls.
+Legacy broad discovery and saved-feed replay remain supported.
+Bing's Boolean operator behavior and better result relevance
+are not asserted or verified. Nothing new has been fetched,
+no Cloudflare Workers or D1 have been changed, and automated
+intelligence synthesis remains disabled.

@@ -15,6 +15,7 @@ const usage=[
  '  --market "Market" --region "Region" --question "Research question"',
  '  [--signals demand,technology,risk] [--lookback-days 30] [--max-sources 5]',
  '  [--memory-file chuck-term-memory.json] [--focus-reviewed-term yes]',
+ '  [--search-lens demand|technology|risk|counter_evidence|other-requested-signal]',
  '  [--save-cards-file name.bing-discovery.json]',
  '  [--save-feed-file name.bing-feed.xml] (optional local replay snapshot)',
  '  [--confirm-live-search '+BING_NEWS_CONFIRM+']',
@@ -23,12 +24,13 @@ const usage=[
 ].join('\n');
 
 function parseExtras(argv){
- const ordinary=[],special={confirmation:null,focus:null,save:null,feed:null};
+ const ordinary=[],special={confirmation:null,focus:null,save:null,feed:null,lens:null};
  const mapping={
   '--confirm-live-search':'confirmation',
   '--focus-reviewed-term':'focus',
   '--save-cards-file':'save',
   '--save-feed-file':'feed',
+  '--search-lens':'lens',
  };
  for(let i=0;i<argv.length;i++){
   const key=mapping[argv[i]];
@@ -56,12 +58,15 @@ try{
   const focus=opts.focus==='yes'?known[0]??null:null;
   if(opts.focus==='yes'&&focus===null)
    throw new TypeError('No reviewed terminology in this market/region');
-  const plan=planBingNewsDiscovery(args.research,{asOf:args.asOf,termFocus:focus});
+  const plan=planBingNewsDiscovery(args.research,{asOf:args.asOf,termFocus:focus,
+   searchLens:opts.lens});
   if(opts.confirmation===null){
    if(opts.save!==null||opts.feed!==null)
     throw new TypeError('Cannot save files without executing discovery');
    process.stdout.write('# CHUCK | Bing News RSS — PLAN ONLY\n\n'+
-    '**Query:** '+plan.query+'\n\n**URL:** '+plan.requestUrl+'\n\n'+
+    '**Query:** '+plan.query+'\n\n'+
+    '**Search lens:** '+(plan.searchLens??'broad_legacy')+' (query selection, not evidence classification)\n\n'+
+    '**URL:** '+plan.requestUrl+'\n\n'+
     '**Network requests: 0.** No sources retrieved or saved.\n'+
     'Bing News RSS is an unversioned feed; terms and availability require review.\n'+
     'To authorize ONE request, add --confirm-live-search '+BING_NEWS_CONFIRM+'.\n');
@@ -126,6 +131,7 @@ try{
    process.stdout.write('# CHUCK | Bing News RSS Discovery — UNVERIFIED\n\n'+
     '**Provider:** Bing News public RSS search feed (unversioned)\n\n'+
     '**Search:** '+plan.query+'\n\n'+
+    '**Search lens:** '+(plan.searchLens??'broad_legacy')+' (NOT article content classification)\n\n'+
     '**Provider requests:** 1; publisher requests: 0; D1 writes: 0; model calls: 0\n\n'+
     '**Today local Bing RSS budget:** '+budget.used+'/'+budget.dailyLimit+
     ' (UTC '+budget.dayUtc+')\n\n'+

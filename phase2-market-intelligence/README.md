@@ -487,3 +487,23 @@ evidence form and a conservative human-review readiness report:
 No news request, article fetch, model invocation or Cloudflare write.
 The current empty Bing discovery produces zero observations and stays
 NOT_READY_FOR_AUTOMATED_ANALYSIS. See docs/PART3_MANUAL_EVIDENCE_DOSSIER.md.
+
+
+## Build 09A - Operator-selected Bing News search lenses (offline preview)
+
+The previous broad Automotive/USA Bing RSS index query retrieved one
+listing-page candidate and eight stale feed entries. Plan distinct,
+bounded signal-lens queries WITHOUT making provider requests:
+
+    npm run research:plan-bing-lenses -- \
+      --market "Automotive" --region "USA" \
+      --question "Where are emerging automotive growth opportunities?" \
+      --signals demand,technology,risk --lookback-days 30
+
+The existing discovery CLI now supports --search-lens technology
+(or another requested signal or counter_evidence), retaining PLAN ONLY
+behavior unless the operator independently confirms a one-shot query.
+The existing Bing two-request-per-UTC-day ledger, 64 KiB feed cap,
+no publisher fetch and strict date exclusion remain unchanged.
+No provider support for query Boolean operators is guaranteed.
+See docs/PART2_BING_SEARCH_LENSES.md.

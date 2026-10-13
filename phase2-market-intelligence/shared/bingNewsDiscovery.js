@@ -3,6 +3,7 @@
 // No HTTP, D1, publisher fetch, fact verification, source approval, or LLM.
 import {createHash} from 'node:crypto';
 import {planGdeltDiscovery} from './gdeltDiscovery.js';
+import {compileBingLensQuery} from './bingNewsSearchLenses.js';
 import {inspectOfflineRssStructure} from './offlineRssStructureGuard.js';
 
 export const BING_NEWS_ENDPOINT='https://www.bing.com/news/search';
@@ -87,19 +88,23 @@ function field(item,name){
  const match=re.exec(item);
  return match?decodeRss(match[1]):null;
 }
-export function planBingNewsDiscovery(research,{asOf,termFocus=null}={}){
+export function planBingNewsDiscovery(research,{asOf,termFocus=null,searchLens=null}={}){
  // Reuses existing strict market/region/UTC/term safety validation;
  // this does NOT issue a request to GDELT.
  const checked=planGdeltDiscovery(research,{asOf,termFocus});
+ if(searchLens!==null&&termFocus!==null)
+  throw new TypeError('Use either the reviewed vocabulary term or a search lens, not both');
+ const query=searchLens===null?checked.query:
+  compileBingLensQuery(checked.research,searchLens).query;
  const endpoint=new URL(BING_NEWS_ENDPOINT);
- endpoint.searchParams.set('q',checked.query);
+ endpoint.searchParams.set('q',query);
  endpoint.searchParams.set('format','rss');
  return Object.freeze({
   mode:'bing_news_rss_index_plan',
   provider:'Bing News RSS search feed (unversioned public feed)',
   requestUrl:endpoint.toString(),
   research:checked.research,asOf:checked.asOf,
-  query:checked.query,lookbackDays:checked.lookbackDays,
+  query,lookbackDays:checked.lookbackDays,searchLens,
   focusTerm:checked.focusTerm,publisherFetches:0,executed:false,
   crawlerApproved:false,rightsVerified:false,
   remoteD1Writes:0,
@@ -112,7 +117,7 @@ export function assertBingNewsPlan(plan){
   plan.remoteD1Writes!==0)
   throw new TypeError('Only non-crawling Bing RSS index plans permitted');
  const recreated=planBingNewsDiscovery(plan.research,{
-  asOf:plan.asOf,termFocus:plan.focusTerm});
+  asOf:plan.asOf,termFocus:plan.focusTerm,searchLens:plan.searchLens??null});
  if(plan.requestUrl!==recreated.requestUrl||
   plan.query!==recreated.query||plan.asOf!==recreated.asOf)
   throw new TypeError('Bing RSS request parameters were modified');
@@ -187,7 +192,11 @@ export function normalizeBingNewsRss(bytes,plan){
    publisher:article.hostname,url:article.toString(),title,
    // News feed pubDate is NOT independently verified publisher publication.
    publishedAt:null,capturedAt:p.asOf,
-   signalType:p.research.signalTypes[0],polarity:'context_only',note:null,
+   signalType:p.searchLens===null?p.research.signalTypes[0]:
+    p.searchLens==='counter_evidence'?
+     (p.research.signalTypes.includes('risk')?'risk':p.research.signalTypes[0]):
+     p.searchLens,
+   polarity:'context_only',note:null,
   }));
  }
  const rejected=Object.values(rejectCounts).reduce((total,n)=>total+n,0);
@@ -203,7 +212,7 @@ export function normalizeBingNewsRss(bytes,plan){
  }
  return Object.freeze({
   mode:'bing_news_rss_metadata_unverified',provider:'Bing News RSS',
-  query:p.query,returnedCount:items.length,
+  query:p.query,searchLens:p.searchLens,returnedCount:items.length,
   acceptedCount:cards.length,rejectedCount:rejected,
   rejectionReasons:Object.freeze({...rejectCounts}),
   feedDateDiagnostics:Object.freeze({...dateStats}),
