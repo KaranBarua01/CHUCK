@@ -723,3 +723,36 @@ operational readiness. Part 2 remains 65%, total Phase 2
 about 55% and Part 3 0%. Review a limited compatible
 public API/RSS candidate set rather than monitoring all
 100 sites automatically.
+
+## Windows operator proof — Build 10G (2026-10-13)
+
+The operator confirmed a clean fast-forward from `611773f` to
+`45fe686` on the isolated development branch. From
+`phase2-market-intelligence`, the actual Windows PowerShell run:
+
+- `node --test tests/manufacturing-watchlist.test.mjs`:
+  **6 tests passed, 0 failed, 0 skipped**, about 706 ms.
+- `npm.cmd run research:industry-watchlist -- --market "Automotive" --region "USA" --question "Find evidence of US manufacturing expansion and supplier opportunities" --signals capacity,supply,technology,risk --max-sources 10`:
+  reported 100 candidates on 99 distinct hostnames across 6 sectors,
+  and displayed a non-executable cross-sector sample of 10.
+- The preview reported policy flags of 4 published scraping-restricted
+  entries, 2 paid/subscription examples, 1 documented official public
+  API candidate, and 93 not individually reviewed.
+- The output explicitly preserved `DISCOVERY_ONLY_NOT_OPEN_DATA`,
+  no verified feeds, and zero collection/production permissions.
+
+**ACCEPTED:** Local Windows watchlist checks for 10G match
+[previous GitHub CI](https://github.com/KaranBarua01/CHUCK/actions/runs/38436914177).
+**NOT established:** Real articles, publisher API response, feeds,
+independent market claims, reuse rights for the 93 remaining sites,
+or cost of future collection. Build 10G's source-only scope remains
+closed; no new collector, D1 migration, deployment or AI call authorized.
+Part 2 remains 65%, overall Phase 2 ~55%, Part 3 0%.
+
+**Next: Build 10H (research only).** Prioritize published official
+no-key data interfaces for the `policy` signal, starting with
+Federal Register API documentation. Cross-check exact API terms,
+quotas, attribution, schema and revision/official-text caveats.
+Keep editorial publisher sites as non-executing leads and avoid
+individual permission requests. Do not start live requests without
+separate operator authorization and bounded egress controls.
