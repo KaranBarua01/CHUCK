@@ -8,7 +8,7 @@ const FIELDS=['id','name','publisher','marketTags','regions','signals',
  'documentationUrl','termsUrl','access','reuse','sourceStatus','interpretation'];
 const DOC_HOSTS=new Set([
  'datahelpdesk.worldbank.org','data.worldbank.org',
- 'vpic.nhtsa.dot.gov','www.nhtsa.gov','www.bls.gov',
+ 'vpic.nhtsa.dot.gov','www.nhtsa.gov','www.bls.gov','www.census.gov',
 ]);
 const REUSE=new Set([
  'default_cc_by_review_dataset_exceptions',
@@ -72,7 +72,7 @@ function validateCatalog(catalog){
    !tags(item.marketTags,12)||!tags(item.regions,12)||
    !tags(item.signals,8)||item.signals.some(s=>!SIGNAL_TYPES.includes(s))||
    !url(item.documentationUrl)||!url(item.termsUrl)||
-   item.access!=='no_signup_public_api'||
+   !['no_signup_public_api','public_bulk_csv'].includes(item.access)||
    !REUSE.has(item.reuse)||item.sourceStatus!=='candidate_only')
    throw new TypeError('Invalid, unsupported or unreviewed open data candidate');
   seen.add(item.id);
@@ -94,7 +94,8 @@ export function planOpenDataSources({catalog,research,asOf}={}){
   documentationUrl:item.documentationUrl,termsUrl:item.termsUrl,
   interpretation:item.interpretation,
   publishedAccessRequirement:item.access,publishedReuseDescription:item.reuse,
-  proposedMethod:'documented_public_api',
+  proposedMethod:item.access==='public_bulk_csv'?
+   'operator_supplied_offline_csv':'documented_public_api',
   accessAndReuseFullyVerified:false,exactEndpointApproved:false,
   automaticCollectionEnabled:false,eligibleAutomatedEvidence:0,
   outreachPlanned:false,
@@ -145,7 +146,7 @@ export function renderOpenDataPlan(p){
  ];
  for(const l of p.lenses)out.push('- **'+esc(l.signal)+'**: '+esc(l.question));
  out.push('- **counter-evidence**: '+esc(p.counterEvidence),'',
-  '## Public API candidates (no signup required)','');
+  '## No-signup public API and downloadable CSV candidates','');
  if(!p.sources.length)out.push('No documented no-signup candidates match this market, region and signals.','');
  for(const s of p.sources){
   out.push('### '+esc(s.name),'',
