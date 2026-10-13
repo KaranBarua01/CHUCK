@@ -142,3 +142,7 @@ request, model and Cloudflare write counts remain zero.
 **Progress estimates unchanged:** Part 2 ~65%; overall Phase 2
 ~55%; Part 3 0%, pending independently validated genuine
 government data and separately authorized live collection.
+
+## Build 10I operator Windows test acceptance (2026-10-14)
+
+The operator confirmed a successful fast-forward to local `e9dbd53` and ran `node --test tests/cbp23-state-zip-offline.test.mjs`. **All 10 tests passed, zero failed, zero skipped**, duration about 1.08 seconds. The Windows environment could not create the symlink used in one negative test, so that test emitted a diagnostic; Linux CI independently checks symlink rejection. This **accepts source-only synthetic Windows test coverage**, not a genuine Census archive or its provenance. The **next safe manual step** is to download the 2023 `State File` (`cbp23st.zip`) from the official Census dataset page or Census download host and run the CLI in preview mode without `--output`. If it rejects the file, preserve the error and inspect the actual archive/layout; do not weaken the guards without separate reviewed evidence.
