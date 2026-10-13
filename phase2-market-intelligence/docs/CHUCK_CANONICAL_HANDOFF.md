@@ -7,8 +7,8 @@
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
 **Last accepted FEATURE source snapshot checked:**
-`679b8ded647e68defc11095f0b237293ffecb895` (Build 10C).
-**Feature snapshot CI:** [38398163002](https://github.com/KaranBarua01/CHUCK/actions/runs/38398163002)
+`7c014957ea3a008dd9edfdd668edcbbab1aba685` (Build 10D).
+**Feature snapshot CI:** [38422643399](https://github.com/KaranBarua01/CHUCK/actions/runs/38422643399)
 completed successfully: full source checks, local D1 integration and all three
 Worker dry-runs. Later documentation-only commits do not automatically
 imply a newly accepted feature build.
@@ -99,6 +99,18 @@ flags FALSE. No actual publisher machine endpoint, rights or robots rule
 was verified by this code. No Cloudflare changes or paid services were
 activated. See `docs/PART2_FRB_G17_SOURCE_VERIFICATION.md`.
 Completion estimates remain Part 2 65%, overall ~55%, Part 3 0%.
+
+**Build 10D operator acceptance:** The uploaded G.17 TXT and earlier CSV
+were compared locally by the operator on 2026-10-13: 3,912 exact
+series/month decimal matches, zero mismatches and original file hashes
+reconfirmed. CI verified source-only code. Publisher authenticity and
+access rights remain unresolved.
+
+**Build 10E in progress:** Official Board source-policy review and an
+UNSENT inquiry draft are recorded in
+`docs/PART2_FRB_G17_SOURCE_VERIFICATION.md`. No real publisher
+permission or trusted evidence release exists. Progress estimates
+remain Part 2 65%, overall Phase 2 ~55%, Part 3 0%.
 
 **Status unchanged by continuity documentation:** No new publisher
 requests, test D1 resources, production Worker changes, paid AI use
