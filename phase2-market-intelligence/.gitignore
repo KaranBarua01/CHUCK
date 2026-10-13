@@ -51,3 +51,9 @@ auto_sa.txt
 *.nhtsa-recalls.json
 !examples/synthetic.nhtsa-recalls.json
 *.nhtsa-recalls-normalized.json
+
+# Build 10H: downloaded government CSV extracts stay out of Git.
+*.cbp-state.csv
+!examples/synthetic.cbp-state.csv
+*.qcew-annual.csv
+!examples/synthetic.qcew-annual.csv
