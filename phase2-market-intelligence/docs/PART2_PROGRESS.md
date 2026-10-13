@@ -576,3 +576,31 @@ passed on accepted 10D source SHA
 No actual source approval, collection, D1 writes, deployments
 or model calls occurred. Part 2 remains 65%, whole Phase 2
 approximately 55% and Part 3 0%.
+
+
+## Build 10E — Official-source permission review (OPEN; 2026-10-13)
+
+A documentary review of official Board G.17 pages identified the
+historical TXT download route, released/updated monthly,
+four-decimal series layout and publication/revision schedule.
+The Board's DDP help describes a direct machine-download link for
+DDP packages, **not permission for automated fetches of the separate
+`auto_sa.txt` endpoint**. G.17's historical revisions and the
+planned retirement of the DDP custom package builder create
+additional verification requirements. A manual operator browser
+visit to `/robots.txt` reported "Page not found"; that is
+neither a permit nor a prohibition. Board security policy does not
+resolve all commercial/internal/AI-assisted reuse conditions.
+
+Build 10E has created a ready-to-submit inquiry for the
+official Economic Data -> G.17 contact form. The form requires
+sender contact/location details, so **no request was submitted**.
+The review is recorded in
+`docs/PART2_FRB_G17_SOURCE_VERIFICATION.md`.
+This assistant research is NOT a 10C operator-signed review and
+does not mark any of the eight 10C gates approved.
+
+**Status:** Research/dossier prepared; publisher clarification
+PENDING. Automated sources remain disabled. Part 2 engineering
+estimate remains 65%, overall Phase 2 ~55%, Part 3 0%.
+No external publisher automation, Cloudflare or AI activity.
