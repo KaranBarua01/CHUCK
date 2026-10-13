@@ -632,7 +632,9 @@ reused to activate source approval. See
 The new `research:ingest-frb-text` command parses a manually supplied `auto_sa.txt`
 (up to 64 KiB) into unverified exact-decimal G.17 observations. Optional
 `--csv-file FRB_G17.csv` compares against the independently supplied CSV.
-Missing CSV means **no cross-format comparison was performed**.
+The operator's 2026-10-13 Windows replay supplied both original files
+and proved all 3,912 exact-decimal values matched with zero mismatches.
+This is not publisher authentication or source approval.
 No crawler activation, source approval, D1 write, Worker deployment, or AI.
 
 From this folder run `node --test tests/frb-g17-offline-text.test.mjs`, then
