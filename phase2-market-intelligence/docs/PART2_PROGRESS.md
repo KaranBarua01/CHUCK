@@ -553,3 +553,8 @@ inference is performed by these changes. [GitHub Actions 38398163002](https://gi
 PASSED full tests, local D1 proof and all three Worker dry-runs. No real
 publisher source verification has yet been independently established.
 Part 2 remains **65%**, overall Phase 2 **~55%**, Part 3 **0%**.
+
+
+## Build 10D — Offline G.17 TXT
+
+Validated 3,912 operator-supplied decimal observations locally. No source approval or live collection.
