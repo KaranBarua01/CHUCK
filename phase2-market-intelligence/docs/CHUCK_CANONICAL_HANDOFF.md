@@ -7,8 +7,8 @@
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
 **Last accepted FEATURE source snapshot checked:**
-`3264e28b3eb009dac3634e78a56488eed88675e1` (Build 10H offline industrial statistical datasets).
-**Feature snapshot CI:** [38442868160](https://github.com/KaranBarua01/CHUCK/actions/runs/38442868160)
+`21fc914ec2945dc16b59ddaea87cb92fc37d57f8` (Build 10I offline CBP ZIP projection).
+**Feature snapshot CI:** [38454750567](https://github.com/KaranBarua01/CHUCK/actions/runs/38454750567)
 completed successfully: full source checks, local D1 integration and all three
 Worker dry-runs. Later documentation-only commits do not automatically
 imply a newly accepted feature build.
@@ -210,6 +210,39 @@ NOT authenticated publisher data. **Local Build 10H
 fixture acceptance is COMPLETE**, independent-source
 validation and access review are NOT.
 
+**Build 10I (SOURCE-ONLY ACCEPTED; WINDOWS PENDING):**
+The operator requested implementation in this SAME CHUCK
+Project conversation. A bounded, zero-network Census
+CBP 2023 STATE ZIP projector now accepts an operator-local
+ZIP containing one root `cbp23st.txt` or `cbp23st.csv`
+member. It checks local/central ZIP headers, stored/
+streamed DEFLATE, CRC32, 24 MiB archive and 256 MiB
+expanded limits, a 73-column complete official state
+layout, up to one million source rows, and source hashes.
+Six-digit NAICS/optional state filters select only
+all-legal-form `LFO=-` totals, project at most 1000
+rows / 256 KiB and validate them via the existing
+10H Census CBP parser. Source noise and suppression,
+2017 NAICS vintage and thousand-USD payroll are
+preserved. No silent 2017/2022 NAICS joining.
+Encrypted/ZIP64/multi-entry/traversal/symlink/corrupt
+archives fail closed; CSV exports are opt-in no-clobber.
+
+The ten focused synthetic ZIP, malformed archive and
+CLI tests plus the FULL source suite, isolated local D1
+checks and all three Worker dry-runs PASSED at
+[CI 38454750567](https://github.com/KaranBarua01/CHUCK/actions/runs/38454750567)
+on accepted source commit
+`21fc914ec2945dc16b59ddaea87cb92fc37d57f8`.
+Two earlier intermediate CI failures were diagnosed
+and corrected before final acceptance. No genuine
+government ZIP has been downloaded, processed or
+authenticated; all archives in CI are **synthetic**.
+No publisher outreach, download, Cloudflare/D1
+production operations, AI calls or new costs.
+See `docs/PART2_CBP23_STATE_ZIP_PROJECTION.md`.
+Part 2 remains 65%, total Phase 2 ~55%, Part 3 0%.
+
 **Status unchanged by continuity documentation:** No new publisher
 requests, test D1 resources, production Worker changes, paid AI use
 or real market-thesis publication are authorized by this handoff.
@@ -226,20 +259,21 @@ or real market-thesis publication are authorized by this handoff.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe activity:** Build 10H operator fixture
-tests and both Windows CSV CLI imports are COMPLETE.
-For Build 10I, review the official Census CBP 2023
-STATE record layout and locate a small, genuine,
-operator-supplied publisher extract. Compare exact
-column names, noise/confidentiality flags, NAICS
-vintage, units, publisher URL, reference year and
-release revision information to the strict local
-parser before claiming real-source compatibility.
-Do NOT instruct automated scraping, paid requests,
-live Collector fetches, production D1 changes or
-Cloudflare deployments; no publisher contact is needed.
-The existing 2022 NAICS industry hypotheses cannot
-be auto-joined to 2017 CBP statistics.
+**NEXT safe activity:** Build 10I source-only implementation
+and Linux CI are COMPLETE. The operator should pull
+`phase2/market-intelligence-collection` and run
+`node --test tests/cbp23-state-zip-offline.test.mjs`
+on Windows; this uses only synthetic ZIPs created
+in-memory. When that passes, the operator may
+manually obtain the published Census `cbp23st.zip`
+with a browser and run a READ-ONLY local
+`research:project-cbp23` preview to compare
+genuine headers, filtered state/NAICS rows, noise
+flags and file hashes with the official documentation.
+Any mismatch must fail closed and be reviewed.
+No new publisher GET code, source approval,
+Cloudflare/D1 writes, LLM calls, paid access,
+production deploy or magazine scraping.
 
 ## E. Milestone-based conversation protocol (user-approved)
 
