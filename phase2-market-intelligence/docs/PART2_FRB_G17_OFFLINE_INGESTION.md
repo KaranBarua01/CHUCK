@@ -143,3 +143,30 @@ Source authenticity, publisher rights/robots, automated endpoint
 authorization and independent corroboration remain unverified.
 Nothing has been deployed or made public. Source collection budget=0;
 Part 2 estimate still 65%, overall Phase 2 ~55%, Part 3 0%.
+
+
+### Build 10D — Operator Windows data comparison ACCEPTED (2026-10-13)
+
+After the source-code/CI acceptance, the operator executed the real
+local-file command twice in PowerShell, from the existing CHUCK clone:
+
+- `npm.cmd run research:ingest-frb-text -- --file auto_sa.txt`:
+  six series, 716 months, 3,912 readings; exit without error.
+- `npm.cmd run research:ingest-frb-text -- --file auto_sa.txt --csv-file FRB_G17.csv`:
+  **EXACT DATA MATCH; 0 differing series/month entries** across all
+  3,912 observations. No export or write was requested.
+- The TXT and CSV hashes matched previously independently recorded
+  *local-file* identities: TXT
+  `6abf084a95d32d38407262ebc4d19548540fc00badd376010a89821f395a48c9`;
+  CSV
+  `2c4e10c9b870234b95b9d3a3880fd6a6bfcb72ee851930c114687cecfa976101`.
+- Operator UTC capture times: 2026-10-13T15:38:40Z
+  (TXT-only), 2026-10-13T15:38:43Z (TXT + CSV).
+
+This operator-reported execution resolves the previously pending **real
+local TXT-vs-CSV record comparison**. The seven new focused Windows
+regression tests were not shown in this operator output; separate
+GitHub CI had already passed. Matching files are not proof of
+independently authenticated publisher bytes or a verified reuse grant.
+The source verification worksheet remains pending, and automatic
+publisher access / D1 / models / production are disabled.
