@@ -825,3 +825,7 @@ production D1 writes, LLM calls or source approvals.
 Actual archive byte-for-byte layout compatibility remains
 unverified until the operator supplies an authentic bounded
 archive. Part 2 65%, Phase 2 ~55%, Part 3 0%.
+
+### Build 10I — Windows 10/10 acceptance (2026-10-14)
+
+Operator-provided Windows terminal transcript confirms development fast-forward to `e9dbd53`, followed by **10/10 focused source tests PASS, 0 failures, 0 skips** in 1,077.2938 ms. Full-header CBP state 73-field validation; DEFLATE/stored/descriptors and CRC; state/NAICS filtering and existing 10H payroll suppression; rejecting unsafe/oversized/corrupt ZIPs, paths and rows; no-overwrite CSV output; and no-network/D1/AI calls all passed with fictional test inputs. Windows symlink creation was blocked (diagnostic only); the corresponding Linux CI path remains covered. Operator local synthetic acceptance is complete. Genuine Census archive validation remains blocked on independently obtained publisher bytes, layout and release checks; no production, paid resources, or source activation.
