@@ -688,3 +688,33 @@ No real NHTSA API response was retrieved or validated; live provider
 access, individual-use terms, permission gates, and production
 capabilities remain blocked. Source-only scope accepted with
 Part 2 65%, overall Phase 2 ~55% and Part 3 0%.
+
+
+## Build 10G — 100-source manufacturing industry observer watchlist (operator submission)
+
+100 sites from an operator-pasted list were registered as
+non-executing research leads in six groups: general manufacturing
+(20), metallurgy/foundry (20), CNC (20), fluid/heavy equipment
+(15), economic development/infrastructure (15), and
+supply-chain/procurement (10). asminternational.org has two
+independently named candidate paths; total distinct hosts: 99.
+No active RSS, scraper or API integration was introduced.
+
+Published policy sample: four entries are covered by
+automated scraping restrictions (Industry Dive's Manufacturing,
+Construction and Supply Chain brands and Thomasnet), two
+are premium/subscription cases (Fastmarkets and ENR),
+one is a public Federal Register API documentation candidate.
+The 93 remaining sites are not yet audited for current terms,
+feed availability or automation; none may be auto-collected.
+The list contains descriptive editorial claims, which are
+not primary evidence of market growth. No full text ingestion.
+
+New read-only CLI and source validator passed
+[CI 38436914177](https://github.com/KaranBarua01/CHUCK/actions/runs/38436914177)
+at source SHA `f7ada02c6563412d1038e248faab7e4d7ed15f0d`
+after correction of an assertion checking a missing report
+status line. Full source suite, isolated local D1 and three
+Worker dry-runs PASSED. No fees, deployed code, production
+D1 writes, LLM calls, source approval or publisher outreach.
+Part 2 65%, Phase 2 ~55%, Part 3 0%.
