@@ -7,10 +7,11 @@
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
 **Last accepted FEATURE source snapshot checked:**
-`8cba693d2755c57a25270cee5589c53877bc14f8` (Build 10B).
-**Feature snapshot CI:** [38386391628](https://github.com/KaranBarua01/CHUCK/actions/runs/38386391628)
-completed successfully. Later documentation-only commits do not
-automatically imply a newly accepted feature build.
+`679b8ded647e68defc11095f0b237293ffecb895` (Build 10C).
+**Feature snapshot CI:** [38398163002](https://github.com/KaranBarua01/CHUCK/actions/runs/38398163002)
+completed successfully: full source checks, local D1 integration and all three
+Worker dry-runs. Later documentation-only commits do not automatically
+imply a newly accepted feature build.
 
 ## A. Sources of truth (priority order)
 
@@ -78,7 +79,7 @@ are review-only: US Census retail data, Federal Reserve motor vehicle
 assembly, NHTSA vehicle safety and US federal EV-charging references.
 No source candidate is auto-approved.
 
-**10B: Last fully accepted feature checkpoint at start of Build 10C.** An operator-provided
+**10B: Previous accepted feature.** An operator-provided
 Federal Reserve G.17 CSV (35,071 bytes) was parsed LOCALLY by a
 strict no-network adapter, yielding six series, 716 monthly periods
 through 2026-08, and 3,912 populated decimal readings. The source
@@ -88,14 +89,16 @@ itself remains Git-ignored; only code and documented findings are in
 the repository. See
 `docs/PART2_FRB_G17_OFFLINE_INGESTION.md`.
 
-**Build 10C (source-only implementation, CI pending):** A restricted
-operator-entered G.17 source-verification worksheet and offline gate
-has been added. It rejects forged approvals, requires manual supporting
-references for reported checkpoints, and leaves all true source-approval
-and publication flags FALSE. No publisher machine endpoint has been
-verified, no collection permission granted, no paid services activated.
-See `docs/PART2_FRB_G17_SOURCE_VERIFICATION.md`. Completion estimates
-remain unchanged pending evidence and acceptance.
+**Build 10C (source-only ACCEPTED):** An offline, source-specific,
+operator-entered G.17 source-verification worksheet and release-blocker
+gate passed [CI 38398163002](https://github.com/KaranBarua01/CHUCK/actions/runs/38398163002).
+It rejects forged approvals and unsafe reference URLs, requires bounded
+manual supporting references for reported checks, links optional local
+G.17 CSV hashes, and leaves true source approval / publication / network
+flags FALSE. No actual publisher machine endpoint, rights or robots rule
+was verified by this code. No Cloudflare changes or paid services were
+activated. See `docs/PART2_FRB_G17_SOURCE_VERIFICATION.md`.
+Completion estimates remain Part 2 65%, overall ~55%, Part 3 0%.
 
 **Status unchanged by continuity documentation:** No new publisher
 requests, test D1 resources, production Worker changes, paid AI use
@@ -113,8 +116,7 @@ or real market-thesis publication are authorized by this handoff.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe activity:** Validate the Build 10C offline source-only CI,
-then ask the operator to review the specific G.17 publisher endpoint,
+**NEXT safe activity:** Ask the operator to review the specific G.17 publisher endpoint,
 release timestamp, current terms/reuse rules, robots instructions and
 revision documentation. Operator notes alone never mark the source
 approved: independently verify any claim and use the separate trusted

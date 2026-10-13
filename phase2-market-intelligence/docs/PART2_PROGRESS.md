@@ -1,14 +1,16 @@
 # Chuck Phase 2 — Development Completion Tracker
 
-**Updated 2026-10-12. Engineering estimates only.**
-**Latest validated source code:** Build 06B.3D commit
-1a0951ceb793c1e17dfa6fbd546c00bcfbaf1d85,
-[GitHub Actions run 38277910597](https://github.com/KaranBarua01/CHUCK/actions/runs/38277910597): successful tests, local
-D1 migration smoke checks, local Worker quota proof and three Worker
-dry-runs. **Operator-verified remote D1 concurrency PASSED** on
-2026-10-12 using Wrangler 4.149.0 and a separately isolated,
-pre-migrated Cloudflare D1. Remote test DB cleanup is VERIFIED COMPLETE.
-No production Worker deployment or real publisher access occurred.
+**Updated 2026-10-13. Engineering estimates only.**
+**Latest accepted feature:** Build 10C at
+`679b8ded647e68defc11095f0b237293ffecb895`,
+[GitHub CI 38398163002](https://github.com/KaranBarua01/CHUCK/actions/runs/38398163002):
+source tests, isolated local D1 checks and three Worker dry-runs PASSED.
+Build 10C is local G.17 source-review instrumentation ONLY: no human
+publisher rights/robots verification, no live download/ingestion approval.
+Previously **operator-verified remote D1 concurrency PASSED** during
+Build 06B.3D using isolated Cloudflare D1; test DB cleanup is VERIFIED
+COMPLETE. No production Worker deployment or real publisher automation
+occurred.
 
 ## Percentage tracker
 
@@ -536,7 +538,7 @@ remain disabled. Part 2 stays at **65%**, pending a separately approved
 real collection release. No additional API/Cloudflare charges occurred.
 
 
-### Build 10C — Offline Federal Reserve G.17 source-verification gates (validation pending)
+### Build 10C — Offline Federal Reserve G.17 source-verification gates (CI PASS, source-only accepted)
 
 A local, source-specific, fail-closed manual review workflow is prepared
 on the isolated development branch. The operator can create a bounded
@@ -547,5 +549,7 @@ packet cannot approve any source or enable network collection.
 Optional local G.17 CSV parsing links the already-validated structural
 metadata and SHA-256 only, without authenticating the publisher bytes.
 No remote publisher request, live D1 write, Worker deployment or model
-inference is performed by these changes. Source-only CI acceptance is
-pending; Part 2 remains **65%**, overall Phase 2 **~55%**, Part 3 **0%**.
+inference is performed by these changes. [GitHub Actions 38398163002](https://github.com/KaranBarua01/CHUCK/actions/runs/38398163002)
+PASSED full tests, local D1 proof and all three Worker dry-runs. No real
+publisher source verification has yet been independently established.
+Part 2 remains **65%**, overall Phase 2 **~55%**, Part 3 **0%**.

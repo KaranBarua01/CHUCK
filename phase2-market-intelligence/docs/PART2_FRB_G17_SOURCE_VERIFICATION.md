@@ -3,7 +3,7 @@
 **Current scope:** Local operator review worksheet and a fail-closed
 verification report. No official endpoint approved, no source registered
 for crawling, no HTTP request initiated, no Cloudflare/D1 write, no
-model call and no additional charges. CI must pass before acceptance.
+model call and no additional charges. CI accepted on 2026-10-13: [GitHub Actions run 38398163002](https://github.com/KaranBarua01/CHUCK/actions/runs/38398163002) passed source and local D1 tests and three Worker dry-runs. No network source rights or real publisher permission has been independently established.
 
 ## Why 10C exists
 

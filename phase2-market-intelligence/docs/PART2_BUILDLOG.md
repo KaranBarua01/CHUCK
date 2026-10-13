@@ -593,3 +593,19 @@ Do not activate real crawling, production D1 writes or
 LLM spending without a separate go-live review. Progress
 estimate remains **Part 2 65% / overall Phase 2 ~55%** because
 cleanup completes the accepted test, not the collection pipeline.
+
+
+## Build 10C — Offline Federal Reserve G.17 source-verification gates (2026-10-13)
+
+Accepted SOURCE ONLY at commit `679b8ded647e68defc11095f0b237293ffecb895`
+([GitHub CI 38398163002](https://github.com/KaranBarua01/CHUCK/actions/runs/38398163002)).
+Full source tests, local D1 checks and API/Collector/Analyst dry-runs PASSED.
+A new local `research:verify-frb-source` CLI creates an eight-check
+manual G.17 publisher verification worksheet and offline blocked packet.
+Reported manual findings require references and dates, but even all eight
+reported checks grant ZERO source approvals, request budget, verified
+claims, D1 writes, publisher access, production deployments or paid AI.
+An optional operator-provided local CSV hash may be linked without claiming
+publisher authentication. No G.17 official machine endpoint, robots
+allowance or rights grant has been independently confirmed. Completion
+estimates unchanged: Part 2 65%, Phase 2 ~55%, Part 3 0%.
