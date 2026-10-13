@@ -162,7 +162,7 @@ exactly 100 leads, 99 hostnames, six sectors and 10 disabled
 examples. This matches GitHub CI and closes local Build 10G
 verification. These are discovery leads, not live verified data.
 
-**Build 10H (SOURCE-ONLY ACCEPTED; LOCAL WINDOWS PENDING):**
+**Build 10H (SOURCE-ONLY ACCEPTED; WINDOWS FOCUSED TESTS PASSED):**
 The operator selected no-contact official statistics from the
 trend-to-target source proposal. Code-only implementation adds
 Census NAICS 2022 five-sector/nine-code hypothesis mapping;
@@ -192,6 +192,14 @@ or paid models. See
 `docs/PART2_OFFICIAL_INDUSTRIAL_STATISTICS.md`.
 Part 2 remains 65%, whole Phase 2 ~55%, Part 3 0%.
 
+**Operator Windows check (2026-10-13):** Local `466bee5` after a
+fast-forward pull passed **9 of 10 focused Node tests, 0 failed,
+1 expected Windows symlink-privilege skip**. The corresponding
+symlink guard ran in successful Linux CI. This completes the
+local code-test check, but **does not complete the standalone
+CBP/QCEW fictional CSV CLI demonstration** and does not
+validate genuine government data.
+
 **Status unchanged by continuity documentation:** No new publisher
 requests, test D1 resources, production Worker changes, paid AI use
 or real market-thesis publication are authorized by this handoff.
@@ -208,17 +216,18 @@ or real market-thesis publication are authorized by this handoff.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe activity:** Ask the operator to pull the
-isolated development branch and run Build 10H's nine focused
-offline tests, NAICS crosswalk-denial preview and the two
-explicitly fictional CBP/QCEW CSV fixture commands. Confirm
-that suppression, units, reference vintages and zero-network
-flags are all present in the Windows output. Afterwards,
-evaluate a manually obtained, bounded official CSV sample
-with correct layout and reuse notices before seeking separate
-approval for any live API/bulk download, streaming ingestion
-or Cloudflare integration. NO publisher outreach, paid sources,
-media scraping, data harvesting or production deployment.
+**NEXT safe activity:** The operator's Build 10H
+Windows focused tests have PASSED (9/10, one expected
+Windows symlink skip, zero failures). Now run only the
+OFFLINE fictional CBP 2023 state CSV import CLI,
+inspect noise flags, state/NAICS results and payroll
+units, then run the separate fictional QCEW CLI next.
+Both commands operate on bundled local fixtures and must
+issue zero publisher/API/Cloudflare/LLM requests.
+Do not infer real industrial market trends from test data.
+Later real-publisher file-format review and data provenance
+need a separate scoped decision. No individual outreach,
+news scraping, paid services or production deployment.
 
 ## E. Milestone-based conversation protocol (user-approved)
 
