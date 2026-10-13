@@ -7,8 +7,8 @@
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
 **Last accepted FEATURE source snapshot checked:**
-`5acf32e2e00146bf0c759afe69d38c8b071bfa66` (Build 10F offline NHTSA recall adapter).
-**Feature snapshot CI:** [38435169465](https://github.com/KaranBarua01/CHUCK/actions/runs/38435169465)
+`f7ada02c6563412d1038e248faab7e4d7ed15f0d` (Build 10G manufacturing observer watchlist).
+**Feature snapshot CI:** [38436914177](https://github.com/KaranBarua01/CHUCK/actions/runs/38436914177)
 completed successfully: full source checks, local D1 integration and all three
 Worker dry-runs. Later documentation-only commits do not automatically
 imply a newly accepted feature build.
@@ -138,6 +138,23 @@ no calls to publisher/Cloudflare/AI, no production effects.
 See `docs/PART2_NHTSA_OFFLINE_RECALLS_ADAPTER.md`.
 Estimates remain Part 2 65%, whole Phase 2 ~55%, Part 3 0%.
 
+**Build 10G (SOURCE-ONLY ACCEPTED):** Added 100
+operator-provided manufacturing, casting, CNC, heavy-equipment,
+regional investment and supply-chain websites to a *disabled*
+human-discovery watchlist with 99 unique hostnames. No article
+was retrieved or verified; no RSS/API endpoint, usage licence
+or full-text collection was approved. Known examples: the
+three Industry Dive brands and Thomasnet have published robot
+scraping restrictions; Fastmarkets and ENR have subscription/
+licence limitations; Federal Register documents a no-key API.
+The other 93 source entries were not individually reviewed.
+The read-only CLI and six new synthetic/source-inventory tests
+passed [CI 38436914177](https://github.com/KaranBarua01/CHUCK/actions/runs/38436914177),
+along with local D1 checks and Worker dry-runs. See
+`config/manufacturing-observers.v1.json` and
+`docs/PART2_MANUFACTURING_OBSERVER_WATCHLIST.md`.
+Part 2 remains 65%, total Phase 2 ~55%, Part 3 0%.
+
 **Status unchanged by continuity documentation:** No new publisher
 requests, test D1 resources, production Worker changes, paid AI use
 or real market-thesis publication are authorized by this handoff.
@@ -154,16 +171,16 @@ or real market-thesis publication are authorized by this handoff.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe activity:** Have the operator run the focused
-Build 10F tests and the bundled fictional NHTSA recall CLI
-entirely OFFLINE on Windows. Check that the output is
-non-executable, preserves two synthetic entries and refuses
-any source or production approval. Then review NHTSA's
-published API-specific access/reuse policy. A live request is
-outside Build 10F and requires separate explicit approval and
-cost/response/egress controls. No individual outreach.
-If terms are incompatible or unclear, choose another published
-open-data source instead of seeking special permission.
+**NEXT safe activity:** Ask the operator to pull the
+development branch and run `research:industry-watchlist`
+OFFLINE on Windows. Confirm 100 cataloged candidates, 99
+unique hostnames, no publication or automatic collection.
+Then pick a SMALL published-access subset (for example
+Federal Register's documented official API) to verify
+licensing, quotas, attribution, schema and a bounded single
+source test in a separate explicitly authorized milestone.
+Do not contact publishers, scrape trade magazines or add
+the full 100-site watchlist to the live Collector.
 
 ## E. Milestone-based conversation protocol (user-approved)
 
