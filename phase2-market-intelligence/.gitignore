@@ -57,3 +57,7 @@ auto_sa.txt
 !examples/synthetic.cbp-state.csv
 *.qcew-annual.csv
 !examples/synthetic.qcew-annual.csv
+
+# Build 10I: manually downloaded CBP state ZIPs are local only.
+cbp23st.zip
+*.cbp23st.zip
