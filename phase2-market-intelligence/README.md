@@ -640,3 +640,16 @@ No crawler activation, source approval, D1 write, Worker deployment, or AI.
 From this folder run `node --test tests/frb-g17-offline-text.test.mjs`, then
 `npm.cmd run research:ingest-frb-text -- --file auto_sa.txt`. The local TXT
 file and optional `*.g17-text-normalized.json` are Git-ignored.
+
+## Build 10E — G.17 access review (documentation only, still blocked)
+
+Official Board documentation has been reviewed for the G.17 historical TXT,
+DDP automated-download instructions, monthly release/revision schedule,
+security policy and Federal Reserve/FRED usage distinctions. The Board's
+official Economic Data -> G.17 contact form is the recommended inquiry
+route. No inquiry has been submitted because sender details are required,
+and no email connection is present. The draft questions, source references
+and eight-gate summary are in
+[docs/PART2_FRB_G17_SOURCE_VERIFICATION.md](docs/PART2_FRB_G17_SOURCE_VERIFICATION.md).
+No automated access, publisher approval, Cloudflare or AI changes. 10E
+is a pending permission-review milestone, not an accepted live release.
