@@ -5,8 +5,8 @@
 **Build 10D checkpoint (2026-10-13):** Accepted source commit
 `7c014957ea3a008dd9edfdd668edcbbab1aba685` passed
 [GitHub Actions 38422643399](https://github.com/KaranBarua01/CHUCK/actions/runs/38422643399).
-The latest canonical handoff document still records Build 10C; reconcile it
-against live branch HEAD and `docs/PART2_PROGRESS.md`. All G.17 publisher
+The canonical handoff now records Build 10D's accepted local evidence and
+Build 10E's OPEN publisher-permissions review. All G.17 publisher
 approval and production capabilities remain disabled.
 
 
