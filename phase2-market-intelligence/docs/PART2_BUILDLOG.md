@@ -613,4 +613,4 @@ estimates unchanged: Part 2 65%, Phase 2 ~55%, Part 3 0%.
 
 ## Build 10D — Offline G.17 historical text
 
-Local operator TXT parsed: 47,538 bytes, 716 periods and 3,912 observations. Seven synthetic tests passed. GitHub CI 38422643399 succeeded. Original CSV still needed for an independent record-by-record comparison. All source and production approvals remain blocked.
+Local operator TXT parsed: 47,538 bytes, 716 periods and 3,912 observations. Seven synthetic tests passed. GitHub CI 38422643399 succeeded. The subsequent operator Windows run supplied both original files and proved an exact 3,912/3,912 local decimal match with zero mismatches. CSV/TXT file hashes match the previously recorded 10B/10D hashes. This does not authenticate publisher bytes or authorize live collection. All source and production approvals remain blocked.
