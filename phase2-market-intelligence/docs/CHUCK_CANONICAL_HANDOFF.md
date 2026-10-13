@@ -7,8 +7,8 @@
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
 **Last accepted FEATURE source snapshot checked:**
-`f7ada02c6563412d1038e248faab7e4d7ed15f0d` (Build 10G manufacturing observer watchlist).
-**Feature snapshot CI:** [38436914177](https://github.com/KaranBarua01/CHUCK/actions/runs/38436914177)
+`3264e28b3eb009dac3634e78a56488eed88675e1` (Build 10H offline industrial statistical datasets).
+**Feature snapshot CI:** [38442868160](https://github.com/KaranBarua01/CHUCK/actions/runs/38442868160)
 completed successfully: full source checks, local D1 integration and all three
 Worker dry-runs. Later documentation-only commits do not automatically
 imply a newly accepted feature build.
@@ -162,6 +162,36 @@ exactly 100 leads, 99 hostnames, six sectors and 10 disabled
 examples. This matches GitHub CI and closes local Build 10G
 verification. These are discovery leads, not live verified data.
 
+**Build 10H (SOURCE-ONLY ACCEPTED; LOCAL WINDOWS PENDING):**
+The operator selected no-contact official statistics from the
+trend-to-target source proposal. Code-only implementation adds
+Census NAICS 2022 five-sector/nine-code hypothesis mapping;
+a bounded, offline 2023 Census CBP state CSV reader
+(2017 NAICS, noise/confidentiality flags, mid-March headcount,
+payroll in thousands of USD); and a separate offline BLS
+QCEW annual NAICS CSV reader (private ownership, annual
+average employment, wages in USD, disclosure suppression).
+The older 100-site trade-magazine watchlist remains disabled.
+AIES 2024 and 2022 Census robotics are METADATA ONLY,
+not executable CSV/XLSX parsers, and experimental robotics
+uses coarser two/three-digit NAICS estimates.
+
+Nine fixture/security tests and discovery-catalog tests passed
+full source CI
+[38442868160](https://github.com/KaranBarua01/CHUCK/actions/runs/38442868160)
+at accepted source SHA
+`3264e28b3eb009dac3634e78a56488eed88675e1`,
+including local D1 and all three Worker dry-runs. **No real
+publisher file was fetched or compared** and no source was
+approved. Local import is limited to manually supplied
+256-KiB / 1000-row CSV extracts, not full bulk archives.
+The 2017-to-2022 NAICS crosswalk remains blocked and is not
+validated by shared digits. All data fixtures are FICTIONAL.
+No requests, fees, Worker release, production D1 changes
+or paid models. See
+`docs/PART2_OFFICIAL_INDUSTRIAL_STATISTICS.md`.
+Part 2 remains 65%, whole Phase 2 ~55%, Part 3 0%.
+
 **Status unchanged by continuity documentation:** No new publisher
 requests, test D1 resources, production Worker changes, paid AI use
 or real market-thesis publication are authorized by this handoff.
@@ -178,17 +208,17 @@ or real market-thesis publication are authorized by this handoff.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe activity:** Build 10G local verification is
-now complete. Begin Build 10H as a no-contact, source-documentation
-review of a SMALL set of official public APIs, starting with the
-Federal Register policy feed, to establish exact endpoint, published
-reuse terms, quotas, schema and citation-to-official-text rules.
-This is research/documentation only; do not activate a publisher
-GET, collector schedule, paid model, D1 writes or deployment
-without a separate scoped operator authorization and bounded cost
-/egress controls. Keep all 100 magazine/association sources
-as unapproved lead-only entries; never treat RSS as a full-text
-reuse license.
+**NEXT safe activity:** Ask the operator to pull the
+isolated development branch and run Build 10H's nine focused
+offline tests, NAICS crosswalk-denial preview and the two
+explicitly fictional CBP/QCEW CSV fixture commands. Confirm
+that suppression, units, reference vintages and zero-network
+flags are all present in the Windows output. Afterwards,
+evaluate a manually obtained, bounded official CSV sample
+with correct layout and reuse notices before seeking separate
+approval for any live API/bulk download, streaming ingestion
+or Cloudflare integration. NO publisher outreach, paid sources,
+media scraping, data harvesting or production deployment.
 
 ## E. Milestone-based conversation protocol (user-approved)
 
