@@ -507,3 +507,26 @@ The existing Bing two-request-per-UTC-day ledger, 64 KiB feed cap,
 no publisher fetch and strict date exclusion remain unchanged.
 No provider support for query Boolean operators is guaranteed.
 See docs/PART2_BING_SEARCH_LENSES.md.
+
+
+## Build 09B — Compare two saved Bing RSS snapshots offline
+
+After one broad and one technology-focused Automotive/USA Bing News RSS
+capture on 2026-10-13, source dates remained sparse. Compare the saved
+local feeds without making a new request:
+
+    npm run research:compare-bing -- \
+      --market "Automotive" --region "USA" \
+      --question "Where are emerging automotive growth opportunities?" \
+      --signals demand,technology,risk --lookback-days 30 \
+      --baseline-feed-file automotive-oct13.bing-feed.xml \
+      --baseline-as-of "2026-10-13T08:44:08Z" \
+      --focused-feed-file automotive-tech-oct13.bing-feed.xml \
+      --focused-as-of "2026-10-13T09:55:43Z" \
+      --focused-lens technology
+
+Read-only. No provider HTTP, publisher fetch, quota reservation, output
+files, Worker deployment, D1 write or AI call. Labels and capture times
+are operator-declared, NOT attested by the raw RSS bytes. Comparison
+does not prove Bing operator behavior or the relevance of any source.
+See docs/PART2_BING_FEED_QUALITY_COMPARISON.md.

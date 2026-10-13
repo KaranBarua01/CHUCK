@@ -466,3 +466,25 @@ Bing's Boolean operator behavior and better result relevance
 are not asserted or verified. Nothing new has been fetched,
 no Cloudflare Workers or D1 have been changed, and automated
 intelligence synthesis remains disabled.
+
+
+### Build 09B — Local Bing snapshot quality comparison
+
+The operator's second October 13 Bing RSS search, using the technology
+lens, returned 2 feed entries and both had dates older than the
+30-day lookback. An offline replay reproduced 2 old, 0 retained,
+0 requests and 0 quota changes. Across October 13, the broad sample
+was 9 items / 1 retained listing-shaped candidate and the focused
+sample was 2 items / 0 retained. The daily Bing ledger was 2/2.
+
+Build 09B adds a deterministic, READ-ONLY comparison command that
+replays both locally saved feeds with their original UTC capture times,
+reports provider-date bands, candidate/linking quality hints, and
+explicit limits on inference about general search performance. Its
+publisher-first follow-up recommendations are planning suggestions,
+not source approvals or new active collection endpoints.
+
+No new live requests, fees, Cloudflare writes, model inference or
+publisher access were introduced. Source-only CI uses synthetic
+fixtures because real saved RSS snapshots are local to the operator.
+Existing readiness estimates and disabled deployment gates are unchanged.
