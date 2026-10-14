@@ -260,7 +260,7 @@ publisher byte format and release revisions remain
 unverified; no production enablement follows.
 
 **Build 10I genuine-file compatibility fix (2026-10-14,
-SOURCE-ONLY ACCEPTED; GENUINE RERUN PENDING):** The
+SOURCE-ONLY ACCEPTED; LATER REAL-FORMAT RERUN PASSED):** The
 operator manually downloaded `cbp23st.zip` and ran
 the local read-only projector. An initial npm argument
 path stripped the `09` FIPS leading zero; using
@@ -284,12 +284,49 @@ isolated local D1, safety and three Worker dry-run
 checks PASSED [CI 38565415204](https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204)
 for source SHA
 `790d338806df9cb62e207a040003941112612d45`.
-The genuine archive has **NOT YET been successfully
-processed after this fix**; publication version,
-file origin and evidence provenance still need review.
+At the time this source fix was accepted, the genuine
+archive had **not yet been successfully processed**.
+A subsequent operator run completed successfully (recorded below).
+Publication version, publisher byte authenticity and release
+revision/errata still need independent verification.
 No live GET, paid services, D1 write, Worker deployment
 or new source approval. Part 2 65%, Phase 2 ~55%,
 Part 3 0%.
+
+**Build 10I actual-file LOCAL FORMAT acceptance (2026-10-14):**
+After the `113///` fix, operator fast-forward pulled
+`e9dbd53` to `a44e318` and reran the read-only
+ZIP projector with explicit quoted NAICS codes
+`336412,333242` and state FIPS `09,39`.
+The full local `cbp23st.zip` succeeded:
+ZIP SHA-256
+`9fc306ecc4f9633092e2432c2db2acdf53798da0480e6f6beeb953d583b41ede`;
+member `cbp23st.txt` with 92,967,992 expanded bytes,
+SHA-256
+`41a4c6161fb9cc5c59a74fea80667ef5f6203ce9136ba4cc2696e7098095ab0c`;
+CRC32 PASS, complete 73-column expected header PASS;
+348,204 source rows scanned, 3 all-LFO six-digit
+matching records, projected CSV SHA-256
+`4dbdd1aa614563a2c9ac7beed64a3020521459b93d5f864d7f2e94573cf54d41`.
+The normalized 2023 / 2017 NAICS records were:
+CT 09/333242: 4 establishments, 1,735 employees,
+annual payroll 208034 **thousand USD**;
+CT 09/336412: 35 establishments, 18,814 employees,
+annual payroll 2334361 **thousand USD**;
+OH 39/336412: 50 establishments, 10,513 employees,
+annual payroll 991709 **thousand USD**.
+No selected record for OH/333242 must not be
+mistaken for zero. Source estimates remain subject
+to Census methodology and noise flags.
+The run printed `Source and release authenticated: NO`,
+`Collection/production enabled: NO`, and `No output
+saved`; no source bytes were committed or sent to D1.
+**Build 10I end-to-end real-Census-format local import
+is OPERATOR-ACCEPTED**, not publisher hash-authenticated,
+not a 2026 market-growth statement, not active
+automated collection. Accepted source CI remains
+[38565415204](https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204).
+Part 2 65%, Phase 2 ~55%, Part 3 0%.
 
 **Status unchanged by continuity documentation:** No new publisher
 requests, test D1 resources, production Worker changes, paid AI use
@@ -307,23 +344,25 @@ or real market-thesis publication are authorized by this handoff.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe activity:** The operator already has
-`cbp23st.zip` locally and has reported the first
-genuine parser mismatch `01 / 113/// / -`. The
-safe grammar fix and 12 focused synthetic tests
-are accepted in GitHub CI. Next, operator performs
-a `git pull --ff-only origin phase2/market-intelligence-collection`
-and reruns the direct Node READ-ONLY ZIP projector:
-`node .\\scripts\\project-cbp23-state-zip.mjs
---zip-file "cbp23st.zip" --codes "336412,333242"
---states "09,39"` (join as one PowerShell command).
-Do not use npm for the state list because the
-prior npm forwarding lost the leading zero.
-Report complete output or exact next failure.
-Successful CRC and layout would confirm only
-local consistency until origin/revisions corroborated.
-No production D1/Worker/AI, new automated publisher
-GET, permissions outreach, paid services or crawling.
+**NEXT safe activity:** Build 10I passed all
+source-only CI checks, operator synthetic tests,
+and the first complete local Census-format ZIP
+integration (CRC/header/348,204 rows/3 projections).
+Do NOT ask the operator to repeat the same import.
+Next, document and independently corroborate the
+published Census 2023 state archive's authoritative
+source URL, publisher release/revision metadata and
+any published checksum; compare to the local ZIP
+SHA-256 only where authentic official evidence exists.
+Check 2017 NAICS definitions, CBP confidentiality
+noise flags and historic-data limitations. The
+projected three rows are historical **establishment**
+aggregates, not company leads or CapEx evidence;
+CT/Ohio cross-sectional counts alone cannot prove
+growth. CHUCK's source/collection permissions,
+production D1, Workers and LLM remain OFF.
+No publisher outreach or new automated network
+collection without separately scoped operator approval.
 
 ## E. Milestone-based conversation protocol (user-approved)
 
