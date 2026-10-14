@@ -950,7 +950,7 @@ The next safe action from the machine handoff is now documented at `docs/PART2_C
 
 **Milestone is OPEN**; this step is a public-document review, not a newly accepted code feature. No ZIP data download, automated publisher request, existing test rerun, production D1 write, paid LLM/API, deployment, new Cloudflare resource, company lead harvesting or spending was performed by CHUCK. Build 10I feature acceptance and CI are unchanged. Next one safe step: offline 10J.2 provenance evidence packet with hard false release gates and a clear path for independently verifiable official byte identity *if obtainable without unapproved fetching*. Part 2 ~65%, overall ~55%, Part 3 0%.
 
-## BUILD_10J.2 — Offline Census CBP provenance packet (2026-10-14; CI pending)
+## BUILD_10J.2 — Offline Census CBP provenance packet (2026-10-14; SOURCE-ONLY CI ACCEPTED)
 
 Implemented a pure, zero-network provenance review builder with seven strictly
 manual checkpoints, a read-only CLI, optional ignored/no-overwrite JSON drafts
@@ -966,7 +966,7 @@ Files: `shared/cbp23SourceProvenance.js`, `scripts/review-cbp23-provenance.mjs`,
 `docs/PART2_CBP23_PROVENANCE_PACKET_10J2.md`, package scripts and Git ignore.
 No publisher ZIP fetch or reread, paid API/LLM, new Cloudflare resources,
 production D1 writes, deployments, rights approvals or market reports.
-CI acceptance must be recorded after the commit run completes.
+**Accepted feature SHA:** `2cadfbd15b55ac0c89a0f0827cd5f1569b825306`. **GitHub Actions CI PASSED** [38574457296](https://github.com/KaranBarua01/CHUCK/actions/runs/38574457296): new focused tests alongside all source checks, frozen-branch protection checks, local D1 integration and three Worker dry-runs. This is code acceptance only; no Census source byte verification or real-world publisher validation.
 **Full source authentication remains OPEN.** Next source-only Build 10J.3:
 independent publisher release-byte and revision/errata verification pathway,
 respecting reuse/access restrictions. Part 2 ~65%, Phase 2 overall ~55%, Part 3 0%.

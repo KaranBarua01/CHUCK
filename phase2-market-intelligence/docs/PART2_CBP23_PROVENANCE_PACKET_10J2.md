@@ -44,3 +44,11 @@ The official checksum or signed manifest for this exact 2023 state ZIP was **not
 **Next safe task — BUILD_10J.3:** assess and document an independent, consent-compliant means of verifying the published archive version or official digest, plus release revisions and reuse/access limitations. Do NOT automatically fetch the ZIP or enable any collector, Worker, D1 production write or paid API/LLM.
 
 Progress estimate unchanged: Part 2 65%, Phase 2 overall ~55%, Part 3 0%. The new 10J.2 engineering code can be accepted on passing CI **without** authenticating source bytes or finishing the larger BUILD_10J milestone.
+
+## Source-only CI acceptance — 2026-10-14
+
+- Feature SHA: `2cadfbd15b55ac0c89a0f0827cd5f1569b825306`.
+- CI: [GitHub Actions run 38574457296](https://github.com/KaranBarua01/CHUCK/actions/runs/38574457296) **SUCCESS**.
+- The new focused zero-network provenance tests ran within the existing full source suite. Isolated local D1 and all three Worker dry-run steps also passed.
+- No operator PowerShell tests, ZIP rereads, government dataset requests, paid calls or production changes occurred.
+- **BUILD_10J.2 SOURCE-ONLY IMPLEMENTATION ACCEPTED.** The larger BUILD_10J publisher byte-authentication and rights questions remain OPEN, and no new source is trusted or enabled.
