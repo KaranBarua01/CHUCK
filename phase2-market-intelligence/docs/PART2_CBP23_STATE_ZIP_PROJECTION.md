@@ -120,10 +120,14 @@ never be presented as real market indicators.
 
 ## Explicit blockers and limitations
 
-- A genuine original Census ZIP has **not yet been downloaded,
-  parsed or compared** in this build. Real ZIP files may have
-  layout or ZIP feature differences and the importer must fail
-  safely until independently reviewed, not bypass checks.
+- A **manually downloaded, Census-format 2023 State ZIP has
+  now been successfully parsed** on the operator's Windows
+  machine (348,204 rows read; three rows selected; CRC32 and
+  full 73-column layout passed). Its independent publisher
+  byte authenticity, release revision and errata are still
+  **UNVERIFIED**. If a different official release exhibits
+  layout or ZIP feature differences, fail closed rather than
+  bypass checks.
 - The original archive needs to be below 24 MiB and contain
   exactly one supported file; 256 MiB maximum expanded CSV,
   one million data rows, 1,000 matches, 256 KiB projected CSV.
