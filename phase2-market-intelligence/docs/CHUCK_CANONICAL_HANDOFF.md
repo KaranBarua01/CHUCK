@@ -7,8 +7,8 @@
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
 **Latest accepted SOURCE-ONLY feature:**
-`ef299ce0a2c5e5c91c10f1d6cb82c901beff9b76` (BUILD_10K offline multi-source evidence quality and competing-signal compatibility diagnostics).
-**Latest source-only feature CI:** [38589466959](https://github.com/KaranBarua01/CHUCK/actions/runs/38589466959) — SUCCESS: full source tests, isolated local D1 checks, frozen-branch safeguards, and all three API/Collector/Analyst Worker dry-runs.
+`0ebb292e60186feb6f2e9c5133428ae08ad30847` (BUILD_10L offline evidence-gap research queue, prioritized manual proof tasks).
+**Latest source-only feature CI:** [38593194755](https://github.com/KaranBarua01/CHUCK/actions/runs/38593194755) — SUCCESS: full source tests, isolated local D1 safeguards, frozen-branch protections, API/Collector/Analyst Worker dry-runs.
 **Latest operator-accepted real Census-format data parser:** Build 10I, source SHA `790d338806df9cb62e207a040003941112612d45`; CI [38565415204](https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204). That operator-local parsing passed, but publisher-byte authenticity and collection permissions remain UNVERIFIED. Documentation-only commits do not themselves constitute new feature acceptance.
 
 ## Machine-readable session transfer (operator approved 2026-10-14)
@@ -456,7 +456,7 @@ verified. BUILD_10J publisher-data authentication remains OPEN;
 source permissions, market verdict and production all FALSE.
 Estimates stay Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
 
-**BUILD_10L (2026-10-14; SOURCE-ONLY IMPLEMENTATION, CI PENDING):**
+**BUILD_10L (2026-10-14; SOURCE-ONLY FEATURE ACCEPTED, CI SUCCESS):**
 Implemented a deterministic OFFLINE manual research-gap queue built on
 the established BUILD_10K unverified evidence-quality input. Every
 source note is revalidated; a caller cannot inject a pre-approved quality
@@ -469,8 +469,13 @@ The CLI uses synthetic demo data or a strictly local operator input
 with optional Git-ignored no-overwrite report. New negative tests cover
 hostile inputs, forged approval, priority bounds and no-network CLI.
 Details: docs/PART2_OFFLINE_EVIDENCE_GAP_QUEUE_10L.md .
-GitHub CI acceptance PENDING. No publisher calls, ZIP imports, API keys,
-paid services, D1 production changes or Worker deployments.
+**Accepted feature SHA:** `0ebb292e60186feb6f2e9c5133428ae08ad30847` (including focused fix to
+CLI help-text test, initial test-stage CI failed only that assertion).
+**Passing full CI:** [38593194755](https://github.com/KaranBarua01/CHUCK/actions/runs/38593194755); source suite,
+isolated local D1 and three dry-run Workers succeeded. This is
+source-only engineering acceptance, not a real market finding.
+No publisher calls, ZIP imports, API keys, paid services,
+D1 production changes or Worker deployments.
 The source authentication/build 10J and market-publication gates remain
 OPEN/disabled; engineering estimates Part 2 ~65%, overall ~55%, Part 3 0%.
 
@@ -486,14 +491,15 @@ OPEN/disabled; engineering estimates Part 2 ~65%, overall ~55%, Part 3 0%.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task:** Confirm BUILD_10L commit-specific GitHub CI
-and fix only new regressions, without replaying accepted Build 10I.
-Then prepare BUILD_10M OFFLINE human research completion templates:
-record claimed documents, methods, actual dates and unresolved
-questions without self-authenticating sources. Never auto-fetch
-publishers, enable search credits or models, acquire API keys, deploy
-Workers, modify production D1, harvest companies or spend money.
-Source trust, current market conclusions and publication remain off.
+**NEXT safe task: BUILD_10M — Offline human research completion protocol.**
+Design bounded operator-entered task review and citations for the 10L
+priority queue: distinguish completed *manual checks* from independent
+publisher-byte authenticity or validated facts, preserve rejected and
+unresolved tasks, and do not promote sources or market direction.
+Before further real-world data use, independently resolve BUILD_10J
+publisher release and access restrictions. No publisher fetching,
+API keys, paid providers, company harvesting, production D1/Workers,
+or replay of accepted Build 10I imports is authorized.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

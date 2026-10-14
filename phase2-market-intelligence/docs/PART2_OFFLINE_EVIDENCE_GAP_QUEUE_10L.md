@@ -90,3 +90,11 @@ The command does **not** download any cited source. The CLI rejects traversal, d
 Upon GitHub CI acceptance, proceed to **BUILD_10M — Offline operator review completion protocol**: a bounded, evidence-linked template in which humans can document attempts to resolve queue tasks without claiming that their own checks cryptographically authenticate publisher bytes or grant access rights. Alternatively use the queue manually with verified sources before any analysis phase. Never auto-fetch publishers or convert an unchecked task into an approved market conclusion.
 
 Progress estimates remain **Phase 2 Part 1 100% frozen; Part 2 ~65%; Part 3 0%; overall Phase 2 ~55%** until material source and production-readiness criteria genuinely advance.
+
+## BUILD_10L source-only acceptance — 2026-10-14
+
+- Feature code SHA after focused test fix: `0ebb292e60186feb6f2e9c5133428ae08ad30847`.
+- [GitHub Actions CI 38593194755](https://github.com/KaranBarua01/CHUCK/actions/runs/38593194755): **SUCCESS**. Full source tests, local isolated D1 safeguards, frozen-branch checks and three API/Collector/Analyst Worker dry-runs passed.
+- Earlier commit `916f305246957e859818c7c5601dc24110f35999` had 458/459 passing tests; the only failure was a case-sensitive assertion for the CLI `--help` message. Corrected without changing source-access or analysis behavior.
+- This accepts **offline engineering only**. No verified external market evidence, source approval, collection activation, Census ZIP access, paid call, production deployment or D1 write occurred. Dataset and market-publication gates remain blocked.
+- Next safe milestone: BUILD_10M bounded human research checklist completion (not cryptographic authentication and not an LLM market verdict). Estimates remain Part 2 ~65%, overall ~55%, Part 3 0%.

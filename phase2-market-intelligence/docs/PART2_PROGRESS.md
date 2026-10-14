@@ -1108,7 +1108,7 @@ classification verification before manual thesis development.
 Engineering completeness estimates held at Part 1 100% frozen;
 Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
 
-## BUILD_10L — Offline evidence-gap research queue (2026-10-14; SOURCE-ONLY CI PENDING)
+## BUILD_10L — Offline evidence-gap research queue (2026-10-14; SOURCE-ONLY CI ACCEPTED)
 
 Added a zero-network, deterministic operator research task generator
 built directly on the existing BUILD_10K validated input and assessor:
@@ -1129,8 +1129,11 @@ independent confirmation and human issue reports never authorize a
 publisher request. The queue is capped at 72 tasks, with explicit
 overflow visibility; all tasks stay pending human research.
 
-**GitHub feature CI PENDING**: do not mark 10L accepted until the exact
-feature SHA passes the full existing no-deployment GitHub workflow.
+**SOURCE-ONLY FEATURE ACCEPTED:** `0ebb292e60186feb6f2e9c5133428ae08ad30847`, [GitHub Actions
+38593194755](https://github.com/KaranBarua01/CHUCK/actions/runs/38593194755) **SUCCESS**. The initial feature commit failed
+exactly one case-sensitive CLI help assertion (458/459 tests passed);
+the narrow test-only correction passed the full source suite plus
+frozen-branch checks, isolated local D1 and all three Worker dry-runs.
 No publisher search/fetch, budget reservation, API key, paid model,
 company harvesting, production D1 write, Worker deployment, fresh
 Census ZIP read or real-data thesis occurred. BUILD_10J remains open
