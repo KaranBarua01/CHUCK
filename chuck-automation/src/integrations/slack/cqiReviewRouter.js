@@ -6,10 +6,12 @@ const JSON_HEADERS={'content-type':'application/json; charset=utf-8'};
 
 function parseAction(text,botId){
   if(typeof text!=='string'||!botId)return null;
-  const prefix='<@'+botId+'>';
   const trimmed=text.trim();
-  if(!trimmed.startsWith(prefix))return null;
-  const command=trimmed.slice(prefix.length).trim();
+  // Slack may serialize a mention as <@U_ID> or <@U_ID|display-name>.
+  // Only an exact leading mention of the configured CHUCK bot is accepted.
+  const mention=/^<@([A-Z0-9]+)(?:\\|[^>\\r\\n]+)?>/i.exec(trimmed);
+  if(!mention||mention[1]!==botId)return null;
+  const command=trimmed.slice(mention[0].length).trim();
   if(/^(?:question approved|question rejected:\s*\S[\s\S]*)$/i.test(command))
     return {kind:'question',command};
   if(/^answer:\s*\S[\s\S]*$/i.test(command))
@@ -23,18 +25,28 @@ export async function handleCqiReviewThread(payload,env){
   if(String(env?.CQI_REVIEW_ENABLED||'').toLowerCase()!=='true')return {handled:false};
   const evt=payload?.event;
   if(!evt||!['app_mention','message'].includes(evt.type)||
-     evt.subtype||!evt.user||!evt.channel||!evt.thread_ts||!evt.ts||
+     !evt.user||!evt.channel||!evt.thread_ts||!evt.ts||
      evt.ts===evt.thread_ts)return {handled:false};
   if(evt.channel!==env.CQI_REVIEW_CHANNEL_ID)return {handled:false};
   const botId=env.CQI_CHUCK_BOT_USER_ID||env.CHUCK_SLACK_BOT_USER_ID;
   const action=parseAction(evt.text,botId);
   if(!action)return {handled:false};
 
-  // Slack actor and thread IDs come from an HMAC-verified event, NEVER the text.
-  const isATL=evt.user===env.CQI_ATL_USER_ID;
-  const isViktor=evt.user===env.CQI_VIKTOR_USER_ID;
-  if((action.kind==='viktor'&&!isViktor)||
-     (action.kind!=='viktor'&&!isATL))
+  // Slack identities are taken only from the signed Event API envelope.
+  // Human ATL alone can decide questions/answers; ALL bot-authored approvals
+  // fail closed, including a bot_message carrying the ATL's user ID.
+  const isBotMessage=Boolean(evt.bot_id||evt.subtype==='bot_message');
+  const isATL=evt.user===env.CQI_ATL_USER_ID &&
+    !isBotMessage && !evt.subtype;
+  // Viktor is a Slack BOT. Match both its app bot_id and its user_id;
+  // trusting a shared user display name or a bot_id on its own is unsafe.
+  // Other message subtypes (edits, deletes, files) never issue commands.
+  const isViktor=evt.user===env.CQI_VIKTOR_USER_ID &&
+    typeof env.CQI_VIKTOR_BOT_ID==='string' &&
+    env.CQI_VIKTOR_BOT_ID.length>0 &&
+    evt.bot_id===env.CQI_VIKTOR_BOT_ID &&
+    (!evt.subtype||evt.subtype==='bot_message');
+  if(action.kind==='viktor' ? !isViktor : !isATL)
     return {handled:true,message:'This review command requires the designated reviewer for the current step.'};
 
   if(!env.CQI_VAULT || !env.CQI_REVIEW_CLIENT_ID ||
