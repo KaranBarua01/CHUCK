@@ -9,7 +9,7 @@ function parseAction(text,botId){
   const trimmed=text.trim();
   // Slack may serialize a mention as <@U_ID> or <@U_ID|display-name>.
   // Only an exact leading mention of the configured CHUCK bot is accepted.
-  const mention=/^<@([A-Z0-9]+)(?:\\|[^>\\r\\n]+)?>/i.exec(trimmed);
+  const mention=/^<@([A-Z0-9]+)(?:[|][^>]{1,64})?>/i.exec(trimmed);
   if(!mention||mention[1]!==botId)return null;
   const command=trimmed.slice(mention[0].length).trim();
   if(/^(?:question approved|question rejected:\s*\S[\s\S]*)$/i.test(command))
