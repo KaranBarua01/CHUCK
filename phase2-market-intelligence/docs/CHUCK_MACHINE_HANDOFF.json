@@ -5,7 +5,8 @@
   "usage": {
     "entrypoint": "Read this JSON; then verify live GitHub branch HEAD, CI and canonical handoff before coding. Treat this snapshot as time-bounded, not as automatic ChatGPT memory.",
     "next_chat_must_not": "Repeat completed Build 10I tests or real-file parsing unless new evidence makes it necessary; reset progress; claim production readiness; switch branches; auto-deploy.",
-    "new_chat_bootstrap": "CONTINUE CHUCK FROM docs/CHUCK_MACHINE_HANDOFF.json ON GitHub KaranBarua01/CHUCK branch phase2/market-intelligence-collection. Read docs/CHUCK_CANONICAL_HANDOFF.md, docs/PART2_PROGRESS.md, docs/PART2_CBP23_STATE_ZIP_PROJECTION.md and AGENTS.md. Verify live HEAD and Actions. Preserve all frozen branches and $5 target. Latest accepted Build 10I real-format ZIP parser; next Build 10J source provenance/release verification ONLY. Show confirmed state and first safe action; do not re-run completed tests or activate data collectors, production D1, paid APIs/LLMs or Workers."
+    "new_chat_bootstrap": "CONTINUE CHUCK FROM docs/CHUCK_MACHINE_HANDOFF.json ON GitHub KaranBarua01/CHUCK branch phase2/market-intelligence-collection. Read docs/CHUCK_CANONICAL_HANDOFF.md, docs/PART2_PROGRESS.md, docs/PART2_CBP23_STATE_ZIP_PROJECTION.md and AGENTS.md. Verify live HEAD and Actions. Preserve all frozen branches and $5 target. Latest accepted Build 10I real-format ZIP parser; next Build 10J source provenance/release verification ONLY. Show confirmed state and first safe action; do not re-run completed tests or activate data collectors, production D1, paid APIs/LLMs or Workers.",
+    "transfer_format_rule": "Carry a compact pasteable machine bootstrap in the final chat; all full context stays in this evergreen GitHub JSON. Future switch refreshes it after checking live source, CI and operator proof."
   },
   "product": {
     "name": "CHUCK",
@@ -85,6 +86,11 @@
         "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/38567110369"
       },
       "note": "Creating handoff docs will advance branch HEAD; verify again at session start."
+    },
+    "frozen_reference_shas_from_earlier_acceptance": {
+      "main_phase1": "731c58ead1fab8bb9c917a654669186450ea1e92",
+      "phase2_market_intelligence_part1": "a24df66912943591a5372315c0537d17c4d4b97a",
+      "note": "Historical frozen reference SHAs; verify from live GitHub before any comparison; never push to these branches."
     }
   },
   "permissions": {
@@ -179,17 +185,6 @@
     }
   ],
   "dataset_catalog": {
-    "cbr2023": {
-      "name": "Census County Business Patterns 2023 State",
-      "status": "operator_local_real_format_parsing_passed; independent publisher authenticity PENDING",
-      "naics_vintage": "2017",
-      "publisher_urls": [
-        "https://www.census.gov/data/datasets/2023/econ/cbp/2023-cbp.html",
-        "https://www2.census.gov/programs-surveys/cbp/datasets/2023/cbp23st.zip",
-        "https://www.census.gov/programs-surveys/cbp/technical-documentation/record-layouts/state-record-layout.html"
-      ],
-      "analysis_limits": "Establishments (not companies), mid-March employment, first-quarter and annual payroll in thousands USD; Census noise/suppression flags; single year cannot establish growth."
-    },
     "qcew_annual": {
       "name": "BLS Quarterly Census of Employment and Wages annual NAICS-based slices",
       "status": "offline synthetic CSV importer passed; NO authentic publisher QCEW file tested",
@@ -234,7 +229,19 @@
       "BLS public v1",
       "Federal Register possible official API",
       "USAspending.gov possible official API"
-    ]
+    ],
+    "cbp2023": {
+      "name": "Census County Business Patterns 2023 State",
+      "status": "operator_local_real_format_parsing_passed; independent publisher authenticity PENDING",
+      "naics_vintage": "2017",
+      "publisher_urls": [
+        "https://www.census.gov/data/datasets/2023/econ/cbp/2023-cbp.html",
+        "https://www2.census.gov/programs-surveys/cbp/datasets/2023/cbp23st.zip",
+        "https://www.census.gov/programs-surveys/cbp/technical-documentation/record-layouts/state-record-layout.html"
+      ],
+      "analysis_limits": "Establishments (not companies), mid-March employment, first-quarter and annual payroll in thousands USD; Census noise/suppression flags; single year cannot establish growth.",
+      "metadata_discrepancy": "config/industrial-statistics-datasets.v1.json still marks CBP status synthetic_fixture_only; 10I local real-format parsing passed later, but authenticated publisher provenance and collector approval remain false. Do not unilaterally promote source status."
+    }
   },
   "real_cbp_operator_evidence": {
     "event_date": "2026-10-14",
