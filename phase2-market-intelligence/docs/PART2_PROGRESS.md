@@ -1108,3 +1108,37 @@ classification verification before manual thesis development.
 Engineering completeness estimates held at Part 1 100% frozen;
 Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
 
+## BUILD_10L — Offline evidence-gap research queue (2026-10-14; SOURCE-ONLY CI PENDING)
+
+Added a zero-network, deterministic operator research task generator
+built directly on the existing BUILD_10K validated input and assessor:
+\`shared/offlineEvidenceGapQueue.js\`,
+\`scripts/prepare-evidence-gaps.mjs\`,
+\`tests/offline-evidence-gap-queue.test.mjs\`,
+\`docs/PART2_OFFLINE_EVIDENCE_GAP_QUEUE_10L.md\`, package scripts,
+README and ignored local operator reports. The six-card fictional
+BUILD_10K fixture is reused without modifying accepted imports.
+
+Tasks are prioritized P0/P1/P2 for manual proof gathering, not market
+impact or investment signal. Each task links issue code, research
+question, required original-source documentation, source IDs and
+operator-declared roots; specific apparent matched-scope opposition
+records preserve exact indicator/year/unit/NAICS/geography/method.
+Suppressed or missing quantities stay null, copied reports are not
+independent confirmation and human issue reports never authorize a
+publisher request. The queue is capped at 72 tasks, with explicit
+overflow visibility; all tasks stay pending human research.
+
+**GitHub feature CI PENDING**: do not mark 10L accepted until the exact
+feature SHA passes the full existing no-deployment GitHub workflow.
+No publisher search/fetch, budget reservation, API key, paid model,
+company harvesting, production D1 write, Worker deployment, fresh
+Census ZIP read or real-data thesis occurred. BUILD_10J remains open
+for independent Census bytes/host-policy evidence.
+
+**Next after CI:** BUILD_10M, an offline human research completion
+template with manual evidence pointers and unresolved checks, not an
+automated search or verified market conclusion. Estimates unchanged:
+Part 1 frozen 100%; Phase 2 Part 2 ~65%, Part 3 0%;
+Phase 2 overall ~55%.
+

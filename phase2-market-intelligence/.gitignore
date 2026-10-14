@@ -77,3 +77,6 @@ cbp23st.zip
 # BUILD_10K: private local unverified input notes and blocked quality reports.
 *.operator-evidence-quality.json
 *.operator-evidence-quality-report.json
+
+# BUILD_10L: private operator research gap reports, NEVER source approvals.
+*.operator-evidence-gap-report.json

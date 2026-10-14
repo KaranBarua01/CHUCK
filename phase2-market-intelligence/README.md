@@ -929,3 +929,28 @@ Private local source notes and JSON reports are Git-ignored. The prior
 Census ZIP authentication, host-specific access and crosswalk blockers
 remain unresolved. No network, D1, paid model or deployment is activated.
 
+## BUILD_10L — Offline, prioritized evidence-gap research queue
+
+Run \`npm run research:evidence-gaps\` for a six-card **FICTIONAL**
+example, using the existing BUILD_10K source notes and annotations.
+BUILD_10L recomputes the accepted quality diagnostics and produces
+bounded P0/P1/P2 manual research questions, with exact source references
+and proof requirements for original publications, methodology, publisher
+dates, suppression, source independence, NAICS crosswalk and apparent
+operator-tagged contradictions. A task priority is NOT market impact,
+factual certainty or permission to execute a search.
+
+The module never executes searches, source fetching or automatic research,
+never trusts a precomputed user-supplied approval flag, and does not
+create a market verdict. Its maximum 72 displayed tasks explicitly
+flag any omitted lower-priority gaps. \`--input-file\` accepts only
+bounded local \`*.operator-evidence-quality.json\`; optional
+\`*.operator-evidence-gap-report.json\` outputs are Git-ignored.
+
+[BUILD_10L source-only runbook](docs/PART2_OFFLINE_EVIDENCE_GAP_QUEUE_10L.md)
+documents the diagnostics-to-task mapping and manual proof requirements.
+GitHub Actions runs source tests, local isolated D1 checks and Worker
+dry-runs without operator PowerShell, paid APIs, new Cloudflare resources
+or production operations. Independent Census ZIP authenticity, publisher
+access policy and actual market analysis remain blocked.
+

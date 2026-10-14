@@ -456,6 +456,24 @@ verified. BUILD_10J publisher-data authentication remains OPEN;
 source permissions, market verdict and production all FALSE.
 Estimates stay Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
 
+**BUILD_10L (2026-10-14; SOURCE-ONLY IMPLEMENTATION, CI PENDING):**
+Implemented a deterministic OFFLINE manual research-gap queue built on
+the established BUILD_10K unverified evidence-quality input. Every
+source note is revalidated; a caller cannot inject a pre-approved quality
+report, task, priority or executable flag. Issues become bounded P0/P1/P2
+research questions with source references, exact indicator/NAICS/time
+scope where relevant and explicit primary-proof requirements. Shared
+original roots and suppression remain non-verifying; opposing operator
+labels prompt human review, never a factual conflict or market signal.
+The CLI uses synthetic demo data or a strictly local operator input
+with optional Git-ignored no-overwrite report. New negative tests cover
+hostile inputs, forged approval, priority bounds and no-network CLI.
+Details: docs/PART2_OFFLINE_EVIDENCE_GAP_QUEUE_10L.md .
+GitHub CI acceptance PENDING. No publisher calls, ZIP imports, API keys,
+paid services, D1 production changes or Worker deployments.
+The source authentication/build 10J and market-publication gates remain
+OPEN/disabled; engineering estimates Part 2 ~65%, overall ~55%, Part 3 0%.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -468,15 +486,14 @@ Estimates stay Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task: BUILD_10L — Offline evidence-gap research queue.**
-Transform BUILD_10K's diagnostic reasons into a bounded, prioritized
-manual verification checklist identifying absent primary facts,
-independent counter-sources, scope/method definitions, date validation,
-and NAICS classification mismatches. No search is executed, market
-conclusion inferred or trust automatically promoted. Do NOT fetch
-publishers, obtain API keys, change D1/Workers, harvest companies,
-spend, or repeat accepted 10I operator ZIP work. Source authentication,
-live collection and market publication remain blocked.
+**NEXT safe task:** Confirm BUILD_10L commit-specific GitHub CI
+and fix only new regressions, without replaying accepted Build 10I.
+Then prepare BUILD_10M OFFLINE human research completion templates:
+record claimed documents, methods, actual dates and unresolved
+questions without self-authenticating sources. Never auto-fetch
+publishers, enable search credits or models, acquire API keys, deploy
+Workers, modify production D1, harvest companies or spend money.
+Source trust, current market conclusions and publication remain off.
 
 ## E. Milestone-based conversation protocol (user-approved)
 
