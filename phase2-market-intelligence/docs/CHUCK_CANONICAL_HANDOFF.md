@@ -3,12 +3,12 @@
 **Applies to:** Phase 2 market-intelligence collection, branch
 `phase2/market-intelligence-collection` in
 [the CHUCK repository](https://github.com/KaranBarua01/CHUCK).
-**Snapshot reviewed:** 2026-10-13. This is the durable reference for
+**Snapshot reviewed:** 2026-10-14. This is the durable reference for
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
 **Last accepted FEATURE source snapshot checked:**
-`21fc914ec2945dc16b59ddaea87cb92fc37d57f8` (Build 10I offline CBP ZIP projection).
-**Feature snapshot CI:** [38454750567](https://github.com/KaranBarua01/CHUCK/actions/runs/38454750567)
+`790d338806df9cb62e207a040003941112612d45` (Build 10I Census NAICS aggregate compatibility correction).
+**Feature snapshot CI:** [38565415204](https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204)
 completed successfully: full source checks, local D1 integration and all three
 Worker dry-runs. Later documentation-only commits do not automatically
 imply a newly accepted feature build.
@@ -235,9 +235,9 @@ checks and all three Worker dry-runs PASSED at
 on accepted source commit
 `21fc914ec2945dc16b59ddaea87cb92fc37d57f8`.
 Two earlier intermediate CI failures were diagnosed
-and corrected before final acceptance. No genuine
-government ZIP has been downloaded, processed or
-authenticated; all archives in CI are **synthetic**.
+and corrected before final acceptance. At this earlier
+milestone, no genuine government ZIP had been processed;
+all archives in CI were **synthetic**.
 No publisher outreach, download, Cloudflare/D1
 production operations, AI calls or new costs.
 See `docs/PART2_CBP23_STATE_ZIP_PROJECTION.md`.
@@ -259,6 +259,38 @@ downloaded or inspected. Source ownership, exact
 publisher byte format and release revisions remain
 unverified; no production enablement follows.
 
+**Build 10I genuine-file compatibility fix (2026-10-14,
+SOURCE-ONLY ACCEPTED; GENUINE RERUN PENDING):** The
+operator manually downloaded `cbp23st.zip` and ran
+the local read-only projector. An initial npm argument
+path stripped the `09` FIPS leading zero; using
+direct `node` with quoted `--states "09,39"`
+resolved that input issue. The first real-file parser
+failure was **not a corrupt ZIP**: the operator's
+read-only CSV inspection showed source line 17,
+`FIPSTATE=01, NAICS=113///, LFO=-`.
+The old validator incorrectly rejected slash-padded
+aggregate NAICS before applying the six-digit filter.
+
+A narrow new source-only grammar recognizes a six-
+character numeric prefix with trailing slash padding
+(`113///`, `1133//`, etc.). Such aggregate rows
+remain excluded from requested six-digit results;
+malformed slash strings and unsafe input still fail.
+Two new synthetic regression tests reproduce the
+actual observed line shape and malformed variants,
+raising focused ZIP tests to **12**. All source,
+isolated local D1, safety and three Worker dry-run
+checks PASSED [CI 38565415204](https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204)
+for source SHA
+`790d338806df9cb62e207a040003941112612d45`.
+The genuine archive has **NOT YET been successfully
+processed after this fix**; publication version,
+file origin and evidence provenance still need review.
+No live GET, paid services, D1 write, Worker deployment
+or new source approval. Part 2 65%, Phase 2 ~55%,
+Part 3 0%.
+
 **Status unchanged by continuity documentation:** No new publisher
 requests, test D1 resources, production Worker changes, paid AI use
 or real market-thesis publication are authorized by this handoff.
@@ -275,24 +307,23 @@ or real market-thesis publication are authorized by this handoff.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe activity:** Build 10I full CI and
-all ten operator Windows synthetic ZIP tests have PASSED.
-Operator may now manually download only the official
-2023 CBP STATE archive `cbp23st.zip` from the
-Census 2023 dataset page, save it under the local
-`phase2-market-intelligence` directory, and run
-the existing READ-ONLY `research:project-cbp23`
-preview using selected six-digit 2017 NAICS codes
-and state FIPS (start with codes `336412,333242`
-and states `09,39`). Capture genuine archive SHA-256,
-source record count, actual header compatibility,
-noise/suppression flags and payroll units. Treat
-matching format and CRC as local integrity, not
-publisher authentication or release approval.
-If the original ZIP is rejected, collect the
-exact error rather than relax ZIP limits or bypass
-the safety checks. No programmatic publisher downloads,
-Cloudflare/D1 writes, LLMs or production deploys.
+**NEXT safe activity:** The operator already has
+`cbp23st.zip` locally and has reported the first
+genuine parser mismatch `01 / 113/// / -`. The
+safe grammar fix and 12 focused synthetic tests
+are accepted in GitHub CI. Next, operator performs
+a `git pull --ff-only origin phase2/market-intelligence-collection`
+and reruns the direct Node READ-ONLY ZIP projector:
+`node .\\scripts\\project-cbp23-state-zip.mjs
+--zip-file "cbp23st.zip" --codes "336412,333242"
+--states "09,39"` (join as one PowerShell command).
+Do not use npm for the state list because the
+prior npm forwarding lost the leading zero.
+Report complete output or exact next failure.
+Successful CRC and layout would confirm only
+local consistency until origin/revisions corroborated.
+No production D1/Worker/AI, new automated publisher
+GET, permissions outreach, paid services or crawling.
 
 ## E. Milestone-based conversation protocol (user-approved)
 
