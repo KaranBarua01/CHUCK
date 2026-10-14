@@ -81,8 +81,12 @@ official Census download link above, rather than an unknown mirror.
 Then run in PowerShell:
 
 ```powershell
-npm.cmd run research:project-cbp23 -- --zip-file cbp23st.zip --codes 336412,333242 --states 09,39
+node .\scripts\project-cbp23-state-zip.mjs --zip-file "cbp23st.zip" --codes "336412,333242" --states "09,39"
 ```
+
+Use direct Node rather than npm argument forwarding on Windows: the
+operator observed npm converting state list `09,39` to `9,39`.
+Quoted direct Node arguments preserve the two-digit FIPS codes.
 
 This is read-only. It prints local ZIP/CSV SHA-256, source row
 count, matching rows, noise flags and correct payroll units.
@@ -90,7 +94,7 @@ count, matching rows, noise flags and correct payroll units.
 no-overwrite filtered file:
 
 ```powershell
-npm.cmd run research:project-cbp23 -- --zip-file cbp23st.zip --codes 336412,333242 --states 09,39 --output example.cbp-state.csv
+node .\scripts\project-cbp23-state-zip.mjs --zip-file "cbp23st.zip" --codes "336412,333242" --states "09,39" --output "example.cbp-state.csv"
 ```
 
 Then the previously accepted 10H importer can read it:
