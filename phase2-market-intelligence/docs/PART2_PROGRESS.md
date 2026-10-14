@@ -1037,7 +1037,7 @@ release revisions are still unresolved.
 Engineering estimates unchanged: Part 2 ~65%, Phase 2 overall ~55%,
 Part 3 0%.
 
-## BUILD_10J.5 — Official bulk-download support vs unknown automation policy (2026-10-14; CI pending)
+## BUILD_10J.5 — Official bulk-download support vs unknown automation policy (2026-10-14; SOURCE-ONLY CI ACCEPTED)
 
 Official Census Open Data documentation explicitly invites users to
 the FTP server to download full public datasets. The 2023 CBP State ZIP
@@ -1059,11 +1059,14 @@ matrix: docs/PART2_CBP23_BULK_HOST_REVIEW_10J5.md.
 All permission fields remain false, zero network/Cloudflare/model
 operations. User ZIP, production D1 and Workers untouched.
 
-**Source-only CI pending** for this commit, do not mark accepted until
-GitHub Actions verifies the tests. This is a documentary/source-code
-review, not final source authentication. Next meaningful engineering
-work should be offline cross-source evidence-quality and competing
-signals gates; a later single publisher ZIP GET remains separately
-permissioned. Estimates remain Part 2 ~65%, overall Phase 2 ~55%,
-Part 3 0%.
+**SOURCE-ONLY FEATURE ACCEPTED:** `deee1dbd021bd83a0c33ce0adc15df8235682b64`
+with [GitHub Actions CI 38586648663](https://github.com/KaranBarua01/CHUCK/actions/runs/38586648663) SUCCESS: complete
+source tests, isolated local D1 safeguards, frozen-branch checks
+and three Worker dry-runs. This does NOT authenticate publisher ZIP
+bytes or approve unattended source access. No operator PowerShell,
+real file repeat, actual Census data requests, paid operations or
+production changes. NEXT: BUILD_10K offline cross-source evidence
+quality and competing-signals gates using only synthetic or explicitly
+supplied local historical evidence. Estimates remain Part 2 ~65%,
+overall Phase 2 ~55%, Part 3 0%.
 

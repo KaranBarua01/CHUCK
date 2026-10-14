@@ -36,3 +36,12 @@ Stop producing consecutive redundant provenance worksheets without new external 
 3. A real source-data request, company harvesting, paid model, production write, or Cloudflare deployment remains outside the scope of this work. The $5 Cloudflare target remains an unenforced goal, not a spending guarantee.
 
 **Build 10J.5 is an evidence classification and fail-closed source-only code/test update, NOT completion of overall BUILD_10J source authentication.** Existing estimates remain Part 1 100% frozen; Part 2 ~65%; Part 3 0%; overall Phase 2 ~55%. The next safe coding milestone should be an offline cross-source quality/competing-signals gate, NOT another copy of the same unverified ZIP review.
+
+## CI acceptance — 2026-10-14
+
+- Source-only feature accepted: deee1dbd021bd83a0c33ce0adc15df8235682b64.
+- GitHub Actions CI: https://github.com/KaranBarua01/CHUCK/actions/runs/38586648663 — SUCCESS (new source-status safety assertions, all other source tests, local D1 safeguards, frozen branch checks and API/Collector/Analyst Worker dry-runs).
+- Official public bulk distribution is documented; unattended Census www2 access rules remain UNKNOWN and source ZIP bytes are NOT independently authenticated.
+- No new publisher requests, paid services, data collection, production D1 writes, deployment or cloud resources. Engineering estimates unchanged.
+- NEXT engineering task: offline multi-source signal quality / contradictory-evidence handling rather than another redundant Census provenance packet. An actual Census file GET still requires separate scoped permission and host policy review.
+

@@ -7,8 +7,8 @@
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
 **Latest accepted SOURCE-ONLY feature:**
-`2a4db029eeca2caa5adcf87677fc9d2b6b9c24a1` (Build 10J.4 zero-network Census ZIP access preflight and current CBP API-key correction).
-**Latest source-only feature CI:** [38585230513](https://github.com/KaranBarua01/CHUCK/actions/runs/38585230513) — SUCCESS: full source suite, isolated local D1 checks, frozen-branch safeguards, and API/Collector/Analyst Worker dry-runs.
+`deee1dbd021bd83a0c33ce0adc15df8235682b64` (Build 10J.5 public Census bulk-download evidence and uncertain automated-host access separation).
+**Latest source-only feature CI:** [38586648663](https://github.com/KaranBarua01/CHUCK/actions/runs/38586648663) — SUCCESS: full source suite, isolated local D1 checks, frozen-branch safeguards and three Worker dry-runs.
 **Latest operator-accepted real Census-format data parser:** Build 10I, source SHA `790d338806df9cb62e207a040003941112612d45`; CI [38565415204](https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204). That operator-local parsing passed, but publisher-byte authenticity and collection permissions remain UNVERIFIED. Documentation-only commits do not themselves constitute new feature acceptance.
 
 ## Machine-readable session transfer (operator approved 2026-10-14)
@@ -409,7 +409,7 @@ This accepts offline engineering ONLY; no publisher rights or archive
 bytes were independently authenticated. Part 2 ~65%, overall Phase 2
 ~55%, Part 3 0%.
 
-**BUILD_10J.5 (2026-10-14; official bulk-host documentary review, source-only CI pending):**
+**BUILD_10J.5 (2026-10-14; source-only feature ACCEPTED, CI SUCCESS):**
 The Census Open Data page (revised July 8, 2026) explicitly directs
 users to its FTP server for full public datasets. The 2023 CBP State ZIP
 is listed on Census' official release page and www2 directory. Thus,
@@ -426,8 +426,11 @@ synthetic negative tests records affirmative official public-download
 documentation separately from UNKNOWN host-specific automated access.
 New evidence dossier:
 docs/PART2_CBP23_BULK_HOST_REVIEW_10J5.md .
-No Census ZIP/API requests, publisher outreach, D1 operations, paid
-calls, Cloudflare deployment, or real Build 10I replay.
+Source-only feature SHA `deee1dbd021bd83a0c33ce0adc15df8235682b64`
+passed [GitHub CI 38586648663](https://github.com/KaranBarua01/CHUCK/actions/runs/38586648663) with all source tests,
+isolated local D1 checks and three Worker dry-runs.
+No Census ZIP/API requests, publisher outreach, production D1 operations,
+paid calls, Cloudflare deployment, or real Build 10I replay.
 Authenticity, host automation clearance and deployment remain BLOCKED;
 Part 2 ~65%, Phase 2 ~55%, Part 3 0%. This documentary/code
 milestone does not imply the larger BUILD_10J is source-approved.
@@ -444,15 +447,16 @@ milestone does not imply the larger BUILD_10J is source-approved.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task:** Verify the BUILD_10J.5 source-only GitHub CI result.
-Given the documented open-data download route but unverified exact
-www2 robots/automation conditions, DO NOT repeatedly implement the
-same pending source-authentication worksheets. Shift engineering to
-offline multi-source evidence quality, uncertainty and competing-signal
-analysis using synthetic/local user-supplied historical inputs only.
-Any real publisher-data GET or API use still requires specific
-authorization and applicable access checks; the dataset remains
-untrusted for automated collection. No production/paid operations.
+**NEXT safe task: BUILD_10K — Offline multi-source evidence quality
+and competing-signals gate.** Avoid building another duplicate Census
+provenance worksheet. Use only synthetic fixtures and explicitly
+user-supplied offline historical evidence; preserve source vintage,
+suppression/unknown values, conflicting signals and uncertainty.
+Do not treat Census 2023 as 2026 market demand or production-ready.
+Automated publisher fetching, key acquisition, company harvesting,
+Cloudflare production deployment, D1 writes and paid models remain
+separately gated. BUILD_10J independent release/host policy questions
+remain OPEN.
 
 ## E. Milestone-based conversation protocol (user-approved)
 
