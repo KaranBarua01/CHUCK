@@ -7,8 +7,8 @@
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
 **Latest accepted SOURCE-ONLY feature:**
-`22ddb97727a0a7bd56e60cc4e0dc573da4e10e33` (BUILD_10N integrated offline research workspace with static local HTML export).
-**Latest source-only feature CI:** [38600899731](https://github.com/KaranBarua01/CHUCK/actions/runs/38600899731) — SUCCESS: full source suite, isolated local D1 safeguards, frozen-branch checks and API/Collector/Analyst Worker dry-runs.
+`d42c6af9af40687a999443da8098fd9cce216394` (BUILD_10O interactive read-only standalone LYNX offline browser pilot).
+**Latest source-only feature CI:** [38606693002](https://github.com/KaranBarua01/CHUCK/actions/runs/38606693002) — SUCCESS: full source tests, isolated local D1, frozen branches and API/Collector/Analyst Worker dry-runs.
 **Latest operator-accepted real Census-format data parser:** Build 10I, source SHA `790d338806df9cb62e207a040003941112612d45`; CI [38565415204](https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204). That operator-local parsing passed, but publisher-byte authenticity and collection permissions remain UNVERIFIED. Documentation-only commits do not themselves constitute new feature acceptance.
 
 ## Machine-readable session transfer (operator approved 2026-10-14)
@@ -520,7 +520,7 @@ harvest, Census ZIP replay, API key, paid model, Cloudflare production
 resource or D1/Worker operation occurred. Part 2 ~65%,
 overall Phase 2 ~55%, Part 3 0%.
 
-**BUILD_10O (2026-10-14; READ-ONLY LYNX OFFLINE UX, CI PENDING):**
+**BUILD_10O (2026-10-14; SOURCE-ONLY FEATURE ACCEPTED, CI SUCCESS):**
 Added a standalone single-file `lynx-pilot/index.html`
 browser pilot on the isolated development branch, with only
 local UI interaction and explicit 10N JSON file import (nothing
@@ -534,7 +534,17 @@ authenticate source bytes, grant publisher rights, reason over
 markets, expose MI_API_TOKEN, connect to Cloudflare or deploy LYNX.
 New negative/browser-model regression tests and runbook:
 docs/PART2_LYNX_OFFLINE_PILOT_10O.md.
-Feature CI PENDING; no production or paid permission changed.
+**Accepted source-only SHA:** `d42c6af9af40687a999443da8098fd9cce216394`.
+**Passing GitHub Actions:** [38606693002](https://github.com/KaranBarua01/CHUCK/actions/runs/38606693002). New local-browser DOM-model and 10N
+import safety checks passed alongside the complete source suite,
+isolated D1 safeguards, frozen-branch checks and three Worker dry-runs.
+The first feature commit failed two **test harness** assumptions
+(494/496 tests succeeded); a narrow test-only correction fixed the
+mock page bootstrap and immutable fixture mutation. The correct
+feature SHA passed the entire workflow; no runtime/UI restrictions
+were relaxed. Source-only CI did not mean visual approval by an
+operator, any actual website deployment, or verified publisher facts.
+No production, paid, crawling or inference permission changed.
 Engineering estimates unchanged at Part 2 ~65%, overall ~55%.
 
 ## D. Current blockers and safe next milestone
@@ -549,14 +559,16 @@ Engineering estimates unchanged at Part 2 ~65%, overall ~55%.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task:** Verify full BUILD_10O source-only GitHub CI,
-fix any integration regression, then ask operator to download and
-open the FICTIONAL standalone LYNX HTML for a read-only usability
-review. After operator feedback, define the next bounded user-facing
-capability; any authenticated website gateway, publisher fetch,
-LLM, API token, Cloudflare/D1 deployment or paid operation remains
-separately permissioned. Census source custody, robots and
-reuse rights remain unresolved; no market verdict or source approval.
+**NEXT safe task: BUILD_10P — Browser-native offline source input.**
+Have the operator try the accepted `lynx-pilot/index.html` in a
+local browser with fictional data. The next source-only engineering
+increment can let LYNX recompute accepted 10K/10L/10M and produce
+the 10N view directly from an explicitly chosen local 10K/10M JSON,
+removing the remaining CLI-export dependency while keeping the
+original fail-closed validation rules. Do not deploy LYNX, touch
+production D1/Workers, reveal MI_API_TOKEN, fetch publishers, spend,
+enable AI or claim a market thesis. BUILD_10J source identity, robots,
+rights and historical-year comparability remain OPEN.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

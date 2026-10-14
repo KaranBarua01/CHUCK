@@ -91,3 +91,15 @@ The established branch-only GitHub Actions suite already invokes \`npm test\` an
 **Next safe product decision after CI:** operator can download/open the standalone pilot and judge navigation and research workflow using fictional inputs. Only after that decision should we plan a secure *read-only server-side LYNX gateway* or a richer browser interface, with explicit production/budget/network authorization first. Avoid creating another redundant provenance worksheet.
 
 Engineering estimates remain Phase 2 Part 1 100% frozen, Phase 2 Part 2 ~65%, Phase 2 Part 3 0%, overall Phase 2 ~55%, until actual publisher provenance and live collection readiness change.
+
+## BUILD_10O source-only CI acceptance — 2026-10-14
+
+- **Feature SHA:** `d42c6af9af40687a999443da8098fd9cce216394`.
+- **Passing GitHub Actions:** [38606693002](https://github.com/KaranBarua01/CHUCK/actions/runs/38606693002), **SUCCESS**. The new browser DOM-model tests, full source suite, isolated local D1 checks, frozen-branch protections and three Wrangler Worker dry-runs passed.
+- The initial commit `3e50ff436b0c88021a3eaa74ddc037028ce15fa9` passed 494/496 tests. The two failures were test-only assumptions: a hand-built mock DOM lacked a page-initialized text label, and one test modified a frozen report. Only the test harness was corrected; there was **no relaxation** of source-trust, network or production gates.
+- The browser page is one **standalone, locally opened** HTML source file. Its demo is five representative, **FICTIONAL** questions; a full 10N worklist requires choosing a previously generated local report. No CI test proves that a human visually approved the layout in a desktop browser.
+- Existing operations dashboard status-fetch behavior, Phase 1/Part 1 frozen code, API secret, D1 resources, deployed Workers and publisher endpoints were not changed. No paid or production service was used.
+- **BUILD_10O ACCEPTED AS SOURCE-ONLY UI ENGINEERING**, not a live LYNX product, authenticated real market intelligence, or authorization to fetch a source.
+- **Next:** BUILD_10P browser-native computation of the accepted offline source pipeline from local input, eliminating pre-export dependency; first test 10O usability with the fictional page. Every source-authentication and market-publication gate remains disabled.
+
+Engineering estimates remain Part 1 100% frozen, Part 2 ~65%, Part 3 0%, whole Phase 2 ~55%.

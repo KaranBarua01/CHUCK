@@ -1219,7 +1219,7 @@ data fetching or external AI still needs explicit scope/budget
 permission. Estimates unchanged: Part 1 100% frozen; Part 2 ~65%,
 Part 3 0%, overall Phase 2 ~55%.
 
-## BUILD_10O — Read-only LYNX browser interface pilot (2026-10-14; SOURCE-ONLY CI PENDING)
+## BUILD_10O — Read-only LYNX browser interface pilot (2026-10-14; SOURCE-ONLY CI ACCEPTED)
 
 Created `lynx-pilot/index.html`, a standalone dark LYNX-styled
 browser UI that can be downloaded directly from GitHub and opened
@@ -1252,11 +1252,22 @@ limits, and DOM-text injection resistance. No real Census publisher
 request, company scrape, 10I import replay, paid service or production
 write/deployment.
 
-**Feature-specific GitHub Actions CI PENDING**; do not mark
-the interface accepted until exact source SHA and all no-deploy
-checks pass. Next after acceptance: local fictional usability preview,
-then independently decide whether an authenticated, server-side,
-read-only LYNX gateway should be designed. BUILD_10J official
-source-byte authentication and robots/reuse remain OPEN.
+**SOURCE-ONLY FEATURE ACCEPTED:** `d42c6af9af40687a999443da8098fd9cce216394`,
+[GitHub CI 38606693002](https://github.com/KaranBarua01/CHUCK/actions/runs/38606693002) **SUCCESS**.
+The original feature commit failed two new test-harness assumptions
+(494/496 pass): an uninitialized mock HTML status label and mutation
+of a frozen offline report. A narrow test-only fix passed the full
+source suite, frozen-branch checks, isolated local D1 validation and
+three API/Collector/Analyst Worker dry-runs. No runtime source rules,
+secret boundaries, networks, Workers, D1, paid providers or deployment
+were changed. The feature is accepted as a LOCAL browser UX prototype,
+not as an operator-tested live website or authenticated research system.
+
+**NEXT BUILD_10P:** allow browser-native import of original 10K or 10M
+offline JSON with an embedded, reviewed fail-closed 10K→10L→10M
+pipeline, then display the resulting 10N report directly without
+any CLI pre-export. First perform a fictional operator usability
+check. BUILD_10J government source-byte authenticity, publisher
+robots and data reuse remain OPEN.
 Estimates unchanged: Phase 2 Part 1 100% frozen,
 Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
