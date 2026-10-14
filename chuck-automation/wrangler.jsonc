@@ -16,6 +16,10 @@
     {
       "binding": "DATA_ENGINE",
       "service": "chuck-data-engine"
+    },
+    {
+      "binding": "CQI_VAULT",
+      "service": "chuck-client-intelligence"
     }
   ],
 
@@ -40,6 +44,15 @@
   },
 
   "vars": {
+    "CQI_REVIEW_ENABLED": "false",
+    // Non-secret test identities, scoped to the existing private CHUCK bridge.
+    // This code does NOT activate the review feature or send Slack messages.
+    "CQI_REVIEW_CHANNEL_ID": "C0BH0D13GQK",
+    "CQI_REVIEW_CLIENT_ID": "DPI",
+    "CQI_ATL_USER_ID": "U0AVDCE4CNB",
+    "CQI_VIKTOR_USER_ID": "U0C0FJBDRGC",
+    "CQI_VIKTOR_BOT_ID": "B0BVAHNA1C7",
+    "CQI_CHUCK_BOT_USER_ID": "U0BQ8FXEX0E",
     "GOOGLE_DRIVE_FOLDER_ID": "14WJg8syQCy5dCZaj-MMTsFwDnr1ncClT",
     "CHUCK_DEFAULT_TIMEZONE": "America/Chicago",
     "CHUCK_AI_ENABLED": "true",
