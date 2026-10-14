@@ -73,3 +73,7 @@ cbp23st.zip
 # BUILD_10J.4 - strictly local, unverified one-off Census access preflight drafts.
 *.cbp-access-review.json
 *.cbp-access-preflight.json
+
+# BUILD_10K: private local unverified input notes and blocked quality reports.
+*.operator-evidence-quality.json
+*.operator-evidence-quality-report.json

@@ -1,0 +1,180 @@
+{
+  "version": "chmi-offline-evidence-quality-input-v1",
+  "brief": {
+    "version": "chmi-offline-brief-v1",
+    "origin": "fictional_demo",
+    "asOf": "2026-10-14T14:00:00Z",
+    "research": {
+      "market": "Fictional industrial equipment",
+      "region": "United States",
+      "question": "Do any submitted industrial demand and capacity indicators warrant further independent investigation?",
+      "lookbackDays": 90,
+      "signalTypes": [
+        "demand",
+        "capacity",
+        "risk"
+      ],
+      "maxSources": 6
+    },
+    "cards": [
+      {
+        "sourceId": "source_test_council",
+        "publisher": "Fictional Industrial Council",
+        "url": "https://council.example.org/reports/order-index-rise",
+        "title": "Fictional order index rose",
+        "publishedAt": "2026-10-09T09:00:00Z",
+        "capturedAt": "2026-10-14T12:00:00Z",
+        "signalType": "demand",
+        "polarity": "supports",
+        "note": "Synthetic operator claim: a fictional order index increased, but the original data are not checked."
+      },
+      {
+        "sourceId": "source_test_mirror",
+        "publisher": "Fictional Trade Digest",
+        "url": "https://digest.example.org/story/reprinted-council-report",
+        "title": "Fictional reprint of council index",
+        "publishedAt": "2026-10-10T09:00:00Z",
+        "capturedAt": "2026-10-14T12:00:00Z",
+        "signalType": "demand",
+        "polarity": "supports",
+        "note": "Synthetic repost of the same fictional original release; not independent evidence."
+      },
+      {
+        "sourceId": "source_test_survey",
+        "publisher": "Fictional Supplier Survey",
+        "url": "https://survey.example.org/reports/order-index-fall",
+        "title": "Fictional survey reported lower orders",
+        "publishedAt": "2026-10-11T09:00:00Z",
+        "capturedAt": "2026-10-14T12:00:00Z",
+        "signalType": "demand",
+        "polarity": "contradicts",
+        "note": "Synthetic operator counter-claim conflicts with the fictional rising index."
+      },
+      {
+        "sourceId": "source_test_cbp",
+        "publisher": "Fictional Statistics Office",
+        "url": "https://statistics.example.org/archives/historical-capacity",
+        "title": "Fictional historical industrial figures",
+        "publishedAt": "2026-10-11T09:00:00Z",
+        "capturedAt": "2026-10-14T12:00:00Z",
+        "signalType": "capacity",
+        "polarity": "supports",
+        "note": "Synthetic historical 2023 figures include suppressed entries; they cannot establish current capacity."
+      },
+      {
+        "sourceId": "source_test_capacity",
+        "publisher": "Fictional Capacity Survey",
+        "url": "https://capacity.example.org/research/new-capacity-2026",
+        "title": "Fictional newer NAICS capacity survey",
+        "publishedAt": "2026-10-12T09:00:00Z",
+        "capturedAt": "2026-10-14T12:00:00Z",
+        "signalType": "capacity",
+        "polarity": "contradicts",
+        "note": "Synthetic newer classification cannot be automatically crosswalked to old vintage."
+      },
+      {
+        "sourceId": "source_test_risk",
+        "publisher": "Fictional Risk Notes",
+        "url": "https://risk.example.org/observations/undated",
+        "title": "Undated fictional risk observation",
+        "publishedAt": null,
+        "capturedAt": "2026-10-14T12:00:00Z",
+        "signalType": "risk",
+        "polarity": "context_only",
+        "note": null
+      }
+    ]
+  },
+  "annotations": [
+    {
+      "sourceId": "source_test_council",
+      "url": "https://council.example.org/reports/order-index-rise",
+      "rootDocumentId": "root_demo_order_release",
+      "sourceRole": "primary_release",
+      "indicatorId": "order_index",
+      "unit": "index",
+      "geography": "US",
+      "referenceYear": 2026,
+      "naicsVintage": null,
+      "naicsCode": null,
+      "methodologyId": "example_orders_index",
+      "valueStatus": "reported",
+      "value": "105.1"
+    },
+    {
+      "sourceId": "source_test_mirror",
+      "url": "https://digest.example.org/story/reprinted-council-report",
+      "rootDocumentId": "root_demo_order_release",
+      "sourceRole": "secondary_report",
+      "indicatorId": "order_index",
+      "unit": "index",
+      "geography": "US",
+      "referenceYear": 2026,
+      "naicsVintage": null,
+      "naicsCode": null,
+      "methodologyId": "example_orders_index",
+      "valueStatus": "reported",
+      "value": "105.1"
+    },
+    {
+      "sourceId": "source_test_survey",
+      "url": "https://survey.example.org/reports/order-index-fall",
+      "rootDocumentId": "root_demo_order_survey",
+      "sourceRole": "primary_release",
+      "indicatorId": "order_index",
+      "unit": "index",
+      "geography": "US",
+      "referenceYear": 2026,
+      "naicsVintage": null,
+      "naicsCode": null,
+      "methodologyId": "example_orders_index",
+      "valueStatus": "reported",
+      "value": "89.5"
+    },
+    {
+      "sourceId": "source_test_cbp",
+      "url": "https://statistics.example.org/archives/historical-capacity",
+      "rootDocumentId": "root_demo_old_capacity",
+      "sourceRole": "primary_release",
+      "indicatorId": "employment",
+      "unit": "persons",
+      "geography": "09",
+      "referenceYear": 2023,
+      "naicsVintage": "2017",
+      "naicsCode": "336412",
+      "methodologyId": "example_capacity_survey",
+      "valueStatus": "suppressed",
+      "value": null
+    },
+    {
+      "sourceId": "source_test_capacity",
+      "url": "https://capacity.example.org/research/new-capacity-2026",
+      "rootDocumentId": "root_demo_new_capacity",
+      "sourceRole": "primary_release",
+      "indicatorId": "employment",
+      "unit": "persons",
+      "geography": "09",
+      "referenceYear": 2026,
+      "naicsVintage": "2022",
+      "naicsCode": "336412",
+      "methodologyId": "example_capacity_survey",
+      "valueStatus": "reported",
+      "value": "900"
+    },
+    {
+      "sourceId": "source_test_risk",
+      "url": "https://risk.example.org/observations/undated",
+      "rootDocumentId": "root_demo_risk_note",
+      "sourceRole": "operator_note",
+      "indicatorId": "supplier_risk",
+      "unit": "qualitative",
+      "geography": "US",
+      "referenceYear": null,
+      "naicsVintage": null,
+      "naicsCode": null,
+      "methodologyId": "example_risk_notes",
+      "valueStatus": "not_applicable",
+      "value": null
+    }
+  ]
+}

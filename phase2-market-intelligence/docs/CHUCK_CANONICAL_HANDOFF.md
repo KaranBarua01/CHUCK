@@ -435,6 +435,22 @@ Authenticity, host automation clearance and deployment remain BLOCKED;
 Part 2 ~65%, Phase 2 ~55%, Part 3 0%. This documentary/code
 milestone does not imply the larger BUILD_10J is source-approved.
 
+**BUILD_10K (2026-10-14; SOURCE-ONLY IMPLEMENTATION, CI PENDING):**
+Added a pure offline evidence-quality assessor, synthetic six-card
+demo, safe optional local CLI, negative tests and runbook. This builds
+on existing unverified offline briefs. New scope annotations preserve
+source-root repost duplicates; separate reference years, NAICS vintages,
+geographic scopes, methods and units; missing/suppressed values stay
+unknown rather than zero. Conflicting operator labels only prompt
+further review, NOT verified market contradictions, independent
+confirmation or industry growth. No external inputs were automatically
+fetched and no Census ZIP, personal operator source notes, D1,
+Cloudflare production Worker or paid LLM/API was accessed. See
+docs/PART2_OFFLINE_EVIDENCE_QUALITY_10K.md . Feature acceptance
+awaits GitHub CI. BUILD_10J publisher-data authentication remains
+OPEN; source permissions, market verdict and production all FALSE.
+Estimates stay Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -447,16 +463,14 @@ milestone does not imply the larger BUILD_10J is source-approved.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task: BUILD_10K — Offline multi-source evidence quality
-and competing-signals gate.** Avoid building another duplicate Census
-provenance worksheet. Use only synthetic fixtures and explicitly
-user-supplied offline historical evidence; preserve source vintage,
-suppression/unknown values, conflicting signals and uncertainty.
-Do not treat Census 2023 as 2026 market demand or production-ready.
-Automated publisher fetching, key acquisition, company harvesting,
-Cloudflare production deployment, D1 writes and paid models remain
-separately gated. BUILD_10J independent release/host policy questions
-remain OPEN.
+**NEXT safe task:** Verify feature-specific BUILD_10K GitHub CI and
+fix only newly introduced failures. Thereafter plan BUILD_10L,
+an OFFLINE evidence-gap/counter-search queue that tells an operator
+which primary facts, methods, publication dates, source independence
+and NAICS crosswalks need independent review. Do NOT fetch publishers,
+acquire API keys, change production D1/Workers, harvest companies,
+spend money, or rerun the already accepted Build 10I local ZIP. All
+source-authentication and market-publication gates remain blocked.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

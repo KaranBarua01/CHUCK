@@ -911,3 +911,21 @@ See [10J.5 bulk-host documentary evidence](docs/PART2_CBP23_BULK_HOST_REVIEW_10J
 Future analysis engineering can continue offline without new source
 requests, paid API keys or repeating the accepted 10I local parsing.
 
+## BUILD_10K — Offline competing-signal quality diagnostics
+
+Run npm script research:evidence-quality for the committed FICTIONAL
+six-card example. A new pure evidence-quality assessor extends the existing
+offline brief and requires an exact human-supplied annotation for each card.
+It flags copied/reposted original sources, stale or unknown publisher dates,
+suppressed/missing numbers, noncomparable metric scope and 2017-versus-2022
+NAICS, plus potential opposing *operator tags* from different declared roots.
+No verification or independent confirmation is inferred from author labels
+or a matching methodology ID. The module NEVER establishes market growth,
+a forecast, a conclusion, source rights, production readiness or publication.
+
+Read [BUILD_10K source-only runbook](docs/PART2_OFFLINE_EVIDENCE_QUALITY_10K.md).
+GitHub-hosted tests require neither PowerShell nor a real Census archive.
+Private local source notes and JSON reports are Git-ignored. The prior
+Census ZIP authentication, host-specific access and crosswalk blockers
+remain unresolved. No network, D1, paid model or deployment is activated.
+

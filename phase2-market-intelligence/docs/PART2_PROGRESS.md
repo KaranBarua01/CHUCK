@@ -1070,3 +1070,38 @@ quality and competing-signals gates using only synthetic or explicitly
 supplied local historical evidence. Estimates remain Part 2 ~65%,
 overall Phase 2 ~55%, Part 3 0%.
 
+## BUILD_10K — Offline multi-source evidence-quality and competing-signal diagnostics (2026-10-14; source-only CI pending)
+
+Implementation now extends the accepted BUILD_07A offline brief without
+enabling collection or treating search-result headlines as evidence. Code:
+shared/offlineEvidenceQuality.js, scripts/assess-evidence-quality.mjs,
+tests/offline-evidence-quality.test.mjs, examples/synthetic.evidence-quality.json,
+docs/PART2_OFFLINE_EVIDENCE_QUALITY_10K.md, package and Git-ignore entries.
+
+Scope annotations are one-to-one with existing cards by source ID and
+HTTPS URL. Declared original roots collapse reposts; mismatched
+reference years, units, geography, indicator definitions, methods and
+2017/2022 NAICS vintage are NOT automatically comparable. A suppressed
+or missing numeric value must remain null, not zero. A human-tagged
+possible opposition between different reported roots and publisher
+labels is always unverified. Historical CBP 2023 employment/payroll
+cannot be converted into current demand, investment or market growth.
+Original publisher identity, factual claims and independence remain
+unverified even when scope values match.
+
+A six-card FICTIONAL example runs entirely offline through npm script
+research:evidence-quality. Local operator submissions and outputs are
+Git-ignored; no operator ZIP re-parse, Census/other publisher request,
+Bing/GDELT quota, new source approval, company list, production D1,
+Cloudflare Worker deployment, paid AI/API or spend occurred.
+
+**Feature acceptance PENDING GitHub CI**; do not mark passing tests
+until the specific source SHA and Actions conclusion are checked.
+BUILD_10J official-source authentication and automation rights are
+still OPEN; no production permissions change. Next after CI should
+be BUILD_10L: offline evidence-gap research queue, identifying what
+primary source, method, counter-signal, vintage and verification is
+missing before a human may form a thesis.
+Engineering completeness estimates held at Part 1 100% frozen;
+Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
+
