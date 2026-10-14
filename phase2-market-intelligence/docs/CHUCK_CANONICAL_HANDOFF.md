@@ -386,6 +386,24 @@ The source-only feature was accepted at `12b698bf092672dab28ff76578783121cd238a3
 authenticated-source and release permissions remain OPEN, not ready
 for collection. Progress Part 2 ~65%, overall ~55%, Part 3 0%.
 
+**BUILD_10J.4 (2026-10-14; source-only implementation, CI pending):**
+The operator chose safe nonexecuting source-access preflight, NOT a real
+publisher data request. New `shared/cbp23AccessPreflight.js`,
+`scripts/preview-cbp23-access.mjs`, seven-field manual policy review
+and tests propose one *future*, separately approved, exact Census State
+ZIP HTTPS GET with 24 MiB archive/256 MiB expansion ceiling, 30s timeout,
+zero retries/redirects/cron, no credentials and no new paid resource.
+No actual HTTP transport was created, and active allowed requests remain
+ZERO. Public data listing does not independently establish bulk download
+permission; exact www2 host robots/access, Census ZIP official byte digest
+and complete errata remain unverified. Current Census 2023 CBP API page
+(last revised May 20, 2026) says ALL API queries require a key; earlier
+10J.3 generalized no-key planning language is superseded and the code
+safety flag/tests were corrected. The current API route is DEFERRED.
+Runbook: `docs/PART2_CBP23_ACCESS_PREFLIGHT_10J4.md`.
+No Census ZIP/API GET, D1 write, Worker deployment, paid LLM/API or
+real-file replay. Part 2 ~65%, overall Phase 2 ~55%, Part 3 0%.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -398,14 +416,13 @@ for collection. Progress Part 2 ~65%, overall ~55%, Part 3 0%.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task (10J.4 readiness, NOT AUTHORIZED):** Prepare a strictly
-zero-network authorization and safeguards checklist for ONE pinned
-Census 2023 State ZIP HTTPS retrieval (or narrowly chosen Census API
-content cross-check). Before any GET, check exact publisher-host
-terms/access restrictions, request/byte/rate caps and the user-selected
-scope. A separately explicit operator release is required.
-DO NOT execute a publisher GET, deploy Workers, write production D1,
-enable paid APIs/LLMs, switch branches or repeat accepted Build 10I tests.
+**NEXT safe task:** Verify BUILD_10J.4 GitHub source-only CI and resolve
+any newly introduced failures. Then separately assess and request
+explicit, scoped operator permission *if* one controlled publisher ZIP
+GET is needed after exact www2 host policy and spending review.
+Do not activate a collector, download publisher data, assume API access
+without its required key, touch D1/Workers, spend money, or repeat
+accepted Build 10I real-format tests.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

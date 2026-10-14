@@ -79,3 +79,16 @@ Engineering completeness estimate unchanged: Phase 2 Part 1 100% (frozen), Part 
 - Code was tested using synthetic/manually constructed metadata only; no publisher file byte authenticity was established. GitHub source CI is not Census publication verification.
 - No local PowerShell replay, Census bulk ZIP fetch, paid provider, production D1 or Worker deployment. All source and collection gates remain FALSE.
 - **BUILD_10J.3 source-only implementation ACCEPTED; overall BUILD_10J data-authentication milestone remains OPEN.**
+
+## Superseding CBP API key requirement verified in BUILD_10J.4 (2026-10-14)
+
+The Census 2023 CBP API documentation at
+https://www.census.gov/data/developers/data-sets/cbp-zbp/cbp-api.html
+(last revised May 20, 2026) now states that **ALL Census Data API queries
+require an API key** and illustrates the key parameter in its example.
+The earlier generic 500 unkeyed-query figure must **not** be used as
+a basis for active or no-key 2023 CBP API calls. The BUILD_10J.4 code
+changes the legacy unkeyed allowance to **0**, records required key and
+keeps key provisioning and all requests unapproved. This does not
+change bulk ZIP publisher-host access policies and does not enable
+any source collection.

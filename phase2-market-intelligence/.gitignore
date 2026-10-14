@@ -69,3 +69,7 @@ cbp23st.zip
 # BUILD_10J.3: operator-reported release receipts, NOT official authentication.
 *.cbp-release-receipt.json
 *.cbp-release-plan.json
+
+# BUILD_10J.4 - strictly local, unverified one-off Census access preflight drafts.
+*.cbp-access-review.json
+*.cbp-access-preflight.json

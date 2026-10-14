@@ -140,7 +140,7 @@ export function buildCbp23ReleaseVerificationPlan({receipt,asOf}={}){
   Object.freeze({
    id:'CENSUS_API_SPOT_CHECK',status:'CORROBORATION_ONLY_UNAPPROVED',
    requirement:'Separately scoped official API access, correct 2023 CBP measures/NAICS/geography and suppression flags, non-identification, Census API attribution and published rate limits',
-   whyNotReady:'Same publisher alternate distribution is a data-content check, not cryptographic proof of archived ZIP bytes; API requests not authorized',
+   whyNotReady:'Current 2023 CBP API docs require an API key. A separate key-authorized content check is not cryptographic proof of ZIP bytes; requests are not authorized',
    executesNetwork:false,
   }),
  ]);
@@ -194,7 +194,10 @@ export function buildCbp23ReleaseVerificationPlan({receipt,asOf}={}){
     'This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.',
    apiProhibitsReidentifyingBusinesses:true,
    apiUseMustNotImplyCensusEndorsement:true,
-   apiUnkeyedDocumentationCeilingPerIpDaily:500,
+   apiUnkeyedDocumentationCeilingPerIpDaily:0,
+   current2023CbpApiDocumentationRequiresKey:true,
+   apiKeyConfiguredForChuck:false,
+   apiKeyUsageAuthorized:false,
    apiRequestsApprovedForChuck:0,
    bulkZipAuthorizationNotEstablishedByApiTerms:true,
    publisherOutreachAllowed:false,paidProviderAllowed:false,
@@ -248,7 +251,8 @@ export function renderCbp23ReleaseVerificationPlan(packet){
  out.push('','## Source policy and barriers','',
   '- Census API ToS forbids identifying individual businesses from published API data.',
   '- If an application uses the Census API, the specified non-endorsement notice is required.',
-  '- Published API query limits are not permission to run CHUCK requests.',
+  '- Current Census CBP API documentation requires a key; none configured or approved.',
+  '- Published generic API query limits are not permission to run CHUCK requests.',
   '- API terms and rate guidance are NOT an unqualified licence for bulk ZIP crawling.',
   '- NO collection, source trust, D1, Cloudflare, paid models or market-thesis publication.','',
   '## Blockers','');

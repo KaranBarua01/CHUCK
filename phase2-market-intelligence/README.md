@@ -877,3 +877,21 @@ separately from rights for the static Census ZIP. See
 [BUILD_10J.3 release plan](docs/PART2_CBP23_RELEASE_VERIFICATION_10J3.md).
 The existing source-only GitHub Actions workflow tests this feature,
 without requiring PowerShell, Cloudflare writes or new API keys.
+
+## BUILD_10J.4 — Zero-network Census CBP access preflight
+
+The new `research:cbp-access-preflight` command produces a **blocked,
+nonexecuting** plan for a *possible* single exact official 2023 Census
+State ZIP GET. Its proposed transport has one maximum future attempt,
+zero retries/redirects, a 24 MiB ZIP cap, 256 MiB expanded cap, strict
+format validation and no credentials or scheduled collection. **Active
+approved requests remain ZERO** until a separate user approval and
+review of exact www2 host access/robots policies. Nothing downloads.
+
+The [10J.4 source-access runbook](docs/PART2_CBP23_ACCESS_PREFLIGHT_10J4.md)
+records official references and outstanding rights/budget gates. Census's
+current CBP API page now explicitly requires an API key; earlier generic
+no-key query guidance does not apply to present CBP API access. We have
+updated the older planning guard accordingly. API and bulk ZIP access
+remain separate; no API key is needed for offline planning. The existing
+GitHub Actions workflow tests this without local PowerShell.

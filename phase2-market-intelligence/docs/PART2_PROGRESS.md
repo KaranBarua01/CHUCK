@@ -1004,3 +1004,39 @@ bulk ZIP access review and the 2017/2022 NAICS crosswalk remain BLOCKED.
 Part 2 ~65%, overall Phase 2 ~55%, Part 3 0%.
 
 **Next 10J.4 preflight:** prepare a zero-network, publisher-access/budget/safety permission checklist for exactly one official archive GET or official API spot-check; do not execute either before separate scoped authorization. Part 2 stays ~65%, Phase 2 ~55%, Part 3 0%.
+
+## BUILD_10J.4 — Census CBP one-off access preflight (2026-10-14; source-only code CI pending)
+
+The operator approved proceeding with the next **safe coding step**, not a real
+publisher request. This builds a fail-closed, zero-network preflight for one
+possible future exact-URL official 2023 State ZIP GET. Files:
+`shared/cbp23AccessPreflight.js`, `scripts/preview-cbp23-access.mjs`,
+`tests/cbp23-access-preflight-offline.test.mjs`,
+`docs/PART2_CBP23_ACCESS_PREFLIGHT_10J4.md`, package and Git ignore rules.
+
+A strict seven-check review records Census archive listing, bulk ZIP host access,
+www2 robots/automation, attribution, revisions, statistical confidentiality,
+and cost/transport. All human reports remain unverified and cannot set
+approvals. Planned (NOT active) limit: one exact HTTPS GET, 0 redirects,
+0 retries, 30s timeout, 24 MiB ZIP/256 MiB expanded data, no cookies or
+credentials, no cron. **Active publisher requests=0; transport executable
+false; source trust false; production authorization false.** The $5
+Cloudflare target is not a hard billing cap. No Census archive, API call,
+production database, Worker, paid model or new resource was accessed.
+
+Important published-API correction: the official 2023 CBP API page
+(revised May 20, 2026) states that all API queries now require a key;
+legacy generalized unkeyed 500/day guidance from 10J.3 must not be used
+as permission to call the current CBP API. The 10J.3 policy and tests
+are updated in this 10J.4 source-only change. The CBP API key is not
+required for this offline preflight, and key provisioning is NOT approved.
+Bulk ZIP access/robots policy, published signed ZIP checksum and complete
+release revisions are still unresolved.
+
+**CI PENDING** on this implementation commit. The overall source-authentication
+milestone BUILD_10J remains OPEN; dataset catalog status stays blocked.
+No accepted 10I tests need to run locally; new tests use GitHub CI.
+Next safe task: verify source-only CI, then decide whether a separate,
+narrowly approved publisher GET is necessary after host terms/cost review.
+Engineering estimates unchanged: Part 2 ~65%, Phase 2 overall ~55%,
+Part 3 0%.

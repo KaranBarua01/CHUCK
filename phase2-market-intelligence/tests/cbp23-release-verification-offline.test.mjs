@@ -81,7 +81,10 @@ test('reported different archive hash becomes explicit conflict, not source appr
 });
 test('API policy is separate from bulk ZIP access and forbids business reidentification',()=>{
  const p=make();
- assert.equal(p.policy.apiUnkeyedDocumentationCeilingPerIpDaily,500);
+ assert.equal(p.policy.apiUnkeyedDocumentationCeilingPerIpDaily,0);
+ assert.equal(p.policy.current2023CbpApiDocumentationRequiresKey,true);
+ assert.equal(p.policy.apiKeyConfiguredForChuck,false);
+ assert.equal(p.policy.apiKeyUsageAuthorized,false);
  assert.equal(p.policy.apiRequestsApprovedForChuck,0);
  assert.equal(p.policy.apiProhibitsReidentifyingBusinesses,true);
  assert.equal(p.policy.bulkZipAuthorizationNotEstablishedByApiTerms,true);
