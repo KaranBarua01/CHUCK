@@ -217,9 +217,13 @@ export async function projectCbp23Zip(bytes,{codes,states=[],asOf}={}){
   scanned++;lineNumber++;
   rejectIf(scanned>CBP23_MAX_SOURCE_ROWS,'source row count exceeds limit');
   const state=cells[0],naics=cells[1],lfo=cells[2];
+  // The original Census state ZIP also includes aggregate NAICS codes like
+  // 113///. Accept only a digit prefix and slash padding to 6 characters;
+  // never treat these aggregate categories as six-digit industry matches.
   // All logical rows must be structurally valid, even when filtered out.
   rejectIf(!/^\d{2}$/.test(state)||state==='00'||
-   !/^[0-9A-Z-]{1,6}$/.test(naics)||
+   !( /^[0-9A-Z-]{1,6}$/.test(naics) ||
+      (naics.length===6 && /^\d{2,5}\/{1,4}$/.test(naics)) )||
    !['-','C','Z','S','P','N','G','O'].includes(lfo),
    'invalid state, NAICS or legal form in source');
   if(!/^\d{6}$/.test(naics)||!codeSet.has(naics)||
