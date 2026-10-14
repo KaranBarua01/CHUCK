@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'none'; connect-src 'none'; font-src 'none'; object-src 'none'; worker-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="description" content="LYNX local read-only pilot for unverified CHUCK Phase 2 research reports.">
+<title>LYNX | Offline Market Intelligence Pilot</title>
+<style>
+:root{color-scheme:dark;--base:#080e17;--side:#0d1623;--panel:#111e2c;--panel2:#142333;--line:#26384a;--text:#f0f6fa;--muted:#99acbe;--mint:#71ddc1;--amber:#f6cf8e;--cool:#90baff;--radius:16px}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--base);color:var(--text);font:14px/1.5 system-ui,-apple-system,Segoe UI,Arial,sans-serif}
+button,input,select{font:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+.shell{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh}
+aside{display:flex;flex-direction:column;background:var(--side);border-right:1px solid var(--line);padding:26px 18px;gap:24px}
+.logo{display:flex;gap:12px;align-items:center;padding:4px 7px}
+.mark{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--mint);color:#04221b;font-size:21px;font-weight:900;letter-spacing:-.12em}
+.brand{font-size:21px;letter-spacing:.11em;font-weight:850;line-height:1.05}
+.subbrand{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:5px}
+.nav-stack{display:grid;gap:7px}
+.nav{width:100%;text-align:left;padding:12px 13px;border-radius:11px;border:1px solid transparent;color:var(--muted);background:transparent;display:flex;gap:12px;align-items:center}
+.nav:hover,.nav[aria-current="page"]{color:var(--mint);background:#192c36;border-color:#274d47}
+.nav .index{font-size:11px;letter-spacing:.08em;color:#76909f}
+.side-foot{margin-top:auto;border:1px solid #356055;background:#162920;border-radius:12px;padding:15px;color:#c5ddd5}
+.side-foot strong{display:block;color:var(--mint);margin-bottom:5px}
+.side-foot p{margin:0;font-size:12px}
+main{padding:29px clamp(18px,3vw,55px) 60px;min-width:0;max-width:1600px;width:100%;margin:0 auto}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.eyebrow{font-size:11px;text-transform:uppercase;font-weight:800;color:#b0c5d4;letter-spacing:.16em}
+.top-right{font-size:12px;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.pill{border:1px solid #476052;color:var(--mint);background:#172b28;border-radius:999px;font-weight:800;font-size:11px;padding:7px 11px;letter-spacing:.06em}
+.hero{background:radial-gradient(circle at 89% 12%,#22564c70,transparent 34%),linear-gradient(105deg,#173a3d,#13283c 72%);border:1px solid #315854;border-radius:20px;padding:30px 34px;margin-bottom:16px}
+.hero h1{font-size:clamp(28px,3vw,40px);line-height:1.13;letter-spacing:-.035em;margin:8px 0}
+.hero p{margin:7px 0;color:#c8dde0;max-width:820px}
+.warning{background:#2b281e;color:#ffe2ab;border:1px solid #685333;padding:12px 16px;border-radius:11px;font-size:12px;font-weight:650;margin:18px 0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:21px;min-width:0}
+.section-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin:28px 0 14px}
+.section-top h2{font-size:18px;margin:0;letter-spacing:-.015em}
+.caption{font-size:12px;color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+.stat small{display:block;color:#a3b9c9;font-size:12px;font-weight:600}
+.stat strong{display:block;font-size:clamp(24px,3vw,37px);line-height:1.2;margin:12px 0 5px}
+.stat p{margin:0;color:var(--muted);font-size:12px}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.signal h3{margin:5px 0 4px;font-size:19px}
+.mini-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #253749;font-size:12px;color:#bed0dc}
+.mini-row strong{font-size:15px;color:var(--text)}
+.signal details{margin-top:13px;color:var(--muted);font-size:12px}
+.signal summary{cursor:pointer;color:var(--mint)}
+details ul{padding-left:18px}
+.panel-title{font-size:16px;font-weight:750;margin:0 0 10px}
+.ledger{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.gate{padding:12px 0;border-bottom:1px solid #243748;color:#d0dce6}
+.gate::before{content:"•";color:var(--amber);margin-right:10px}
+.upload{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.file-wrap{position:relative}
+.file-wrap input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.file-wrap:focus-within label{outline:2px solid var(--mint)}
+.action{display:inline-flex;justify-content:center;align-items:center;padding:11px 14px;background:#1e413c;border:1px solid #438579;color:var(--mint);border-radius:10px;font-weight:750;font-size:12px}
+.action:hover{background:#29544e}
+.action.secondary{background:#172536;color:#c2d3e4;border-color:#364a5d}
+.control-area{display:grid;grid-template-columns:minmax(145px,1fr) repeat(3,minmax(115px,160px));gap:11px;margin:15px 0}
+.control-area label{display:grid;gap:6px;color:#b3c6d5;font-size:11px;font-weight:750}
+.control-area input,.control-area select{width:100%;border-radius:10px;border:1px solid #345166;background:#0c1722;color:#eff7fb;padding:11px 12px}
+.queue{display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,.9fr);gap:14px;align-items:start}
+.task-list{display:grid;gap:9px;max-height:640px;overflow:auto;padding-right:2px}
+.task-button{display:block;text-align:left;width:100%;color:var(--text);border:1px solid #2b4256;background:#101e2e;border-radius:12px;padding:14px}
+.task-button:hover,.task-button[aria-pressed="true"]{border-color:#4a9c85;background:#17302f}
+.task-button strong{display:block;font-size:13px;margin:7px 0}
+.task-button small{color:var(--muted);font-size:11px}
+.tags{display:flex;gap:7px;align-items:center;flex-wrap:wrap;color:#c2d2dd;font-size:11px}
+.tag{border:1px solid #6c5e42;background:#392e1c;color:#ffe2a9;border-radius:5px;padding:1px 6px;font-weight:800}
+.tag.p1{border-color:#425c7c;background:#1b3049;color:#bedbff}
+.tag.p2{border-color:#3f564c;background:#1c362b;color:#b7ead4}
+.detail h3{font-size:19px;line-height:1.28;margin:12px 0}
+.detail p{color:#bed0df;margin:9px 0;overflow-wrap:anywhere}
+.detail hr{border:0;border-top:1px solid #2f4154;margin:17px 0}
+.kv{font-size:11px;text-transform:uppercase;color:#849dad;font-weight:800;letter-spacing:.08em;margin:15px 0 6px}
+.src-line{font-size:12px;border-left:2px solid #526573;padding-left:10px;margin:9px 0;color:#c2d4df;overflow-wrap:anywhere}
+.review-card{margin-bottom:11px}
+.review-card h3{margin:8px 0;font-size:15px}
+.review-card p{margin:7px 0;color:var(--muted);font-size:12px}
+.empty{color:var(--muted);font-style:italic}
+footer{font-size:12px;color:#8ba4b8;margin-top:30px}
+@media(max-width:1000px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:1fr 1fr}.control-area{grid-template-columns:1fr 1fr}.queue{grid-template-columns:1fr}}
+@media(max-width:710px){.shell{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line);gap:12px;padding:14px}.nav-stack{grid-template-columns:repeat(4,1fr)}.nav{justify-content:center;font-size:11px;padding:9px 3px}.nav .index{display:none}.side-foot{display:none}main{padding:20px 15px 48px}.hero{padding:22px}.cols,.ledger{grid-template-columns:1fr}.top{margin-bottom:13px}}
+@media(max-width:460px){.stats{grid-template-columns:1fr 1fr}.control-area{grid-template-columns:1fr}.nav-stack{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside aria-label="LYNX navigation">
+  <div class="logo"><div class="mark" aria-hidden="true">L</div><div><div class="brand">LYNX</div><div class="subbrand">CHUCK / Market intelligence</div></div></div>
+  <nav class="nav-stack" aria-label="Workspace pages">
+    <button type="button" class="nav" data-target="overview" aria-current="page"><span class="index">01</span> Overview</button>
+    <button type="button" class="nav" data-target="queue"><span class="index">02</span> Research queue</button>
+    <button type="button" class="nav" data-target="reviews"><span class="index">03</span> Human activity</button>
+    <button type="button" class="nav" data-target="gates"><span class="index">04</span> Blockers</button>
+  </nav>
+  <div class="side-foot"><strong>Local-only pilot</strong><p>Nothing is uploaded. No Cloudflare account, publisher, API, crawler, database, or model is contacted.</p></div>
+</aside>
+<main>
+  <div class="top">
+    <div class="eyebrow">Phase 2 / Visual research pilot / BUILD_10O</div>
+    <div class="top-right"><span id="origin" class="pill">FICTIONAL UI DEMONSTRATION</span><span id="timestamp">14 October 2026 · Snapshot</span></div>
+  </div>
+  <div class="hero">
+    <div class="eyebrow">Research control room</div>
+    <h1 id="market-title">Market intelligence, with evidence first.</h1>
+    <p id="market-question">Review source quality, prioritize unanswered questions, and see exactly why conclusions remain blocked.</p>
+    <p id="region"></p>
+  </div>
+  <div class="warning" role="note">UNVERIFIED RESEARCH • NOT A MARKET VERDICT • NO AUTOMATED COLLECTION • NO LIVE PRODUCTION ACCESS</div>
+  <div class="panel upload">
+    <div class="file-wrap">
+      <label for="report-file" class="action">Open local BUILD_10N JSON</label>
+      <input id="report-file" type="file" accept=".json,application/json" aria-label="Open local BUILD_10N JSON report">
+    </div>
+    <button id="reset" class="action secondary" type="button">Restore fictional example</button>
+    <div id="load-status" class="caption" role="status" aria-live="polite">Demo mode: 5 illustrative tasks. Import a genuine offline 10N export for the full worklist.</div>
+  </div>
+  <section data-section="overview" id="overview">
+    <div class="section-top"><h2>Overview</h2><span class="caption" id="snapshot-note">Illustrative UI snapshot • no source verified</span></div>
+    <div class="stats" id="stats"></div>
+    <div class="section-top"><h2>Research lenses</h2><span class="caption">Declared evidence does not equal independently verified findings.</span></div>
+    <div id="signals" class="cols"></div>
+    <div class="section-top"><h2>Next manual actions</h2><span class="caption">Research review order, not economic priority.</span></div>
+    <div id="top-actions" class="panel"></div>
+  </section>
+  <section data-section="queue" id="queue" hidden>
+    <div class="section-top"><h2>Evidence gaps &amp; manual research queue</h2><span class="caption" id="queue-count">Tasks are never auto-executed.</span></div>
+    <div class="control-area">
+      <label for="search">Search research questions<input id="search" type="search" maxlength="80" placeholder="Metric, definition, source..."></label>
+      <label for="priority-filter">Priority<select id="priority-filter"><option value="all">All priorities</option><option>P0</option><option>P1</option><option>P2</option></select></label>
+      <label for="signal-filter">Research angle<select id="signal-filter"><option value="all">All angles</option></select></label>
+      <label for="activity-filter">Human activity<select id="activity-filter"><option value="all">Any state</option><option value="awaiting">Awaiting</option><option value="logged">Logged, unverified</option></select></label>
+    </div>
+    <div class="queue">
+      <div id="task-list" class="task-list" role="group" aria-label="Filtered research tasks"></div>
+      <div id="task-detail" class="panel detail" aria-live="polite"></div>
+    </div>
+  </section>
+  <section data-section="reviews" id="reviews" hidden>
+    <div class="section-top"><h2>Human research activity</h2><span class="caption">Logged work is not independent proof.</span></div>
+    <div class="panel"><div id="review-summary" class="caption"></div></div>
+    <div class="section-top"><h2>Recorded notes</h2><span class="caption">Sources and documents remain operator assertions.</span></div>
+    <div id="review-list"></div>
+  </section>
+  <section data-section="gates" id="gates" hidden>
+    <div class="section-top"><h2>What still blocks a conclusion?</h2><span class="caption">Explicit evidence and production gates</span></div>
+    <div class="ledger">
+      <div class="panel"><h3 class="panel-title">Independent verification</h3><div id="blocker-list"></div></div>
+      <div class="panel"><h3 class="panel-title">Execution boundary</h3>
+        <p>Source access approval: <strong>OFF</strong></p>
+        <p>Publisher downloads and web searches: <strong>0</strong></p>
+        <p>Model calls / AI reasoning: <strong>0</strong></p>
+        <p>Cloudflare / D1 production writes: <strong>0</strong></p>
+        <p>Publication and market verdicts: <strong>BLOCKED</strong></p>
+        <p class="caption">A browser-opened report is not a source authenticity or publisher-rights check. Cloudflare $5/month is a target, not a billing cap.</p>
+      </div>
+    </div>
+  </section>
+  <footer>LYNX BUILD_10O · Offline browser-only pilot. No network, persistence, authentication or publication features. The existing CHUCK dashboard and live Workers are unchanged.</footer>
+</main>
+</div>
+<script id="lynx-pilot-app">
+(function(root){
+'use strict';
+const REPORT_MODE='chmi-integrated-offline-research-workspace-v1';
+const REPORT_STATUS='OFFLINE_SYNTHETIC_OR_OPERATOR_RESEARCH_NOT_VERIFIED';
+const REVIEWED='OPERATOR_ACTIVITY_LOGGED_UNVERIFIED';
+const AWAITING='AWAITING_HUMAN_REVIEW';
+const MAX_FILE_BYTES=524288;
+const BARRIERS=[
+ 'Original source documents and reported figures are not independently authenticated',
+ 'Publisher rights and automated access restrictions are not cleared',
+ 'Reprinted articles are not independent observations',
+ 'Operator annotations do not prove market contradictions',
+ 'Suppressed or missing values never become zero',
+ 'Historical figures and differing NAICS vintages are not automatically comparable',
+ 'Market direction, publishing, source collection and production remain blocked'
+];
+const text=(v,max=500)=>typeof v==='string'&&v.length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v);
+const nonneg=v=>Number.isSafeInteger(v)&&v>=0;
+function need(ok,message){if(!ok)throw new TypeError(message);}
+function validateReport(p){
+ need(p&&typeof p==='object'&&!Array.isArray(p),'Expected a BUILD_10N JSON object');
+ need(p.mode===REPORT_MODE&&p.status===REPORT_STATUS&&p.inputKind==='ORIGINAL_10M_UNVERIFIED_REVIEW',
+  'Only an unverified, offline BUILD_10N report is accepted');
+ need(['fictional_demo','operator_supplied'].includes(p.origin),'Origin must be fictional or local operator input');
+ const zero=['independentlyVerifiedSources','publisherSearchesExecuted','publisherDownloadsExecuted',
+  'paidModelCalls','d1ProductionWrites','cloudflareProductionWrites','scheduledChecksCreated'];
+ const denied=['independentEvidenceEstablished','publisherByteAuthentication','sourceAccessApproved',
+  'sourceCollectionEnabled','marketDirectionEstablished','economicGrowthEstablished',
+  'decisionReady','publicationEligible','productionReady','analystAutoRunAllowed'];
+ need(zero.every(k=>p[k]===0)&&denied.every(k=>p[k]===false)&&p.marketVerdict==='NOT_ESTABLISHED',
+  'Report claims unsupported permissions or verification');
+ need(p.research&&text(p.research.market,180)&&text(p.research.region,160)&&
+  text(p.research.question,700)&&text(p.asOf,40),'Missing research context');
+ need(p.summary&&p.summary.verifiedClaims===0&&p.summary.sourceApprovals===0&&
+  p.summary.publishableSignals===0,'Summary claims verified or publishable evidence');
+ need(Array.isArray(p.signals)&&p.signals.length<=8&&Array.isArray(p.tasks)&&
+  p.tasks.length<=72&&Array.isArray(p.blockers)&&p.blockers.length<=32,
+  'Invalid bounded workspace contents');
+ const s=p.summary;
+ for(const key of ['submittedSourceCards','declaredOriginalRoots','repeatedRootFamilies',
+  'missingOrSuppressedValues','staleOrUnknownPublication','researchTasksProposed',
+  'researchTasksDisplayed','researchTasksNotDisplayed','priorityP0','priorityP1','priorityP2',
+  'manualActivityLogged','untouchedResearchTasks'])
+  need(nonneg(s[key])&&s[key]<=1000,'Invalid summary count: '+key);
+ need(s.researchTasksDisplayed===p.tasks.length&&
+  s.researchTasksProposed===s.researchTasksDisplayed+s.researchTasksNotDisplayed&&
+  s.priorityP0+s.priorityP1+s.priorityP2===p.tasks.length&&
+  s.manualActivityLogged+s.untouchedResearchTasks===p.tasks.length,
+  'Research task accounting mismatch');
+ const names=new Set(),ids=new Set();
+ for(const g of p.signals){
+  need(g&&text(g.signal,60)&&!names.has(g.signal)&&nonneg(g.submittedSourceCards)&&
+   nonneg(g.operatorDeclaredOriginals)&&nonneg(g.suppressedOrMissingMeasurements)&&
+   nonneg(g.researchTasksDisplayed)&&nonneg(g.operatorActivityLogged)&&
+   g.verifiedContradictions===0&&g.independentPublishersVerified===0&&
+   g.readyForMarketConclusion===false&&Array.isArray(g.issueCodes)&&g.issueCodes.length<=40&&
+   g.issueCodes.every(x=>text(x,110)),'Invalid research angle');
+  names.add(g.signal);
+ }
+ for(const t of p.tasks){
+  need(t&&text(t.taskId,140)&&!ids.has(t.taskId)&&
+   ['P0','P1','P2'].includes(t.priority)&&names.has(t.signal)&&
+   text(t.issueCode,110)&&text(t.question,800)&&text(t.requiredManualProof,1200)&&
+   [AWAITING,REVIEWED].includes(t.state)&&
+   t.factualVerificationEstablished===false&&t.rightsApproved===false&&
+   t.readyForMarketConclusion===false&&t.requiresIndependentHumanFollowUp===true&&
+   Array.isArray(t.declaredSources)&&t.declaredSources.length<=30&&
+   t.declaredSources.every(x=>x&&text(x.sourceId,130)&&text(x.publisherLabel,160)&&
+    text(x.reportedOriginal,140)&&x.verified===false)&&
+   Array.isArray(t.operatorCitationPointers)&&t.operatorCitationPointers.length<=3&&
+   t.operatorCitationPointers.every(x=>x&&text(x.title,170)&&x.inspectedIndependently===false),
+   'Invalid or approved research task');
+  need(t.state===AWAITING?t.activityOutcome===null:
+    ['manual_document_checked','manual_conflict_noted','manual_evidence_not_located',
+     'manual_deferred'].includes(t.activityOutcome),'Task review status mismatch');
+  if(t.nextManualAction!==null)need(text(t.nextManualAction,750),'Invalid operator action');
+  if(t.operatorNotes!==null)need(text(t.operatorNotes,750),'Invalid human activity text');
+  ids.add(t.taskId);
+ }
+ need(p.tasks.filter(x=>x.priority==='P0').length===s.priorityP0&&
+  p.tasks.filter(x=>x.priority==='P1').length===s.priorityP1&&
+  p.tasks.filter(x=>x.priority==='P2').length===s.priorityP2&&
+  p.tasks.filter(x=>x.state===REVIEWED).length===s.manualActivityLogged,
+  'Task count labels are inconsistent');
+ need(p.blockers.every(x=>text(x,200)),'Invalid blocking reasons');
+ return p;
+}
+function demoTask(id,priority,signal,code,question,proof,outcome,action,refs){
+ return {taskId:id,priority,signal,issueCode:code,question,
+  requiredManualProof:proof,
+  declaredSources:refs.map(id=>({sourceId:id,publisherLabel:'Fictional demonstration',
+   reportedOriginal:'unverified_fictional_root',verified:false})),
+  state:outcome===null?AWAITING:REVIEWED,activityOutcome:outcome,
+  activityReportedAt:outcome===null?null:'2026-10-14T13:00:00Z',
+  operatorNotes:outcome===null?null:'A fictional operator recorded manual research activity; no publisher document was independently authenticated.',
+  limitations:'Fictional evidence only; independent source and reuse checks remain unresolved.',
+  nextManualAction:action,operatorCitationPointers:[],
+  factualVerificationEstablished:false,rightsApproved:false,
+  readyForMarketConclusion:false,requiresIndependentHumanFollowUp:true};
+}
+function buildDemo(){
+ const tasks=[
+  demoTask('gap_demand_adjudicate_apparent_opposition_1','P0','demand',
+   'scope_matched_opposing_operator_tags',
+   'Do the two fictional order-index sources truly measure opposing changes in the same indicator?',
+   'Manually verify both original publications, units, dates and calculation methods.',
+   'manual_conflict_noted','Inspect the independent original releases and compare index definitions.',
+   ['source_test_council','source_test_survey']),
+  demoTask('gap_capacity_preserve_disclosure_unknown','P0','capacity',
+   'missing_or_suppressed_must_not_be_zero',
+   'What disclosure rule explains the suppressed fictional historical capacity figure?',
+   'Verify suppression policy and preserve missing values as null.',
+   'manual_document_checked','Locate the original disclosure documentation before any comparison.',
+   ['source_test_cbp']),
+  demoTask('gap_risk_verify_publication_date','P1','risk',
+   'stale_or_unknown_publisher_date',
+   'When was the fictional qualitative supplier-risk note first published?',
+   'Find the original timestamp; do not substitute the captured date.',
+   'manual_evidence_not_located','Find the original source and date if one exists.',
+   ['source_test_risk']),
+  demoTask('gap_capacity_verify_code_specific_crosswalk','P0','capacity',
+   'unverified_2017_2022_naics_crosswalk',
+   'Are the 2017 and 2022 classifications for this fictional case actually comparable?',
+   'Check official code-specific definitions and corresponding crosswalk.',
+   null,'Defer comparisons until a reviewed official crosswalk is available.',
+   ['source_test_cbp','source_test_capacity']),
+  demoTask('gap_risk_separate_qualitative_context','P2','risk',
+   'qualitative_tags_are_not_numeric_corroboration',
+   'Can the fictional qualitative risk note be corroborated without inventing a quantitative result?',
+   'Inspect original narrative and explicitly separate descriptive observations from numeric facts.',
+   null,'Locate attributable primary evidence before quantitative analysis.',
+   ['source_test_risk'])
+ ];
+ return {
+  mode:'lynx-fictional-ui-sample-v1',origin:'fictional_demo',
+  asOf:'2026-10-14T14:00:00Z',
+  research:{market:'Fictional industrial equipment',region:'United States',
+   question:'What do contrasting demand, capacity and risk signals actually establish?'},
+  summary:{submittedSourceCards:6,declaredOriginalRoots:5,repeatedRootFamilies:1,
+   missingOrSuppressedValues:1,staleOrUnknownPublication:1,
+   researchTasksProposed:5,researchTasksDisplayed:5,researchTasksNotDisplayed:0,
+   priorityP0:3,priorityP1:1,priorityP2:1,manualActivityLogged:4,
+   untouchedResearchTasks:1,verifiedClaims:0,sourceApprovals:0,publishableSignals:0},
+  signals:[
+   {signal:'demand',submittedSourceCards:3,operatorDeclaredOriginals:2,
+    suppressedOrMissingMeasurements:0,researchTasksDisplayed:1,operatorActivityLogged:1,
+    verifiedContradictions:0,independentPublishersVerified:0,readyForMarketConclusion:false,
+    issueCodes:['republication_not_independent_confirmation','source_independence_not_verified']},
+   {signal:'capacity',submittedSourceCards:2,operatorDeclaredOriginals:2,
+    suppressedOrMissingMeasurements:1,researchTasksDisplayed:2,operatorActivityLogged:2,
+    verifiedContradictions:0,independentPublishersVerified:0,readyForMarketConclusion:false,
+    issueCodes:['missing_or_suppressed_must_not_be_zero','unverified_2017_2022_naics_crosswalk']},
+   {signal:'risk',submittedSourceCards:1,operatorDeclaredOriginals:1,
+    suppressedOrMissingMeasurements:0,researchTasksDisplayed:2,operatorActivityLogged:1,
+    verifiedContradictions:0,independentPublishersVerified:0,readyForMarketConclusion:false,
+    issueCodes:['stale_or_unknown_publisher_date','qualitative_tags_are_not_numeric_corroboration']}
+  ],
+  tasks,blockers:BARRIERS.slice(),marketVerdict:'NOT_ESTABLISHED'
+ };
+}
+function filterTasks(tasks,options){
+ const q=String(options.search||'').toLocaleLowerCase().slice(0,80);
+ return tasks.filter(t=>(options.priority==='all'||t.priority===options.priority)&&
+  (options.signal==='all'||t.signal===options.signal)&&
+  (options.activity==='all'||(options.activity==='logged'?
+   t.state===REVIEWED:t.state===AWAITING))&&
+  (!q||[t.taskId,t.signal,t.issueCode,t.question,t.requiredManualProof].some(v=>
+   String(v).toLocaleLowerCase().includes(q))));
+}
+function boot(doc){
+ const byId=id=>doc.getElementById(id);
+ const el=(tag,cls,content)=>{
+  const node=doc.createElement(tag);
+  if(cls)node.className=cls;
+  if(content!==undefined)node.textContent=String(content);
+  return node;
+ };
+ const append=(parent,...nodes)=>parent.append(...nodes);
+ let data=buildDemo(),selectedId=null,active='overview',source='demo';
+ const options={priority:'all',signal:'all',activity:'all',search:''};
+ function stat(label,value,description){
+  const node=el('div','panel stat');
+  append(node,el('small','',label),el('strong','',value),el('p','',description));
+  return node;
+ }
+ function line(name,value){
+  const row=el('div','mini-row');
+  append(row,el('span','',name),el('strong','',value));
+  return row;
+ }
+ function updateSections(){
+  for(const section of doc.querySelectorAll('[data-section]'))
+   section.hidden=section.dataset.section!==active;
+  for(const tab of doc.querySelectorAll('.nav')){
+   if(tab.dataset.target===active)tab.setAttribute('aria-current','page');
+   else tab.removeAttribute('aria-current');
+  }
+ }
+ function signalsView(){
+  const target=byId('signals');target.replaceChildren();
+  for(const s of data.signals){
+   const card=el('article','panel signal');
+   append(card,el('div','eyebrow','RESEARCH ANGLE'),el('h3','',s.signal),
+    line('Submitted source notes',s.submittedSourceCards),
+    line('Declared original families',s.operatorDeclaredOriginals),
+    line('Missing or suppressed',s.suppressedOrMissingMeasurements),
+    line('Manual activities',s.operatorActivityLogged));
+   const details=el('details');
+   const list=el('ul');
+   for(const reason of (s.issueCodes||[]))append(list,el('li','',reason.replaceAll('_',' ')));
+   append(details,el('summary','','Research limitations'),list);
+   append(card,details,el('p','caption','No independently verified market direction.'));
+   target.append(card);
+  }
+ }
+ function statsView(){
+  const s=data.summary;
+  byId('stats').replaceChildren(
+   stat('Submitted evidence',s.submittedSourceCards,'Operator sources, not verified'),
+   stat('Original families',s.declaredOriginalRoots,'Human-declared source roots'),
+   stat('P0 research tasks',s.priorityP0,'Review priority, not market impact'),
+   stat('Activity logged',s.manualActivityLogged,'Not factual verification')
+  );
+  const top=byId('top-actions');
+  top.replaceChildren();
+  for(const t of data.tasks.slice(0,4)){
+   const row=el('div','mini-row');
+   append(row,el('span','',t.signal+' · '+t.issueCode.replaceAll('_',' ')),
+    el('strong','',t.priority));
+   top.append(row);
+  }
+  byId('market-title').textContent=data.research.market;
+  byId('market-question').textContent=data.research.question;
+  byId('region').textContent='Geography: '+data.research.region;
+  byId('timestamp').textContent=data.asOf+' UTC';
+  byId('origin').textContent=source==='demo'?'FICTIONAL UI DEMO':'UNVERIFIED LOCAL REPORT';
+  byId('snapshot-note').textContent=source==='demo'?
+   'Five illustrative tasks; not the full BUILD_10N export':'Read-only imported BUILD_10N report';
+ }
+ function updateSignalOptions(){
+  const select=byId('signal-filter');select.replaceChildren(el('option','','All angles'));
+  select.firstChild.value='all';
+  for(const s of data.signals){
+   const option=el('option','',s.signal);option.value=s.signal;select.append(option);
+  }
+  options.signal='all';options.priority='all';options.activity='all';options.search='';
+  byId('priority-filter').value='all';
+  byId('activity-filter').value='all';
+  byId('search').value='';
+ }
+ function detail(t){
+  const target=byId('task-detail');target.replaceChildren();
+  if(!t){append(target,el('h3','','No tasks match the current filters'),
+   el('p','caption','Change the research angle, priority or search.'));return;}
+  append(target,el('div','eyebrow','MANUAL RESEARCH TASK · '+t.priority),
+   el('h3','',t.question),el('div','kv','Specific evidence required'),
+   el('p','',t.requiredManualProof),el('div','kv','Review state'),
+   el('p','',t.state===REVIEWED?'Operator activity logged, still unverified':'Awaiting human review'));
+  if(t.operatorNotes)append(target,el('div','kv','Human-reported observation'),el('p','',t.operatorNotes));
+  if(t.limitations)append(target,el('div','kv','Unresolved limitations'),el('p','',t.limitations));
+  if(t.nextManualAction)append(target,el('div','kv','Next manual action'),el('p','',t.nextManualAction));
+  append(target,el('div','kv','Claimed source references (not opened)'));
+  for(const ref of t.declaredSources)
+   append(target,el('p','src-line',ref.sourceId+' · '+ref.publisherLabel+' · original: '+ref.reportedOriginal));
+  append(target,el('hr'),el('p','caption','No source identity, usage right, or factual claim is verified by this interface.'));
+ }
+ function tasksView(){
+  const matches=filterTasks(data.tasks,options);
+  byId('queue-count').textContent=matches.length+' of '+data.tasks.length+
+   ' tasks shown · no automatic execution';
+  if(!matches.some(t=>t.taskId===selectedId))selectedId=matches[0]?.taskId??null;
+  const list=byId('task-list');list.replaceChildren();
+  for(const t of matches){
+   const button=el('button','task-button');
+   button.type='button';button.setAttribute('aria-pressed',String(t.taskId===selectedId));
+   const tags=el('div','tags');
+   append(tags,el('span','tag '+t.priority.toLowerCase(),t.priority),
+    el('span','',t.signal),el('span','',t.state===REVIEWED?'Logged · unverified':'Awaiting review'));
+   append(button,tags,el('strong','',t.issueCode.replaceAll('_',' ')),
+    el('small','',t.question));
+   button.addEventListener('click',()=>{selectedId=t.taskId;tasksView();});
+   list.append(button);
+  }
+  detail(matches.find(t=>t.taskId===selectedId));
+ }
+ function reviewsView(){
+  const marked=data.tasks.filter(t=>t.state===REVIEWED);
+  byId('review-summary').textContent=marked.length+
+   ' human activities logged · '+(data.tasks.length-marked.length)+
+   ' awaiting · 0 independently verified.';
+  const list=byId('review-list');list.replaceChildren();
+  if(!marked.length){append(list,el('div','panel empty','No human activity has been recorded.'));return;}
+  for(const t of marked){
+   const panel=el('article','panel review-card');
+   append(panel,el('div','eyebrow',t.signal+' · '+t.priority),
+    el('h3','',t.issueCode.replaceAll('_',' ')),
+    el('p','',t.activityOutcome.replaceAll('_',' ')),
+    el('p','',t.operatorNotes||'No operator comment'),
+    el('p','',t.nextManualAction||'Independent verification remains required'),
+    el('p','caption','Activity only; not a verified source, resolved task or market conclusion.'));
+   list.append(panel);
+  }
+ }
+ function gatesView(){
+  const list=byId('blocker-list');list.replaceChildren();
+  for(const reason of data.blockers||BARRIERS)
+   append(list,el('div','gate',reason.replaceAll('_',' ')));
+ }
+ function render(){
+  updateSections();statsView();signalsView();tasksView();reviewsView();gatesView();
+ }
+ for(const nav of doc.querySelectorAll('.nav')){
+  nav.addEventListener('click',()=>{
+   active=nav.dataset.target;updateSections();
+  });
+ }
+ byId('priority-filter').addEventListener('change',e=>{options.priority=e.target.value;tasksView();});
+ byId('signal-filter').addEventListener('change',e=>{options.signal=e.target.value;tasksView();});
+ byId('activity-filter').addEventListener('change',e=>{options.activity=e.target.value;tasksView();});
+ byId('search').addEventListener('input',e=>{options.search=e.target.value;tasksView();});
+ byId('reset').addEventListener('click',()=>{
+  data=buildDemo();source='demo';selectedId=null;active='overview';
+  byId('report-file').value='';
+  byId('load-status').textContent='Fictional example restored. No data saved or transmitted.';
+  updateSignalOptions();render();
+ });
+ byId('report-file').addEventListener('change',async e=>{
+  const file=e.target.files?.[0];
+  if(!file)return;
+  try{
+   need(file.size>0&&file.size<=MAX_FILE_BYTES,'Only nonempty JSON up to 512 KiB is supported');
+   need(/\.json$/i.test(file.name),'Select a local .json workspace report');
+   const parsed=JSON.parse(await file.text());
+   const incoming=validateReport(parsed);
+   data=incoming;source='import';selectedId=null;active='overview';
+   updateSignalOptions();render();
+   byId('load-status').textContent=
+    'Local unverified BUILD_10N snapshot opened. Nothing was uploaded, saved, authenticated or approved.';
+  }catch(err){
+   byId('load-status').textContent='File rejected: '+(
+    err instanceof SyntaxError?'Invalid JSON':err instanceof TypeError?err.message:'Unreadable file'
+   )+'. Existing view preserved.';
+  }
+  e.target.value='';
+ });
+ updateSignalOptions();render();
+}
+root.LynxPilot=Object.freeze({
+ validateReport,buildDemo,filterTasks,
+ boot,REPORT_MODE,MAX_FILE_BYTES
+});
+if(root.document)boot(root.document);
+})(globalThis);
+</script>
+</body>
+</html>

@@ -36,6 +36,7 @@
     "research:evidence-quality": "node scripts/assess-evidence-quality.mjs --demo",
     "research:evidence-gaps": "node scripts/prepare-evidence-gaps.mjs --demo",
     "research:human-review": "node scripts/review-human-research.mjs --demo",
-    "research:workspace": "node scripts/preview-research-workspace.mjs --demo"
+    "research:workspace": "node scripts/preview-research-workspace.mjs --demo",
+    "research:lynx-pilot": "node --test tests/lynx-offline-pilot.test.mjs"
   }
 }

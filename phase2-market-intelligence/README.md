@@ -1000,3 +1000,34 @@ It requires no network, API key, paid LLM, production D1, Cloudflare
 Worker deployment, PowerShell or real Census ZIP data. The accepted
 source-authentication and usage-rights blockers remain unchanged.
 See [BUILD_10N integrated offline workspace runbook](docs/PART2_OFFLINE_RESEARCH_WORKSPACE_10N.md).
+
+## BUILD_10O — LYNX read-only browser interface (offline pilot)
+
+**New ready-to-open file:** [`lynx-pilot/index.html`](lynx-pilot/index.html).
+Use GitHub's **Download raw file** command and open the saved HTML
+in your browser. No PowerShell, installation, account token, paid
+API, Cloudflare deployment or publisher requests are needed for the
+fictional UI demo.
+
+This interactive LYNX-styled local page shows evidence coverage,
+P0/P1/P2 manual research tasks, human activity, source-lineage caveats
+and blocked market conclusions. You can search/filter tasks, open
+their details and change between Overview, Research queue, Human
+activity and Blockers. A local file picker may display an **existing
+BUILD_10N** `*.operator-workspace-report.json` export without uploading
+it or writing to the filesystem.
+
+The bundled five-task **FICTIONAL UI EXAMPLE** is illustrative, not
+the full canonical 10N worklist. Imported reports are always treated
+as UNVERIFIED operator notes even when their internal flags match
+the blocked 10N schema. No source document is fetched, no market
+judgment inferred and no future production permissions are granted.
+The separate existing `dashboard/index.html` status viewer is not
+changed or connected to this pilot.
+
+See [BUILD_10O LYNX offline UX runbook](docs/PART2_LYNX_OFFLINE_PILOT_10O.md)
+for the local UI walkthrough, security/permission boundaries and
+future server-side LYNX requirements. `npm run research:lynx-pilot`
+runs the optional Node regression tests in development; the default
+GitHub CI also runs them automatically. No operator terminal is
+needed to try the sample HTML locally.

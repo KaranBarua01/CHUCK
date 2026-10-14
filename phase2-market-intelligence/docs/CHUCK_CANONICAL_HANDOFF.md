@@ -520,6 +520,23 @@ harvest, Census ZIP replay, API key, paid model, Cloudflare production
 resource or D1/Worker operation occurred. Part 2 ~65%,
 overall Phase 2 ~55%, Part 3 0%.
 
+**BUILD_10O (2026-10-14; READ-ONLY LYNX OFFLINE UX, CI PENDING):**
+Added a standalone single-file `lynx-pilot/index.html`
+browser pilot on the isolated development branch, with only
+local UI interaction and explicit 10N JSON file import (nothing
+uploaded). A five-task FICTIONAL sample demonstrates evidence
+sources, P0/P1/P2 priorities, human notes and blocked conclusions;
+the real accepted 10N worklist must be generated separately to
+import. Scripted DOM rendering uses text nodes only, network
+connections are prohibited by CSP, and sources are inert references.
+No dashboard/status polling code was reused. This does not
+authenticate source bytes, grant publisher rights, reason over
+markets, expose MI_API_TOKEN, connect to Cloudflare or deploy LYNX.
+New negative/browser-model regression tests and runbook:
+docs/PART2_LYNX_OFFLINE_PILOT_10O.md.
+Feature CI PENDING; no production or paid permission changed.
+Engineering estimates unchanged at Part 2 ~65%, overall ~55%.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -532,15 +549,14 @@ overall Phase 2 ~55%, Part 3 0%.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task: BUILD_10O — Read-only LYNX offline UX pilot.**
-Evaluate the accepted integrated 10N report with a FICTIONAL operator
-journey; if useful, design an isolated read-only local/static front-end
-that loads only explicitly provided synthetic or operator-local
-unverified workspace JSON. Do not deploy a website, enable account
-credentials, live publisher collection, paid models, D1 or Workers
-without separate scope, security and budget approval. Census ZIP-byte
-origin/edition, automated host access and data-reuse constraints remain
-open under BUILD_10J. Phase 2 Part 2 ~65%; overall ~55%.
+**NEXT safe task:** Verify full BUILD_10O source-only GitHub CI,
+fix any integration regression, then ask operator to download and
+open the FICTIONAL standalone LYNX HTML for a read-only usability
+review. After operator feedback, define the next bounded user-facing
+capability; any authenticated website gateway, publisher fetch,
+LLM, API token, Cloudflare/D1 deployment or paid operation remains
+separately permissioned. Census source custody, robots and
+reuse rights remain unresolved; no market verdict or source approval.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

@@ -1218,3 +1218,45 @@ to design a permission-gated LYNX website integration. A live website,
 data fetching or external AI still needs explicit scope/budget
 permission. Estimates unchanged: Part 1 100% frozen; Part 2 ~65%,
 Part 3 0%, overall Phase 2 ~55%.
+
+## BUILD_10O — Read-only LYNX browser interface pilot (2026-10-14; SOURCE-ONLY CI PENDING)
+
+Created `lynx-pilot/index.html`, a standalone dark LYNX-styled
+browser UI that can be downloaded directly from GitHub and opened
+locally without PowerShell, installing a runtime or deploying a
+server. It includes an explicitly illustrative five-task FICTIONAL
+sample and can read a previously exported 10N blocked JSON report
+using a local file picker (up to 512 KiB). User can browse research
+angles, search/filter P0/P1/P2 source-verification tasks, inspect
+detailed research proof needs, compare human activity and see all
+remaining original-data and publication gates.
+
+All imported data are still UNVERIFIED operator assertions; the
+client-side schema review cannot prove publisher custody, reuse
+rights, URL contents or market direction. All rendering is DOM
+textContent; no dynamic HTML injection, clickable publisher links,
+network requests, status polling, remote fonts, local storage,
+AI, D1, Cloudflare or API token. The historical operations
+`dashboard/index.html` and its same-origin status file remain
+untouched. This is an offline browser pilot, not a live LYNX website,
+ChatGPT wrapper or deployed Worker integration.
+
+Source-only additions:
+`lynx-pilot/index.html`,
+`tests/lynx-offline-pilot.test.mjs`,
+`docs/PART2_LYNX_OFFLINE_PILOT_10O.md`, README and
+`research:lynx-pilot` test command. Tests cover a real internally
+computed 10N offline JSON report from synthetic fixtures, filters,
+unverified states, forged approval rejection, local-file upload
+limits, and DOM-text injection resistance. No real Census publisher
+request, company scrape, 10I import replay, paid service or production
+write/deployment.
+
+**Feature-specific GitHub Actions CI PENDING**; do not mark
+the interface accepted until exact source SHA and all no-deploy
+checks pass. Next after acceptance: local fictional usability preview,
+then independently decide whether an authenticated, server-side,
+read-only LYNX gateway should be designed. BUILD_10J official
+source-byte authentication and robots/reuse remain OPEN.
+Estimates unchanged: Phase 2 Part 1 100% frozen,
+Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
