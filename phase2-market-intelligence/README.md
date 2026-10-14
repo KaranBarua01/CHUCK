@@ -2,16 +2,18 @@
 
 ## Session continuity and build handoff (active collection branch)
 
-**Build 10I source-only checkpoint (2026-10-13):**
-Accepted full-header Census CBP 2023 state ZIP projector source
-`21fc914ec2945dc16b59ddaea87cb92fc37d57f8` passed
-[GitHub Actions 38454750567](https://github.com/KaranBarua01/CHUCK/actions/runs/38454750567):
-ten ZIP integrity/CSV/CLI security tests, full source suite,
-isolated local D1 checks and three Worker dry-runs. Archive bytes
-were synthetic: no authentic publisher file has been ingested,
-no source approved and no production, API or LLM calls made.
-Build 10H offline CBP/QCEW fixture imports were operator-accepted
-and the 100-site manufacturing lead catalog remains disabled.
+**Build 10I source-only checkpoint (2026-10-14):**
+The operator's first manually downloaded Census 2023 CBP State ZIP
+failed at source line 17: `FIPSTATE=01, NAICS=113///, LFO=-`.
+The accepted fix recognizes slash-padded *aggregate* NAICS
+records without selecting them as six-digit industries.
+Source `790d338806df9cb62e207a040003941112612d45` passed
+[GitHub Actions 38565415204](https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204):
+12 focused ZIP tests, full source suite, isolated local D1
+checks and three Worker dry-runs. A complete genuine ZIP
+import has NOT YET succeeded after the correction.
+No source approval, production/API/LLM calls or paid resources
+were activated. The 100-site watchlist remains disabled.
 
 
 
@@ -800,8 +802,16 @@ After a separately documented manual browser download of
 State dataset page into this directory, preview ONLY:
 
 ```powershell
-npm.cmd run research:project-cbp23 -- --zip-file cbp23st.zip --codes 336412,333242 --states 09,39
+node .\scripts\project-cbp23-state-zip.mjs --zip-file "cbp23st.zip" --codes "336412,333242" --states "09,39"
 ```
+
+**Use direct Node on Windows:** In the operator's initial
+npm invocation, forwarding `--states 09,39` stripped the
+leading zero and produced `9,39`. Direct Node with a
+quoted `"09,39"` preserves the FIPS codes.
+The `113///` correction has full synthetic CI but genuine
+ZIP parsing must be rerun and reviewed before treating the
+source as verified.
 
 To save a local, Git-ignored no-overwrite projection, add:
 `--output filtered.cbp-state.csv`. No ZIP or real CSV data
