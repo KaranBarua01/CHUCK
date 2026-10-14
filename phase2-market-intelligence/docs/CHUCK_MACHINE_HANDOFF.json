@@ -1,0 +1,355 @@
+{
+  "format": "CHUCK_AGENT_HANDOFF_V1",
+  "snapshot_date": "2026-10-14",
+  "transfer_reason": "User explicitly approved switching to a different chat; future switches must create a new machine-readable handoff using this same process.",
+  "usage": {
+    "entrypoint": "Read this JSON; then verify live GitHub branch HEAD, CI and canonical handoff before coding. Treat this snapshot as time-bounded, not as automatic ChatGPT memory.",
+    "next_chat_must_not": "Repeat completed Build 10I tests or real-file parsing unless new evidence makes it necessary; reset progress; claim production readiness; switch branches; auto-deploy.",
+    "new_chat_bootstrap": "CONTINUE CHUCK FROM docs/CHUCK_MACHINE_HANDOFF.json ON GitHub KaranBarua01/CHUCK branch phase2/market-intelligence-collection. Read docs/CHUCK_CANONICAL_HANDOFF.md, docs/PART2_PROGRESS.md, docs/PART2_CBP23_STATE_ZIP_PROJECTION.md and AGENTS.md. Verify live HEAD and Actions. Preserve all frozen branches and $5 target. Latest accepted Build 10I real-format ZIP parser; next Build 10J source provenance/release verification ONLY. Show confirmed state and first safe action; do not re-run completed tests or activate data collectors, production D1, paid APIs/LLMs or Workers."
+  },
+  "product": {
+    "name": "CHUCK",
+    "project": "Chuck",
+    "phase": "Phase 2 market intelligence",
+    "objective": "Dynamic, trend-first, evidence-backed market intelligence across industries/regions. Discover investment/capacity/demand/technology/supply/risk trends, triangulate independent official evidence, challenge hypotheses and present a reasoned market direction. Manufacturing/casting/CNC are initial target contexts, not a hard-coded-only industry. Company-contact database harvesting and cold outreach are explicitly out of initial scope.",
+    "product_concepts": "User earlier considered a proprietary cloud/browser UI overlay on ChatGPT and open-source discovery/search; conceptual only, NOT built/approved. Prioritize existing offline research code and canonical roadmap rather than inventing a browser implementation.",
+    "budget": {
+      "target_usd_per_month": 5,
+      "platform": "Cloudflare",
+      "already_spent_about_usd": 5,
+      "cap_enforced": false,
+      "paid_llm_or_api_allowed": false,
+      "reasoning_without_paid_models": "Manual ChatGPT conversation may analyze operator-supplied evidence; no integrated paid LLM or hidden ChatGPT-browser automation."
+    },
+    "sourcing_policy": "No contacting publishers for special licences/permissions. Prefer documented official public datasets and published reuse rights. Public webpages or RSS discovery do NOT imply automated scraping or full-text commercial reuse is licensed. Thomasnet and Industry Dive automated scraping remain restricted; never harvest directories or lead lists.",
+    "evidence_method": [
+      "discovery signal != authenticated fact",
+      "check source provenance, publication date and revision",
+      "seek independent numerical corroboration and counter-evidence",
+      "compare consistent NAICS vintage, geography, year and units",
+      "suppress confidential/unknown values, never coerce to zero",
+      "label hypotheses and vintage mismatches",
+      "avoid declaring sector growth from a single cross-section"
+    ]
+  },
+  "repository": {
+    "owner_repo": "KaranBarua01/CHUCK",
+    "git_provider": "GitHub",
+    "visibility": "private",
+    "working_branch": "phase2/market-intelligence-collection",
+    "source_root": "phase2-market-intelligence/",
+    "local_windows_repo": "$HOME\\CHUCK",
+    "local_windows_project": "$HOME\\CHUCK\\phase2-market-intelligence",
+    "frozen_branches": [
+      "main (Phase 1; do not modify)",
+      "phase2/market-intelligence (Phase 2 Part 1; do not modify)"
+    ],
+    "phase1_workers": [
+      "chuck-automation (Slack orchestration)",
+      "chuck-data-engine (heavy data)"
+    ],
+    "phase2_workers": [
+      "chph2-mi-api (disabled/not production released)",
+      "chph2-mi-collector (disabled)",
+      "chph2-mi-analyst (disabled)"
+    ],
+    "production_d1": {
+      "name": "chph2-mi-db",
+      "uuid": "0dd4c6e7-98e7-4427-96b4-6e50ccc66618",
+      "touch_allowed": false
+    },
+    "special_safety": "Earlier isolated temporary remote D1 concurrency test 06B.3D passed and its temporary D1 was cleaned/verified absent; do not recreate it without separate authorization.",
+    "canonical_paths": [
+      "phase2-market-intelligence/docs/CHUCK_CANONICAL_HANDOFF.md",
+      "phase2-market-intelligence/docs/PART2_PROGRESS.md",
+      "phase2-market-intelligence/docs/PART2_BUILDLOG.md",
+      "phase2-market-intelligence/docs/PART2_CBP23_STATE_ZIP_PROJECTION.md",
+      "phase2-market-intelligence/docs/PART2_OFFICIAL_INDUSTRIAL_STATISTICS.md",
+      "phase2-market-intelligence/AGENTS.md",
+      "phase2-market-intelligence/README.md",
+      "phase2-market-intelligence/docs/CHUCK_MACHINE_HANDOFF.json"
+    ],
+    "evidence_priority": [
+      "live branch HEAD + actual code + CI",
+      "operator's actual local PowerShell output",
+      "most recent accepted progress/runbook entries",
+      "canonical handoff",
+      "this JSON snapshot",
+      "older chat messages or historical intermediate logs"
+    ],
+    "last_checked_before_handoff": {
+      "branch_head_sha": "5f23645d920245809c432a588ccf4e73640e53e5",
+      "branch_ci": {
+        "id": 38567110369,
+        "conclusion": "success",
+        "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/38567110369"
+      },
+      "note": "Creating handoff docs will advance branch HEAD; verify again at session start."
+    }
+  },
+  "permissions": {
+    "production_worker_deploy": false,
+    "production_d1_write": false,
+    "production_d1_migration": false,
+    "new_billed_cloud_resource": false,
+    "paid_llm_call": false,
+    "paid_api_call": false,
+    "automated_publisher_fetch": false,
+    "automated_scraping": false,
+    "search_engine_scraping": false,
+    "publisher_outreach": false,
+    "activate_collector": false,
+    "modify_frozen_branches": false,
+    "bulk_company_harvesting": false,
+    "operator_local_offline_parsing": true,
+    "source_documentation_research": true,
+    "isolated_dev_branch_changes": true,
+    "rule": "Operator permission for building offline code is NOT permission to fetch publisher data, spend money or touch production. Get separate scoped approval before each gated operation."
+  },
+  "progress": {
+    "phase1": "frozen/complete in its accepted scope",
+    "phase2_part1_percent": 100,
+    "phase2_part2_percent": 65,
+    "phase2_part3_percent": 0,
+    "phase2_overall_percent_approx": 55,
+    "metrics_are": "approximate engineering completeness, not collector live readiness or economic insight quality"
+  },
+  "chronology": [
+    {
+      "id": "Phase1",
+      "state": "frozen",
+      "note": "Two Workers chuck-automation and chuck-data-engine; Slack operation and earlier Phase 1 scope. Do not modify."
+    },
+    {
+      "id": "Phase2-Part1",
+      "state": "frozen",
+      "note": "Architecture and control foundation accepted on phase2/market-intelligence branch. No activated production collection."
+    },
+    {
+      "id": "06B.3D",
+      "state": "accepted",
+      "note": "Isolated temporary remote D1 concurrency reservation test: 8 concurrent attempts, 1 accepted / 7 rejected; cleanup and absence verified."
+    },
+    {
+      "id": "10B-10D",
+      "state": "accepted_offline",
+      "note": "Federal Reserve G.17 operator-supplied CSV and TXT compared locally: 6 series, 716 monthly periods, 3912 nonempty matched readings, zero mismatch; publisher authenticity and licensing not proved."
+    },
+    {
+      "id": "10E",
+      "state": "accepted_candidate_only",
+      "commit": "fca0c8578691ef41c1c8878f6afa241763b187a3",
+      "ci": 38433325794,
+      "note": "Open-data-first discovery: World Bank Indicators, NHTSA vPIC/recalls, BLS public v1 candidates; no activated endpoints, no publisher contact."
+    },
+    {
+      "id": "10F",
+      "state": "accepted_offline",
+      "commit": "5acf32e2e00146bf0c759afe69d38c8b071bfa66",
+      "ci": 38435169465,
+      "note": "NHTSA recall JSON offline adapter, fictional two-recall fixture, 8 tests; no live API evidence."
+    },
+    {
+      "id": "10G",
+      "state": "accepted_offline_windows_verified",
+      "commit": "f7ada02c6563412d1038e248faab7e4d7ed15f0d",
+      "ci": 38436914177,
+      "note": "100 manufacturing website discovery candidates / 99 hostnames, six groups; ALL disabled. Known scraping/licence issues. Operator 6/6 tests and preview passed. 93 entries not individually reviewed."
+    },
+    {
+      "id": "10H",
+      "state": "accepted_offline_windows_verified",
+      "commit": "3264e28b3eb009dac3634e78a56488eed88675e1",
+      "ci": 38442868160,
+      "note": "Census NAICS 2022 nine candidate codes/five hypotheses; CBP 2023 state CSV offline reader; BLS annual QCEW offline reader; 10 focused tests 9 pass + one Windows symlink skip. Operator separately replayed both synthetic CSV fixtures successfully. AIES 2024 and Census robotics 2022 metadata only."
+    },
+    {
+      "id": "10I_initial",
+      "state": "accepted_offline_windows_verified",
+      "commit": "21fc914ec2945dc16b59ddaea87cb92fc37d57f8",
+      "ci": 38454750567,
+      "note": "Bounded Census CBP 2023 State ZIP full 73-column projection into 10H CSV. Operator synthetic Windows 10/10 tests passed."
+    },
+    {
+      "id": "10I_real_fix",
+      "state": "accepted_source_and_real_format_windows_verified",
+      "commit": "790d338806df9cb62e207a040003941112612d45",
+      "ci": 38565415204,
+      "note": "Real Census-format ZIP initially failed on NAICS 113/// at line 17 FIPS 01 LFO '-'. Fixed narrow aggregate slash-coded NAICS recognition and exclusion from six-digit targets. 12 ZIP tests and full CI green. Subsequent operator local real ZIP run succeeded completely; see real_cbp_operator_evidence."
+    }
+  ],
+  "dataset_catalog": {
+    "cbr2023": {
+      "name": "Census County Business Patterns 2023 State",
+      "status": "operator_local_real_format_parsing_passed; independent publisher authenticity PENDING",
+      "naics_vintage": "2017",
+      "publisher_urls": [
+        "https://www.census.gov/data/datasets/2023/econ/cbp/2023-cbp.html",
+        "https://www2.census.gov/programs-surveys/cbp/datasets/2023/cbp23st.zip",
+        "https://www.census.gov/programs-surveys/cbp/technical-documentation/record-layouts/state-record-layout.html"
+      ],
+      "analysis_limits": "Establishments (not companies), mid-March employment, first-quarter and annual payroll in thousands USD; Census noise/suppression flags; single year cannot establish growth."
+    },
+    "qcew_annual": {
+      "name": "BLS Quarterly Census of Employment and Wages annual NAICS-based slices",
+      "status": "offline synthetic CSV importer passed; NO authentic publisher QCEW file tested",
+      "ref": "https://www.bls.gov/cew/additional-resources/open-data/",
+      "filters": "own_code=5 private, size_code=0 all sizes, qtr=A; explicit reference year/NAICS vintage",
+      "units": "annual wages USD, unlike Census CBP $1000 units"
+    },
+    "naics": {
+      "source": "https://www.census.gov/naics/",
+      "status": "2022 hypotheses only; NO automatic 2017->2022 crosswalk",
+      "candidate_codes": [
+        "336412",
+        "336413",
+        "333611",
+        "335312",
+        "339112",
+        "339113",
+        "333242",
+        "333998",
+        "333924"
+      ],
+      "warning": "Codes classify industries; no inherent CapEx or spending evidence."
+    },
+    "aies_2024": {
+      "status": "metadata_only",
+      "note": "Separate exact table schema and capital expenditure measure verification required."
+    },
+    "census_robotics_2022": {
+      "status": "metadata_only",
+      "note": "Experimental 2-/3-digit NAICS tables, quality caveats; not six-digit robotics demand."
+    },
+    "manufacturing_watchlist": {
+      "count": 100,
+      "unique_hostnames": 99,
+      "collection_enabled": false,
+      "note": "All operator-submitted commercial/editorial sources, not approved datasets or crawling targets."
+    },
+    "other_candidates": [
+      "World Bank",
+      "NHTSA vPIC",
+      "NHTSA recalls",
+      "BLS public v1",
+      "Federal Register possible official API",
+      "USAspending.gov possible official API"
+    ]
+  },
+  "real_cbp_operator_evidence": {
+    "event_date": "2026-10-14",
+    "observed_from": "Operator-pasted Windows PowerShell CLI stdout, not an independent publisher hash verification",
+    "command": "node .\\scripts\\project-cbp23-state-zip.mjs --zip-file \"cbp23st.zip\" --codes \"336412,333242\" --states \"09,39\"",
+    "environment": "local Windows PowerShell; archive already manually downloaded and Git-ignored; read-only --output omitted",
+    "zip_name": "cbp23st.zip",
+    "original_zip_sha256": "9fc306ecc4f9633092e2432c2db2acdf53798da0480e6f6beeb953d583b41ede",
+    "zip_member": "cbp23st.txt",
+    "compression": "deflate",
+    "expanded_bytes": 92967992,
+    "uncompressed_member_sha256": "41a4c6161fb9cc5c59a74fea80667ef5f6203ce9136ba4cc2696e7098095ab0c",
+    "crc32": "PASS",
+    "header_73_columns": "PASS",
+    "source_csv_rows_inspected": 348204,
+    "matched_six_digit_all_lfo_rows": 3,
+    "projected_csv_sha256": "4dbdd1aa614563a2c9ac7beed64a3020521459b93d5f864d7f2e94573cf54d41",
+    "reference_year": 2023,
+    "naics_vintage": 2017,
+    "payroll_unit": "thousand_USD",
+    "records": [
+      {
+        "state_fips": "09",
+        "state": "Connecticut",
+        "naics": "333242",
+        "establishments": "4",
+        "employment": "1735",
+        "annual_payroll_thousands_usd": "208034"
+      },
+      {
+        "state_fips": "09",
+        "state": "Connecticut",
+        "naics": "336412",
+        "establishments": "35",
+        "employment": "18814",
+        "annual_payroll_thousands_usd": "2334361"
+      },
+      {
+        "state_fips": "39",
+        "state": "Ohio",
+        "naics": "336412",
+        "establishments": "50",
+        "employment": "10513",
+        "annual_payroll_thousands_usd": "991709"
+      }
+    ],
+    "missing_requested_combination": "39/333242: no record selected; do NOT infer zero",
+    "data_source_authenticated": false,
+    "release_version_authenticated": false,
+    "source_collection_enabled": false,
+    "production_enabled": false,
+    "no_output_saved": true,
+    "no_live_requests_by_chuck": true,
+    "interpretation": "Local internal integrity and format compatibility, NOT independent government origin proof or current-year investment evidence."
+  },
+  "operating_details": {
+    "power_shell_leading_zero_bug": "The operator's npm wrapper forwarded --states 09,39 as 9,39. Use direct Node CLI with quoted \"09,39\" to preserve FIPS leading zeros; do not claim a source format error from npm argument mutation.",
+    "original_real_zip_bug": "CSV data line 17: FIPSTATE=01, NAICS=113///, LFO=-. Valid aggregate slash-padded classification initially rejected. Fix accepts properly formed six-character slash-padded aggregate NAICS as source rows, but excludes them from six-digit industry outputs. Rejects malformed slash formats.",
+    "cbp_zip_caps": {
+      "archive_bytes": 25165824,
+      "expanded_bytes": 268435456,
+      "source_rows": 1000000,
+      "projection_rows": 1000,
+      "projection_bytes": 262144,
+      "zip_one_root_member_only": true,
+      "no_zip64": true
+    },
+    "examples": {
+      "cbp_test": "node --test tests/cbp23-state-zip-offline.test.mjs",
+      "cbp_preview": "node .\\scripts\\project-cbp23-state-zip.mjs --zip-file \"cbp23st.zip\" --codes \"336412,333242\" --states \"09,39\"",
+      "cbp_offline_csv": "npm.cmd run research:industry-stats -- --dataset cbp_state_2023 --file examples/synthetic.cbp-state.csv --year 2023 --naics-vintage 2017 --codes 336412,333242",
+      "qcew_offline_csv": "npm.cmd run research:industry-stats -- --dataset qcew_annual --file examples/synthetic.qcew-annual.csv --year 2025 --naics-vintage 2022 --codes 336412,333242"
+    },
+    "dont_repeat_completed_verification": "Operator has already passed synthetic ZIP tests, both 10H synthetic CSV CLIs, and CBP 2023 real-format ZIP local parse. Re-run only when changed implementation/release makes it materially necessary."
+  },
+  "next_milestone": {
+    "id": "10J",
+    "label": "Official-data provenance, published release and evidence-quality gates",
+    "state": "NOT STARTED",
+    "permission_scope": "research/documentation and source-only tests only; no live publisher fetch without separate operator permission",
+    "first_safe_action": "Verify official Census 2023 CBP state archive URL and official release/revision/errata information, find authoritative documented checksums if any, cite access/attribution and data disclosure/noise methodology; compare only if an authentic official checksum is actually published. Avoid fabricating independent verification from internal CRC+SHA. Document confidence and gaps before any cross-year analysis.",
+    "then": [
+      "Review whether state CSV class/NAICS descriptions and 2017 vintage are correctly interpreted",
+      "Identify truly comparable historical state/industry data and source vintages, but do not auto-join 2017 and 2022 classifications",
+      "Design independent corroboration and counter-evidence for actual trends without automating downloads",
+      "If necessary add zero-network verifiable provenance review packet/tests and keep approvals false"
+    ],
+    "blockers": [
+      "source ZIP not independently authenticated against official published bytes or checksum",
+      "published release date and revisions/errata not corroborated",
+      "reuse/attribution and permitted automated access need review",
+      "CBP 2023 alone cannot prove 2026/2027 CapEx, bookings or supplier demand",
+      "no verified NAICS 2017/2022 crosswalk",
+      "part3 evidence-grounded analysis not built"
+    ],
+    "not_next": [
+      "building another web browser or UI overlay",
+      "company list harvesting/cold calling",
+      "retesting synthetic 10H/10I without cause",
+      "production Worker deployment",
+      "cloud D1 writes",
+      "enabling paid LLM or bulk automated publisher requests"
+    ]
+  },
+  "user_workstyle": {
+    "preferred_step_size": "Give one concrete safe task/PowerShell command at a time when requesting operator action.",
+    "deploy_rule": "Never deploy or merge into protected production branches without explicit permission. Historical user preferred auto-merges in earlier Phase 1 context, but freeze rules supersede for this phase.",
+    "research_philosophy": "Source-first, dynamic markets, independent corroboration, counter-evidence, cheap/free official data, not scraped search indexes, no paid lead databases.",
+    "handoff_policy": "Whenever user explicitly requests moving to another Chuck Project chat, generate an updated dense machine-readable JSON checkpoint in the same fixed GitHub file, ensure canonical handoff points to it, provide copy/paste one-line bootstrap, and record last accepted feature SHA, CI, operator proof, pending questions and exact next safe action. Do not claim automatic cross-chat memory or create the new chat for user."
+  },
+  "verified_reference_links": {
+    "repo": "https://github.com/KaranBarua01/CHUCK",
+    "branch_docs": "https://github.com/KaranBarua01/CHUCK/tree/phase2/market-intelligence-collection/phase2-market-intelligence/docs",
+    "latest_accepted_feature_ci": "https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204",
+    "most_recent_pre_handoff_doc_ci": "https://github.com/KaranBarua01/CHUCK/actions/runs/38567110369",
+    "cbp_official_zip": "https://www2.census.gov/programs-surveys/cbp/datasets/2023/cbp23st.zip"
+  }
+}
