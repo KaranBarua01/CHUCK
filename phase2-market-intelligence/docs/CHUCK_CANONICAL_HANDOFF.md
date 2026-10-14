@@ -7,8 +7,8 @@
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
 **Latest accepted SOURCE-ONLY feature:**
-`deee1dbd021bd83a0c33ce0adc15df8235682b64` (Build 10J.5 public Census bulk-download evidence and uncertain automated-host access separation).
-**Latest source-only feature CI:** [38586648663](https://github.com/KaranBarua01/CHUCK/actions/runs/38586648663) — SUCCESS: full source suite, isolated local D1 checks, frozen-branch safeguards and three Worker dry-runs.
+`ef299ce0a2c5e5c91c10f1d6cb82c901beff9b76` (BUILD_10K offline multi-source evidence quality and competing-signal compatibility diagnostics).
+**Latest source-only feature CI:** [38589466959](https://github.com/KaranBarua01/CHUCK/actions/runs/38589466959) — SUCCESS: full source tests, isolated local D1 checks, frozen-branch safeguards, and all three API/Collector/Analyst Worker dry-runs.
 **Latest operator-accepted real Census-format data parser:** Build 10I, source SHA `790d338806df9cb62e207a040003941112612d45`; CI [38565415204](https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204). That operator-local parsing passed, but publisher-byte authenticity and collection permissions remain UNVERIFIED. Documentation-only commits do not themselves constitute new feature acceptance.
 
 ## Machine-readable session transfer (operator approved 2026-10-14)
@@ -435,7 +435,7 @@ Authenticity, host automation clearance and deployment remain BLOCKED;
 Part 2 ~65%, Phase 2 ~55%, Part 3 0%. This documentary/code
 milestone does not imply the larger BUILD_10J is source-approved.
 
-**BUILD_10K (2026-10-14; SOURCE-ONLY IMPLEMENTATION, CI PENDING):**
+**BUILD_10K (2026-10-14; SOURCE-ONLY FEATURE ACCEPTED; CI SUCCESS):**
 Added a pure offline evidence-quality assessor, synthetic six-card
 demo, safe optional local CLI, negative tests and runbook. This builds
 on existing unverified offline briefs. New scope annotations preserve
@@ -446,9 +446,14 @@ further review, NOT verified market contradictions, independent
 confirmation or industry growth. No external inputs were automatically
 fetched and no Census ZIP, personal operator source notes, D1,
 Cloudflare production Worker or paid LLM/API was accessed. See
-docs/PART2_OFFLINE_EVIDENCE_QUALITY_10K.md . Feature acceptance
-awaits GitHub CI. BUILD_10J publisher-data authentication remains
-OPEN; source permissions, market verdict and production all FALSE.
+docs/PART2_OFFLINE_EVIDENCE_QUALITY_10K.md .
+**Accepted feature SHA:** `ef299ce0a2c5e5c91c10f1d6cb82c901beff9b76`.
+**Successful source-only GitHub CI:** [38589466959](https://github.com/KaranBarua01/CHUCK/actions/runs/38589466959):
+all new negative/offline tests, full source suite, isolated D1 safety
+and all three Worker dry-runs PASSED. This is offline engineering
+acceptance only; no real sources or claimed values were independently
+verified. BUILD_10J publisher-data authentication remains OPEN;
+source permissions, market verdict and production all FALSE.
 Estimates stay Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
 
 ## D. Current blockers and safe next milestone
@@ -463,14 +468,15 @@ Estimates stay Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task:** Verify feature-specific BUILD_10K GitHub CI and
-fix only newly introduced failures. Thereafter plan BUILD_10L,
-an OFFLINE evidence-gap/counter-search queue that tells an operator
-which primary facts, methods, publication dates, source independence
-and NAICS crosswalks need independent review. Do NOT fetch publishers,
-acquire API keys, change production D1/Workers, harvest companies,
-spend money, or rerun the already accepted Build 10I local ZIP. All
-source-authentication and market-publication gates remain blocked.
+**NEXT safe task: BUILD_10L — Offline evidence-gap research queue.**
+Transform BUILD_10K's diagnostic reasons into a bounded, prioritized
+manual verification checklist identifying absent primary facts,
+independent counter-sources, scope/method definitions, date validation,
+and NAICS classification mismatches. No search is executed, market
+conclusion inferred or trust automatically promoted. Do NOT fetch
+publishers, obtain API keys, change D1/Workers, harvest companies,
+spend, or repeat accepted 10I operator ZIP work. Source authentication,
+live collection and market publication remain blocked.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

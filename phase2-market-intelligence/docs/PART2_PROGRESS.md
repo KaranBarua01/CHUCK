@@ -1070,7 +1070,7 @@ quality and competing-signals gates using only synthetic or explicitly
 supplied local historical evidence. Estimates remain Part 2 ~65%,
 overall Phase 2 ~55%, Part 3 0%.
 
-## BUILD_10K — Offline multi-source evidence-quality and competing-signal diagnostics (2026-10-14; source-only CI pending)
+## BUILD_10K — Offline multi-source evidence-quality and competing-signal diagnostics (2026-10-14; SOURCE-ONLY CI ACCEPTED)
 
 Implementation now extends the accepted BUILD_07A offline brief without
 enabling collection or treating search-result headlines as evidence. Code:
@@ -1095,13 +1095,16 @@ Git-ignored; no operator ZIP re-parse, Census/other publisher request,
 Bing/GDELT quota, new source approval, company list, production D1,
 Cloudflare Worker deployment, paid AI/API or spend occurred.
 
-**Feature acceptance PENDING GitHub CI**; do not mark passing tests
-until the specific source SHA and Actions conclusion are checked.
-BUILD_10J official-source authentication and automation rights are
-still OPEN; no production permissions change. Next after CI should
-be BUILD_10L: offline evidence-gap research queue, identifying what
-primary source, method, counter-signal, vintage and verification is
-missing before a human may form a thesis.
+**SOURCE-ONLY FEATURE ACCEPTED:** `ef299ce0a2c5e5c91c10f1d6cb82c901beff9b76` with
+[GitHub Actions CI 38589466959](https://github.com/KaranBarua01/CHUCK/actions/runs/38589466959) **SUCCESS**. New evidence-quality
+security and demo tests passed alongside the full source suite,
+frozen-branch safeguards, isolated local D1 tests and all three Worker
+dry-runs. No live data-source authenticity or publication approvals
+were established; no new spending, access, production writes or
+deployments. BUILD_10J Census release/host access remains unresolved.
+**Next: BUILD_10L** offline evidence-gap research queue, identifying
+absent primary sources, methods, counter-evidence, vintage and
+classification verification before manual thesis development.
 Engineering completeness estimates held at Part 1 100% frozen;
 Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
 

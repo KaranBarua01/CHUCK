@@ -96,3 +96,10 @@ The broader BUILD_10J publisher ZIP identity, host-specific robots/automation ri
 **Next safe engineering step after CI:** build a deterministic offline *evidence-gap research queue*, using these diagnostics to specify exactly which primary documents, competing sources, definition checks and crosswalk verifications are missing. That is a research workflow, not a crawler or LLM-enabled analyst. A later human-authored interpretive report must cite verified primary evidence and explicitly separate historical trends from present demand. Any actual publisher request, production action, paid model, API-key setup, company identification or deployment needs separate operator approval.
 
 Engineering percentages may remain unchanged until evidence provenance and collection-readiness gates are materially advanced: Part 1 100% frozen, Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
+
+## Source-only CI acceptance (2026-10-14)
+
+- **Feature SHA:** `ef299ce0a2c5e5c91c10f1d6cb82c901beff9b76`.
+- **GitHub Actions:** [38589466959](https://github.com/KaranBarua01/CHUCK/actions/runs/38589466959) — **SUCCESS**, full source suite including the fictional demo, synthetic negative tests, local D1 safeguards, frozen-branch checks and all three Worker dry-runs.
+- No personal-source upload, existing 10I ZIP replay, publisher HTTP request, model/API fees, production D1 or Worker deployment. All evidence and market verdict gates remain blocked.
+- **BUILD_10K OFFLINE ENGINEERING ACCEPTED; NOT independently verified market intelligence.** Next source-only step is BUILD_10L evidence-gap checklist. Completeness estimates held at Part 2 ~65%, Phase 2 ~55%, Part 3 0%.
