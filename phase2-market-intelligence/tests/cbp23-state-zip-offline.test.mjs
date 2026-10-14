@@ -186,6 +186,48 @@ test('state and industry filters act on the whole official-format row',async()=>
  await assert.rejects(()=>projectCbp23Zip(zip(),opts({codes:['999999']})),TypeError);
 });
 
+
+test('actual Census-style 113/// aggregate at state 01 is valid but never selected',async()=>{
+ const source=csv({rows:[
+  row({state:'01',naics:'113///',lfo:'-'}),
+  row({state:'01',naics:'1133//',lfo:'-'}),
+  row({state:'01',naics:'11////',lfo:'-'}),
+  row({state:'01',naics:'31-33',lfo:'-'}),
+  row({state:'39',naics:'336412'}),
+  row({state:'09',naics:'336412',emp:'0',empFlag:'N',
+   q1:'0',qFlag:'N',ap:'0',apFlag:'N',est:'10'}),
+  row({state:'39',naics:'333242',emp:'18000',est:'84',ap:'400000'}),
+ ]});
+ const {packet,stats}=await normalize(zip(source),opts({states:['09','39']}));
+ assert.equal(packet.csvDataRowsInspected,7);
+ assert.equal(packet.matchingAllLfoRows,3);
+ assert.equal(stats.matchedRecordCount,3);
+ assert.ok(stats.rows.every(x=>/^\d{6}$/.test(x.naics)));
+ assert.ok(stats.rows.every(x=>x.stateFips==='09'||x.stateFips==='39'));
+ assert.equal(stats.rows.find(x=>x.stateFips==='09').employment,null);
+ assert.equal(stats.rows.find(x=>x.naics==='336412'&&x.stateFips==='39')
+  .annualPayrollThousandUsd,'350000');
+ assert.equal(packet.collectionEnabled,false);
+ assert.equal(packet.networkRequests,0);
+});
+
+test('aggregate slash coding is restricted to properly padded digit prefixes',async()=>{
+ const bad=['113//A','113/3/','/113//','1/////','//////',
+  '113////','11/4//','113/--','113//.', '113///x'];
+ for(const naics of bad){
+  const source=csv({rows:[row({state:'01',naics}),row()]});
+  await assert.rejects(
+   ()=>projectCbp23Zip(zip(source),opts()),
+   /CBP ZIP rejected: invalid state, NAICS or legal form in source/,
+   naics
+  );
+ }
+ await assert.rejects(
+  ()=>projectCbp23Zip(zip(),opts({codes:['113///']})),
+  /six-digit NAICS filters required/
+ );
+});
+
 test('untrusted ZIP paths, multiple entries, encryption, symlinks and ZIP64 fail closed',()=>{
  const good=zip();
  const mutators=[
