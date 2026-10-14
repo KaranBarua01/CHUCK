@@ -65,3 +65,7 @@ cbp23st.zip
 # Build 10J.2: unverified local Census provenance review artifacts.
 *.cbp-provenance-review.json
 *.cbp-provenance-packet.json
+
+# BUILD_10J.3: operator-reported release receipts, NOT official authentication.
+*.cbp-release-receipt.json
+*.cbp-release-plan.json

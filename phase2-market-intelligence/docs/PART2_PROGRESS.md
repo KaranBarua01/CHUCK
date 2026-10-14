@@ -970,3 +970,36 @@ production D1 writes, deployments, rights approvals or market reports.
 **Full source authentication remains OPEN.** Next source-only Build 10J.3:
 independent publisher release-byte and revision/errata verification pathway,
 respecting reuse/access restrictions. Part 2 ~65%, Phase 2 overall ~55%, Part 3 0%.
+
+## BUILD_10J.3 — Official Census release identity and offline receipt policy (2026-10-14; CI PENDING)
+
+Live official-source documentation review verified that the 2023 CBP state archive
+`cbp23st.zip` is listed on the Census bulk dataset host (displayed modified
+2025-06-26 08:00; rounded 11M); Census announced the reference-year-2023
+release June 26, 2025. The official updates page does not supply an exhaustive
+archive-version correction ledger, and no signed official SHA-256 manifest was
+located in the pages reviewed. This does NOT prove one is unavailable elsewhere.
+2023 is still the latest Census-published reference year as of October 2026.
+The Census Data API terms (API scope, not automatic bulk ZIP permission)
+explicitly prohibit business respondent reidentification and require
+non-endorsement attribution; documented 500 unauthenticated queries/IP/day
+is NOT an operational budget or CHUCK request authorization.
+
+Source-only code adds `shared/cbp23ReleaseVerification.js`,
+`scripts/review-cbp23-release.mjs`,
+`tests/cbp23-release-verification-offline.test.mjs`,
+`docs/PART2_CBP23_RELEASE_VERIFICATION_10J3.md`, package script/syntax
+checks and ignored operator receipts. A strictly bounded, operator-reported
+HTTP receipt can be compared as SHA-256 TEXT to the previously accepted
+10I local ZIP hash, but always remains UNTRUSTED; it does not authenticate
+TLS, source bytes, historical releases or publisher rights. The source-only
+preview describes three nonexecuting routes: independently attested signed
+checksum, separately approved controlled official HTTPS acquisition, and
+Census API numerical cross-check (same publisher/content-level only).
+No real publisher ZIP was downloaded, real HTTP request attempted, D1 or
+Worker production change, new paid service or 10I local replay performed.
+
+**Implementation acceptance is pending new GitHub CI**, not approval to
+collect data. Authenticated Census archive origin, complete release errata,
+bulk ZIP access review and the 2017/2022 NAICS crosswalk remain BLOCKED.
+Part 2 ~65%, overall Phase 2 ~55%, Part 3 0%.

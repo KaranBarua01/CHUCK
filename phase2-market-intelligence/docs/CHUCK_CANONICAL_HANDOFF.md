@@ -365,6 +365,29 @@ authentication is still OPEN. No actual publisher ZIP fetched, 10I
 replay, paid model/API, production D1 or Worker operations. Estimated
 Part 2 ~65%, Phase 2 ~55%, Part 3 0%.
 
+**BUILD_10J.3 (2026-10-14; SOURCE-ONLY CODE; CI pending):**
+Official Census publications were checked again: 2023 State ZIP listing
+and June 26, 2025 CBP release, latest 2023 reference-year status,
+published 2017 NAICS/vintage and program confidentiality limitations.
+No Census SHA-256/signed manifest or complete cbp23st.zip correction
+ledger was located in the reviewed documents; this is not proof of
+nonexistence. Census Data API terms require no respondent-business
+reidentification and a prominent nonendorsement notice for applications
+using that API. API terms do not automatically authorize bulk ZIP
+downloading, and published API query limits do not create an approved
+CHUCK request budget.
+
+An OFFLINE receipt verifier/decision plan and negative tests were
+implemented in `shared/cbp23ReleaseVerification.js`,
+`scripts/review-cbp23-release.mjs` and
+`tests/cbp23-release-verification-offline.test.mjs`; details and
+references in `docs/PART2_CBP23_RELEASE_VERIFICATION_10J3.md`.
+No direct publisher data download or network fetch, no source
+authentication, no local 10I replay, paid calls or production access.
+The source-only code needs GitHub CI acceptance. BUILD_10J
+authenticated-source and release permissions remain OPEN, not ready
+for collection. Progress Part 2 ~65%, overall ~55%, Part 3 0%.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -377,11 +400,13 @@ Part 2 ~65%, Phase 2 ~55%, Part 3 0%.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe activity:** BUILD_10J.3:
-independently documented Census archive/revision authenticity and
-access/attribution conditions, without publisher byte fetching or
-automatic source promotion. Never repeat accepted 10I local runs or
-activate production services, paid models, collection or D1 writes.
+**NEXT safe activity:** Verify the new BUILD_10J.3 source-only GitHub
+CI and remediate only newly introduced failures. Thereafter, determine
+whether a strictly single, size-bounded, fixed-URL HTTPS acquisition
+or narrow API cross-check should be separately authorized. Without
+such permission and independent publisher-byte evidence, maintain
+all trusted-source, collection, D1, Worker and AI gates FALSE; do not
+download the ZIP automatically or repeat accepted Build 10I imports.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

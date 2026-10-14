@@ -859,3 +859,21 @@ checksum that matches the local Build 10I ZIP hash, the source stays
 GitHub Actions runs the new source-only tests; local PowerShell is not
 required for BUILD_10J.2.
 See [the source-only 10J.2 runbook](docs/PART2_CBP23_PROVENANCE_PACKET_10J2.md).
+
+## BUILD_10J.3 — Census release verification plan (zero network)
+
+CHUCK now has a deterministic, offline CBP 2023 State ZIP source-verification
+decision tree. The `research:cbp-release` CLI shows three possible ways
+to verify or corroborate official archive data: an independently attested
+government checksum (not located in the reviewed documentation), a
+separately approved single official-host HTTPS request, or a narrow
+Census API cross-check (content-level only; NOT publisher-byte proof).
+
+No archive is fetched or opened. Operator-entered receipt hashes, even
+when identical to the accepted Build 10I local ZIP SHA-256, can never
+authenticate the source or enable collection. Census API terms and
+no-business-reidentification/attribution restrictions are documented
+separately from rights for the static Census ZIP. See
+[BUILD_10J.3 release plan](docs/PART2_CBP23_RELEASE_VERIFICATION_10J3.md).
+The existing source-only GitHub Actions workflow tests this feature,
+without requiring PowerShell, Cloudflare writes or new API keys.
