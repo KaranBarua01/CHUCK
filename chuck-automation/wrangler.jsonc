@@ -16,6 +16,10 @@
     {
       "binding": "DATA_ENGINE",
       "service": "chuck-data-engine"
+    },
+    {
+      "binding": "CQI_VAULT",
+      "service": "chuck-client-intelligence"
     }
   ],
 
@@ -40,6 +44,7 @@
   },
 
   "vars": {
+    "CQI_REVIEW_ENABLED": "false",
     "GOOGLE_DRIVE_FOLDER_ID": "14WJg8syQCy5dCZaj-MMTsFwDnr1ncClT",
     "CHUCK_DEFAULT_TIMEZONE": "America/Chicago",
     "CHUCK_AI_ENABLED": "true",
