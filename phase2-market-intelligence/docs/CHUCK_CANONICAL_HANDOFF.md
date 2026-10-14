@@ -354,6 +354,17 @@ or real market-thesis publication are authorized by this handoff.
 **Build 10J.1 (2026-10-14; documentary source review ONLY; source authentication OPEN):**
 Official Census pages and a directory listing independently corroborate the 2023 CBP release date (June 26, 2025), the State ZIP name/listing, 2020-2023 state-layout family, 2017 NAICS vintage, noise/establishment caveats, and the September 2026 statement that 2023 is still the latest CBP reference year. Census citation guidance was reviewed. No official publisher SHA-256/signed manifest or exhaustive ZIP-specific correction/errata ledger was located in the *reviewed* official materials. The directory listing's 2025-06-26 timestamp and 11M rounded size do NOT authenticate the operator-local ZIP; local hash/CRC do not authenticate Census bytes either. See `docs/PART2_CBP23_SOURCE_PROVENANCE_10J.md` for all public links, evidence tiers, explicit limitations and release blocks. Build 10J is NOT accepted as completed and the catalog remains unpromoted; latest accepted feature and its passing CI remain Build 10I at `790d338806df9cb62e207a040003941112612d45`. No CHUCK dataset download, source activation, local 10I replay, D1 or Worker operation, paid service, outreach or production approval. Part 2 ~65%, overall Phase 2 ~55%, Part 3 0%.
 
+**BUILD_10J.2 code prepared (2026-10-14; CI result pending):**
+Added a zero-network, fail-closed Census CBP 2023 source-provenance
+review packet and CLI, with seven manual checks and explicit separation
+between published metadata, the prior operator ZIP hash, and unverified
+operator-claimed official digest text. A matching checksum *claim*
+cannot mark source bytes authenticated. Details:
+docs/PART2_CBP23_PROVENANCE_PACKET_10J2.md . Full BUILD_10J source
+authentication is still OPEN. No actual publisher ZIP fetched, 10I
+replay, paid model/API, production D1 or Worker operations. Estimated
+Part 2 ~65%, Phase 2 ~55%, Part 3 0%.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -366,7 +377,12 @@ Official Census pages and a directory listing independently corroborate the 2023
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe activity:** Build 10J.2 - design a zero-network, fail-closed CBP source-authentication review packet with a clear separation between published Census release metadata, the already-recorded operator-local SHA-256, and any *genuinely independent* official checksum or signature. Maintain false authentication and collection gates where an independent reference is missing. Explicitly document revision/errata completeness, citation/access limits and 2017-NAICS historical comparability before any analysis. Do NOT repeat Build 10I's accepted ZIP parse, fetch the publisher dataset automatically, change the frozen branches, enable paid tools, write production D1 or deploy Workers.
+**NEXT safe activity:** Check the GitHub Actions CI for BUILD_10J.2 code
+and fix only a new regression if one occurs. Then plan BUILD_10J.3:
+independently documented Census archive/revision authenticity and
+access/attribution conditions, without publisher byte fetching or
+automatic source promotion. Never repeat accepted 10I local runs or
+activate production services, paid models, collection or D1 writes.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

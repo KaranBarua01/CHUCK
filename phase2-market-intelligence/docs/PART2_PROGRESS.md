@@ -949,3 +949,24 @@ The next safe action from the machine handoff is now documented at `docs/PART2_C
 **Not established:** an official SHA-256 or signed manifest for the State ZIP, whether the operator's local ZIP bytes match the current official release, a complete archive-specific post-release revision/errata history, or clearance for CHUCK automated publishing access. No checksum was located in the reviewed official documents; do not infer one exists or that none exists elsewhere. The already accepted local ZIP SHA/CRC/348,204-row parse is NOT cryptographic proof of publisher identity. The dataset catalog retains its historical `synthetic_fixture_only` status pending separately reviewed update; do not promote the source as authentic.
 
 **Milestone is OPEN**; this step is a public-document review, not a newly accepted code feature. No ZIP data download, automated publisher request, existing test rerun, production D1 write, paid LLM/API, deployment, new Cloudflare resource, company lead harvesting or spending was performed by CHUCK. Build 10I feature acceptance and CI are unchanged. Next one safe step: offline 10J.2 provenance evidence packet with hard false release gates and a clear path for independently verifiable official byte identity *if obtainable without unapproved fetching*. Part 2 ~65%, overall ~55%, Part 3 0%.
+
+## BUILD_10J.2 — Offline Census CBP provenance packet (2026-10-14; CI pending)
+
+Implemented a pure, zero-network provenance review builder with seven strictly
+manual checkpoints, a read-only CLI, optional ignored/no-overwrite JSON drafts
+and packets, and focused security/CLI tests. It separates officially documented
+release metadata from previously accepted operator-local Build 10I ZIP SHA-256
+and any unverified manually claimed official checksum. Matching hash **text**
+does not confer government byte authentication. Unknown fields, forged approval
+states, unsafe URLs and stale review reports are rejected. Tests are run in
+existing GitHub-hosted no-deploy CI rather than operator PowerShell.
+
+Files: `shared/cbp23SourceProvenance.js`, `scripts/review-cbp23-provenance.mjs`,
+`tests/cbp23-provenance-offline.test.mjs`,
+`docs/PART2_CBP23_PROVENANCE_PACKET_10J2.md`, package scripts and Git ignore.
+No publisher ZIP fetch or reread, paid API/LLM, new Cloudflare resources,
+production D1 writes, deployments, rights approvals or market reports.
+CI acceptance must be recorded after the commit run completes.
+**Full source authentication remains OPEN.** Next source-only Build 10J.3:
+independent publisher release-byte and revision/errata verification pathway,
+respecting reuse/access restrictions. Part 2 ~65%, Phase 2 overall ~55%, Part 3 0%.

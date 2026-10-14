@@ -848,3 +848,14 @@ Read [Build 10J.1 provenance review](docs/PART2_CBP23_SOURCE_PROVENANCE_10J.md).
 Next: design a fail-closed, zero-network provenance evidence packet;
 do not repeat the accepted Build 10I tests or manually imported ZIP.
 All sources, spending, Workers, production D1 and model calls remain disabled.
+
+## BUILD_10J.2 — Offline Census CBP provenance review
+
+The `research:cbp-provenance` command produces a read-only, explicitly
+blocked source-evidence report. Optional local no-clobber reviews and
+packets are Git-ignored. Even if an operator manually claims a government
+checksum that matches the local Build 10I ZIP hash, the source stays
+**NOT authenticated** and all collection and production gates remain OFF.
+GitHub Actions runs the new source-only tests; local PowerShell is not
+required for BUILD_10J.2.
+See [the source-only 10J.2 runbook](docs/PART2_CBP23_PROVENANCE_PACKET_10J2.md).

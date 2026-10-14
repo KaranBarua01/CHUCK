@@ -61,3 +61,7 @@ auto_sa.txt
 # Build 10I: manually downloaded CBP state ZIPs are local only.
 cbp23st.zip
 *.cbp23st.zip
+
+# Build 10J.2: unverified local Census provenance review artifacts.
+*.cbp-provenance-review.json
+*.cbp-provenance-packet.json
