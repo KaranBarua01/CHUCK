@@ -223,7 +223,7 @@ test('10L CLI prints the fictional demo, never opens a publisher',()=>{
   assert.equal(existsSync(join(dir,'demo.operator-evidence-gap-report.json')),false);
   const help=spawnSync(process.execPath,[CLI,'--help'],{cwd:dir,encoding:'utf8'});
   assert.equal(help.status,0,help.stderr);
-  assert.match(help.stdout,/No search/);
+  assert.match(help.stdout,/no search/i);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 test('10L CLI reads only a bounded local file and writes no-clobber ignored report',()=>{
