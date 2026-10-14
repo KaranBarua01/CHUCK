@@ -954,3 +954,26 @@ dry-runs without operator PowerShell, paid APIs, new Cloudflare resources
 or production operations. Independent Census ZIP authenticity, publisher
 access policy and actual market analysis remain blocked.
 
+## BUILD_10M — Offline human research review activity
+
+BUILD_10M extends the accepted 10L deterministic research-gap queue.
+The `research:human-review` npm command runs four FICTIONAL operator
+activities against the six-card synthetic 10K evidence notes: a
+human-reported document inspection, an apparent disagreement,
+an unavailable date and a deferred NAICS crosswalk. All outcomes
+remain `UNVERIFIED`; manual inspection is NEVER independent
+publisher-byte authentication, legally cleared reuse, validated
+economic evidence or a market decision.
+
+The operator can generate a private draft from a local 10K evidence
+input via `--from-quality-file`, then attach no more than three
+bounded manual HTTPS citation pointers per task. The code
+recomputes every 10L task from original 10K input, rejects fabricated
+tasks or approval flags, and preserves unreviewed tasks and overflow.
+No URL is fetched; publishing, AI, real collectors, D1 writes and
+production remain disabled. Input/output drafts are ignored and
+saved only on explicit local request with no-clobber protection.
+
+See [BUILD_10M human research activity runbook](docs/PART2_OFFLINE_HUMAN_RESEARCH_REVIEW_10M.md).
+GitHub Actions tests this source-only feature without requiring
+local PowerShell, Census ZIP re-reads, API keys or paid providers.

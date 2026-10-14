@@ -1,0 +1,63 @@
+{
+  "reviews": [
+    {
+      "taskId": "gap_demand_adjudicate_apparent_opposition_1",
+      "outcome": "manual_conflict_noted",
+      "checkedAt": "2026-10-14T13:00:00Z",
+      "notes": "Fictional operator logged two opposing index statements for the same declared reporting scope; neither was independently checked.",
+      "limitations": "The original underlying measurements and methods have not been authenticated, and the cited URLs are fictional demonstration only.",
+      "nextAction": "For a real case, manually inspect both primary tables, reconcile index definitions and document genuinely independent source lineage.",
+      "citations": [
+        {
+          "url": "https://council.example.org/reports/order-index-rise",
+          "title": "Fictional order index rose",
+          "section": "Fictional figure 1",
+          "publisherLabel": "Fictional Industrial Council",
+          "publishedOn": "2026-10-09"
+        },
+        {
+          "url": "https://survey.example.org/reports/order-index-fall",
+          "title": "Fictional survey reported lower orders",
+          "section": "Fictional figure 2",
+          "publisherLabel": "Fictional Supplier Survey",
+          "publishedOn": "2026-10-11"
+        }
+      ]
+    },
+    {
+      "taskId": "gap_capacity_preserve_disclosure_unknown",
+      "outcome": "manual_document_checked",
+      "checkedAt": "2026-10-14T13:00:00Z",
+      "notes": "The fictional historical employment figure is marked suppressed rather than zero in the demonstration notes.",
+      "limitations": "No government source file was inspected and there is no independent evidence of publisher-origin confidentiality rules.",
+      "nextAction": "Preserve the missing historical measurement as null and locate the correct official disclosure methodology before drawing comparisons.",
+      "citations": [
+        {
+          "url": "https://statistics.example.org/archives/historical-capacity",
+          "title": "Fictional historical industrial figures",
+          "section": "Fictional suppression note",
+          "publisherLabel": "Fictional Statistics Office",
+          "publishedOn": "2026-10-11"
+        }
+      ]
+    },
+    {
+      "taskId": "gap_risk_verify_publication_date",
+      "outcome": "manual_evidence_not_located",
+      "checkedAt": "2026-10-14T13:00:00Z",
+      "notes": "The fictional risk note lacks a publisher publication date, so the operator did not claim that a source had been inspected.",
+      "limitations": "No reliable primary timestamp is available in this fictional fixture, and the capture date cannot substitute for publication.",
+      "nextAction": "When actual evidence is supplied, locate the original publisher release and record a date with an attributable document citation.",
+      "citations": []
+    },
+    {
+      "taskId": "gap_capacity_verify_code_specific_crosswalk",
+      "outcome": "manual_deferred",
+      "checkedAt": "2026-10-14T13:00:00Z",
+      "notes": "The simulated review postponed a code-specific NAICS 2017 versus 2022 crosswalk until a legitimate primary document is supplied.",
+      "limitations": "Matching six-digit codes across vintages are not automatically the same industry and must not be treated as a verified crosswalk.",
+      "nextAction": "Have a human locate the official code correspondence and document the mapped definitions before permitting cross-year comparison.",
+      "citations": []
+    }
+  ]
+}

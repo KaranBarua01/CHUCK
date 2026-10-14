@@ -80,3 +80,7 @@ cbp23st.zip
 
 # BUILD_10L: private operator research gap reports, NEVER source approvals.
 *.operator-evidence-gap-report.json
+
+# BUILD_10M: operator-only human review drafts/reports, NOT factual verification.
+*.operator-human-review.json
+*.operator-human-review-report.json

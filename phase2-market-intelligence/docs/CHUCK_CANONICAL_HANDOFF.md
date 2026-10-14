@@ -479,6 +479,23 @@ D1 production changes or Worker deployments.
 The source authentication/build 10J and market-publication gates remain
 OPEN/disabled; engineering estimates Part 2 ~65%, overall ~55%, Part 3 0%.
 
+**BUILD_10M (2026-10-14; SOURCE-ONLY IMPLEMENTATION, CI PENDING):**
+Added an OFFLINE operator research review protocol. It re-computes
+accepted BUILD_10K evidence and BUILD_10L queue, then overlays only
+bounded, task-ID-matched human activity records: document viewed
+(operator assertion), disagreement noted, evidence not located, or
+deferred review. Every manual pointer is human-declared, never fetched;
+all review entries and pending/overflow tasks remain UNVERIFIED.
+The synthetic-only demonstration, safe local CLI, negative tests and
+full runbook are in
+`docs/PART2_OFFLINE_HUMAN_RESEARCH_REVIEW_10M.md`.
+No publisher ZIP fetch, Census API, paid providers, production
+D1, Worker deployments, new Cloudflare spending or company
+harvesting. A manual review can never promote source trust,
+clear usage rights, establish market growth or enable publication.
+CI acceptance is still pending; engineering estimates remain
+Part 2 ~65%, overall Phase 2 ~55%, Part 3 0%.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -491,15 +508,15 @@ OPEN/disabled; engineering estimates Part 2 ~65%, overall ~55%, Part 3 0%.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task: BUILD_10M — Offline human research completion protocol.**
-Design bounded operator-entered task review and citations for the 10L
-priority queue: distinguish completed *manual checks* from independent
-publisher-byte authenticity or validated facts, preserve rejected and
-unresolved tasks, and do not promote sources or market direction.
-Before further real-world data use, independently resolve BUILD_10J
-publisher release and access restrictions. No publisher fetching,
-API keys, paid providers, company harvesting, production D1/Workers,
-or replay of accepted Build 10I imports is authorized.
+**NEXT safe task:** Verify BUILD_10M full GitHub no-deploy CI,
+fix only newly introduced regressions, then plan a useful
+**BUILD_10N integrated offline research-workspace pilot** which
+exercises 10K/10L/10M together on FICTIONAL data with operator
+decision boundaries. Avoid endlessly duplicating source worksheets.
+Census publisher provenance, official release bytes, www2 access
+conditions, right-to-collect and NAICS comparability remain OPEN.
+No production writes/deployments, paid AI/API, automated publisher
+collection, scraping, company harvesting or 10I replay is approved.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

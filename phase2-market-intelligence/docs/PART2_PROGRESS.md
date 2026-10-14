@@ -1145,3 +1145,39 @@ automated search or verified market conclusion. Estimates unchanged:
 Part 1 frozen 100%; Phase 2 Part 2 ~65%, Part 3 0%;
 Phase 2 overall ~55%.
 
+## BUILD_10M — Offline operator evidence-review protocol (2026-10-14; source-only CI PENDING)
+
+Implemented a deterministic, strictly local activity log on top of
+accepted BUILD_10K and BUILD_10L inputs. New code:
+`shared/offlineHumanResearchReview.js`,
+`scripts/review-human-research.mjs`,
+`examples/synthetic.human-research-activity.json`,
+`tests/offline-human-research-review.test.mjs`, and
+`docs/PART2_OFFLINE_HUMAN_RESEARCH_REVIEW_10M.md`.
+Package npm script `research:human-review`, syntax checks and
+ignored operator-local review/reports were added.
+
+An operator may log `manual_document_checked`,
+`manual_conflict_noted`, `manual_evidence_not_located`, or
+`manual_deferred` outcomes against an EXACT regenerable
+BUILD_10L task ID. Each note includes an as-of-bound UTC check
+time, meaningful explanation, limitations, next human step and
+0–3 bounded public HTTPS citation pointers according to outcome.
+All source identities, publisher labels, documents, dates and
+observations remain unverified operator assertions. A review
+activity is NOT an authenticated government ZIP, confirmed
+economic measurement, source-rights grant or market verdict.
+All original queue tasks stay visible, including pending work
+and cap omissions. Four FICTIONAL outcomes form the CI demo.
+
+**Feature acceptance awaits commit-specific GitHub CI.**
+The entire implementation is zero-network, no scheduled checking,
+no paid API/LLM, no model integration, no publisher data ingestion,
+no Cloudflare/D1 production and no worker deployment. BUILD_10J
+independent Census source authentication/host access remains OPEN.
+No operator PowerShell or repeat of accepted 10I import needed.
+Next after passing CI: evaluate a meaningful integrated offline
+research workspace/pilot using synthetic or separately permitted
+operator data; do not add yet another false source-authentication
+claim. Progress estimates unchanged: Phase 2 Part 1 100% frozen,
+Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
