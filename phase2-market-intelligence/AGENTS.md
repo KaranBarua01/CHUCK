@@ -44,6 +44,29 @@ Older chat transcripts or historical build-log statements may be stale.
    starter prompt in the canonical handoff and have the user open
    New Chat in the Chuck Project. Otherwise continue here.
 
+## Machine-readable handoff protocol (operator-approved chat switches)
+
+When the operator explicitly authorizes switching to another chat inside
+this same Chuck Project, refresh the evergreen machine-readable snapshot
+`docs/CHUCK_MACHINE_HANDOFF.json` **on this dev branch**. It must include:
+accepted code SHA and passing CI; separate docs HEAD; real operator proof
+and SHA-256 where known; frozen branches, production D1/Worker boundaries;
+all currently disabled permissions; milestone chronology; major known bugs
+and fixes; genuine-data provenance confidence; progress estimates; next
+**one safe action**; and a machine-bootstrap instruction to read this file.
+Keep the authoritative human-readable `docs/CHUCK_CANONICAL_HANDOFF.md`
+reconciled with the machine snapshot. Validate JSON syntax, push only the
+isolated development branch, check the new doc-only CI, and provide the
+operator a short copyable bootstrap pointer to the evergreen file. Do not
+paste excessive historical logs if this validated file is accessible.
+
+For the next chat: never presume this JSON or the canonical handoff
+remembers itself automatically. The user initiates the new conversation;
+new assistant MUST fetch the connected GitHub file, reconcile with live
+branch HEAD / source code / CI / current runbooks and request any new
+operator approvals explicitly. Handoff documentation is not permission
+to fetch real publisher data, spend money, deploy Workers or write D1.
+
 ## Starting a fresh conversation
 
 Read `docs/CHUCK_CANONICAL_HANDOFF.md`, then validate latest HEAD/CI,
