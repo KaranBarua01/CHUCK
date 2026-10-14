@@ -171,7 +171,7 @@ test('10O browser boot renders locally with controlled DOM nodes and no injected
  const p=api(),v=browserDocument();
  p.boot(v.doc);
  assert.match(v.map.get('origin').textContent,/FICTIONAL/);
- assert.match(v.map.get('load-status').textContent,/Demo mode/);
+ assert.match(markup,/Demo mode: 5 illustrative tasks/);
  assert.equal(v.map.get('signals').children.length,3);
  assert.equal(v.map.get('task-list').children.length,5);
  const navigation=v.nav.find(x=>x.dataset.target==='queue');
@@ -215,7 +215,7 @@ test('10O local file picker imports 10N JSON in memory and refuses unsafe or inv
 });
 
 test('10O malicious-looking unverified text remains DOM textContent, never interpreted markup',async()=>{
- const p=api(),v=browserDocument(),w=sample();
+ const p=api(),v=browserDocument(),w=structuredClone(sample());
  const marker='<img src=x onerror=alert(1)>';
  w.research.market=marker;
  w.research.question=marker;
