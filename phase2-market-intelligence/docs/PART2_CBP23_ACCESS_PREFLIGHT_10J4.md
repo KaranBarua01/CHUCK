@@ -70,3 +70,18 @@ Frozen Phase 1 and Phase 2 Part 1 unchanged, dataset catalog not promoted, colle
 - [GitHub Actions CI 38585230513](https://github.com/KaranBarua01/CHUCK/actions/runs/38585230513): **SUCCESS**. Full source suite, negative tests for fake approvals and unsafe URLs, current Census CBP API-key correction, frozen-branch checks, local D1 integration and API/Collector/Analyst Worker dry-runs passed.
 - No production D1, Worker deployment, paid models/APIs, new Cloudflare resources, publisher ZIP retrieval, Census API request or Build 10I operator re-run.
 - **BUILD_10J.4 SOURCE-ONLY IMPLEMENTATION ACCEPTED.** Publisher-byte authenticity, exact bulk-host rights and robots directives remain unverified. BUILD_10J overall stays OPEN. Engineering estimates remain Part 2 ~65%, overall ~55%, Part 3 0%.
+
+## BUILD_10J.5 independent bulk-distribution documentation (2026-10-14)
+
+The official Census Open Data page states that users should visit its
+FTP server for full public datasets. Combined with the official 2023
+CBP State ZIP release page and directory, this documents public bulk
+distribution. Host-specific unattended collector rights and exact
+www2 robots contents remain NOT VERIFIED; public manual availability
+must not silently promote source collection to true. The robots URL
+could not be retrieved in this research interface; no Allow/Disallow
+result is invented. The Census API key has a documented free
+registration path but is still unprovisioned and unapproved.
+See docs/PART2_CBP23_BULK_HOST_REVIEW_10J5.md for citations,
+confidence tiers and the next meaningful offline engineering task.
+

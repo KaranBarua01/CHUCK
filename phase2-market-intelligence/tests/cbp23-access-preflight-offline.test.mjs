@@ -241,3 +241,28 @@ test('CLI refuses symlinked review input where OS supports symlink creation',t=>
   assert.notEqual(result.status,0);
  }finally{rmSync(folder,{recursive:true,force:true});}
 });
+
+test('10J.5 official public bulk-download support cannot clear automation or source trust',()=>{
+ const p=make();
+ assert.equal(p.researchBasis.reviewedPublicBulkDistributionDocumentation,true);
+ assert.equal(p.researchBasis.officialBulkDownloadDoesNotAuthenticateExactZipBytes,true);
+ assert.equal(p.sourcePolicy.publicFullDatasetDownloadDocumented,true);
+ assert.equal(p.sourcePolicy.publicFullDatasetDownloadConfirmsAutomatedAccess,false);
+ assert.equal(p.sourcePolicy.www2RobotsTxtContentsVerifiedAsOfReview,false);
+ assert.equal(p.sourcePolicy.unableToRetrieveRobotsDoesNotMeanAllowedOrDisallowed,true);
+ assert.equal(p.sourcePolicy.automatedBulkDownloadPermissionIndependentlyCleared,false);
+ assert.equal(p.apiAlternative.apiKeyRegistrationOfficiallyDescribedAsFree,true);
+ assert.equal(p.apiAlternative.apiKeyProvided,false);
+ assert.equal(p.apiAlternative.apiRequestAllowance,0);
+ assert.equal(p.sourcePolicy.bulkZipAutomatedAccessVerified,false);
+ assert.equal(p.sourcePolicy.robotsForWww2Status,'NOT_VERIFIED');
+ assert.equal(p.proposedTransport.executable,false);
+ assert.equal(p.proposedTransport.activeAuthorizedRequestCount,0);
+ assert.equal(p.operatorReleaseAuthorized,false);
+ assert.equal(p.trustedSourceApproval,false);
+ assert.equal(p.networkRequestExecuted,false);
+ assert.equal(p.actualPublisherRequests,0);
+ assert.match(renderCbp23AccessPreflight(p),/FTP server for full public datasets/);
+ assert.match(renderCbp23AccessPreflight(p),/UNKNOWN, not Allow or Disallow/);
+});
+

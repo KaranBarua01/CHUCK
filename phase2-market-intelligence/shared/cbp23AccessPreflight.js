@@ -12,6 +12,8 @@ const OFFICIAL_RELEASE='https://www.census.gov/data/datasets/2023/econ/cbp/2023-
 const API_DOC='https://www.census.gov/data/developers/data-sets/cbp-zbp/cbp-api.html';
 const API_TERMS='https://www.census.gov/data/developers/about/terms-of-service.html';
 const CITATION='https://www.census.gov/about/policies/citation.html';
+const OPEN_DATA='https://www.census.gov/topics/research/research-transparency-public-access/open-data.html';
+const FREE_API_KEY_GUIDE='https://www.census.gov/data/developers/guidance/api-user-guide.API_Key.html';
 const POLICIES='https://www.census.gov/about/policies.html';
 const CHECKS=Object.freeze([
  {id:'official_archive_listing',label:'Official dataset page and exact ZIP directory listing'},
@@ -147,6 +149,11 @@ export function buildCbp23AccessPreflight({draft,asOf}={}){
   robotsForWww2Status:'NOT_VERIFIED',
   officialPageListsDownload:true,
   officialListingDoesNotGrantAutomatedCrawlingRights:true,
+  publicFullDatasetDownloadDocumented:true,
+  publicFullDatasetDownloadConfirmsAutomatedAccess:false,
+  www2RobotsTxtContentsVerifiedAsOfReview:false,
+  unableToRetrieveRobotsDoesNotMeanAllowedOrDisallowed:true,
+  automatedBulkDownloadPermissionIndependentlyCleared:false,
   apiTermsCannotAuthorizeBulkArchiveFetch:true,
   citationInstructionsDocumented:true,
   publishedPublisherChecksumLocated:false,
@@ -168,6 +175,8 @@ export function buildCbp23AccessPreflight({draft,asOf}={}){
   docsUrl:API_DOC,termsUrl:API_TERMS,
   current2023CbpApiDocsRequireKey:true,
   apiKeyProvided:false,apiKeyRequiredForCurrentDocumentedApi:true,
+  apiKeyRegistrationOfficiallyDescribedAsFree:true,
+  freeApiKeyDocumentationUrl:FREE_API_KEY_GUIDE,
   apiRequestAllowance:0,APIIsNotArchiveHashAuthentication:true,
   noBusinessReidentification:true,
   attributionNoticeIfUsed:
@@ -188,6 +197,9 @@ export function buildCbp23AccessPreflight({draft,asOf}={}){
   researchBasis:Object.freeze({
    censusArchiveDirectory:OFFICIAL_DIR,censusReleasePage:OFFICIAL_RELEASE,
    censusCitationGuidance:CITATION,censusPolicyIndex:POLICIES,
+   censusOpenDataBulkDownloads:OPEN_DATA,
+   reviewedPublicBulkDistributionDocumentation:true,
+   officialBulkDownloadDoesNotAuthenticateExactZipBytes:true,
    censusApiDocumentation:API_DOC,censusApiTerms:API_TERMS,
    referenceYear:2023,naicsVintage:'2017',publisherReleaseDate:'2025-06-26',
    indexHasDocumentedArchive:true,
@@ -248,7 +260,10 @@ export function renderCbp23AccessPreflight(packet){
   '**Proposed archive ceiling:** 25165824 bytes; decompressed 268435456 bytes',
   '**Monthly Cloudflare goal:** USD 5, NOT an enforced billing cap','',
   '## Source and access rules','',
+  '- Census Open Data expressly directs users to its FTP server for full public datasets.',
+  '- That official public download channel is NOT blanket automated-access approval.',
   '- Listing an official bulk ZIP is not approval for unreviewed automated retrieval.',
+  '- Exact www2 robots directives were not retrievable in this documentary review: UNKNOWN, not Allow or Disallow.',
   '- www2-host robots/access restrictions: NOT VERIFIED.',
   '- Census Data API terms do not automatically authorize bulk ZIP downloading.',
   '- Current documented CBP API requires an API key; API is NOT in this proposed ZIP request.',

@@ -409,6 +409,29 @@ This accepts offline engineering ONLY; no publisher rights or archive
 bytes were independently authenticated. Part 2 ~65%, overall Phase 2
 ~55%, Part 3 0%.
 
+**BUILD_10J.5 (2026-10-14; official bulk-host documentary review, source-only CI pending):**
+The Census Open Data page (revised July 8, 2026) explicitly directs
+users to its FTP server for full public datasets. The 2023 CBP State ZIP
+is listed on Census' official release page and www2 directory. Thus,
+the manual official public bulk-file distribution route is documented.
+However, current www2.census.gov robots.txt content could not be
+verified through the available research interface, and reviewed
+published policies do not establish unlimited automated retrieval
+permission. No robots Allow/Disallow is inferred. The Census API has a
+documented free key registration path, but the CBP API still requires
+that key and no requests or key provisioning are authorized.
+
+A focused update to shared/cbp23AccessPreflight.js and its existing
+synthetic negative tests records affirmative official public-download
+documentation separately from UNKNOWN host-specific automated access.
+New evidence dossier:
+docs/PART2_CBP23_BULK_HOST_REVIEW_10J5.md .
+No Census ZIP/API requests, publisher outreach, D1 operations, paid
+calls, Cloudflare deployment, or real Build 10I replay.
+Authenticity, host automation clearance and deployment remain BLOCKED;
+Part 2 ~65%, Phase 2 ~55%, Part 3 0%. This documentary/code
+milestone does not imply the larger BUILD_10J is source-approved.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -421,13 +444,15 @@ bytes were independently authenticated. Part 2 ~65%, overall Phase 2
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task:** Independently establish host-specific Census www2
-bulk-file access and robots policy, or select an alternative compliant,
-free official-data pathway; prepare a narrowly scoped operator decision
-for a possible one-time archive GET only after legal/technical review.
-NO publisher data request, real collector activation, API-key acquisition,
-Cloudflare spend, D1 write, Worker release, or repetition of 10I real-data
-tests is implied. Keep BUILD_10J provenance/release gates OPEN.
+**NEXT safe task:** Verify the BUILD_10J.5 source-only GitHub CI result.
+Given the documented open-data download route but unverified exact
+www2 robots/automation conditions, DO NOT repeatedly implement the
+same pending source-authentication worksheets. Shift engineering to
+offline multi-source evidence quality, uncertainty and competing-signal
+analysis using synthetic/local user-supplied historical inputs only.
+Any real publisher-data GET or API use still requires specific
+authorization and applicable access checks; the dataset remains
+untrusted for automated collection. No production/paid operations.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

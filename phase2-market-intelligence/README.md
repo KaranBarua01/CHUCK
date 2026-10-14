@@ -895,3 +895,19 @@ no-key query guidance does not apply to present CBP API access. We have
 updated the older planning guard accordingly. API and bulk ZIP access
 remain separate; no API key is needed for offline planning. The existing
 GitHub Actions workflow tests this without local PowerShell.
+
+## BUILD_10J.5 — Documented public bulk downloads; automated access still unknown
+
+Census' Open Data page explicitly directs users to its public FTP
+server to download full datasets, and the 2023 CBP State ZIP is listed
+in its official release/index. Current www2 robots directives could
+not be verified by this documentary review; absence of that evidence
+must not be treated as permission or prohibition. The preflight code
+distinguishes official PUBLIC download support from independently
+unverified AUTOMATED retrieval. Every network, source-trust and
+production permission remains disabled.
+
+See [10J.5 bulk-host documentary evidence](docs/PART2_CBP23_BULK_HOST_REVIEW_10J5.md).
+Future analysis engineering can continue offline without new source
+requests, paid API keys or repeating the accepted 10I local parsing.
+

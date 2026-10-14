@@ -1036,3 +1036,34 @@ release revisions are still unresolved.
 **SOURCE-ONLY FEATURE ACCEPTED:** `2a4db029eeca2caa5adcf87677fc9d2b6b9c24a1`; full GitHub no-deploy [CI 38585230513](https://github.com/KaranBarua01/CHUCK/actions/runs/38585230513) PASSED the updated offline tests, frozen-branch safeguards, isolated local D1 checks and all three Worker dry-runs. This does not authenticate the Census ZIP, confirm host-specific automated access rights, approve source promotion or authorize any network request. The larger BUILD_10J milestone remains OPEN; dataset catalog stays blocked. No local PowerShell validation is required. Next safe action: confirm exact www2 host access/robots documentation, assess cost and request *separate* scoped operator permission if a controlled one-time Census GET is genuinely needed.
 Engineering estimates unchanged: Part 2 ~65%, Phase 2 overall ~55%,
 Part 3 0%.
+
+## BUILD_10J.5 — Official bulk-download support vs unknown automation policy (2026-10-14; CI pending)
+
+Official Census Open Data documentation explicitly invites users to
+the FTP server to download full public datasets. The 2023 CBP State ZIP
+is independently listed on both the official release page and www2
+directory. These jointly establish a public distribution path. The exact
+www2.census.gov robots directives, however, could not be retrieved via
+the current documentary research interface. Neither Allow nor Disallow
+can be asserted; no specific published unattended ZIP-request allowance
+was established in the reviewed policy pages. The separate CBP API still
+requires a key; Census documents registration as free, but API requests
+remain unauthorized and are not ZIP-source-byte authentication.
+
+In a narrowly scoped source-only amendment,
+shared/cbp23AccessPreflight.js records the positive public download
+evidence separately from the negative/unknown automated-collector
+decision, with a regression in
+tests/cbp23-access-preflight-offline.test.mjs. Evidence and decision
+matrix: docs/PART2_CBP23_BULK_HOST_REVIEW_10J5.md.
+All permission fields remain false, zero network/Cloudflare/model
+operations. User ZIP, production D1 and Workers untouched.
+
+**Source-only CI pending** for this commit, do not mark accepted until
+GitHub Actions verifies the tests. This is a documentary/source-code
+review, not final source authentication. Next meaningful engineering
+work should be offline cross-source evidence-quality and competing
+signals gates; a later single publisher ZIP GET remains separately
+permissioned. Estimates remain Part 2 ~65%, overall Phase 2 ~55%,
+Part 3 0%.
+
