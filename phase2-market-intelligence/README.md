@@ -3,17 +3,20 @@
 ## Session continuity and build handoff (active collection branch)
 
 **Build 10I source-only checkpoint (2026-10-14):**
-The operator's first manually downloaded Census 2023 CBP State ZIP
-failed at source line 17: `FIPSTATE=01, NAICS=113///, LFO=-`.
-The accepted fix recognizes slash-padded *aggregate* NAICS
-records without selecting them as six-digit industries.
-Source `790d338806df9cb62e207a040003941112612d45` passed
+The operator's downloaded Census 2023 CBP State ZIP now
+**PARSES SUCCESSFULLY OFFLINE** after the narrow `113///`
+aggregate-NAICS correction. Source code
+`790d338806df9cb62e207a040003941112612d45` passed
 [GitHub Actions 38565415204](https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204):
-12 focused ZIP tests, full source suite, isolated local D1
-checks and three Worker dry-runs. A complete genuine ZIP
-import has NOT YET succeeded after the correction.
-No source approval, production/API/LLM calls or paid resources
-were activated. The 100-site watchlist remains disabled.
+12 focused tests, full source suite, isolated local D1
+checks and all three Worker dry-runs. The operator's
+local ZIP passed CRC32, 73-column header validation,
+scanned 348,204 rows and projected 3 requested industry
+totals with no output saved. ZIP SHA-256:
+`9fc306ecc4f9633092e2432c2db2acdf53798da0480e6f6beeb953d583b41ede`.
+Publisher-byte authenticity/revision verification remains
+PENDING; source approval, production, API/LLM calls and
+paid resources remain DISABLED.
 
 
 
@@ -809,9 +812,11 @@ node .\scripts\project-cbp23-state-zip.mjs --zip-file "cbp23st.zip" --codes "336
 npm invocation, forwarding `--states 09,39` stripped the
 leading zero and produced `9,39`. Direct Node with a
 quoted `"09,39"` preserves the FIPS codes.
-The `113///` correction has full synthetic CI but genuine
-ZIP parsing must be rerun and reviewed before treating the
-source as verified.
+The operator reran this command against the downloaded local
+ZIP and it succeeded: **348,204 source records examined, 3
+six-digit totals projected, CRC32 PASS, 73-column header PASS**.
+Successful local parsing does not authenticate the publisher
+revision, approve live collection or establish sector growth.
 
 To save a local, Git-ignored no-overwrite projection, add:
 `--output filtered.cbp-state.csv`. No ZIP or real CSV data
