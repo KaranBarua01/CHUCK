@@ -7,8 +7,8 @@
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
 **Latest accepted SOURCE-ONLY feature:**
-`0ebb292e60186feb6f2e9c5133428ae08ad30847` (BUILD_10L offline evidence-gap research queue, prioritized manual proof tasks).
-**Latest source-only feature CI:** [38593194755](https://github.com/KaranBarua01/CHUCK/actions/runs/38593194755) — SUCCESS: full source tests, isolated local D1 safeguards, frozen-branch protections, API/Collector/Analyst Worker dry-runs.
+`5c935c695bf555d50b62048d47fdecc21f549888` (BUILD_10M offline human research activity ledger).
+**Latest source-only feature CI:** [38595874267](https://github.com/KaranBarua01/CHUCK/actions/runs/38595874267) — SUCCESS: source suite, isolated local D1, frozen branches and three Worker dry-runs.
 **Latest operator-accepted real Census-format data parser:** Build 10I, source SHA `790d338806df9cb62e207a040003941112612d45`; CI [38565415204](https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204). That operator-local parsing passed, but publisher-byte authenticity and collection permissions remain UNVERIFIED. Documentation-only commits do not themselves constitute new feature acceptance.
 
 ## Machine-readable session transfer (operator approved 2026-10-14)
@@ -479,7 +479,7 @@ D1 production changes or Worker deployments.
 The source authentication/build 10J and market-publication gates remain
 OPEN/disabled; engineering estimates Part 2 ~65%, overall ~55%, Part 3 0%.
 
-**BUILD_10M (2026-10-14; SOURCE-ONLY IMPLEMENTATION, CI PENDING):**
+**BUILD_10M (2026-10-14; SOURCE-ONLY FEATURE ACCEPTED, CI SUCCESS):**
 Added an OFFLINE operator research review protocol. It re-computes
 accepted BUILD_10K evidence and BUILD_10L queue, then overlays only
 bounded, task-ID-matched human activity records: document viewed
@@ -493,7 +493,7 @@ No publisher ZIP fetch, Census API, paid providers, production
 D1, Worker deployments, new Cloudflare spending or company
 harvesting. A manual review can never promote source trust,
 clear usage rights, establish market growth or enable publication.
-CI acceptance is still pending; engineering estimates remain
+Accepted feature SHA `5c935c695bf555d50b62048d47fdecc21f549888` passed [GitHub CI 38595874267](https://github.com/KaranBarua01/CHUCK/actions/runs/38595874267). All source tests, isolated D1, frozen-branch checks and Worker dry-runs succeeded. This is synthetic offline-code acceptance, not publisher-data verification. Engineering estimates remain
 Part 2 ~65%, overall Phase 2 ~55%, Part 3 0%.
 
 ## D. Current blockers and safe next milestone
@@ -508,15 +508,7 @@ Part 2 ~65%, overall Phase 2 ~55%, Part 3 0%.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task:** Verify BUILD_10M full GitHub no-deploy CI,
-fix only newly introduced regressions, then plan a useful
-**BUILD_10N integrated offline research-workspace pilot** which
-exercises 10K/10L/10M together on FICTIONAL data with operator
-decision boundaries. Avoid endlessly duplicating source worksheets.
-Census publisher provenance, official release bytes, www2 access
-conditions, right-to-collect and NAICS comparability remain OPEN.
-No production writes/deployments, paid AI/API, automated publisher
-collection, scraping, company harvesting or 10I replay is approved.
+**NEXT safe task: BUILD_10N — Integrated offline research-workspace pilot.** Reuse 10K diagnostics, 10L gaps and 10M human activity on fictional evidence in one nonexecuting workflow. Do not fetch sources or enable collection, source trust, paid models, D1, production Workers or market publication. Census provenance and rights remain unresolved.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

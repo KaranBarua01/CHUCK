@@ -90,3 +90,11 @@ The user may edit that ignored draft's `reviews` array by hand, then preview it:
 - A sensible next *new capability*, after successful GitHub CI, is a strictly source-only operator research **decision ledger and verification threshold specification** that distinguishes manual work evidence from independently confirmed and legally usable observations. It must not grant that verification automatically. An alternative is to stop coding and gather approved independent original evidence manually, under separately reviewed source rules.
 
 Engineering percentage estimate stays: Part 1 100% frozen, Part 2 ~65%, Part 3 0%, Phase 2 overall ~55%. Source-only feature acceptance does not equal live market intelligence.
+
+## CI acceptance — 2026-10-14
+
+- Accepted source-only feature SHA: `5c935c695bf555d50b62048d47fdecc21f549888`.
+- Full [GitHub Actions CI 38595874267](https://github.com/KaranBarua01/CHUCK/actions/runs/38595874267): **SUCCESS**. The new negative tests, fictional demonstration, source suite, isolated local D1, frozen-branch checks and three Worker dry-runs passed.
+- These results verify offline engineering, **not actual publisher documents**, reuse rights, source ZIP bytes, independent corroboration, or a market conclusion.
+- No publisher GET, Census ZIP reread, paid API/LLM, production database write, Worker deployment or new Cloudflare resource.
+- BUILD_10M code is accepted. Next safe milestone: **BUILD_10N integrated offline research-workspace pilot** with unverified synthetic data only. Engineering estimates stay Part 2 ~65%, overall Phase 2 ~55%, Part 3 0%.

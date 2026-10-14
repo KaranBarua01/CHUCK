@@ -1145,7 +1145,7 @@ automated search or verified market conclusion. Estimates unchanged:
 Part 1 frozen 100%; Phase 2 Part 2 ~65%, Part 3 0%;
 Phase 2 overall ~55%.
 
-## BUILD_10M — Offline operator evidence-review protocol (2026-10-14; source-only CI PENDING)
+## BUILD_10M — Offline operator evidence-review protocol (2026-10-14; SOURCE-ONLY CI ACCEPTED)
 
 Implemented a deterministic, strictly local activity log on top of
 accepted BUILD_10K and BUILD_10L inputs. New code:
@@ -1170,13 +1170,13 @@ economic measurement, source-rights grant or market verdict.
 All original queue tasks stay visible, including pending work
 and cap omissions. Four FICTIONAL outcomes form the CI demo.
 
-**Feature acceptance awaits commit-specific GitHub CI.**
+**SOURCE-ONLY FEATURE ACCEPTED:** `5c935c695bf555d50b62048d47fdecc21f549888`, [GitHub Actions CI 38595874267](https://github.com/KaranBarua01/CHUCK/actions/runs/38595874267) **SUCCESS**: source tests, isolated local D1 validation, frozen-branch protections, and three Worker dry-runs. Synthetic-only activity; real source data are not independently verified.
 The entire implementation is zero-network, no scheduled checking,
 no paid API/LLM, no model integration, no publisher data ingestion,
 no Cloudflare/D1 production and no worker deployment. BUILD_10J
 independent Census source authentication/host access remains OPEN.
 No operator PowerShell or repeat of accepted 10I import needed.
-Next after passing CI: evaluate a meaningful integrated offline
+Next: BUILD_10N integrated offline research-workspace pilot; evaluate a meaningful
 research workspace/pilot using synthetic or separately permitted
 operator data; do not add yet another false source-authentication
 claim. Progress estimates unchanged: Phase 2 Part 1 100% frozen,
