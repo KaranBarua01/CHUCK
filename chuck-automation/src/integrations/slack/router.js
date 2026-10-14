@@ -23,6 +23,7 @@ import {
 import { isReservedStandaloneCommand } from "../../core/commandPriority.js";
 import { classifyTurnType, TURN_TYPES } from "../../core/turnType.js";
 import { reply } from "../../actions/slack/reply.js";
+import {handleCqiReviewThread} from "./cqiReviewRouter.js";
 
 import {
   logInfo
@@ -300,6 +301,17 @@ export async function handleSlackEvent(payload, env, testHooks = null, runtime =
     ? testHooks.routeIntent
     : routeIntent;
   try {
+    // CQI's private review thread is a narrow, gated exception to the normal
+    // operational routing; it still runs after signed Slack ingress and durable
+    // event de-duplication. Until enabled, this changes nothing in CHUCK.
+    const review=testHooks?.routeIntent ? {handled:false}
+      : await handleCqiReviewThread(payload,env);
+    if(review.handled){
+      context.selectedRoute='CQI_SLACK_REVIEW';
+      await reply(context,review.message,{responseType:'cqi-review'});
+      await completeSlackDedup(payload,env);
+      return;
+    }
     const routed = await executeRoute(context);
     const deferred = Boolean(context.__responseDeferred);
     if (deferred && Number(context.__outwardDeliveryCount || context.__replyCount || 0) === 0) {
