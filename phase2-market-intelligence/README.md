@@ -831,3 +831,20 @@ publisher-vintage rules and optional export procedure:
 The 100-site trade publisher list remains review-only,
 and live sources, D1, Cloudflare Workers and LLMs remain
 disabled. Part 2 remains approximately 65% engineering.
+
+## Build 10J.1 - Official Census release provenance dossier (documentary review)
+
+The official 2023 CBP publication release and Census State ZIP directory
+listing have been corroborated, together with 2017 NAICS vintage,
+noise and establishment definitions, current 2023 latest-reference-year
+status, and Census citation guidance. **The local ZIP is still NOT
+authenticated against an official publisher checksum or signed release.**
+No official SHA-256 or complete ZIP-specific revision/errata ledger was
+found in the reviewed documents, and automated data access is not
+approved. This is a documentation-only research step, not a completed
+Build 10J source-authentication gate.
+
+Read [Build 10J.1 provenance review](docs/PART2_CBP23_SOURCE_PROVENANCE_10J.md).
+Next: design a fail-closed, zero-network provenance evidence packet;
+do not repeat the accepted Build 10I tests or manually imported ZIP.
+All sources, spending, Workers, production D1 and model calls remain disabled.
