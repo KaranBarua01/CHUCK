@@ -212,7 +212,7 @@ test('10N queue caps and overflow propagate without inventing completed work',()
  x.brief.research.maxSources=10;
  x.brief.cards=[];x.annotations=[];
  for(let i=0;i<signals.length;i++)for(let j=0;j<3;j++){
-  const id='source_test_cluster_'+i,url='https://example.org/fictional/'+i+'/'+j;
+  const id='source_test_cluster_'+i,url='https://cluster.example.org/fictional/'+i+'/'+j;
   const old=j===2;
   x.brief.cards.push({
    sourceId:id,publisher:'Fictional Publisher '+i+' '+j,
