@@ -6,12 +6,10 @@
 **Snapshot reviewed:** 2026-10-14. This is the durable reference for
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
-**Last accepted FEATURE source snapshot checked:**
-`790d338806df9cb62e207a040003941112612d45` (Build 10I Census NAICS aggregate compatibility correction).
-**Feature snapshot CI:** [38565415204](https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204)
-completed successfully: full source checks, local D1 integration and all three
-Worker dry-runs. Later documentation-only commits do not automatically
-imply a newly accepted feature build.
+**Latest accepted SOURCE-ONLY feature:**
+`12b698bf092672dab28ff76578783121cd238a3e` (Build 10J.3 Census release identity/rights planning and offline receipt security gates).
+**Latest source-only feature CI:** [38580360504](https://github.com/KaranBarua01/CHUCK/actions/runs/38580360504) — successful full source suite, local D1 integration, frozen-branch checks and three Worker dry-runs.
+**Latest operator-accepted real Census-format data parser:** Build 10I, source SHA `790d338806df9cb62e207a040003941112612d45`; CI [38565415204](https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204). That operator-local parsing passed, but publisher-byte authenticity and collection permissions remain UNVERIFIED. Documentation-only commits do not themselves constitute new feature acceptance.
 
 ## Machine-readable session transfer (operator approved 2026-10-14)
 
@@ -365,7 +363,7 @@ authentication is still OPEN. No actual publisher ZIP fetched, 10I
 replay, paid model/API, production D1 or Worker operations. Estimated
 Part 2 ~65%, Phase 2 ~55%, Part 3 0%.
 
-**BUILD_10J.3 (2026-10-14; SOURCE-ONLY CODE; CI pending):**
+**BUILD_10J.3 (2026-10-14; SOURCE-ONLY FEATURE ACCEPTED; CI SUCCESS):**
 Official Census publications were checked again: 2023 State ZIP listing
 and June 26, 2025 CBP release, latest 2023 reference-year status,
 published 2017 NAICS/vintage and program confidentiality limitations.
@@ -384,7 +382,7 @@ implemented in `shared/cbp23ReleaseVerification.js`,
 references in `docs/PART2_CBP23_RELEASE_VERIFICATION_10J3.md`.
 No direct publisher data download or network fetch, no source
 authentication, no local 10I replay, paid calls or production access.
-The source-only code needs GitHub CI acceptance. BUILD_10J
+The source-only feature was accepted at `12b698bf092672dab28ff76578783121cd238a3e` in passing [CI 38580360504](https://github.com/KaranBarua01/CHUCK/actions/runs/38580360504), including full source checks, isolated local D1 proof and all three Worker dry-runs. BUILD_10J
 authenticated-source and release permissions remain OPEN, not ready
 for collection. Progress Part 2 ~65%, overall ~55%, Part 3 0%.
 
@@ -400,13 +398,14 @@ for collection. Progress Part 2 ~65%, overall ~55%, Part 3 0%.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe activity:** Verify the new BUILD_10J.3 source-only GitHub
-CI and remediate only newly introduced failures. Thereafter, determine
-whether a strictly single, size-bounded, fixed-URL HTTPS acquisition
-or narrow API cross-check should be separately authorized. Without
-such permission and independent publisher-byte evidence, maintain
-all trusted-source, collection, D1, Worker and AI gates FALSE; do not
-download the ZIP automatically or repeat accepted Build 10I imports.
+**NEXT safe task (10J.4 readiness, NOT AUTHORIZED):** Prepare a strictly
+zero-network authorization and safeguards checklist for ONE pinned
+Census 2023 State ZIP HTTPS retrieval (or narrowly chosen Census API
+content cross-check). Before any GET, check exact publisher-host
+terms/access restrictions, request/byte/rate caps and the user-selected
+scope. A separately explicit operator release is required.
+DO NOT execute a publisher GET, deploy Workers, write production D1,
+enable paid APIs/LLMs, switch branches or repeat accepted Build 10I tests.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

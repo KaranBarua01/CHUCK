@@ -71,3 +71,11 @@ A receipt is not a publisher-endorsed publication or signature.
 **Next safe decision:** whether the operator separately approves a **single, bounded, controlled** official-source archive fetch or a small official API consistency check, after access terms and usage safeguards have been reviewed. Neither is carried out by this BUILD_10J.3 code. With no approval or independent publisher-signed digest, correct status is **SOURCE AUTHENTICATION PENDING**, not a permanent claim of successful cryptographic verification.
 
 Engineering completeness estimate unchanged: Phase 2 Part 1 100% (frozen), Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%. BUILD_10J overall stays OPEN until source-provenance/release evidence is independently established and collection authorization separately addressed.
+
+## Source-only GitHub CI acceptance — October 14, 2026
+
+- **Accepted source-only feature:** `12b698bf092672dab28ff76578783121cd238a3e`.
+- **GitHub Actions:** [38580360504](https://github.com/KaranBarua01/CHUCK/actions/runs/38580360504) — SUCCESS, full source suite, no-deploy safety, isolated local D1 and three Worker dry-runs.
+- Code was tested using synthetic/manually constructed metadata only; no publisher file byte authenticity was established. GitHub source CI is not Census publication verification.
+- No local PowerShell replay, Census bulk ZIP fetch, paid provider, production D1 or Worker deployment. All source and collection gates remain FALSE.
+- **BUILD_10J.3 source-only implementation ACCEPTED; overall BUILD_10J data-authentication milestone remains OPEN.**

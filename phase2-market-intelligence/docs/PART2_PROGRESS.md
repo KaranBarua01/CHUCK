@@ -971,7 +971,7 @@ production D1 writes, deployments, rights approvals or market reports.
 independent publisher release-byte and revision/errata verification pathway,
 respecting reuse/access restrictions. Part 2 ~65%, Phase 2 overall ~55%, Part 3 0%.
 
-## BUILD_10J.3 — Official Census release identity and offline receipt policy (2026-10-14; CI PENDING)
+## BUILD_10J.3 — Official Census release identity and offline receipt policy (2026-10-14; SOURCE-ONLY CI ACCEPTED)
 
 Live official-source documentation review verified that the 2023 CBP state archive
 `cbp23st.zip` is listed on the Census bulk dataset host (displayed modified
@@ -999,7 +999,8 @@ Census API numerical cross-check (same publisher/content-level only).
 No real publisher ZIP was downloaded, real HTTP request attempted, D1 or
 Worker production change, new paid service or 10I local replay performed.
 
-**Implementation acceptance is pending new GitHub CI**, not approval to
-collect data. Authenticated Census archive origin, complete release errata,
+**SOURCE-ONLY FEATURE ACCEPTED:** `12b698bf092672dab28ff76578783121cd238a3e`, with full no-deploy [GitHub CI 38580360504](https://github.com/KaranBarua01/CHUCK/actions/runs/38580360504) SUCCESS. Source tests, frozen-branch safeguards, isolated local D1 checks and API/Collector/Analyst Worker dry-runs all passed. This accepts code/policy planning ONLY, not archive authenticity or automatic collection. No local operator test was required. Authenticated Census archive origin, complete release errata,
 bulk ZIP access review and the 2017/2022 NAICS crosswalk remain BLOCKED.
 Part 2 ~65%, overall Phase 2 ~55%, Part 3 0%.
+
+**Next 10J.4 preflight:** prepare a zero-network, publisher-access/budget/safety permission checklist for exactly one official archive GET or official API spot-check; do not execute either before separate scoped authorization. Part 2 stays ~65%, Phase 2 ~55%, Part 3 0%.
