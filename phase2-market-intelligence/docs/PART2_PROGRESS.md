@@ -1181,3 +1181,41 @@ research workspace/pilot using synthetic or separately permitted
 operator data; do not add yet another false source-authentication
 claim. Progress estimates unchanged: Phase 2 Part 1 100% frozen,
 Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
+
+## BUILD_10N — Integrated offline research workspace pilot (2026-10-14; SOURCE-ONLY CI PENDING)
+
+Created a *single integrated* source-only workflow linking accepted
+BUILD_10K evidence-quality diagnostics, BUILD_10L prioritized gap queue
+and BUILD_10M manual research activity without user-copied intermediate
+reports. New files: `shared/offlineResearchWorkspace.js`,
+`scripts/preview-research-workspace.mjs`,
+`tests/offline-research-workspace.test.mjs`,
+`docs/PART2_OFFLINE_RESEARCH_WORKSPACE_10N.md`, plus package script,
+Git-ignore patterns, and README instructions.
+
+The command `npm run research:workspace` uses only the accepted six-card
+and four-review **FICTIONAL** fixtures. Optional local input accepts the
+original unverified 10K JSON (no activity) or full 10M review JSON.
+The result includes source-republication/uncertainty summaries,
+per-angle scope issues, up to 72 research tasks, top 12 action
+previews, explicitly unverified human activity, missing/suppressed
+figures, and all remaining publication/access blockers. A self-contained
+static HTML output is offered only via local opt-in; it contains no
+scripts, links, external assets, network calls or data persistence.
+
+New tests cover the 10K→10L→10M integration, stable ordering,
+unreviewed tasks, apparent opposing operator tags, 2017/2022 NAICS,
+source reuse, no-clobber, HTML escaping/CSP, forged trust fields,
+oversized/symlinked inputs and full 72-task overflow propagation.
+**FEATURE CI PENDING**: do not accept code without commit-specific
+full GitHub Actions result. Source authenticity and host rights for
+Census remain unresolved. No real dataset downloaded, local 10I ZIP
+replayed, paid model called, collector activated, production D1
+accessed or Worker deployed. Frozen Phase 1/Part 1 remain untouched.
+
+**Next safe milestone after CI:** limited offline usability review of
+the static workbench using only fictional notes, and a choice whether
+to design a permission-gated LYNX website integration. A live website,
+data fetching or external AI still needs explicit scope/budget
+permission. Estimates unchanged: Part 1 100% frozen; Part 2 ~65%,
+Part 3 0%, overall Phase 2 ~55%.

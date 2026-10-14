@@ -496,6 +496,24 @@ clear usage rights, establish market growth or enable publication.
 Accepted feature SHA `5c935c695bf555d50b62048d47fdecc21f549888` passed [GitHub CI 38595874267](https://github.com/KaranBarua01/CHUCK/actions/runs/38595874267). All source tests, isolated D1, frozen-branch checks and Worker dry-runs succeeded. This is synthetic offline-code acceptance, not publisher-data verification. Engineering estimates remain
 Part 2 ~65%, overall Phase 2 ~55%, Part 3 0%.
 
+**BUILD_10N (2026-10-14; SOURCE-ONLY CODE, CI PENDING):**
+Implemented a real offline *integration* of accepted 10K evidence
+diagnostics, 10L priority queue and 10M human review records into
+a single deterministic workbench. The optional self-contained
+static HTML is script-free and has no network-capable links, while
+CLI input/output stay local, bounded and no-clobber. Cross-source
+claims, publication, individual businesses and actual market direction
+remain UNVERIFIED/disabled even when humans log document checks.
+The example is FICTIONAL (six source notes/four reported reviews).
+Files: shared/offlineResearchWorkspace.js,
+scripts/preview-research-workspace.mjs,
+tests/offline-research-workspace.test.mjs and
+docs/PART2_OFFLINE_RESEARCH_WORKSPACE_10N.md.
+Full GitHub CI acceptance PENDING. No live source GET, company harvest,
+Census ZIP replay, API key, paid LLM, new Cloudflare resource,
+production D1/Worker action or budget change. Part 2 ~65%,
+overall Phase 2 ~55%, Part 3 0%.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -508,7 +526,13 @@ Part 2 ~65%, overall Phase 2 ~55%, Part 3 0%.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task: BUILD_10N — Integrated offline research-workspace pilot.** Reuse 10K diagnostics, 10L gaps and 10M human activity on fictional evidence in one nonexecuting workflow. Do not fetch sources or enable collection, source trust, paid models, D1, production Workers or market publication. Census provenance and rights remain unresolved.
+**NEXT safe task:** Verify BUILD_10N GitHub source-only CI,
+remediate only regressions introduced by this integrated workbench,
+then conduct a bounded fictional operator usability preview. Avoid
+new repetitive provenance paperwork without new external evidence.
+Any authenticated website/Lynx integration, publisher data access,
+Cloudflare/D1/Worker change, paid model or original-data use requires
+a new scoped approval. BUILD_10J publisher bytes/rights remain OPEN.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

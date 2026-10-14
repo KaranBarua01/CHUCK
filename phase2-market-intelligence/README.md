@@ -977,3 +977,26 @@ saved only on explicit local request with no-clobber protection.
 See [BUILD_10M human research activity runbook](docs/PART2_OFFLINE_HUMAN_RESEARCH_REVIEW_10M.md).
 GitHub Actions tests this source-only feature without requiring
 local PowerShell, Census ZIP re-reads, API keys or paid providers.
+
+## BUILD_10N — Integrated offline research workspace pilot
+
+Run `npm run research:workspace` for one complete **FICTIONAL**
+walkthrough connecting 10K source-quality diagnostics, 10L research gaps
+and 10M manually reported research activities. It derives one
+non-publishable, deterministic workspace from the original 10M input,
+not from imported user-asserted verified reports.
+
+A single view now shows the source family/reprint counts, conflicting
+operator tags, missing/suppressed numbers, NAICS/period comparability,
+P0/P1/P2 questions, human activity logs and blockers to a market
+conclusion. An optional **static, script-free local HTML** export can be
+saved with `--save-html-file demo.operator-workspace.html`; an optional
+JSON report is saved with `--save-report-file
+demo.operator-workspace-report.json`. They are Git-ignored,
+no-clobber, and all contents remain unverified.
+
+This is not a live LYNX website, publisher crawler or AI analyst.
+It requires no network, API key, paid LLM, production D1, Cloudflare
+Worker deployment, PowerShell or real Census ZIP data. The accepted
+source-authentication and usage-rights blockers remain unchanged.
+See [BUILD_10N integrated offline workspace runbook](docs/PART2_OFFLINE_RESEARCH_WORKSPACE_10N.md).

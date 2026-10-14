@@ -84,3 +84,7 @@ cbp23st.zip
 # BUILD_10M: operator-only human review drafts/reports, NOT factual verification.
 *.operator-human-review.json
 *.operator-human-review-report.json
+
+# BUILD_10N: offline integrated workspace JSON/HTML; keep operator notes local.
+*.operator-workspace-report.json
+*.operator-workspace.html
