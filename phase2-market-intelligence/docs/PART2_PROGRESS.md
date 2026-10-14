@@ -1182,7 +1182,7 @@ operator data; do not add yet another false source-authentication
 claim. Progress estimates unchanged: Phase 2 Part 1 100% frozen,
 Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
 
-## BUILD_10N — Integrated offline research workspace pilot (2026-10-14; SOURCE-ONLY CI PENDING)
+## BUILD_10N — Integrated offline research workspace pilot (2026-10-14; SOURCE-ONLY CI ACCEPTED)
 
 Created a *single integrated* source-only workflow linking accepted
 BUILD_10K evidence-quality diagnostics, BUILD_10L prioritized gap queue
@@ -1207,13 +1207,12 @@ New tests cover the 10K→10L→10M integration, stable ordering,
 unreviewed tasks, apparent opposing operator tags, 2017/2022 NAICS,
 source reuse, no-clobber, HTML escaping/CSP, forged trust fields,
 oversized/symlinked inputs and full 72-task overflow propagation.
-**FEATURE CI PENDING**: do not accept code without commit-specific
-full GitHub Actions result. Source authenticity and host rights for
+**SOURCE-ONLY FEATURE ACCEPTED:** `22ddb97727a0a7bd56e60cc4e0dc573da4e10e33`, passing [full GitHub Actions CI 38600899731](https://github.com/KaranBarua01/CHUCK/actions/runs/38600899731). The initial feature commit passed 486/487 tests, failing one malformed synthetic URL-host declaration; a focused fixture-only correction passed the complete source suite, frozen-branch gates, isolated local D1 and all three Worker dry-runs. Acceptance is for offline engineering and fictional output only, not authenticated real market intelligence. Source authenticity and host rights for
 Census remain unresolved. No real dataset downloaded, local 10I ZIP
 replayed, paid model called, collector activated, production D1
 accessed or Worker deployed. Frozen Phase 1/Part 1 remain untouched.
 
-**Next safe milestone after CI:** limited offline usability review of
+**Next safe milestone BUILD_10O:** limited offline usability review of
 the static workbench using only fictional notes, and a choice whether
 to design a permission-gated LYNX website integration. A live website,
 data fetching or external AI still needs explicit scope/budget

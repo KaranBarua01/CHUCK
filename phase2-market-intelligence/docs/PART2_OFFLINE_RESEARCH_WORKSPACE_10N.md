@@ -84,3 +84,13 @@ BUILD_10N is accepted as **offline engineering only** when commit-specific GitHu
 **Next meaningful choice after CI:** run a tightly permissioned operator usability session with fictional notes or existing private offline inputs, then decide whether a separately approved local/website UI integration should be built. Do not fill time with repetitive source-authentication paperwork. Actual Census 2023 ZIP-byte authenticity, host-specific automated access/robots policies, and cross-vintage comparability remain blocked under BUILD_10J. Any real live source collection, production D1/Worker release, paid API/LLM, browser automation or harvesting requires separate scoped authorization.
 
 Approximate engineering progress remains **Phase 2 Part 1 100% frozen; Part 2 ~65%; Part 3 0%; whole Phase 2 ~55%**. These numbers measure engineering completeness, not operational readiness or achieved market insight.
+
+## Source-only GitHub CI acceptance — 2026-10-14
+
+- **Accepted feature SHA:** `22ddb97727a0a7bd56e60cc4e0dc573da4e10e33`.
+- **GitHub Actions:** [38600899731](https://github.com/KaranBarua01/CHUCK/actions/runs/38600899731) — **SUCCESS**: all source/negative/integration tests, local isolated D1 checks, frozen-branch checks, and API/Collector/Analyst Worker dry-runs.
+- The initial code commit `9ae80695a25d67b36a29e7fabaa64ef2fe0d3fca` failed one new synthetic cap-test fixture because the demonstration URL did not match the declared source origin (486/487 tests passed). The next commit changed only that test URL; it did **not** weaken any source-origin policy.
+- Static HTML can be created by explicit local CLI request; the CI test validates that it is inert and correctly marks the evidence as fictional/unverified. **No website was deployed or connected**.
+- The 10K, 10L and 10M underlying sources are unchanged. No publisher ZIP/data fetch, Census API request, paid model, production D1/Worker operation or operator-local 10I import replay.
+- BUILD_10N is **ACCEPTED AS OFFLINE ENGINEERING ONLY**. Independent source custody, original release bytes, host-use terms, factual market findings and production access remain blocked. Engineering estimates hold: Phase 2 Part 1 100% frozen, Part 2 ~65%, Part 3 0%, overall ~55%.
+- **Next safe step: BUILD_10O** — fictional/local UX walkthrough and optional isolated read-only LYNX front-end design; no live deployment or external data access unless separately approved.

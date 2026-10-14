@@ -7,8 +7,8 @@
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
 **Latest accepted SOURCE-ONLY feature:**
-`5c935c695bf555d50b62048d47fdecc21f549888` (BUILD_10M offline human research activity ledger).
-**Latest source-only feature CI:** [38595874267](https://github.com/KaranBarua01/CHUCK/actions/runs/38595874267) — SUCCESS: source suite, isolated local D1, frozen branches and three Worker dry-runs.
+`22ddb97727a0a7bd56e60cc4e0dc573da4e10e33` (BUILD_10N integrated offline research workspace with static local HTML export).
+**Latest source-only feature CI:** [38600899731](https://github.com/KaranBarua01/CHUCK/actions/runs/38600899731) — SUCCESS: full source suite, isolated local D1 safeguards, frozen-branch checks and API/Collector/Analyst Worker dry-runs.
 **Latest operator-accepted real Census-format data parser:** Build 10I, source SHA `790d338806df9cb62e207a040003941112612d45`; CI [38565415204](https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204). That operator-local parsing passed, but publisher-byte authenticity and collection permissions remain UNVERIFIED. Documentation-only commits do not themselves constitute new feature acceptance.
 
 ## Machine-readable session transfer (operator approved 2026-10-14)
@@ -496,7 +496,7 @@ clear usage rights, establish market growth or enable publication.
 Accepted feature SHA `5c935c695bf555d50b62048d47fdecc21f549888` passed [GitHub CI 38595874267](https://github.com/KaranBarua01/CHUCK/actions/runs/38595874267). All source tests, isolated D1, frozen-branch checks and Worker dry-runs succeeded. This is synthetic offline-code acceptance, not publisher-data verification. Engineering estimates remain
 Part 2 ~65%, overall Phase 2 ~55%, Part 3 0%.
 
-**BUILD_10N (2026-10-14; SOURCE-ONLY CODE, CI PENDING):**
+**BUILD_10N (2026-10-14; SOURCE-ONLY FEATURE ACCEPTED, CI SUCCESS):**
 Implemented a real offline *integration* of accepted 10K evidence
 diagnostics, 10L priority queue and 10M human review records into
 a single deterministic workbench. The optional self-contained
@@ -509,9 +509,15 @@ Files: shared/offlineResearchWorkspace.js,
 scripts/preview-research-workspace.mjs,
 tests/offline-research-workspace.test.mjs and
 docs/PART2_OFFLINE_RESEARCH_WORKSPACE_10N.md.
-Full GitHub CI acceptance PENDING. No live source GET, company harvest,
-Census ZIP replay, API key, paid LLM, new Cloudflare resource,
-production D1/Worker action or budget change. Part 2 ~65%,
+**Accepted source-only feature:** `22ddb97727a0a7bd56e60cc4e0dc573da4e10e33`.
+**Successful complete GitHub CI:** [38600899731](https://github.com/KaranBarua01/CHUCK/actions/runs/38600899731).
+An initial code commit failed one synthetic overflow-test URL origin
+(486/487 tests passed), then the focused fixture-only correction passed
+the full source suite, isolated D1, frozen-branch gates and three Worker
+dry-runs. This verifies code and fictional UX only; no static HTML was
+deployed, no publisher claim verified, and no live source GET, company
+harvest, Census ZIP replay, API key, paid model, Cloudflare production
+resource or D1/Worker operation occurred. Part 2 ~65%,
 overall Phase 2 ~55%, Part 3 0%.
 
 ## D. Current blockers and safe next milestone
@@ -526,13 +532,15 @@ overall Phase 2 ~55%, Part 3 0%.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task:** Verify BUILD_10N GitHub source-only CI,
-remediate only regressions introduced by this integrated workbench,
-then conduct a bounded fictional operator usability preview. Avoid
-new repetitive provenance paperwork without new external evidence.
-Any authenticated website/Lynx integration, publisher data access,
-Cloudflare/D1/Worker change, paid model or original-data use requires
-a new scoped approval. BUILD_10J publisher bytes/rights remain OPEN.
+**NEXT safe task: BUILD_10O — Read-only LYNX offline UX pilot.**
+Evaluate the accepted integrated 10N report with a FICTIONAL operator
+journey; if useful, design an isolated read-only local/static front-end
+that loads only explicitly provided synthetic or operator-local
+unverified workspace JSON. Do not deploy a website, enable account
+credentials, live publisher collection, paid models, D1 or Workers
+without separate scope, security and budget approval. Census ZIP-byte
+origin/edition, automated host access and data-reuse constraints remain
+open under BUILD_10J. Phase 2 Part 2 ~65%; overall ~55%.
 
 ## E. Milestone-based conversation protocol (user-approved)
 
