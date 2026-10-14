@@ -13,6 +13,24 @@ completed successfully: full source checks, local D1 integration and all three
 Worker dry-runs. Later documentation-only commits do not automatically
 imply a newly accepted feature build.
 
+## Machine-readable session transfer (operator approved 2026-10-14)
+
+The operator has explicitly approved switching from this conversation to
+another conversation in the same Chuck Project. A complete structured
+JSON snapshot is stored at `docs/CHUCK_MACHINE_HANDOFF.json` in this
+same development branch, format `CHUCK_AGENT_HANDOFF_V1`. This JSON
+includes repository references, policy/permissions, build chronology,
+accepted source SHA and CI, all operator 2023 CBP State ZIP evidence,
+known caveats, and Build 10J next steps. It is a *state transfer*, not
+an approval to activate publishers or production services.
+
+**Recurring protocol:** on every future *operator-approved* chat switch,
+update the evergreen JSON snapshot and this canonical handoff before
+leaving; validate JSON; verify latest relevant CI; include the exact
+machine bootstrap to fetch this same path and compare with the live
+branch. The user starts the new chat; the assistant cannot create the
+new conversation and there is no guaranteed cross-chat memory.
+
 ## A. Sources of truth (priority order)
 
 1. The LIVE GitHub development branch HEAD and its modified files.
