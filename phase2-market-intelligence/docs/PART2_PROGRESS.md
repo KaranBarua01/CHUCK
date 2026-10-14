@@ -1005,7 +1005,7 @@ Part 2 ~65%, overall Phase 2 ~55%, Part 3 0%.
 
 **Next 10J.4 preflight:** prepare a zero-network, publisher-access/budget/safety permission checklist for exactly one official archive GET or official API spot-check; do not execute either before separate scoped authorization. Part 2 stays ~65%, Phase 2 ~55%, Part 3 0%.
 
-## BUILD_10J.4 — Census CBP one-off access preflight (2026-10-14; source-only code CI pending)
+## BUILD_10J.4 — Census CBP one-off access preflight (2026-10-14; SOURCE-ONLY CI ACCEPTED)
 
 The operator approved proceeding with the next **safe coding step**, not a real
 publisher request. This builds a fail-closed, zero-network preflight for one
@@ -1033,10 +1033,6 @@ required for this offline preflight, and key provisioning is NOT approved.
 Bulk ZIP access/robots policy, published signed ZIP checksum and complete
 release revisions are still unresolved.
 
-**CI PENDING** on this implementation commit. The overall source-authentication
-milestone BUILD_10J remains OPEN; dataset catalog status stays blocked.
-No accepted 10I tests need to run locally; new tests use GitHub CI.
-Next safe task: verify source-only CI, then decide whether a separate,
-narrowly approved publisher GET is necessary after host terms/cost review.
+**SOURCE-ONLY FEATURE ACCEPTED:** `2a4db029eeca2caa5adcf87677fc9d2b6b9c24a1`; full GitHub no-deploy [CI 38585230513](https://github.com/KaranBarua01/CHUCK/actions/runs/38585230513) PASSED the updated offline tests, frozen-branch safeguards, isolated local D1 checks and all three Worker dry-runs. This does not authenticate the Census ZIP, confirm host-specific automated access rights, approve source promotion or authorize any network request. The larger BUILD_10J milestone remains OPEN; dataset catalog stays blocked. No local PowerShell validation is required. Next safe action: confirm exact www2 host access/robots documentation, assess cost and request *separate* scoped operator permission if a controlled one-time Census GET is genuinely needed.
 Engineering estimates unchanged: Part 2 ~65%, Phase 2 overall ~55%,
 Part 3 0%.

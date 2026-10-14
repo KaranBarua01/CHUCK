@@ -63,3 +63,10 @@ Optional ignored no-overwrite review artifacts:
 After CI acceptance, separately decide whether a single controlled official archive acquisition is necessary at all; first establish precise publisher-host access and robots rules, and request a new scoped operator approval before any GET. A narrow CBP API check would be a separate, key-requiring, still-unapproved workflow. Neither is implied by BUILD_10J.4.
 
 Frozen Phase 1 and Phase 2 Part 1 unchanged, dataset catalog not promoted, collectors and publisher watchlist disabled, no production access. Part 2 estimated 65%, Phase 2 overall ~55%, Part 3 0%.
+
+## GitHub source-only CI acceptance — 2026-10-14
+
+- Accepted 10J.4 code SHA: `2a4db029eeca2caa5adcf87677fc9d2b6b9c24a1`.
+- [GitHub Actions CI 38585230513](https://github.com/KaranBarua01/CHUCK/actions/runs/38585230513): **SUCCESS**. Full source suite, negative tests for fake approvals and unsafe URLs, current Census CBP API-key correction, frozen-branch checks, local D1 integration and API/Collector/Analyst Worker dry-runs passed.
+- No production D1, Worker deployment, paid models/APIs, new Cloudflare resources, publisher ZIP retrieval, Census API request or Build 10I operator re-run.
+- **BUILD_10J.4 SOURCE-ONLY IMPLEMENTATION ACCEPTED.** Publisher-byte authenticity, exact bulk-host rights and robots directives remain unverified. BUILD_10J overall stays OPEN. Engineering estimates remain Part 2 ~65%, overall ~55%, Part 3 0%.

@@ -7,8 +7,8 @@
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
 **Latest accepted SOURCE-ONLY feature:**
-`12b698bf092672dab28ff76578783121cd238a3e` (Build 10J.3 Census release identity/rights planning and offline receipt security gates).
-**Latest source-only feature CI:** [38580360504](https://github.com/KaranBarua01/CHUCK/actions/runs/38580360504) — successful full source suite, local D1 integration, frozen-branch checks and three Worker dry-runs.
+`2a4db029eeca2caa5adcf87677fc9d2b6b9c24a1` (Build 10J.4 zero-network Census ZIP access preflight and current CBP API-key correction).
+**Latest source-only feature CI:** [38585230513](https://github.com/KaranBarua01/CHUCK/actions/runs/38585230513) — SUCCESS: full source suite, isolated local D1 checks, frozen-branch safeguards, and API/Collector/Analyst Worker dry-runs.
 **Latest operator-accepted real Census-format data parser:** Build 10I, source SHA `790d338806df9cb62e207a040003941112612d45`; CI [38565415204](https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204). That operator-local parsing passed, but publisher-byte authenticity and collection permissions remain UNVERIFIED. Documentation-only commits do not themselves constitute new feature acceptance.
 
 ## Machine-readable session transfer (operator approved 2026-10-14)
@@ -386,7 +386,7 @@ The source-only feature was accepted at `12b698bf092672dab28ff76578783121cd238a3
 authenticated-source and release permissions remain OPEN, not ready
 for collection. Progress Part 2 ~65%, overall ~55%, Part 3 0%.
 
-**BUILD_10J.4 (2026-10-14; source-only implementation, CI pending):**
+**BUILD_10J.4 (2026-10-14; SOURCE-ONLY FEATURE ACCEPTED, CI SUCCESS):**
 The operator chose safe nonexecuting source-access preflight, NOT a real
 publisher data request. New `shared/cbp23AccessPreflight.js`,
 `scripts/preview-cbp23-access.mjs`, seven-field manual policy review
@@ -402,7 +402,12 @@ and complete errata remain unverified. Current Census 2023 CBP API page
 safety flag/tests were corrected. The current API route is DEFERRED.
 Runbook: `docs/PART2_CBP23_ACCESS_PREFLIGHT_10J4.md`.
 No Census ZIP/API GET, D1 write, Worker deployment, paid LLM/API or
-real-file replay. Part 2 ~65%, overall Phase 2 ~55%, Part 3 0%.
+real-file replay. Feature source SHA `2a4db029eeca2caa5adcf87677fc9d2b6b9c24a1` passed full no-deploy
+[GitHub CI 38585230513](https://github.com/KaranBarua01/CHUCK/actions/runs/38585230513), including the new preflight tests,
+current API-key policy assertions and all three Worker dry-runs.
+This accepts offline engineering ONLY; no publisher rights or archive
+bytes were independently authenticated. Part 2 ~65%, overall Phase 2
+~55%, Part 3 0%.
 
 ## D. Current blockers and safe next milestone
 
@@ -416,13 +421,13 @@ real-file replay. Part 2 ~65%, overall Phase 2 ~55%, Part 3 0%.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task:** Verify BUILD_10J.4 GitHub source-only CI and resolve
-any newly introduced failures. Then separately assess and request
-explicit, scoped operator permission *if* one controlled publisher ZIP
-GET is needed after exact www2 host policy and spending review.
-Do not activate a collector, download publisher data, assume API access
-without its required key, touch D1/Workers, spend money, or repeat
-accepted Build 10I real-format tests.
+**NEXT safe task:** Independently establish host-specific Census www2
+bulk-file access and robots policy, or select an alternative compliant,
+free official-data pathway; prepare a narrowly scoped operator decision
+for a possible one-time archive GET only after legal/technical review.
+NO publisher data request, real collector activation, API-key acquisition,
+Cloudflare spend, D1 write, Worker release, or repetition of 10I real-data
+tests is implied. Keep BUILD_10J provenance/release gates OPEN.
 
 ## E. Milestone-based conversation protocol (user-approved)
 
