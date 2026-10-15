@@ -85,6 +85,23 @@ details ul{padding-left:18px}
 .review-card h3{margin:8px 0;font-size:15px}
 .review-card p{margin:7px 0;color:var(--muted);font-size:12px}
 .empty{color:var(--muted);font-style:italic}
+.compose-layout{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:15px}
+.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:14px 0 18px}
+.field{display:flex;flex-direction:column;gap:6px;font-size:12px;color:#bfd2e0;font-weight:650}
+.field input,.field select,.field textarea{width:100%;min-width:0;padding:11px 12px;border-radius:9px;background:#091725;border:1px solid #3c5163;color:#e9f2f7;font:inherit}
+.field input:disabled,.field select:disabled{opacity:.45;cursor:not-allowed}
+.field textarea{resize:vertical;font-family:inherit}
+.span-all{grid-column:1/-1}
+.signal-checks{display:flex;flex-wrap:wrap;gap:8px 16px;background:#0b1a26;border:1px solid #273d4d;border-radius:10px;padding:13px}
+.signal-checks label{display:flex;gap:7px;align-items:center;font-size:12px;font-weight:600;color:#bed7dc}
+.advanced-evidence{margin:20px 0;border:1px solid #375062;border-radius:12px;padding:13px}
+.advanced-evidence summary{color:var(--mint)}
+.inline-actions{display:flex;gap:10px;flex-wrap:wrap}
+.entry-line{display:flex;gap:10px;justify-content:space-between;align-items:center;border-top:1px solid #293e50;padding:11px 0}
+.entry-line button{padding:6px 11px;font-size:11px}
+.entry-line strong{font-size:12px;overflow-wrap:anywhere}
+#case-status,#e-status-message{margin:15px 0 0;overflow-wrap:anywhere}
+@media(max-width:550px){.compose-layout,.form-grid{grid-template-columns:1fr}.span-all{grid-column:auto}}
 footer{font-size:12px;color:#8ba4b8;margin-top:30px}
 @media(max-width:1000px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.cols{grid-template-columns:1fr 1fr}.control-area{grid-template-columns:1fr 1fr}.queue{grid-template-columns:1fr}}
 @media(max-width:710px){.shell{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line);gap:12px;padding:14px}.nav-stack{grid-template-columns:repeat(4,1fr)}.nav{justify-content:center;font-size:11px;padding:9px 3px}.nav .index{display:none}.side-foot{display:none}main{padding:20px 15px 48px}.hero{padding:22px}.cols,.ledger{grid-template-columns:1fr}.top{margin-bottom:13px}}
@@ -97,15 +114,16 @@ footer{font-size:12px;color:#8ba4b8;margin-top:30px}
   <div class="logo"><div class="mark" aria-hidden="true">L</div><div><div class="brand">LYNX</div><div class="subbrand">CHUCK / Market intelligence</div></div></div>
   <nav class="nav-stack" aria-label="Workspace pages">
     <button type="button" class="nav" data-target="overview" aria-current="page"><span class="index">01</span> Overview</button>
-    <button type="button" class="nav" data-target="queue"><span class="index">02</span> Research queue</button>
-    <button type="button" class="nav" data-target="reviews"><span class="index">03</span> Human activity</button>
-    <button type="button" class="nav" data-target="gates"><span class="index">04</span> Blockers</button>
+    <button type="button" class="nav" data-target="compose"><span class="index">02</span> Build research</button>
+    <button type="button" class="nav" data-target="queue"><span class="index">03</span> Research queue</button>
+    <button type="button" class="nav" data-target="reviews"><span class="index">04</span> Human activity</button>
+    <button type="button" class="nav" data-target="gates"><span class="index">05</span> Blockers</button>
   </nav>
   <div class="side-foot"><strong>Local-only pilot</strong><p>Nothing is uploaded. No Cloudflare account, publisher, API, crawler, database, or model is contacted.</p></div>
 </aside>
 <main>
   <div class="top">
-    <div class="eyebrow">Phase 2 / Visual research pilot / BUILD_10O</div>
+    <div class="eyebrow">Phase 2 / Visual research pilot / BUILD_10Q</div>
     <div class="top-right"><span id="origin" class="pill">FICTIONAL UI DEMONSTRATION</span><span id="timestamp">14 October 2026 · Snapshot</span></div>
   </div>
   <div class="hero">
@@ -130,6 +148,129 @@ footer{font-size:12px;color:#8ba4b8;margin-top:30px}
     <div id="signals" class="cols"></div>
     <div class="section-top"><h2>Next manual actions</h2><span class="caption">Research review order, not economic priority.</span></div>
     <div id="top-actions" class="panel"></div>
+  </section>
+  <section data-section="compose" id="compose" hidden>
+    <div class="section-top"><h2>Create a local research case</h2><span class="caption">Source notes only — not authenticated facts, web searches, or market predictions.</span></div>
+    <div class="compose-layout">
+      <div class="panel">
+        <div class="eyebrow">STEP 1 / Define the question</div>
+        <h3 class="panel-title">Research scope</h3>
+        <div class="form-grid">
+          <label class="field span-all" for="case-market">Market or sector
+            <input id="case-market" maxlength="120" value="Fictional precision manufacturing" autocomplete="off"></label>
+          <label class="field" for="case-region">Region
+            <input id="case-region" maxlength="80" value="United States" autocomplete="off"></label>
+          <label class="field" for="case-date">Snapshot date (UTC)
+            <input id="case-date" type="date" value="2026-10-15" min="1990-01-01"></label>
+          <label class="field span-all" for="case-question">Question to investigate
+            <textarea id="case-question" rows="3" maxlength="500">Which submitted industrial demand and capacity indicators deserve independent investigation?</textarea></label>
+          <label class="field" for="case-origin">Evidence mode
+            <select id="case-origin">
+              <option value="fictional_demo">Fictional example (.example.org)</option>
+              <option value="operator_supplied">Manually entered URL (unverified)</option>
+            </select></label>
+          <label class="field" for="case-lookback">Lookback in days (1–365)
+            <input id="case-lookback" type="number" min="1" max="365" value="90"></label>
+          <div class="field span-all">
+            <span>Research angles (choose at least one)</span>
+            <div class="signal-checks">
+              <label><input id="case-signal-demand" type="checkbox" checked> Demand</label>
+              <label><input id="case-signal-capacity" type="checkbox" checked> Capacity</label>
+              <label><input id="case-signal-supply" type="checkbox"> Supply</label>
+              <label><input id="case-signal-cost" type="checkbox"> Costs</label>
+              <label><input id="case-signal-policy" type="checkbox"> Policy</label>
+              <label><input id="case-signal-technology" type="checkbox"> Technology</label>
+              <label><input id="case-signal-risk" type="checkbox" checked> Risk</label>
+              <label><input id="case-signal-confidence_context" type="checkbox"> Context</label>
+            </div>
+          </div>
+        </div>
+        <button id="case-create" class="action" type="button">Start local research case</button>
+        <p id="case-status" class="caption" role="status" aria-live="polite">The default is fictional. Starting a case creates research gaps even when no evidence has been supplied.</p>
+      </div>
+      <div class="panel" id="entry-panel" hidden>
+        <div class="eyebrow">STEP 2 / Manually enter an unverified source note</div>
+        <h3 class="panel-title">Record one observation</h3>
+        <p class="caption">LYNX does not open this URL or inspect its publisher. Date-only input is normalized to midnight UTC, not a verified publication time. A snapshot date is not a measured fetch timestamp.</p>
+        <div class="form-grid">
+          <label class="field" for="e-publisher">Reported publisher
+            <input id="e-publisher" maxlength="160" value="Fictional Industry Council"></label>
+          <label class="field" for="e-title">Document title
+            <input id="e-title" maxlength="240" value="Fictional index observation"></label>
+          <label class="field span-all" for="e-url">Source URL (never opened)
+            <input id="e-url" maxlength="2048" spellcheck="false" placeholder="An attributed, canonical HTTPS source URL"></label>
+          <label class="field" for="e-date">Reported publication date (optional)
+            <input id="e-date" type="date"></label>
+          <label class="field" for="e-signal">Research angle
+            <select id="e-signal"></select></label>
+          <label class="field" for="e-polarity">Operator's interpretation
+            <select id="e-polarity">
+              <option value="supports">Supports the research hypothesis</option>
+              <option value="contradicts">Contradicts the research hypothesis</option>
+              <option value="mixed">Mixed or ambiguous</option>
+              <option value="context_only">Background only</option>
+            </select></label>
+          <label class="field span-all" for="e-note">What the operator claims the source says (20–700 characters)
+            <textarea id="e-note" rows="3" maxlength="700">Fictional operator note only. Original publication, methodology and underlying number remain unverified.</textarea></label>
+        </div>
+        <details class="advanced-evidence">
+          <summary>Measurement, original document and disclosure details (required)</summary>
+          <div class="form-grid">
+            <label class="field" for="e-root">Original-family label (blank = new; reuse for reprints)
+              <input id="e-root" maxlength="60" placeholder="release_alpha, lowercase slug"></label>
+            <label class="field" for="e-role">Claimed source role
+              <select id="e-role">
+                <option value="primary_release">Primary publication (operator claim)</option>
+                <option value="secondary_report">Reprint or secondary report</option>
+                <option value="operator_note">Operator observation only</option>
+              </select></label>
+            <label class="field" for="e-indicator">Indicator ID (lowercase slug)
+              <input id="e-indicator" maxlength="50" value="order_index"></label>
+            <label class="field" for="e-method">Methodology ID (lowercase slug)
+              <input id="e-method" maxlength="50" value="index_observation"></label>
+            <label class="field" for="e-unit">Reported unit
+              <select id="e-unit">
+                <option value="index">Index</option>
+                <option value="percent">Percent</option>
+                <option value="persons">Persons</option>
+                <option value="establishments">Establishments</option>
+                <option value="usd">USD</option>
+                <option value="thousand_usd">Thousands of USD</option>
+                <option value="days">Days</option>
+                <option value="qualitative">Qualitative (no number)</option>
+              </select></label>
+            <label class="field" for="e-geography">Reported geography (US or 2-digit state FIPS)
+              <input id="e-geography" maxlength="2" value="US"></label>
+            <label class="field" for="e-year">Measurement reference year
+              <input id="e-year" type="number" min="1990" max="2100" value="2026"></label>
+            <label class="field" for="e-status">Value disclosure status
+              <select id="e-status">
+                <option value="reported">Published numeric figure</option>
+                <option value="suppressed">Suppressed / withheld (no number)</option>
+                <option value="missing">Missing / unknown (no number)</option>
+                <option value="not_applicable">Not applicable (qualitative only)</option>
+              </select></label>
+            <label class="field" for="e-value">Numeric value, if reported
+              <input id="e-value" maxlength="20" value="100.0"></label>
+            <label class="field" for="e-vintage">NAICS classification vintage (optional)
+              <select id="e-vintage">
+                <option value="">No NAICS classification</option>
+                <option value="2017">2017 NAICS</option>
+                <option value="2022">2022 NAICS</option>
+              </select></label>
+            <label class="field" for="e-code">Six-digit NAICS code (only with a vintage)
+              <input id="e-code" maxlength="6" inputmode="numeric" placeholder="336412"></label>
+          </div>
+        </details>
+        <div class="inline-actions">
+          <button id="e-add" class="action" type="button">Add source note &amp; recompute gaps</button>
+          <button id="e-download" class="action secondary" type="button">Save local JSON copy</button>
+        </div>
+        <p id="e-status-message" class="caption" role="status" aria-live="polite">Nothing is saved automatically. Export a private JSON copy if you want to keep the notes.</p>
+        <div class="section-top"><h3 class="panel-title">Submitted local source notes</h3><span id="entry-count" class="caption">0 of 10</span></div>
+        <div id="entry-source-list" aria-live="polite"></div>
+      </div>
+    </div>
   </section>
   <section data-section="queue" id="queue" hidden>
     <div class="section-top"><h2>Evidence gaps &amp; manual research queue</h2><span class="caption" id="queue-count">Tasks are never auto-executed.</span></div>
@@ -164,7 +305,7 @@ footer{font-size:12px;color:#8ba4b8;margin-top:30px}
       </div>
     </div>
   </section>
-  <footer>LYNX BUILD_10O · Offline browser-only pilot. No network, persistence, authentication or publication features. The existing CHUCK dashboard and live Workers are unchanged.</footer>
+  <footer>LYNX BUILD_10Q · Offline browser-only pilot. No network, persistence, authentication or publication features. The existing CHUCK dashboard and live Workers are unchanged.</footer>
 </main>
 </div>
 <!-- LYNX_CORE_AUTOGENERATED_BEGIN -->
@@ -1590,7 +1731,218 @@ function renderOfflineResearchWorkspaceHtml(report){
 }
 return Object.freeze({WORKSPACE_MODE,buildOfflineResearchWorkspace,renderOfflineResearchWorkspaceMarkdown,renderOfflineResearchWorkspaceHtml});
 })();
-root.LynxOfflineCore=Object.freeze({createOfflineHumanResearchDraft:offlineHumanResearchReview.createOfflineHumanResearchDraft,buildOfflineResearchWorkspace:offlineResearchWorkspace.buildOfflineResearchWorkspace,WORKSPACE_MODE:offlineResearchWorkspace.WORKSPACE_MODE});
+
+const lynxGuidedEvidence=(()=>{
+// BUILD_10Q: guided, browser-local evidence-note entry.
+// This translates human form fields into the EXISTING 10K contract,
+// then always runs accepted 10K -> 10L -> 10M -> 10N validators.
+// It DOES NOT fetch original documents, verify facts/rights, publish,
+// use paid models, or write any database.
+const {validateResearchRequest,SIGNAL_TYPES}=contracts;
+
+const {BRIEF_MODE}=offlineMarketBrief;
+
+const {QUALITY_INPUT_VERSION}=offlineEvidenceQuality;
+
+const {createOfflineHumanResearchDraft}=offlineHumanResearchReview;
+
+const {buildOfflineResearchWorkspace}=offlineResearchWorkspace;
+
+const GUIDED_ENTRY_VERSION='chmi-lynx-guided-offline-entry-v1';
+const GUIDED_ENTRY_MAX_SOURCES=10;
+const CASE_FIELDS=['origin','asOfDate','market','region','question','lookbackDays','signalTypes'];
+const NOTE_FIELDS=['publisher','url','title','publishedOn','signalType',
+ 'polarity','note','rootGroup','sourceRole','indicatorId','unit',
+ 'geography','referenceYear','naicsVintage','naicsCode',
+ 'methodologyId','valueStatus','value'];
+const DAY=/^\d{4}-\d{2}-\d{2}$/;
+const SLUG=/^[a-z][a-z0-9_]{2,49}$/;
+const ORIGINAL=/^root_[a-z0-9_]{5,65}$/;
+const DECIMAL=/^(?:0|[1-9][0-9]{0,13})(?:\.[0-9]{1,4})?$/;
+const UNITS=new Set(['persons','establishments','usd','thousand_usd',
+ 'index','percent','days','qualitative']);
+const STATUSES=new Set(['reported','suppressed','missing','not_applicable']);
+const POLARITIES=new Set(['supports','contradicts','mixed','context_only']);
+const ROLES=new Set(['primary_release','secondary_report','operator_note']);
+function fail(msg){throw new TypeError('Guided offline entry: '+msg);}
+function exact(o,fields,label){
+ if(!o||typeof o!=='object'||Array.isArray(o)||
+  Object.keys(o).length!==fields.length||
+  fields.some(k=>!Object.hasOwn(o,k))||
+  Object.keys(o).some(k=>!fields.includes(k)))
+  fail('unexpected '+label+' fields');
+}
+function field(v,min,max,label){
+ if(typeof v!=='string'||v.length<min||v.length>max||
+  v.trim()!==v||/[\u0000-\u001f\u007f<>]/.test(v))
+  fail('invalid '+label);
+ return v;
+}
+function date(v,label){
+ if(typeof v!=='string'||!DAY.test(v))fail(label+' must use YYYY-MM-DD');
+ const timestamp=Date.parse(v+'T00:00:00Z');
+ if(!Number.isFinite(timestamp)||
+  new Date(timestamp).toISOString().slice(0,10)!==v)
+  fail('invalid calendar '+label);
+ return v;
+}
+function validDateNotFuture(v,label){
+ const day=date(v,label);
+ if(day>new Date().toISOString().slice(0,10))
+  fail(label+' cannot be in the future');
+ return day;
+}
+function boundedInteger(v,min,max,label){
+ if(!Number.isSafeInteger(v)||v<min||v>max)fail('invalid '+label);
+ return v;
+}
+function testCase(draft){
+ // An unverified draft must pass the full current research pipeline.
+ // A user cannot slip in "approved" flags, invalid source IDs or rights.
+ return buildOfflineResearchWorkspace(createOfflineHumanResearchDraft(draft));
+}
+function createGuidedEvidenceCase(spec){
+ exact(spec,CASE_FIELDS,'research case');
+ const origin=spec.origin;
+ if(!['fictional_demo','operator_supplied'].includes(origin))
+  fail('origin must be fictional_demo or operator_supplied');
+ const asOfDate=validDateNotFuture(spec.asOfDate,'snapshot day');
+ boundedInteger(spec.lookbackDays,1,365,'lookback days');
+ if(!Array.isArray(spec.signalTypes)||spec.signalTypes.length===0||
+  spec.signalTypes.length>8||
+  spec.signalTypes.some(s=>!SIGNAL_TYPES.includes(s))||
+  new Set(spec.signalTypes).size!==spec.signalTypes.length)
+  fail('choose one to eight distinct research angles');
+ const research=validateResearchRequest({
+  market:field(spec.market,3,120,'market'),
+  region:field(spec.region,2,80,'region'),
+  question:field(spec.question,10,500,'research question'),
+  lookbackDays:spec.lookbackDays,
+  signalTypes:[...spec.signalTypes],
+  maxSources:GUIDED_ENTRY_MAX_SOURCES,
+ });
+ const draft={
+  version:QUALITY_INPUT_VERSION,
+  brief:{
+   version:BRIEF_MODE,origin,
+   asOf:asOfDate+'T23:59:59Z',
+   research,cards:[],
+  },
+  annotations:[],
+ };
+ testCase(draft);
+ return draft;
+}
+function normalizeNote(spec,draft,index){
+ exact(spec,NOTE_FIELDS,'source note');
+ const publisher=field(spec.publisher,3,160,'publisher label');
+ const title=field(spec.title,3,240,'source title');
+ const url=field(spec.url,10,2048,'source URL');
+ const note=field(spec.note,20,700,'operator note');
+ if(!draft.brief.research.signalTypes.includes(spec.signalType))
+  fail('source angle must belong to the current research case');
+ if(!POLARITIES.has(spec.polarity)||!ROLES.has(spec.sourceRole))
+  fail('invalid polarity or original source role');
+ const asOfYear=Number(draft.brief.asOf.slice(0,4));
+ const publishedOn=spec.publishedOn===''?null:date(spec.publishedOn,'publisher date');
+ if(publishedOn!==null&&publishedOn>draft.brief.asOf.slice(0,10))
+  fail('publisher date cannot follow the research snapshot');
+ if(spec.rootGroup!==''&&!/^[a-z][a-z0-9_]{4,59}$/.test(spec.rootGroup))
+  fail('original-family label must be 5-60 lowercase slug characters');
+ const rootDocumentId=spec.rootGroup===''?
+  'root_operator_note_'+index:'root_'+spec.rootGroup;
+ if(!ORIGINAL.test(rootDocumentId))
+  fail('original-family key invalid');
+ if(!SLUG.test(spec.indicatorId)||!SLUG.test(spec.methodologyId))
+  fail('indicator and methodology must be 3-50 lowercase slug characters');
+ if(!UNITS.has(spec.unit)||!STATUSES.has(spec.valueStatus))
+  fail('invalid unit or disclosure status');
+ if(spec.geography!=='US'&&!/^(?:0[1-9]|[1-5][0-9])$/.test(spec.geography))
+  fail('geography must be US or two-digit state FIPS');
+ const vintage=spec.naicsVintage===''?null:spec.naicsVintage;
+ const naics=spec.naicsCode===''?null:spec.naicsCode;
+ if((vintage===null)!==(naics===null)||
+  (vintage!==null&&!['2017','2022'].includes(vintage))||
+  (naics!==null&&!/^[0-9]{6}$/.test(naics)))
+  fail('NAICS code and 2017/2022 vintage must be specified together');
+ let year=null,value=null,status=spec.valueStatus;
+ if(spec.unit==='qualitative'){
+  if(spec.referenceYear!==''||status!=='not_applicable'||spec.value!=='')
+   fail('qualitative observations require N/A status, empty year and no number');
+ }else{
+  if(typeof spec.referenceYear!=='string'||!/^\d{4}$/.test(spec.referenceYear))
+   fail('numeric evidence requires a reference year');
+  year=Number(spec.referenceYear);
+  boundedInteger(year,1990,asOfYear,'numeric reference year');
+  if(status==='not_applicable')
+   fail('numeric evidence cannot have N/A disclosure status');
+  if(status==='reported'){
+   if(typeof spec.value!=='string'||!DECIMAL.test(spec.value))
+    fail('reported numeric value needs nonnegative decimal text');
+   value=spec.value;
+  }else if(spec.value!==''){
+   fail('suppressed/missing values must stay blank and will be null');
+  }
+ }
+ const sourceId=(draft.brief.origin==='fictional_demo'?'source_test_':'source_manual_')+
+  'entry_'+String(index).padStart(3,'0');
+ const card={
+  sourceId,publisher,url,title,
+  // The UI collects date only. Midnight is a normalized UTC
+  // placeholder, NOT a verified original publisher timestamp.
+  publishedAt:publishedOn===null?null:publishedOn+'T00:00:00Z',
+  // The user-selected snapshot date is NOT an observed fetch time.
+  capturedAt:draft.brief.asOf,
+  signalType:spec.signalType,polarity:spec.polarity,note,
+ };
+ const annotation={
+  sourceId,url,rootDocumentId,sourceRole:spec.sourceRole,
+  indicatorId:spec.indicatorId,unit:spec.unit,
+  geography:spec.geography,referenceYear:year,
+  naicsVintage:vintage,naicsCode:naics,
+  methodologyId:spec.methodologyId,valueStatus:status,value,
+ };
+ return {card,annotation};
+}
+function addGuidedEvidenceNote(draft,spec){
+ testCase(draft);
+ const sources=draft.brief.cards.length;
+ if(sources>=GUIDED_ENTRY_MAX_SOURCES)
+  fail('at most ten source identities per research case');
+ // Choose first unused ID so delete/re-add never silently reuses
+ // another card's identity.
+ const existing=new Set(draft.brief.cards.map(c=>c.sourceId));
+ let index=1;
+ const prefix=draft.brief.origin==='fictional_demo'?'source_test_':'source_manual_';
+ while(existing.has(prefix+'entry_'+String(index).padStart(3,'0')))index++;
+ const note=normalizeNote(spec,draft,index);
+ const result={
+  version:draft.version,
+  brief:{...draft.brief,cards:[...draft.brief.cards,note.card]},
+  annotations:[...draft.annotations,note.annotation],
+ };
+ testCase(result);
+ return result;
+}
+function removeGuidedEvidenceNote(draft,sourceId){
+ testCase(draft);
+ if(typeof sourceId!=='string'||!draft.brief.cards.some(c=>c.sourceId===sourceId))
+  fail('cannot remove unknown source note');
+ const result={
+  version:draft.version,
+  brief:{...draft.brief,
+   cards:draft.brief.cards.filter(c=>c.sourceId!==sourceId)},
+  annotations:draft.annotations.filter(a=>a.sourceId!==sourceId),
+ };
+ testCase(result);
+ return result;
+}
+function inspectGuidedEvidenceCase(draft){
+ return testCase(draft);
+}
+return Object.freeze({GUIDED_ENTRY_VERSION,GUIDED_ENTRY_MAX_SOURCES,createGuidedEvidenceCase,addGuidedEvidenceNote,removeGuidedEvidenceNote,inspectGuidedEvidenceCase});
+})();
+root.LynxOfflineCore=Object.freeze({createOfflineHumanResearchDraft:offlineHumanResearchReview.createOfflineHumanResearchDraft,buildOfflineResearchWorkspace:offlineResearchWorkspace.buildOfflineResearchWorkspace,WORKSPACE_MODE:offlineResearchWorkspace.WORKSPACE_MODE,GUIDED_ENTRY_VERSION:lynxGuidedEvidence.GUIDED_ENTRY_VERSION,createGuidedEvidenceCase:lynxGuidedEvidence.createGuidedEvidenceCase,addGuidedEvidenceNote:lynxGuidedEvidence.addGuidedEvidenceNote,removeGuidedEvidenceNote:lynxGuidedEvidence.removeGuidedEvidenceNote,inspectGuidedEvidenceCase:lynxGuidedEvidence.inspectGuidedEvidenceCase});
 })(globalThis);
 </script>
 <!-- LYNX_CORE_AUTOGENERATED_END -->
@@ -1853,9 +2205,11 @@ function boot(doc){
   byId('market-question').textContent=data.research.question;
   byId('region').textContent='Geography: '+data.research.region;
   byId('timestamp').textContent=data.asOf+' UTC';
-  byId('origin').textContent=source==='demo'?'FICTIONAL UI DEMO':'UNVERIFIED LOCAL REPORT';
+  byId('origin').textContent=source==='demo'?'FICTIONAL UI DEMO':source==='guided'?'LOCAL UNSAVED CASE':'UNVERIFIED LOCAL REPORT';
   byId('snapshot-note').textContent=source==='demo'?
-   'Five illustrative tasks; not the full BUILD_10N export':'Read-only imported BUILD_10N report';
+   'Five illustrative tasks; not the full BUILD_10N export':
+   source==='guided'?'Human-entered, local unverified notes; not a market conclusion':
+   'Read-only imported BUILD_10N report';
  }
  function updateSignalOptions(){
   const select=byId('signal-filter');select.replaceChildren(el('option','','All angles'));
@@ -1967,12 +2321,229 @@ function boot(doc){
   e.target.value='';
  });
  updateSignalOptions();render();
+ root.LynxPilotSession=Object.freeze({
+  showGuidedWorkspace(workspace){
+   const safe=validateReport(workspace);
+   data=safe;source='guided';selectedId=null;
+   updateSignalOptions();render();
+  },
+  currentWorkspace(){return data;},
+ });
 }
 root.LynxPilot=Object.freeze({
  validateReport,buildDemo,filterTasks,
  classifyOfflineFile,workspaceFromOfflineInput,
  boot,REPORT_MODE,MAX_FILE_BYTES,QUALITY_MAX_BYTES,REVIEW_MAX_BYTES
 });
+if(root.document)boot(root.document);
+})(globalThis);
+</script>
+
+<script id="lynx-guided-app">
+(function(root){
+'use strict';
+// BUILD_10Q user-directed, local-only form. The accepted 10K-10N
+// validation lives in LynxOfflineCore, NEVER in these DOM handlers.
+const SIGNALS=['demand','capacity','supply','cost','policy','technology','risk','confidence_context'];
+function boot(doc){
+ const get=id=>doc.getElementById(id);
+ const core=root.LynxOfflineCore,session=()=>root.LynxPilotSession;
+ let draft=null;
+ function feedback(id,message){get(id).textContent=message;}
+ function val(id){return String(get(id).value??'').trim();}
+ function coreReady(){
+  if(!core||typeof core.createGuidedEvidenceCase!=='function'||
+   typeof core.addGuidedEvidenceNote!=='function'||
+   typeof core.removeGuidedEvidenceNote!=='function'||
+   typeof core.inspectGuidedEvidenceCase!=='function'||
+   typeof session()?.showGuidedWorkspace!=='function')
+   throw new TypeError('Guided offline source core or LYNX viewer not available');
+ }
+ function updateEvidenceControls(){
+  const qualitative=val('e-unit')==='qualitative';
+  const disclosure=get('e-status');
+  if(qualitative)disclosure.value='not_applicable';
+  else if(disclosure.value==='not_applicable')disclosure.value='reported';
+  const hasValue=!qualitative&&disclosure.value==='reported';
+  get('e-year').disabled=qualitative;
+  get('e-value').disabled=!hasValue;
+  if(qualitative){get('e-year').value='';get('e-value').value='';}
+  else{
+   if(!val('e-year'))get('e-year').value=
+    draft?.brief.asOf.slice(0,4)??new Date().toISOString().slice(0,4);
+   if(!hasValue)get('e-value').value='';
+  }
+ }
+ function suggestFictionalUrl(){
+  if(draft?.brief.origin!=='fictional_demo')return;
+  const next=draft.brief.cards.length+1;
+  get('e-url').value='https:'+'//council.example.org/research/entry-'+
+   String(next).padStart(3,'0');
+ }
+ function sourceSpec(){
+  return {
+   publisher:val('e-publisher'),url:val('e-url'),
+   title:val('e-title'),publishedOn:val('e-date'),
+   signalType:val('e-signal'),polarity:val('e-polarity'),
+   note:val('e-note'),rootGroup:val('e-root'),
+   sourceRole:val('e-role'),indicatorId:val('e-indicator'),
+   unit:val('e-unit'),geography:val('e-geography'),
+   referenceYear:val('e-year'),naicsVintage:val('e-vintage'),
+   naicsCode:val('e-code'),methodologyId:val('e-method'),
+   valueStatus:val('e-status'),value:val('e-value'),
+  };
+ }
+ function caseSpec(){
+  return {
+   origin:val('case-origin'),
+   asOfDate:val('case-date'),
+   market:val('case-market'),
+   region:val('case-region'),
+   question:val('case-question'),
+   lookbackDays:Number(val('case-lookback')),
+   signalTypes:SIGNALS.filter(x=>get('case-signal-'+x).checked),
+  };
+ }
+ function availableSignals(){
+  const select=get('e-signal');
+  select.replaceChildren();
+  for(const name of draft?.brief.research.signalTypes??[]){
+   const option=doc.createElement('option');option.value=name;
+   option.textContent=name.replaceAll('_',' ');
+   select.append(option);
+  }
+  if(draft)select.value=draft.brief.research.signalTypes[0];
+ }
+ function showNotes(){
+  const holder=get('entry-source-list');holder.replaceChildren();
+  const count=draft?.brief.cards.length??0;
+  get('entry-count').textContent=count+' of 10';
+  if(!draft||count===0){
+   const line=doc.createElement('p');line.className='caption';
+   line.textContent='No observations. The workspace still shows missing-evidence tasks.';
+   holder.append(line);return;
+  }
+  for(const card of draft.brief.cards){
+   const row=doc.createElement('div');row.className='entry-line';
+   const desc=doc.createElement('strong');
+   desc.textContent=card.signalType+' · '+card.title+' — '+card.sourceId;
+   const remove=doc.createElement('button');
+   remove.type='button';remove.className='action secondary';
+   remove.textContent='Remove';
+   remove.addEventListener('click',()=>{
+    try{
+     coreReady();
+     const candidate=core.removeGuidedEvidenceNote(draft,card.sourceId);
+     const workspace=core.inspectGuidedEvidenceCase(candidate);
+     draft=candidate;session().showGuidedWorkspace(workspace);
+     showNotes();
+     feedback('e-status-message','Removed local source note; research gaps recomputed. No data uploaded or approved.');
+    }catch(err){
+     feedback('e-status-message','Removal stopped: '+message(err));
+    }
+   });
+   row.append(desc,remove);holder.append(row);
+  }
+ }
+ function message(err){
+  return err instanceof Error?err.message:'Unable to validate local evidence';
+ }
+ function begin(){
+  try{
+   coreReady();
+   if(draft!==null&&draft.brief.cards.length>0)
+    throw new TypeError('Current case contains source notes. Save a JSON copy if needed, then choose Restore fictional example to start over.');
+   const candidate=core.createGuidedEvidenceCase(caseSpec());
+   const workspace=core.inspectGuidedEvidenceCase(candidate);
+   draft=candidate;
+   get('entry-panel').hidden=false;
+   availableSignals();
+   get('e-year').value=draft.brief.asOf.slice(0,4);
+   get('e-url').value='';
+   suggestFictionalUrl();
+   get('e-unit').value='index';
+   get('e-status').value='reported';
+   get('e-value').value='100.0';
+   updateEvidenceControls();
+   session().showGuidedWorkspace(workspace);showNotes();
+   feedback('case-status','Local research case created. No sources were contacted; review the missing-evidence tasks or enter a source note.');
+   feedback('e-status-message','Case ready. Source links and numeric claims will remain UNVERIFIED.');
+  }catch(err){feedback('case-status','Could not start case: '+message(err));}
+ }
+ function add(){
+  try{
+   coreReady();
+   if(!draft)throw new TypeError('Start a research case first');
+   const candidate=core.addGuidedEvidenceNote(draft,sourceSpec());
+   const workspace=core.inspectGuidedEvidenceCase(candidate);
+   draft=candidate;session().showGuidedWorkspace(workspace);
+   showNotes();
+   feedback('e-status-message','Unverified note added locally; research gaps recomputed. No publisher fetch or factual verification.');
+   suggestFictionalUrl();
+  }catch(err){feedback('e-status-message','Source note rejected: '+message(err));}
+ }
+ function download(){
+  try{
+   coreReady();
+   if(!draft)throw new TypeError('Create a case before saving');
+   core.inspectGuidedEvidenceCase(draft);
+   const content=JSON.stringify(draft,null,2)+'\n';
+   const bytes=new Blob([content],{type:'application/json;charset=utf-8'});
+   if(bytes.size>65536)throw new TypeError('Offline 10K source-note export exceeds 64 KiB');
+   if(!root.URL||typeof root.URL.createObjectURL!=='function'||
+    typeof root.URL.revokeObjectURL!=='function')
+    throw new TypeError('This browser cannot save the local JSON safely');
+   const url=root.URL.createObjectURL(bytes);
+   try{
+    const a=doc.createElement('a');
+    a.href=url;a.download=(draft.brief.origin==='fictional_demo'?
+     'fictional':'local')+'.operator-evidence-quality.json';
+    a.hidden=true;
+    doc.body.append(a);
+    try{a.click();}finally{a.remove();}
+   }finally{root.URL.revokeObjectURL(url);}
+   feedback('e-status-message','Local JSON download requested by you. No cloud upload, publisher request, source approval or data persistence by LYNX.');
+  }catch(err){feedback('e-status-message','Local export stopped: '+message(err));}
+ }
+ function reset(){
+  draft=null;get('entry-panel').hidden=true;
+  feedback('case-status','The local case is cleared. Start a new case whenever needed.');
+  feedback('e-status-message','No local case is active.');
+  showNotes();
+ }
+ function initialize(){
+  const today=new Date().toISOString().slice(0,10);
+  get('case-date').value=today;
+  get('case-date').max=today;
+  get('e-date').max=today;
+  get('e-year').value=today.slice(0,4);
+  for(const name of SIGNALS)get('case-signal-'+name).checked=
+   ['demand','capacity','risk'].includes(name);
+  get('case-origin').value='fictional_demo';
+  get('e-url').value='';
+  get('case-create').addEventListener('click',begin);
+  get('e-add').addEventListener('click',add);
+  get('e-download').addEventListener('click',download);
+  get('e-unit').addEventListener('change',()=>{
+   const isQual=val('e-unit')==='qualitative';
+   if(!isQual&&get('e-status').value==='not_applicable')
+    get('e-status').value='reported';
+   updateEvidenceControls();
+  });
+  get('e-status').addEventListener('change',updateEvidenceControls);
+  get('case-origin').addEventListener('change',()=>{
+   if(draft===null)get('e-url').value='';
+  });
+  get('reset').addEventListener('click',reset);
+  updateEvidenceControls();
+ }
+ initialize();
+ return Object.freeze({
+  getDraft(){return draft===null?null:JSON.parse(JSON.stringify(draft));},
+  startCase:begin,addSource:add,download,clear:reset,
+ });
+}
+root.LynxGuidedEntry=Object.freeze({boot});
 if(root.document)boot(root.document);
 })(globalThis);
 </script>

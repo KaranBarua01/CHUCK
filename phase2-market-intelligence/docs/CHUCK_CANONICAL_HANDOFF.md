@@ -572,6 +572,26 @@ This validates offline code and synthetic fixtures only, not
 real publisher authentication or an operator's visual approval.
 Engineering estimates unchanged (Part 2 ~65%, Phase 2 ~55%).
 
+**BUILD_10Q (2026-10-15; SOURCE-ONLY IMPLEMENTATION, CI PENDING):**
+Created a guided local LYNX form for research questions, typed
+source links, declared original-root labels, metric methods,
+dates, 2017/2022 NAICS vintage and missing/suppressed
+quantities, without requiring JSON editing or PowerShell.
+New shared/lynxGuidedEvidence.js translates human input into
+accepted original 10K source schemas, recomputing accepted
+10K→10L→10M→10N validators on every addition or deletion.
+The source-only browser core is reproducibly generated from
+eight allowlisted pure modules. A single explicit local JSON
+download may save the unverified draft; otherwise no persistence.
+New hostile-input, source-suppression, browser parity and DOM
+interaction tests, plus docs/PART2_LYNX_GUIDED_ENTRY_10Q.md.
+No external publisher fetch, ChatGPT API, company harvesting,
+Cloudflare D1/Worker operation, live LYNX deployment, paid
+provider, real Census ZIP import, publisher authentication or
+market direction. **CI PENDING**; previously accepted feature
+remains BUILD_10P. Engineering estimates remain Part 2 ~65%
+and Phase 2 ~55% until evidence and operator UX justify changes.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -584,16 +604,16 @@ Engineering estimates unchanged (Part 2 ~65%, Phase 2 ~55%).
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task: BUILD_10Q — Guided local evidence entry UX.**
-Ask the operator to open the updated standalone LYNX pilot and try
-the fictional demo and original offline file imports. Based on that
-feedback, a bounded in-browser source-entry form could remove manual
-JSON editing while keeping exact 10K→10N validation and all
-uncertainty/rights guards. Do not enable publisher crawling, live
-website deployment, paid models, API credentials, company harvesting,
-production D1/Workers or source authentication claims. BUILD_10J
-publisher release bytes, automated-access terms, reuse rights and
-NAICS historical comparability remain unresolved.
+**NEXT safe task:** Verify BUILD_10Q commit-specific no-deployment
+CI and correct only new regressions. Then review the downloaded
+LYNX pilot's **Build research** form using fictional data, test
+add/remove and optional explicit local JSON download, and collect
+operator UX feedback. Do not enable live source crawling, company
+harvesting, production D1/Worker/LYNX deployment, browser API
+tokens, paid models, real-source trust promotion or automatic
+market conclusions. Independently unresolved Census source
+authenticity, host robots/rights and NAICS comparable-years
+continue blocking production market intelligence.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

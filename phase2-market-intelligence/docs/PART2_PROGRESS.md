@@ -1324,3 +1324,48 @@ publisher documents, authenticate sources or draw market direction.
 BUILD_10J source-gating remains unresolved. Engineering estimates
 hold: Phase 2 Part 1 100% frozen, Part 2 ~65%,
 Part 3 0% and Phase 2 overall ~55%.
+
+## BUILD_10Q — Guided local LYNX evidence entry UX (2026-10-15; SOURCE-ONLY CI PENDING)
+
+Implemented the browser-first, offline research-entry screen in
+`lynx-pilot/index.html`: define research scope, geography,
+lookback, research angles and snapshot date; then add or remove
+operator-declared source cards using human-readable input fields.
+Each card has publisher, title, manually typed HTTPS URL,
+date, source polarity and detailed metric scope: original family,
+role, indicator, methodology, unit, reference year, geography,
+optional NAICS vintage/code, disclosure state and value. A
+suppressed/missing figure must be null, qualitative context cannot
+be numeric, and a shared original-family label never establishes
+independent corroboration. Up to ten sources are supported.
+A question alone produces explicitly missing-evidence tasks.
+
+New pure `shared/lynxGuidedEvidence.js` bridges form fields into
+the accepted original 10K input contract and always calls the
+existing 10K→10L→10M→10N workflow. The validated helper is
+bundled deterministically as module eight into the standalone HTML;
+`scripts/build-lynx-browser-core.mjs` import allowlist updated.
+A local optional download outputs an unverified original 10K JSON
+that can be re-imported by BUILD_10P; absent explicit download,
+no notes persist across page reload.
+
+`tests/lynx-guided-entry.test.mjs` tests Node/browser parity,
+zero-source gaps, source lineage, suppressed numbers, NAICS
+vintage, invalid official/fictional origins, future dates,
+forged authorization flags, actual browser DOM interactions,
+removal, explicit download and CSP/network boundaries.
+The original 10O/10P browser tests remain in full GitHub CI.
+
+This is a read-only/offline evidence planning aid, not a data
+collector or AI verdict. No source fetch, paid call, browser
+authentication, deployed LYNX, Cloudflare/production D1/Worker
+mutation, Census ZIP replay or company harvesting was authorized.
+
+**SOURCE-ONLY FEATURE CI PENDING.** Do not count acceptance until
+the exact feature SHA passes all source tests, frozen-branch checks,
+isolated local D1 validation and three Worker dry-runs. Next
+safe task: inspect the new guided form with fictional source notes,
+then reconcile any usability bugs without loosening source-access
+gates. BUILD_10J source/host rights remain OPEN; estimates stay
+Part 1 100% frozen, Part 2 ~65%, Part 3 0%, Phase 2 ~55%.
+

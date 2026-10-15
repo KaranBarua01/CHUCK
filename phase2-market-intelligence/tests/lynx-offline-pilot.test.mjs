@@ -82,7 +82,7 @@ test('10O repository pilot is standalone HTML, not the existing connected operat
  assert.match(markup,/connect-src 'none'/);
  assert.match(markup,/form-action 'none'/);
  assert.match(markup,/worker-src 'none'/);
- assert.doesNotMatch(markup,/<script(?! id="lynx-(?:pilot-app|source-core)")/gi);
+ assert.doesNotMatch(markup,/<script(?! id="lynx-(?:pilot-app|source-core|guided-app)")/gi);
  assert.doesNotMatch(markup,/<(?:iframe|img|link|form|a)\b/gi);
  assert.doesNotMatch(markup,/\b(?:https?:\/\/|wss?:\/\/)/gi);
  assert.doesNotMatch(script,/\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|eval|Function)\s*\(/);

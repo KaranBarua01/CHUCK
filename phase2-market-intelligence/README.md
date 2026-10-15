@@ -1056,3 +1056,32 @@ deployment or permission to collect real data, run an LLM, publish
 market conclusions, contact publishers, or write to Cloudflare/D1.
 The single-file browser UI never uploads your local research notes.
 See the [BUILD_10P browser-native input runbook](docs/PART2_LYNX_BROWSER_INPUT_10P.md).
+
+## BUILD_10Q — Guided LYNX evidence entry (offline browser form)
+
+The [standalone LYNX pilot](lynx-pilot/index.html) now offers
+**Build research** in its left navigation. Start a fictional or
+manually documented local research case, select industry/region and
+research angles, then enter source observations, measurements and
+disclosure statuses through a guided form. LYNX recomputes the exact
+accepted 10K→10L→10M→10N research gaps on every note, without JSON
+editing or a local terminal. Restore the original five-task fictional
+dashboard at any time.
+
+No original source is downloaded or authenticated. Every publisher
+claim, source root, date, number and polarity remains an unverified
+operator entry. Suppressed/missing data remain null. The advanced
+measurement section preserves unit, geography, reference year,
+NAICS vintage, methodology and shared original-family distinctions.
+The **Save local JSON copy** control is an explicit optional
+download, never automatic persistence.
+
+Open the file via **Download raw** in GitHub and open it in a browser.
+This is *not* a hosted LYNX site, live AI analysis, a crawler or
+production Cloudflare app. The eighth bundled source module is
+`shared/lynxGuidedEvidence.js`, which always defers to the unchanged
+original 10K–10N validators; reproducibility is enforced by
+`npm run research:lynx-core:check`. New source and DOM safety tests
+run in default GitHub CI. See the
+[BUILD_10Q guided entry runbook](docs/PART2_LYNX_GUIDED_ENTRY_10Q.md).
+
