@@ -74,7 +74,7 @@ function browserDocument(){
 test('10O repository pilot is standalone HTML, not the existing connected operations dashboard',()=>{
  assert.match(markup,/<!doctype html>/i);
  assert.match(markup,/LYNX \| Offline Market Intelligence Pilot/);
- assert.match(markup,/BUILD_10O/);
+ assert.match(markup,/BUILD_10Q/);
  assert.match(markup,/Open offline evidence or research JSON/);
  assert.match(markup,/FICTIONAL UI DEMONSTRATION/);
  assert.match(markup,/No Cloudflare account/);
