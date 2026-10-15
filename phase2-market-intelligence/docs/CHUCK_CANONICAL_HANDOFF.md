@@ -6,9 +6,19 @@
 **Snapshot reviewed:** 2026-10-15. This is the durable reference for
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
-**Latest accepted SOURCE-ONLY feature:**
-`22c470ead272eff15cc72833fb60524f20fd299a` (BUILD_10R task-linked in-browser 10M human activity and citation pointers, preserving unverified 10K→10N evidence rules).
-**Latest source-only feature CI:** [38737210534](https://github.com/KaranBarua01/CHUCK/actions/runs/38737210534) — SUCCESS: all 528 source tests, frozen-branch checks, isolated local D1 proofs and API/Collector/Analyst Worker dry-runs.
+**Latest accepted BACKEND SOURCE-ONLY feature:**
+`ddcdbb8bcdaf8f71522365802bce82007270bcaa` — **BUILD_10W**,
+bounded, offline historical QCEW annual-cohort arithmetic with explicit
+suppression/absence/zero-baseline handling and NAICS-vintage refusal.
+It reuses the BUILD_10H parser; it does **NOT** verify original sources,
+permit publication, connect to LYNX or produce a market-growth verdict.
+**Latest backend source-only feature CI:** [38785312400](https://github.com/KaranBarua01/CHUCK/actions/runs/38785312400) —
+SUCCESS: **535/535 tests**, frozen-boundary check, isolated local
+D1 acceptance tests and all three API/Collector/Analyst Worker dry-runs.
+**Previously accepted BUILD_10R LYNX-compatible source core** remains
+`22c470ead272eff15cc72833fb60524f20fd299a`; do not silently
+change the nine vendored LYNX modules because BUILD_10W is a separate
+backend-only feature.
 **Latest operator-accepted real Census-format data parser:** Build 10I, source SHA `790d338806df9cb62e207a040003941112612d45`; CI [38565415204](https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204). That operator-local parsing passed, but publisher-byte authenticity and collection permissions remain UNVERIFIED. Documentation-only commits do not themselves constitute new feature acceptance.
 
 ## Machine-readable session transfer (operator approved 2026-10-14)
@@ -711,6 +721,53 @@ collection, production deploy, authentic publisher evidence, D1
 write or model call was done. BUILD_10R remains last accepted CHUCK
 source-engine feature; Part 2 ~65%, Part 3 0%, overall ~55%.
 
+## C.1 Latest backend checkpoint — BUILD_10W; LYNX frontend is parked
+
+On 2026-10-15, backend BUILD_10W was accepted at
+`ddcdbb8bcdaf8f71522365802bce82007270bcaa`;
+[full non-deploying CI 38785312400](https://github.com/KaranBarua01/CHUCK/actions/runs/38785312400)
+PASS: **535/535 source tests**, isolated local D1 proofs and all three
+Wrangler dry-run bundles.
+
+New `shared/offlineQcewCohortComparison.js` and
+`scripts/compare-qcew-local-years.mjs` compare *operator-supplied*
+annual QCEW CSV slices from two consecutive reference years. Every
+original byte stream is revalidated by existing BUILD_10H: exact
+dataset, matching NAICS vintage/industry/geography, original suppression
+rules, disclosed numeric units and ownership. Descriptive arithmetic
+uses integer text; rates remain undefined for zero denominators,
+suppressed observations stay null, and absent cohort rows are never
+zero-filled. Both source identities, vintage comparability and
+methodology remain **not independently verified**, with publication,
+live collection, current-growth inference and model use **OFF**.
+[Runbook](PART2_QCEW_HISTORICAL_COHORT_10W.md). This is a distinct
+backend deliverable; not another BUILD_10J publisher-provenance
+worksheet and not production market intelligence.
+
+**LYNX release reconciliation (separate product/workstream):**
+[LYNX PR #16](https://github.com/khalidhumayun99-droid/lynx/pull/16)
+merged at `6a912bc3e26f78b56a89d06d5c38cb6b8ecefa8a` on 2026-10-15.
+An independently checked Cloudflare release deployed the MI/SDR
+frontend; [matching production assets](https://github.com/khalidhumayun99-droid/lynx/actions/runs/38767760339)
+and [desktop/mobile browser checks](https://github.com/khalidhumayun99-droid/lynx/actions/runs/38768336893)
+PASSED. The release job was marked failed because its immediate
+post-deploy string-matching smoke check was false-negative, while the
+actual deployment step succeeded. The original PRs #11/#13 remain
+open historically despite their content being combined via #16;
+do not re-merge those branches. LYNX `main` later gained two
+shared SIR-selector commits ending `fa65488a7bd5431fc07d8e75e85ac591c95fc10b`
+without independently observed main-HEAD deployment/CI. **The user
+has explicitly deferred ALL frontend and LYNX connection work**
+until the Market Intelligence backend is materially complete.
+Do not change LYNX or `src/integrations/chuck-phase2/` as part
+of this backend-only continuation.
+
+Progress unchanged: Part 1 **100% scoped/frozen**, Part 2 **~65%**
+(subjective engineering estimate), Part 3 **0% accepted analysis**,
+overall **~55%**. Counts are not authenticated-source readiness.
+Publisher 10J original-byte custody, rights/robots, revisions and
+2017↔2022 NAICS comparability still block real-world use.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -723,19 +780,21 @@ source-engine feature; Part 2 ~65%, Part 3 0%, overall ~55%.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task: LYNX owner review, shared dock issue #14, and live Worker/source parity.**
-Have the LYNX owner review passing, source-only PRs #11/#13,
-including the documented Chromium desktop/mobile screenshots and
-the honest shared-dock tap blocker [issue #14](https://github.com/khalidhumayun99-droid/lynx/issues/14).
-The feature code has local-browser acceptance but the expanded
-shared SIR mobile dock still needs a separate owner-controlled patch.
-Confirm SIR/SDR visual and accessibility review, then compare the
-currently live Cloudflare LYNX Worker source, bindings, R2/verification
-and deployment revision with GitHub HEAD BEFORE any production release.
-Ask the operator separately before production LYNX deployment,
-real publisher GET, paid model/API, D1 change, Worker activation
-or billed resource. BUILD_10J publisher original-byte custody,
-host robots/rights and cross-vintage NAICS remain OPEN.
+**NEXT safe task: BUILD_10X — offline historical-data disagreement
+and evidence-gap handling within CHUCK only.**
+Using the accepted BUILD_10W QCEW cohort metadata, prepare a small
+fail-closed offline diagnostic that highlights conflicting, suppressed,
+missing or methodology-mismatched signals across separately labeled
+operator evidence — WITHOUT automatically joining CBP and QCEW,
+relabeling 2023 evidence as 2026 demand, declaring a market growth thesis,
+or enabling any live source. Reuse BUILD_10K/10L evidence diagnostics
+rather than replacing their provenance/approval rules.
+
+Actual Census publisher ZIP downloads, source-host access verification,
+official byte authentication, production D1 changes, inference or
+Cloudflare releases still require separate, exact operator permission.
+No frontend work or LYNX connector activation before the operator
+reopens that workstream.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

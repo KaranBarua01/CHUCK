@@ -1,5 +1,19 @@
 # Chuck Phase 2 — Independent Market Intelligence
 
+## Latest accepted backend-only milestone (2026-10-15)
+
+BUILD_10W at `ddcdbb8bcdaf8f71522365802bce82007270bcaa` passed
+[535 source tests + local D1 regressions + three Worker dry-runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38785312400).
+It adds a bounded offline annual QCEW cohort-comparison diagnostic.
+All outputs remain **UNVERIFIED**; no current market conclusion,
+publisher collection, production data write or AI inference is enabled.
+See [BUILD_10W runbook](docs/PART2_QCEW_HISTORICAL_COHORT_10W.md)
+and the canonical handoff. The LYNX frontend is already deployed
+via separate PR #16 but the operator has requested **backend-only
+development** until MI is ready, so do not modify LYNX now.
+The older Build 10I material below is historical and still valid
+only for its limited operator-local parsing acceptance.
+
 ## Session continuity and build handoff (active collection branch)
 
 **Build 10I source-only checkpoint (2026-10-14):**

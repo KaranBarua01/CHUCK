@@ -1,17 +1,22 @@
 # Chuck Phase 2 — Development Completion Tracker
 
-**Latest cross-repository UI checkpoint (2026-10-15):** LYNX BUILD_10V
-source-only native 10K/10M authoring/recovery and desktop/mobile Chromium
-smoke tested on [LYNX PR #13](https://github.com/khalidhumayun99-droid/lynx/pull/13)
-(NOW ready for Humayun owner review, parent PR #11 not merged).
-[Local-only browser & full source CI 38753651384](https://github.com/khalidhumayun99-droid/lynx/actions/runs/38753651384)
-PASSED on SHA `9b93461fb1a8ecec1901107e8619e6c2dfe84648`.
-A shared mobile dock tappability problem is tracked separately in
-[LYNX issue #14](https://github.com/khalidhumayun99-droid/lynx/issues/14);
-the browser test does NOT claim owner-owned dock signoff.
-The older 10I header below is historical; see the end of this tracker
-for current UI status. No live LYNX deployment, authenticated publisher
-bytes or market verdict; Part 2 remains ~65%, Part 3 0%, overall ~55%.
+**Latest backend checkpoint (2026-10-15):** BUILD_10W is accepted at
+`ddcdbb8bcdaf8f71522365802bce82007270bcaa`;
+[non-deploying full CI 38785312400](https://github.com/KaranBarua01/CHUCK/actions/runs/38785312400)
+PASSED **535/535 source tests**, local D1 checks and all three Worker
+dry-runs. Two local QCEW annual extracts can now be compared by
+geography/6-digit industry with exact descriptive arithmetic and
+suppression/NAICS/zero-denominator safeguards. **No real market
+verification, source collection, conclusion or production write.**
+The user explicitly deferred frontend work and API attachment.
+
+**Latest LYNX release reconciliation:** PR #16 merged at
+`6a912bc3e26f78b56a89d06d5c38cb6b8ecefa8a` and deployed the
+offline Market Intelligence page to LYNX; desktop/mobile and API safety
+production checks passed. The old BUILD_10V/PR #11/#13 story below
+is a historical snapshot, not today's deployment status. Two newer
+LYNX `main` commits through `fa65488a` are source-only and outside
+this CHUCK backend milestone.
 
 **Updated 2026-10-13. Engineering estimates only.**
 **Latest accepted feature:** Build 10I source-only ZIP adapter at
@@ -1591,3 +1596,46 @@ specific official-data endpoints (robot/rights and cost caps)
 before turning on source collection.
 Phase 2 estimates unchanged: Part 1 100% bounded/frozen,
 Part 2 ~65%, Part 3 0%, overall ~55%.
+
+## BUILD_10W — Offline annual QCEW historical cohort comparison (2026-10-15; BACKEND PASS)
+
+**Accepted source commit:** `ddcdbb8bcdaf8f71522365802bce82007270bcaa`.
+**Passing CI:** [38785312400](https://github.com/KaranBarua01/CHUCK/actions/runs/38785312400).
+Full result **535/535 tests passed**, frozen-foundation guard passed,
+local D1 migration + Worker transactional quota regression passed,
+and source-only Wrangler dry-runs for API, Collector and Analyst passed.
+
+New source-only files:
+- `shared/offlineQcewCohortComparison.js`: accepts two
+  *raw operator-local* QCEW annual CSVs, separately revalidates both
+  using BUILD_10H, and permits descriptive year-on-year arithmetic
+  only for matched geographic areas, six-digit NAICS codes,
+  adjacent years, same **declared** NAICS vintage, private ownership,
+  all size classes and aligned published-format measurement columns.
+- `scripts/compare-qcew-local-years.mjs`: bounded, symlink-refusing,
+  no-network/no-output-file CLI for local comparison.
+- `tests/offline-qcew-cohort-comparison.test.mjs`: seven
+  negative/positive test groups: fixture arithmetic; missing year
+  scope and suppressed metrics; zero-baseline rate; negative values;
+  mismatched year/NAICS/forged metadata; CLI restrictions; no remote
+  operations.
+- `docs/PART2_QCEW_HISTORICAL_COHORT_10W.md`: use and interpretation
+  runbook; explicit status flags remain blocked.
+
+This is a **backend-only, synthetic and operator-local** capability.
+Census 2023 CBP original ZIP authentication still pending, no
+verified official QCEW annual source capture, no cross-survey joins,
+no approved 2026 growth trend, no LYNX UI change, no Cloudflare
+publisher GET, no D1 production write, no paid AI/API. The
+collector and analyst remain disabled and the source-only feature
+does not affect their deployed behavior.
+
+The source code alone does not validate publisher methodology or
+original bytes. No change to established engineering estimates:
+Part 1 100% scoped/frozen, Part 2 ~65%, Part 3 0%, overall ~55%.
+
+**Next bounded CHUCK-only task:** build a diagnostic for historical
+scope disagreements and source gaps, using but not weakening the
+existing offline 10K/10L provenance/fail-closed rules. The user
+explicitly deferred LYNX frontend/API integration until the MI
+backend is complete.
