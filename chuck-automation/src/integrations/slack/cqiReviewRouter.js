@@ -69,6 +69,14 @@ export async function handleCqiReviewThread(payload,env){
     try{result=await response.json();}catch{/* Bad downstream response; never guess. */}
     if(!response.ok||!result||typeof result.status!=='string')
       return {handled:true,message:'CQI review could not verify that command. Nothing was published; check the review state.'};
+    // A 2xx VAULT reply is not proof that THIS review step succeeded:
+    // prevent cross-endpoint/malformed statuses from producing false approval
+    // or publication confirmations in an existing Slack thread.
+    const expectedStatuses=action.kind==='question'
+      ? ['QUESTION_APPROVED','QUESTION_REJECTED']
+      : action.kind==='viktor' ? ['DRAFT_RECORDED'] : ['APPROVED','REJECTED'];
+    if(!expectedStatuses.includes(result.status))
+      return {handled:true,message:'CQI review event received; publication was not confirmed.'};
     switch(result.status){
       case 'QUESTION_APPROVED':
         return {handled:true,message:'Question Approved recorded. Viktor may email the client and reply here when the client responds.'};
