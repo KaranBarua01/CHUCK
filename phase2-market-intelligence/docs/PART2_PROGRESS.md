@@ -1,5 +1,14 @@
 # Chuck Phase 2 — Development Completion Tracker
 
+**Latest cross-repository UI checkpoint (2026-10-15):** LYNX BUILD_10T/10U
+source-only React research entry, human review and original 10K/10M JSON
+round-trip in draft [LYNX PR #13](https://github.com/khalidhumayun99-droid/lynx/pull/13).
+[Latest source-only validation 38748856320](https://github.com/khalidhumayun99-droid/lynx/actions/runs/38748856320)
+PASSED on SHA `db6d6bab39b12d7e18800ba538d9d76996bff7a4`.
+The older 10I header below is historical; see the end of this tracker
+for current UI status. No live LYNX deployment, authenticated publisher
+bytes or market verdict; Part 2 remains ~65%, Part 3 0%, overall ~55%.
+
 **Updated 2026-10-13. Engineering estimates only.**
 **Latest accepted feature:** Build 10I source-only ZIP adapter at
 `21fc914ec2945dc16b59ddaea87cb92fc37d57f8`,
@@ -1484,3 +1493,42 @@ only then plan native 10K/10M entry adaptation. Estimates
 remain Part 1 100% frozen, Part 2 ~65%, Part 3 0%,
 Phase 2 overall ~55%; a presentation page does not prove
 live data readiness.
+
+## BUILD_10T / BUILD_10U — Native LYNX research entry and original input round-trip (2026-10-15; SOURCE-ONLY CI PASS)
+
+Follow-on to the source-only presentation PR #11, LYNX
+[draft PR #13](https://github.com/khalidhumayun99-droid/lynx/pull/13),
+branch `karan/lynx-market-intelligence-guided-offline`, implements
+the native React **Build research** tab using nine unchanged pinned
+CHUCK BUILD_10R offline source modules. Operators may create cases,
+enter unverified evidence observations, inspect recomputed 10K->10L->10M->10N
+research gaps and task-linked human work, and explicitly download
+original 10K/10M JSON. BUILD_10U adds safe import/resumption of the
+original 10K evidence (64 KiB) or 10M review (256 KiB) files, editable
+previously logged activities/citations, case-scope lock, and warnings
+before discarding task-linked reviews. Malformed, forged, mislabeled
+and oversized inputs are rejected before replacing the prior view;
+original source identity, rights and market verdict remain unverified.
+
+**Source-only LYNX validation:** [38748706048](https://github.com/khalidhumayun99-droid/lynx/actions/runs/38748706048)
+PASSED at source SHA `dbd6b7afe20acfe4d72a5a6f1ece2c69420a07bf`;
+full final documentation HEAD `db6d6bab39b12d7e18800ba538d9d76996bff7a4`
+PASSED [38748856320](https://github.com/khalidhumayun99-droid/lynx/actions/runs/38748856320).
+Node tests include 10K/10M round-trip, task lineage, historical
+review date, citations, fake approval, filenames, size limits and
+exact Git blob SHA parity for all nine accepted CHUCK modules;
+full React/TypeScript + Vite build also PASS. Owner screenshot/layout
+walkthrough is NOT yet performed, and PRs #11/#13 remain OPEN;
+no Cloudflare production release. Read
+`src/features/karan/market-analytics/BUILD_10U_RESEARCH_ROUNDTRIP.md`
+in LYNX for the precise nonproduction visual-acceptance checklist.
+
+**Next safe step:** have the LYNX owner perform a nonproduction
+desktop/mobile native review, verify dock and SDR/SIR regression,
+then reconcile the **live Cloudflare LYNX Worker** source/config
+against GitHub before requesting any separately explicit release
+authorization. Publisher original-byte authenticity, robots/rights,
+true network collection and Part 3 reasoning remain OPEN.
+Estimates unchanged: Part 1 100% scoped/frozen; Part 2 ~65%;
+Part 3 0%; overall Phase 2 ~55%. This is an interface milestone,
+not an expansion of verified live source readiness.
