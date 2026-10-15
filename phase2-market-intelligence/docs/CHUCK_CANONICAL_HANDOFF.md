@@ -7,8 +7,8 @@
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
 **Latest accepted SOURCE-ONLY feature:**
-`bb3463dd16f7275868fa9903f2050b208b487968` (BUILD_10P browser-native offline 10K/10M input; exact original pure validators bundled into standalone LYNX).
-**Latest source-only feature CI:** [38724322532](https://github.com/KaranBarua01/CHUCK/actions/runs/38724322532) — SUCCESS: 502 source tests, isolated local D1 safety tests, frozen-branch safeguards and API/Collector/Analyst Worker dry-runs.
+`645492f8a7c0bbb5efbdfd9b76df41e0625faeb9` (BUILD_10Q browser-based guided local evidence entry, with original 10K→10N source validation unchanged).
+**Latest source-only feature CI:** [38729898580](https://github.com/KaranBarua01/CHUCK/actions/runs/38729898580) — SUCCESS: all 517 source tests, frozen-branch checks, isolated local D1 checks and API/Collector/Analyst Worker dry-runs.
 **Latest operator-accepted real Census-format data parser:** Build 10I, source SHA `790d338806df9cb62e207a040003941112612d45`; CI [38565415204](https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204). That operator-local parsing passed, but publisher-byte authenticity and collection permissions remain UNVERIFIED. Documentation-only commits do not themselves constitute new feature acceptance.
 
 ## Machine-readable session transfer (operator approved 2026-10-14)
@@ -572,7 +572,7 @@ This validates offline code and synthetic fixtures only, not
 real publisher authentication or an operator's visual approval.
 Engineering estimates unchanged (Part 2 ~65%, Phase 2 ~55%).
 
-**BUILD_10Q (2026-10-15; SOURCE-ONLY IMPLEMENTATION, CI PENDING):**
+**BUILD_10Q (2026-10-15; SOURCE-ONLY FEATURE ACCEPTED, CI SUCCESS):**
 Created a guided local LYNX form for research questions, typed
 source links, declared original-root labels, metric methods,
 dates, 2017/2022 NAICS vintage and missing/suppressed
@@ -588,9 +588,18 @@ interaction tests, plus docs/PART2_LYNX_GUIDED_ENTRY_10Q.md.
 No external publisher fetch, ChatGPT API, company harvesting,
 Cloudflare D1/Worker operation, live LYNX deployment, paid
 provider, real Census ZIP import, publisher authentication or
-market direction. **CI PENDING**; previously accepted feature
-remains BUILD_10P. Engineering estimates remain Part 2 ~65%
-and Phase 2 ~55% until evidence and operator UX justify changes.
+market direction. **Source-only accepted feature SHA:**
+`645492f8a7c0bbb5efbdfd9b76df41e0625faeb9`. **Successful full GitHub CI:**
+[38729898580](https://github.com/KaranBarua01/CHUCK/actions/runs/38729898580) — 517/517 source tests, frozen-branch
+safeguards, isolated D1 checks and all three Worker dry-runs.
+Initial feature commit passed 516/517 tests; its lone failure was
+an old test expecting the former BUILD_10O page label. The
+subsequent fix changed that test assertion only; original
+10K–10N source validators and 10Q runtime remained unchanged.
+No full browser visual usability approval or original-publisher
+authentication has occurred. Engineering estimates remain
+Part 2 ~65% and Phase 2 ~55% until source readiness and
+operator UX genuinely improve.
 
 ## D. Current blockers and safe next milestone
 
@@ -604,16 +613,20 @@ and Phase 2 ~55% until evidence and operator UX justify changes.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task:** Verify BUILD_10Q commit-specific no-deployment
-CI and correct only new regressions. Then review the downloaded
-LYNX pilot's **Build research** form using fictional data, test
-add/remove and optional explicit local JSON download, and collect
-operator UX feedback. Do not enable live source crawling, company
-harvesting, production D1/Worker/LYNX deployment, browser API
-tokens, paid models, real-source trust promotion or automatic
-market conclusions. Independently unresolved Census source
-authenticity, host robots/rights and NAICS comparable-years
-continue blocking production market intelligence.
+**NEXT safe task: BUILD_10R — Operator usability and manual review UX.**
+Have the operator download/open the accepted standalone LYNX
+`lynx-pilot/index.html`; select **Build research**, create a
+FICTIONAL case, add/remove an evidence note, review research
+gaps and explicitly download/reimport a local 10K JSON if wanted.
+Collect real UI feedback before expanding the scope. An optional
+next source-only feature can guide in-browser 10M human-review
+activity entries without raw JSON editing; it must retain
+unchecked citations, incomplete tasks and all current blockers.
+No live crawling, company harvesting, MI_API_TOKEN in browser,
+paid AI, deployed LYNX, production D1/Workers, new Cloudflare
+spending or source authentication is approved. BUILD_10J
+publisher-byte origin/robots/reuse and cross-vintage NAICS
+remain open.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

@@ -78,3 +78,13 @@ The HTML is **not hosted at LYNX**, the old operations dashboard is not modified
 **Next safe milestone:** operator visually inspects the guided fictional local workflow. Only after usability validation should the percentage estimate for Part 2 increase; a separate milestone must resolve real collection rights and evidence origin before actual automated market intelligence.
 
 Engineering estimate remains Part 1 100% frozen; Part 2 ~65%; Part 3 0%; Phase 2 overall ~55% until justified by accepted CI and separate source-readiness evidence.
+
+## Source-only GitHub acceptance — 2026-10-15
+
+- **Accepted feature commit:** `645492f8a7c0bbb5efbdfd9b76df41e0625faeb9`.
+- **Full GitHub Actions run:** [38729898580](https://github.com/KaranBarua01/CHUCK/actions/runs/38729898580) — **SUCCESS**: 517/517 source tests, frozen-branch safety checks, local isolated D1 validations and three Wrangler Worker dry-runs.
+- The first 10Q feature commit (`a5cfa9696a66264ea2d0cfd726faf5a12b4e4aee`) passed 516/517 source tests. The sole failure was a legacy UI test checking the previous BUILD_10O page label. A one-line test-only correction changed that assertion to BUILD_10Q; no runtime code, source vetting or browser permission was relaxed.
+- Accepted scope is **offline user-interface engineering only**: guided case/question, typed source notes, strict suppression and date validation, source add/remove, explicit local JSON download and deterministic 10K→10N recomputation.
+- No live website or publisher source was accessed, no operator visual walkthrough has yet been reported, and no Market Intelligence thesis, source approval, paid model, additional Cloudflare resource or production D1/Worker deployment was created.
+- **Next:** BUILD_10R operator fictional-browser usability walkthrough, with optional in-browser 10M human review activity entry only after confirming the guided process is useful.
+- Estimate remains Part 1 100% frozen; Part 2 ~65%; Part 3 0%; whole Phase 2 ~55%. Source identity, rights and collection conditions remain blocked.

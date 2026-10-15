@@ -1325,7 +1325,7 @@ BUILD_10J source-gating remains unresolved. Engineering estimates
 hold: Phase 2 Part 1 100% frozen, Part 2 ~65%,
 Part 3 0% and Phase 2 overall ~55%.
 
-## BUILD_10Q — Guided local LYNX evidence entry UX (2026-10-15; SOURCE-ONLY CI PENDING)
+## BUILD_10Q — Guided local LYNX evidence entry UX (2026-10-15; SOURCE-ONLY CI ACCEPTED)
 
 Implemented the browser-first, offline research-entry screen in
 `lynx-pilot/index.html`: define research scope, geography,
@@ -1361,11 +1361,21 @@ collector or AI verdict. No source fetch, paid call, browser
 authentication, deployed LYNX, Cloudflare/production D1/Worker
 mutation, Census ZIP replay or company harvesting was authorized.
 
-**SOURCE-ONLY FEATURE CI PENDING.** Do not count acceptance until
-the exact feature SHA passes all source tests, frozen-branch checks,
-isolated local D1 validation and three Worker dry-runs. Next
-safe task: inspect the new guided form with fictional source notes,
-then reconcile any usability bugs without loosening source-access
-gates. BUILD_10J source/host rights remain OPEN; estimates stay
-Part 1 100% frozen, Part 2 ~65%, Part 3 0%, Phase 2 ~55%.
+**SOURCE-ONLY FEATURE ACCEPTED:** `645492f8a7c0bbb5efbdfd9b76df41e0625faeb9`,
+[GitHub Actions 38729898580](https://github.com/KaranBarua01/CHUCK/actions/runs/38729898580) **SUCCESS**.
+Initial source commit passed 516/517 tests; the lone failure was
+a legacy assertion still expecting the BUILD_10O label. Its
+narrow test-only update produced 517/517 passing source tests,
+full isolated local D1 validation, frozen-branch protections
+and API/Collector/Analyst Worker dry-runs. The previously
+accepted validation contracts and production resources were
+not modified. There was no independent visual user acceptance
+or actual government source verification.
+
+**NEXT BUILD_10R:** test BUILD_10Q locally in a browser using
+fictional data; record UX issues. Later, if useful, build
+in-browser 10M research-activity entry with the same blocked
+trust and publication rules. BUILD_10J publisher bytes and
+host rights remain OPEN. Estimates hold: Part 1 100% frozen,
+Part 2 ~65%, Part 3 0%, Phase 2 ~55%.
 
