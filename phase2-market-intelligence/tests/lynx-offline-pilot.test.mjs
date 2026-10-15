@@ -74,7 +74,7 @@ function browserDocument(){
 test('10O repository pilot is standalone HTML, not the existing connected operations dashboard',()=>{
  assert.match(markup,/<!doctype html>/i);
  assert.match(markup,/LYNX \| Offline Market Intelligence Pilot/);
- assert.match(markup,/BUILD_10Q/);
+ assert.match(markup,/BUILD_10R/);
  assert.match(markup,/Open offline evidence or research JSON/);
  assert.match(markup,/FICTIONAL UI DEMONSTRATION/);
  assert.match(markup,/No Cloudflare account/);
@@ -82,7 +82,7 @@ test('10O repository pilot is standalone HTML, not the existing connected operat
  assert.match(markup,/connect-src 'none'/);
  assert.match(markup,/form-action 'none'/);
  assert.match(markup,/worker-src 'none'/);
- assert.doesNotMatch(markup,/<script(?! id="lynx-(?:pilot-app|source-core|guided-app)")/gi);
+ assert.doesNotMatch(markup,/<script(?! id="lynx-(?:pilot-app|source-core|guided-app|human-review-app)")/gi);
  assert.doesNotMatch(markup,/<(?:iframe|img|link|form|a)\b/gi);
  assert.doesNotMatch(markup,/\b(?:https?:\/\/|wss?:\/\/)/gi);
  assert.doesNotMatch(script,/\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|eval|Function)\s*\(/);

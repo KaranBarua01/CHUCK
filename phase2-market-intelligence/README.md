@@ -1085,3 +1085,32 @@ original 10K–10N validators; reproducibility is enforced by
 run in default GitHub CI. See the
 [BUILD_10Q guided entry runbook](docs/PART2_LYNX_GUIDED_ENTRY_10Q.md).
 
+## BUILD_10R — Guided human research activity in local LYNX
+
+The [standalone local LYNX pilot](lynx-pilot/index.html) can
+now log **human research activity** against its own 10K/10L
+evidence-gap queue, without editing source JSON or invoking a
+command line. Open **Human activity**, choose **Use current offline
+research evidence**, select a P0/P1/P2 task, and report whether
+the human deferred it, could not locate evidence, manually checked
+a document (1+ claimed citation pointers) or observed conflicting
+documents (2+ pointers). All pointers and claims remain entirely
+UNVERIFIED. You can update/remove activity and explicitly
+**Download local 10M JSON** to save a bounded, reloadable copy.
+
+The new `shared/lynxGuidedHumanReview.js` only builds
+accepted original 10M input using the unchanged 10K–10N
+validators. The ninth allowlisted module is bundled into the
+single downloadable HTML via the existing reproducibility
+check. No script fetches cited URLs, approves a source, calls
+a model, writes a database, or claims a market conclusion.
+Changes to underlying evidence invalidate the previous in-memory
+review; click **Use current offline research evidence** to rebind.
+A precomputed 10N report cannot be edited without its original
+10K/10M input.
+
+The extra original 10M review file is saved only via an explicit
+local browser download. This is not a hosted LYNX website.
+See [BUILD_10R runbook](docs/PART2_LYNX_HUMAN_REVIEW_10R.md);
+source-only tests run with `npm run research:lynx-human-review:test`
+and as part of existing GitHub CI.

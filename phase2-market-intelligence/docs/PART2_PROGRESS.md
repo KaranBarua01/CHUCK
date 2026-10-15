@@ -1379,3 +1379,51 @@ trust and publication rules. BUILD_10J publisher bytes and
 host rights remain OPEN. Estimates hold: Part 1 100% frozen,
 Part 2 ~65%, Part 3 0%, Phase 2 ~55%.
 
+## BUILD_10R — Offline LYNX human review activity entry (2026-10-15; SOURCE-ONLY CI PENDING)
+
+Added in-browser human-reported research activity to the
+standalone LYNX **Human activity** page. An operator can bind
+the current original 10K or 10M local evidence, choose from
+the exact accepted 10L task IDs, then log, replace or remove
+bounded 10M human activity against each outstanding P0/P1/P2
+research question. Reviewed tasks remain **unverified and
+not factually complete**. Document checked requires at least
+one human-asserted citation pointer; conflicting documents
+require at least two distinct pointers; deferred/not-located
+outcomes cannot claim inspected citations. Each citation
+has a manually reported HTTPS URL, title, source label,
+table/section and optional publication date, never fetched.
+Browser date-only entry is normalized to an explicit
+UTC midnight placeholder, not an observed check timestamp.
+
+New pure `shared/lynxGuidedHumanReview.js` composes accepted
+10M `prepareOfflineHumanResearchReport` with accepted
+10N `buildOfflineResearchWorkspace` and strictly rejects
+unknown/repeated task references or forged source approval.
+The allowlisted browser bundle has a ninth source module.
+Imported 10K/10M, guided 10Q case editing, task counts,
+source-note reviews, and the optional locally downloaded
+`*.operator-human-review.json` remain within browser memory
+and original size bounds. A review cannot silently transfer
+to changed evidence; a fresh explicit task binding is needed.
+No 10N-only report can be edited without original input.
+
+New `tests/lynx-guided-human-review.test.mjs` covers
+original source contract parity, fail-closed citations,
+human-activity outcomes, task lineage, hostile input,
+date bounds, replacement/removal, stale evidence checks,
+UI event flows and user-triggered local export. Existing
+10O–10Q tests continue. No real publisher downloaded,
+company harvested, AI/ChatGPT API called, paid service used,
+Cloudflare/D1 production modified or Worker deployed.
+`docs/PART2_LYNX_HUMAN_REVIEW_10R.md` is the runbook.
+
+**FEATURE SOURCE-ONLY CI PENDING.** Do not mark acceptance
+until exact new feature SHA passes full source tests,
+frozen-branch safeguards, isolated local D1 and Worker dry-runs.
+Next safe step after CI: download the LYNX file and do a
+FICTIONAL operator walkthrough end-to-end; gather usability
+feedback before further UX features. Real BUILD_10J publisher
+bytes, automated host access and rights remain unresolved.
+Engineering estimates stay Part 1 100% frozen, Part 2 ~65%,
+Part 3 0%, Phase 2 overall ~55%.

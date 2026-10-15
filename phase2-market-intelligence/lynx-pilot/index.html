@@ -123,7 +123,7 @@ footer{font-size:12px;color:#8ba4b8;margin-top:30px}
 </aside>
 <main>
   <div class="top">
-    <div class="eyebrow">Phase 2 / Visual research pilot / BUILD_10Q</div>
+    <div class="eyebrow">Phase 2 / Visual research pilot / BUILD_10R</div>
     <div class="top-right"><span id="origin" class="pill">FICTIONAL UI DEMONSTRATION</span><span id="timestamp">14 October 2026 · Snapshot</span></div>
   </div>
   <div class="hero">
@@ -287,7 +287,63 @@ footer{font-size:12px;color:#8ba4b8;margin-top:30px}
   </section>
   <section data-section="reviews" id="reviews" hidden>
     <div class="section-top"><h2>Human research activity</h2><span class="caption">Logged work is not independent proof.</span></div>
-    <div class="panel"><div id="review-summary" class="caption"></div></div>
+    <div class="panel">
+      <div class="eyebrow">BUILD_10R / Local manual research review</div>
+      <h3 class="panel-title">Record activity against an existing research task</h3>
+      <p class="caption">First create a case under Build research or import a local original 10K/10M JSON, then load its task list here. A precomputed 10N report alone cannot be edited because its original evidence input is not available. Nothing is uploaded.</p>
+      <button id="review-bind" type="button" class="action">Use current offline research evidence</button>
+      <p id="review-bind-status" class="caption" role="status" aria-live="polite">No manual review case loaded. This button replaces the prior in-memory review draft; download a copy first if needed.</p>
+      <div id="review-form" hidden>
+        <div class="form-grid">
+          <label class="field span-all" for="review-task">Choose research task (P0, P1, P2)
+            <select id="review-task"></select></label>
+          <p id="review-question" class="caption span-all"></p>
+          <label class="field" for="review-outcome">Operator-reported activity
+            <select id="review-outcome">
+              <option value="manual_deferred">Deferred for later (no citations)</option>
+              <option value="manual_evidence_not_located">Evidence not located (no citations)</option>
+              <option value="manual_document_checked">Document checked by operator (1+ citation pointers)</option>
+              <option value="manual_conflict_noted">Conflicting documents noted (2+ citation pointers)</option>
+            </select></label>
+          <label class="field" for="review-date">Human-reported check date (UTC day)
+            <input id="review-date" type="date"></label>
+          <label class="field span-all" for="review-notes">What the operator did (30–500 characters)
+            <textarea id="review-notes" maxlength="500" rows="3">A fictional operator deferred this research task. No source document was independently authenticated or inspected.</textarea></label>
+          <label class="field span-all" for="review-limitations">What remains unverified (30–500 characters)
+            <textarea id="review-limitations" maxlength="500" rows="3">The publisher, original source bytes, usage rights, factual figures, and underlying methodology remain unverified.</textarea></label>
+          <label class="field span-all" for="review-next">Next manual action (30–500 characters)
+            <textarea id="review-next" maxlength="500" rows="3">Find an attributable original release, verify its scope and disclosure rules, and inspect opposing evidence.</textarea></label>
+        </div>
+        <details class="advanced-evidence" id="review-citations">
+          <summary>Unverified citation pointers (required only for a reported document check/conflict)</summary>
+          <p class="caption">Only references you type are stored. LYNX never opens a URL. For document checked, provide at least one complete pointer; for conflict noted, at least two; deferred/not located must have none. Maximum three.</p>
+          <div class="form-grid">
+            <label class="field span-all" for="review-c1-url">Citation 1 HTTPS URL<input id="review-c1-url" maxlength="512" placeholder="Canonical HTTPS source URL (never opened)"></label>
+            <label class="field" for="review-c1-title">Citation 1 title<input id="review-c1-title" maxlength="150"></label>
+            <label class="field" for="review-c1-publisher">Citation 1 publisher<input id="review-c1-publisher" maxlength="120"></label>
+            <label class="field" for="review-c1-section">Citation 1 table/section<input id="review-c1-section" maxlength="160"></label>
+            <label class="field" for="review-c1-date">Citation 1 publication date (optional)<input id="review-c1-date" type="date"></label>
+            <label class="field span-all" for="review-c2-url">Citation 2 HTTPS URL<input id="review-c2-url" maxlength="512"></label>
+            <label class="field" for="review-c2-title">Citation 2 title<input id="review-c2-title" maxlength="150"></label>
+            <label class="field" for="review-c2-publisher">Citation 2 publisher<input id="review-c2-publisher" maxlength="120"></label>
+            <label class="field" for="review-c2-section">Citation 2 table/section<input id="review-c2-section" maxlength="160"></label>
+            <label class="field" for="review-c2-date">Citation 2 publication date (optional)<input id="review-c2-date" type="date"></label>
+            <label class="field span-all" for="review-c3-url">Citation 3 HTTPS URL<input id="review-c3-url" maxlength="512"></label>
+            <label class="field" for="review-c3-title">Citation 3 title<input id="review-c3-title" maxlength="150"></label>
+            <label class="field" for="review-c3-publisher">Citation 3 publisher<input id="review-c3-publisher" maxlength="120"></label>
+            <label class="field" for="review-c3-section">Citation 3 table/section<input id="review-c3-section" maxlength="160"></label>
+            <label class="field" for="review-c3-date">Citation 3 publication date (optional)<input id="review-c3-date" type="date"></label>
+          </div>
+        </details>
+        <div class="inline-actions">
+          <button id="review-save" type="button" class="action">Save or update unverified activity</button>
+          <button id="review-remove" type="button" class="action secondary">Remove selected activity</button>
+          <button id="review-export" type="button" class="action secondary">Download local 10M JSON</button>
+        </div>
+        <p id="review-status" class="caption" role="status" aria-live="polite">No activity recorded. The original tasks remain unverified even after a review is logged.</p>
+      </div>
+    </div>
+    <div class="panel" style="margin-top:14px"><div id="review-summary" class="caption"></div></div>
     <div class="section-top"><h2>Recorded notes</h2><span class="caption">Sources and documents remain operator assertions.</span></div>
     <div id="review-list"></div>
   </section>
@@ -305,7 +361,7 @@ footer{font-size:12px;color:#8ba4b8;margin-top:30px}
       </div>
     </div>
   </section>
-  <footer>LYNX BUILD_10Q · Offline browser-only pilot. No network, persistence, authentication or publication features. The existing CHUCK dashboard and live Workers are unchanged.</footer>
+  <footer>LYNX BUILD_10R · Offline browser-only pilot. No network, persistence, authentication or publication features. The existing CHUCK dashboard and live Workers are unchanged.</footer>
 </main>
 </div>
 <!-- LYNX_CORE_AUTOGENERATED_BEGIN -->
@@ -1942,7 +1998,129 @@ function inspectGuidedEvidenceCase(draft){
 }
 return Object.freeze({GUIDED_ENTRY_VERSION,GUIDED_ENTRY_MAX_SOURCES,createGuidedEvidenceCase,addGuidedEvidenceNote,removeGuidedEvidenceNote,inspectGuidedEvidenceCase});
 })();
-root.LynxOfflineCore=Object.freeze({createOfflineHumanResearchDraft:offlineHumanResearchReview.createOfflineHumanResearchDraft,buildOfflineResearchWorkspace:offlineResearchWorkspace.buildOfflineResearchWorkspace,WORKSPACE_MODE:offlineResearchWorkspace.WORKSPACE_MODE,GUIDED_ENTRY_VERSION:lynxGuidedEvidence.GUIDED_ENTRY_VERSION,createGuidedEvidenceCase:lynxGuidedEvidence.createGuidedEvidenceCase,addGuidedEvidenceNote:lynxGuidedEvidence.addGuidedEvidenceNote,removeGuidedEvidenceNote:lynxGuidedEvidence.removeGuidedEvidenceNote,inspectGuidedEvidenceCase:lynxGuidedEvidence.inspectGuidedEvidenceCase});
+
+const lynxGuidedHumanReview=(()=>{
+// BUILD_10R: deterministic offline input adapter for human-reported research
+// activity. The ORIGINAL accepted 10M/10N contracts remain authoritative.
+// No source URL is fetched; records do not approve source identity or market claims.
+const {QUALITY_INPUT_VERSION}=offlineEvidenceQuality;
+
+const {MANUAL_REVIEW_INPUT_VERSION,createOfflineHumanResearchDraft,prepareOfflineHumanResearchReport}=offlineHumanResearchReview;
+
+const {buildOfflineResearchWorkspace}=offlineResearchWorkspace;
+
+const LYNX_REVIEW_ENTRY_VERSION='chmi-lynx-local-human-review-v1';
+const FORM=['taskId','outcome','checkedOn','notes','limitations','nextAction','citations'];
+const CITE=['url','title','section','publisherLabel','publishedOn'];
+const OUTCOMES=new Set([
+ 'manual_document_checked','manual_conflict_noted',
+ 'manual_evidence_not_located','manual_deferred',
+]);
+const REQUIRE_POINTERS=new Set(['manual_document_checked','manual_conflict_noted']);
+const DAY=/^\d{4}-\d{2}-\d{2}$/;
+function error(message){throw new TypeError('LYNX offline human review: '+message);}
+function exact(record,keys,label){
+ if(!record||typeof record!=='object'||Array.isArray(record)||
+  Object.keys(record).length!==keys.length||
+  keys.some(k=>!Object.hasOwn(record,k))||
+  Object.keys(record).some(k=>!keys.includes(k)))
+  error(label+' has unexpected fields');
+}
+function clone(input){
+ // Input must first pass 10M validation. Cloning protects the accepted
+ // frozen pipeline report against subsequent user form mutations.
+ return JSON.parse(JSON.stringify(input));
+}
+function day(value,label){
+ if(typeof value!=='string'||!DAY.test(value))error(label+' needs YYYY-MM-DD');
+ const instant=Date.parse(value+'T00:00:00Z');
+ if(!Number.isFinite(instant)||new Date(instant).toISOString().slice(0,10)!==value)
+  error('invalid '+label);
+ return value;
+}
+function citation(c){
+ exact(c,CITE,'operator citation');
+ // The original 10M validator rechecks URL, identity, text bounds,
+ // duplication and period; this adapter only normalizes blank date.
+ return {url:c.url,title:c.title,section:c.section,
+  publisherLabel:c.publisherLabel,
+  publishedOn:c.publishedOn===null||c.publishedOn===''?null:
+   day(c.publishedOn,'publication date')};
+}
+function openLynxHumanReview(input){
+ if(!input||typeof input!=='object'||Array.isArray(input))
+  error('expected original offline 10K or 10M JSON, not a report');
+ let draft;
+ if(input.version===QUALITY_INPUT_VERSION)
+  draft=createOfflineHumanResearchDraft(input);
+ else if(input.version===MANUAL_REVIEW_INPUT_VERSION)
+  draft=input;
+ else
+  error('only original 10K evidence or original 10M activity input can be reviewed');
+ prepareOfflineHumanResearchReport(draft); // rejects mismatched tasks and forged approvals
+ const normalized=clone(draft);
+ buildOfflineResearchWorkspace(normalized);
+ return normalized;
+}
+function inspectLynxHumanReview(input){
+ const report=prepareOfflineHumanResearchReport(input);
+ const workspace=buildOfflineResearchWorkspace(input);
+ if(report.summary.displayedTasks!==workspace.tasks.length||
+  report.summary.operatorActivityLogged!==workspace.summary.manualActivityLogged||
+  report.summary.stillAwaitingOperatorReview!==workspace.summary.untouchedResearchTasks)
+  error('10M and 10N task accounting disagree');
+ return {report,workspace};
+}
+function recordLynxHumanReview(input,form){
+ const {report}=inspectLynxHumanReview(input);
+ exact(form,FORM,'form input');
+ if(!report.entries.some(t=>t.taskId===form.taskId))
+  error('review must belong to a displayed, existing research task');
+ if(!OUTCOMES.has(form.outcome))
+  error('unknown manual activity outcome');
+ if(!Array.isArray(form.citations)||form.citations.length>3)
+  error('at most three operator citation pointers');
+ if(REQUIRE_POINTERS.has(form.outcome)&&form.citations.length<
+  (form.outcome==='manual_conflict_noted'?2:1))
+  error('inspected/conflicted activity requires one/two unverified citation pointers');
+ if(!REQUIRE_POINTERS.has(form.outcome)&&form.citations.length!==0)
+  error('deferred/not located outcomes cannot claim inspected citations');
+ const record={
+  taskId:form.taskId,
+  outcome:form.outcome,
+  // Human enters calendar day only. Midnight UTC is a normalizing
+  // convention, NOT an assertion of observed check time.
+  checkedAt:day(form.checkedOn,'reported check day')+'T00:00:00Z',
+  notes:form.notes,
+  limitations:form.limitations,
+  nextAction:form.nextAction,
+  citations:form.citations.map(citation),
+ };
+ const prior=input.reviews.filter(r=>r.taskId!==form.taskId);
+ const updated={
+  version:input.version,evidence:input.evidence,
+  reviews:[...prior,record],
+ };
+ // Strict accepted 10M contract: no future/outside-90d checks,
+ // unsupported URLs, re-used task IDs or trust promotions.
+ inspectLynxHumanReview(updated);
+ return clone(updated);
+}
+function removeLynxHumanReview(input,taskId){
+ const {report}=inspectLynxHumanReview(input);
+ if(typeof taskId!=='string'||
+  !report.entries.some(e=>e.taskId===taskId&&e.manualReview!==null))
+  error('no logged human activity to remove for this task');
+ const updated={
+  version:input.version,evidence:input.evidence,
+  reviews:input.reviews.filter(r=>r.taskId!==taskId),
+ };
+ inspectLynxHumanReview(updated);
+ return clone(updated);
+}
+return Object.freeze({LYNX_REVIEW_ENTRY_VERSION,openLynxHumanReview,inspectLynxHumanReview,recordLynxHumanReview,removeLynxHumanReview});
+})();
+root.LynxOfflineCore=Object.freeze({createOfflineHumanResearchDraft:offlineHumanResearchReview.createOfflineHumanResearchDraft,buildOfflineResearchWorkspace:offlineResearchWorkspace.buildOfflineResearchWorkspace,WORKSPACE_MODE:offlineResearchWorkspace.WORKSPACE_MODE,GUIDED_ENTRY_VERSION:lynxGuidedEvidence.GUIDED_ENTRY_VERSION,createGuidedEvidenceCase:lynxGuidedEvidence.createGuidedEvidenceCase,addGuidedEvidenceNote:lynxGuidedEvidence.addGuidedEvidenceNote,removeGuidedEvidenceNote:lynxGuidedEvidence.removeGuidedEvidenceNote,inspectGuidedEvidenceCase:lynxGuidedEvidence.inspectGuidedEvidenceCase,LYNX_REVIEW_ENTRY_VERSION:lynxGuidedHumanReview.LYNX_REVIEW_ENTRY_VERSION,openLynxHumanReview:lynxGuidedHumanReview.openLynxHumanReview,inspectLynxHumanReview:lynxGuidedHumanReview.inspectLynxHumanReview,recordLynxHumanReview:lynxGuidedHumanReview.recordLynxHumanReview,removeLynxHumanReview:lynxGuidedHumanReview.removeLynxHumanReview});
 })(globalThis);
 </script>
 <!-- LYNX_CORE_AUTOGENERATED_END -->
@@ -2148,7 +2326,7 @@ function boot(doc){
   return node;
  };
  const append=(parent,...nodes)=>parent.append(...nodes);
- let data=buildDemo(),selectedId=null,active='overview',source='demo';
+ let data=buildDemo(),selectedId=null,active='overview',source='demo',originalInput=null;
  const options={priority:'all',signal:'all',activity:'all',search:''};
  function stat(label,value,description){
   const node=el('div','panel stat');
@@ -2293,7 +2471,7 @@ function boot(doc){
  byId('activity-filter').addEventListener('change',e=>{options.activity=e.target.value;tasksView();});
  byId('search').addEventListener('input',e=>{options.search=e.target.value;tasksView();});
  byId('reset').addEventListener('click',()=>{
-  data=buildDemo();source='demo';selectedId=null;active='overview';
+  data=buildDemo();source='demo';originalInput=null;selectedId=null;active='overview';
   byId('report-file').value='';
   byId('load-status').textContent='Fictional example restored. No data saved or transmitted.';
   updateSignalOptions();render();
@@ -2307,7 +2485,9 @@ function boot(doc){
     'Input size exceeds offline '+selected.kind+' limit ('+Math.floor(selected.maxBytes/1024)+' KiB)');
    const parsed=JSON.parse(await file.text());
    const incoming=workspaceFromOfflineInput(file.name,parsed);
-   data=incoming;source='import';selectedId=null;active='overview';
+   data=incoming;source='import';
+   originalInput=selected.kind==='report'?null:JSON.parse(JSON.stringify(parsed));
+   selectedId=null;active='overview';
    updateSignalOptions();render();
    byId('load-status').textContent=selected.kind==='report'?
     'Local unverified BUILD_10N snapshot opened. Nothing was uploaded, saved, authenticated or approved.':
@@ -2324,10 +2504,24 @@ function boot(doc){
  root.LynxPilotSession=Object.freeze({
   showGuidedWorkspace(workspace){
    const safe=validateReport(workspace);
-   data=safe;source='guided';selectedId=null;
+   data=safe;source='guided';originalInput=null;selectedId=null;
    updateSignalOptions();render();
   },
+  showReviewedWorkspace(workspace,validatedRaw){
+   const safe=validateReport(workspace);
+   if(!root.LynxOfflineCore||typeof root.LynxOfflineCore.inspectLynxHumanReview!=='function')
+    throw new TypeError('Offline manual review contract missing');
+   const checked=root.LynxOfflineCore.inspectLynxHumanReview(validatedRaw);
+   if(JSON.stringify(checked.workspace)!==JSON.stringify(safe))
+    throw new TypeError('Reviewed evidence and workspace do not match');
+   data=safe;source='review';originalInput=JSON.parse(JSON.stringify(validatedRaw));
+   selectedId=null;updateSignalOptions();render();
+  },
   currentWorkspace(){return data;},
+  currentSource(){return source;},
+  currentOriginalInput(){
+   return originalInput===null?null:JSON.parse(JSON.stringify(originalInput));
+  },
  });
 }
 root.LynxPilot=Object.freeze({
@@ -2538,13 +2732,217 @@ function boot(doc){
   updateEvidenceControls();
  }
  initialize();
- return Object.freeze({
+ const control=Object.freeze({
   getDraft(){return draft===null?null:JSON.parse(JSON.stringify(draft));},
   startCase:begin,addSource:add,download,clear:reset,
  });
+ root.LynxGuidedEntrySession=control;
+ return control;
 }
 root.LynxGuidedEntry=Object.freeze({boot});
 if(root.document)boot(root.document);
+})(globalThis);
+</script>
+
+<script id="lynx-human-review-app">
+(function(root){
+'use strict';
+// BUILD_10R: browser-memory human ACTIVITY only; task references and
+// source-pointers are never factual/source/copyright verification.
+// Every change reruns accepted original 10M and 10N pure validators.
+const OUTCOME_WITH_POINTERS=['manual_document_checked','manual_conflict_noted'];
+function boot(doc){
+ const get=id=>doc.getElementById(id);
+ const core=root.LynxOfflineCore;
+ const pilot=()=>root.LynxPilotSession;
+ let input=null;
+ function value(id){return String(get(id).value??'').trim();}
+ function notice(message){get('review-status').textContent=message;}
+ function bindNotice(message){get('review-bind-status').textContent=message;}
+ function message(error){return error instanceof Error?error.message:'Invalid offline human activity';}
+ function ready(){
+  if(!core||typeof core.openLynxHumanReview!=='function'||
+   typeof core.inspectLynxHumanReview!=='function'||
+   typeof core.recordLynxHumanReview!=='function'||
+   typeof core.removeLynxHumanReview!=='function'||
+   typeof pilot()?.showReviewedWorkspace!=='function')
+   throw new TypeError('Original offline 10M review core is not available');
+ }
+ function activeRaw(){
+  const session=pilot();
+  if(!session)return null;
+  const source=session.currentSource();
+  if(source==='guided')return root.LynxGuidedEntrySession?.getDraft()??null;
+  if(source==='import'||source==='review')return session.currentOriginalInput();
+  return null;
+ }
+ function guardCurrent(){
+  ready();
+  if(!input)throw new TypeError('Load a current offline evidence case before recording activity');
+  const raw=activeRaw();
+  if(raw===null)
+   throw new TypeError('Original evidence not available. Reopen the 10K/10M input or a guided case');
+  const current=core.openLynxHumanReview(raw);
+  if(JSON.stringify(current)!==JSON.stringify(input))
+   throw new TypeError('Evidence or review state changed. Download any work you need, then reload the current case');
+ }
+ function clearPointers(){
+  for(let i=1;i<=3;i++)
+   for(const field of ['url','title','publisher','section','date'])
+    get('review-c'+i+'-'+field).value='';
+ }
+ function fillPointers(citations){
+  clearPointers();
+  for(let i=0;i<Math.min(3,citations.length);i++){
+   const c=citations[i],key='review-c'+(i+1)+'-';
+   get(key+'url').value=c.url;
+   get(key+'title').value=c.title;
+   get(key+'section').value=c.section;
+   get(key+'publisher').value=c.publisherLabel;
+   get(key+'date').value=c.publishedOn??'';
+  }
+ }
+ function displayTask(){
+  if(!input)return;
+  const tasks=core.inspectLynxHumanReview(input).report.entries;
+  const t=tasks.find(x=>x.taskId===value('review-task'));
+  if(!t)return;
+  get('review-question').textContent=t.priority+' / '+t.signal+' — '+t.question+
+   ' | Needed proof: '+t.requiredManualProof;
+  const r=t.manualReview;
+  get('review-outcome').value=r?.outcome??'manual_deferred';
+  get('review-date').value=r?.checkedAt.slice(0,10)??input.evidence.brief.asOf.slice(0,10);
+  get('review-notes').value=r?.notes??
+   'A fictional operator deferred this research task. No source document was independently authenticated or inspected.';
+  get('review-limitations').value=r?.limitations??
+   'The publisher, original source bytes, usage rights, factual figures, and underlying methodology remain unverified.';
+  get('review-next').value=r?.nextAction??
+   'Find an attributable original release, verify its scope and disclosure rules, and inspect opposing evidence.';
+  fillPointers(r?.citations??[]);
+ }
+ function refreshTasks(preferred){
+  const report=core.inspectLynxHumanReview(input).report;
+  const select=get('review-task');
+  const old=preferred??value('review-task');
+  select.replaceChildren();
+  for(const t of report.entries){
+   const option=doc.createElement('option');option.value=t.taskId;
+   option.textContent=t.priority+' | '+t.signal+' | '+t.issueCode.replaceAll('_',' ')+
+    (t.manualReview===null?' — awaiting':' — activity logged');
+   select.append(option);
+  }
+  if(report.entries.some(t=>t.taskId===old))select.value=old;
+  else select.value=report.entries[0]?.taskId??'';
+  select.disabled=report.entries.length===0;
+  get('review-date').max=input.evidence.brief.asOf.slice(0,10);
+  displayTask();
+  get('review-form').hidden=false;
+  bindNotice('Bound to '+report.entries.length+' current research tasks; '+
+   report.summary.operatorActivityLogged+
+   ' human activities logged, all unverified. Reloading another case replaces this in-memory view.');
+ }
+ function bind(){
+  try{
+   ready();
+   const raw=activeRaw();
+   if(raw===null)
+    throw new TypeError('Start a local Build research case or import original 10K/10M JSON; a 10N-only report cannot be edited');
+   const candidate=core.openLynxHumanReview(raw);
+   core.inspectLynxHumanReview(candidate);
+   input=candidate;
+   refreshTasks();
+   notice('Case loaded. Record only manual activity and cite sources as unverified operator pointers.');
+  }catch(err){bindNotice('Cannot load manual review: '+message(err));}
+ }
+ function pointersFromForm(){
+  const citations=[];
+  for(let i=1;i<=3;i++){
+   const p='review-c'+i+'-';
+   const url=value(p+'url'),title=value(p+'title'),
+    publisherLabel=value(p+'publisher'),section=value(p+'section'),
+    publishedOn=value(p+'date');
+   if([url,title,publisherLabel,section,publishedOn].every(x=>x===''))continue;
+   if([url,title,publisherLabel,section].some(x=>x===''))
+    throw new TypeError('Citation '+i+' must include full URL, title, publisher and section; date optional');
+   citations.push({url,title,section,publisherLabel,publishedOn});
+  }
+  return citations;
+ }
+ function save(){
+  try{
+   guardCurrent();
+   const outcome=value('review-outcome');
+   const citations=pointersFromForm();
+   const candidate=core.recordLynxHumanReview(input,{
+    taskId:value('review-task'),outcome,
+    checkedOn:value('review-date'),
+    notes:value('review-notes'),
+    limitations:value('review-limitations'),
+    nextAction:value('review-next'),citations,
+   });
+   const result=core.inspectLynxHumanReview(candidate);
+   pilot().showReviewedWorkspace(result.workspace,candidate);
+   input=candidate;refreshTasks(value('review-task'));
+   notice('Manual activity recorded locally; no publisher URL accessed, source independently verified, task factually closed or market verdict approved.');
+  }catch(err){notice('Review not recorded: '+message(err));}
+ }
+ function remove(){
+  try{
+   guardCurrent();
+   const taskId=value('review-task');
+   const candidate=core.removeLynxHumanReview(input,taskId);
+   const result=core.inspectLynxHumanReview(candidate);
+   pilot().showReviewedWorkspace(result.workspace,candidate);
+   input=candidate;refreshTasks(taskId);
+   notice('Manual activity removed. Task is again awaiting review; no source trust changed.');
+  }catch(err){notice('Removal stopped: '+message(err));}
+ }
+ function exportLocal(){
+  try{
+   guardCurrent();
+   core.inspectLynxHumanReview(input);
+   const content=JSON.stringify(input,null,2)+'\n';
+   const payload=new Blob([content],{type:'application/json;charset=utf-8'});
+   if(payload.size>262144)
+    throw new TypeError('The original offline 10M file exceeds 256 KiB');
+   if(!root.URL||typeof root.URL.createObjectURL!=='function'||
+    typeof root.URL.revokeObjectURL!=='function')
+    throw new TypeError('This browser does not allow safe local JSON downloads');
+   const url=root.URL.createObjectURL(payload);
+   try{
+    const a=doc.createElement('a');
+    a.href=url;a.download=(input.evidence.brief.origin==='fictional_demo'?
+     'fictional':'local')+'.operator-human-review.json';
+    a.hidden=true;doc.body.append(a);
+    try{a.click();}finally{a.remove();}
+   }finally{root.URL.revokeObjectURL(url);}
+   notice('Private 10M JSON download requested by you. Nothing was uploaded, published or independently verified.');
+  }catch(err){notice('Local export stopped: '+message(err));}
+ }
+ function clearIfDemo(){
+  // Restore fictional example clears any active locally edited session,
+  // but does not delete an already explicitly downloaded file.
+  input=null;
+  get('review-form').hidden=true;
+  bindNotice('No review case loaded. Start a local case or import original 10K/10M evidence.');
+  notice('No manual review input is active.');
+ }
+ get('review-bind').addEventListener('click',bind);
+ get('review-task').addEventListener('change',displayTask);
+ get('review-save').addEventListener('click',save);
+ get('review-remove').addEventListener('click',remove);
+ get('review-export').addEventListener('click',exportLocal);
+ get('reset').addEventListener('click',clearIfDemo);
+ get('review-outcome').addEventListener('change',()=>{
+  if(!OUTCOME_WITH_POINTERS.includes(value('review-outcome')))clearPointers();
+ });
+ return Object.freeze({
+  getInput(){return input===null?null:JSON.parse(JSON.stringify(input));},
+  bind,save,remove,exportLocal,clear:clearIfDemo,
+ });
+}
+root.LynxHumanReview=Object.freeze({boot});
+if(root.document)root.LynxHumanReviewSession=boot(root.document);
 })(globalThis);
 </script>
 </body>

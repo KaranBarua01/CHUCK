@@ -601,6 +601,28 @@ authentication has occurred. Engineering estimates remain
 Part 2 ~65% and Phase 2 ~55% until source readiness and
 operator UX genuinely improve.
 
+**BUILD_10R (2026-10-15; SOURCE-ONLY IMPLEMENTATION, CI PENDING):**
+The local LYNX Human activity screen now accepts exact task-linked
+manual 10M research activity with strict cite-count and public
+HTTPS pointer constraints. Existing 10K and 10M inputs can be
+bound directly; review drafts remain tied to the original source
+notes and refuse to silently follow changed evidence. Every
+add/replace/remove recomputes accepted 10M and 10N, with
+human activity explicitly NOT source authentication, rights
+clearance, approved tasks or market facts. An explicit local
+JSON download produces bounded original 10M input; no automatic
+persistence. Existing original 10K–10N validators are unchanged;
+a ninth allowlisted pure module powers browser parity.
+New tests cover review contracts, hostile URLs, incorrect
+task IDs, citation requirements, stale case protection,
+DOM interaction, no network and explicit bounded download.
+See docs/PART2_LYNX_HUMAN_REVIEW_10R.md. No source GET,
+publisher rights approval, company identification, paid LLM,
+production Cloudflare/D1, Worker deployment, source trust
+or market verdict. **CI PENDING**; BUILD_10Q remains the
+last accepted feature until 10R CI succeeds. Estimated
+Part 2 ~65%, overall Phase 2 ~55%.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -613,20 +635,18 @@ operator UX genuinely improve.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task: BUILD_10R — Operator usability and manual review UX.**
-Have the operator download/open the accepted standalone LYNX
-`lynx-pilot/index.html`; select **Build research**, create a
-FICTIONAL case, add/remove an evidence note, review research
-gaps and explicitly download/reimport a local 10K JSON if wanted.
-Collect real UI feedback before expanding the scope. An optional
-next source-only feature can guide in-browser 10M human-review
-activity entries without raw JSON editing; it must retain
-unchecked citations, incomplete tasks and all current blockers.
-No live crawling, company harvesting, MI_API_TOKEN in browser,
-paid AI, deployed LYNX, production D1/Workers, new Cloudflare
-spending or source authentication is approved. BUILD_10J
-publisher-byte origin/robots/reuse and cross-vintage NAICS
-remain open.
+**NEXT safe task:** Verify BUILD_10R source-only CI and remedy
+newly introduced regressions only. Once the feature is accepted,
+have the operator preview the full local LYNX flow on FICTIONAL
+data: create a case, add one observation, select a P0 task,
+log a deferred manual activity, compare updated queue and
+download/re-import the original 10M JSON if useful.
+Use real operator feedback to prioritize visual/UX corrections
+before adding any more feature complexity. Do NOT deploy
+LYNX, authorize publisher crawling, company scraping,
+browser API credentials, paid AI, production D1/Workers or
+market direction. BUILD_10J source authenticity, host
+robots/rights and historical NAICS comparability remain OPEN.
 
 ## E. Milestone-based conversation protocol (user-approved)
 
