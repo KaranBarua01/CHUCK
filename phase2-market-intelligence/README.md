@@ -2,17 +2,21 @@
 
 ## Latest accepted backend milestone (2026-10-16 IST)
 
-**BUILD_10Y** source `ce74a96c1625973a180dad201df1f765e2b28b39`
-passed [555 source tests and local D1/three Worker dry-runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38793943129).
-It integrates original source cards, pending registry entries,
-Census 10J reviews, historical QCEW inputs, and 10K/L/W/X
-research gaps into a blocked source-admission record.
-No original source, publisher rights, revision or market
-direction is verified and no collection is authorized.
-See [BUILD_10Y runbook](docs/PART2_SOURCE_ADMISSION_LINEAGE_10Y.md).
-Prior backend BUILD_10X remains accepted (545 passing tests).
-Frontend and LYNX connector development remain deferred;
-the existing CHUCK Data Engine and production Workers are unchanged.
+**BUILD_10Z** source `aa20609af9eac30743a9315b3050b27d28d9671c`
+passed [563 source tests, isolated local D1 and three Worker dry-runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38795886664).
+The source-only `shared/cbp23LocalCustody.js` and
+`scripts/check-cbp23-local-custody.mjs` now recompute
+local ZIP/full CSV hashes from bounded operator-held Census
+CBP 2023 archive bytes, validate archive/CSV integrity using
+10I/10H, and compare those bytes with the prior local 10I
+digest and an optional **untrusted** 10J receipt. Local hash
+agreement does not authenticate publisher origin, official
+edition/revision or access rights. This feature did not
+download the original Census file.
+[BUILD_10Z runbook](docs/PART2_CBP23_LOCAL_CUSTODY_10Z.md).
+Previous BUILD_10Y source `ce74a96c1625973a180dad201df1f765e2b28b39`
+remains accepted (555 tests). Collector, Analyst, AI,
+production D1 and LYNX integration remain disabled/deferred.
 
 ## Session continuity and build handoff (active collection branch)
 
