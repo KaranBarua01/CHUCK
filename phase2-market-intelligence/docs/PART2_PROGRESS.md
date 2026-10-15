@@ -1,16 +1,21 @@
 # Chuck Phase 2 — Development Completion Tracker
 
-**Latest backend milestone (2026-10-16 IST): BUILD_10Y.**
-Accepted source `ce74a96c1625973a180dad201df1f765e2b28b39`;
-[CI 38793943129](https://github.com/KaranBarua01/CHUCK/actions/runs/38793943129)
-PASS **555/555 tests**, local D1 safeguards and all three Worker
-dry-runs. Registry candidate identity, Census 10J source/release
-worksheets and original 10K/L/W/X research inputs now produce an
-offline, **BLOCKED** source-admission ledger. No actual publisher
-evidence approved. LYNX integration and live collection deferred.
-Earlier BUILD_10X feature CI passed 545 tests. Engineering completion
-estimates unchanged: Part 1 100% scoped/frozen, Part 2 ~65%,
-Part 3 0%, overall ~55%.
+**Latest backend milestone (2026-10-16 IST): BUILD_10Z.**
+Feature source `aa20609af9eac30743a9315b3050b27d28d9671c`;
+[non-deploy CI 38795886664](https://github.com/KaranBarua01/CHUCK/actions/runs/38795886664)
+PASS **563/563 tests**, isolated local D1 checks and all three
+Worker dry-run compilations. The original operator-local
+Census 2023 CBP state ZIP can now be fingerprinted and fully
+integrity-checked locally, including reusing 10I ZIP/CRC/CSV
+record-layout checks and 10H suppression handling. Computed
+actual bytes are compared to the prior local 10I fingerprint and
+any untrusted 10J receipt without claiming publisher origin or
+release edition authentication. No real publisher request was made.
+Previous backend BUILD_10Y at
+`ce74a96c1625973a180dad201df1f765e2b28b39`
+passed 555 tests and is unchanged. LYNX backend/website connection
+remains deferred. Estimated Part 1 100% scoped/frozen,
+Part 2 ~65%, Part 3 0%, overall ~55%.
 
 **Latest LYNX release reconciliation:** PR #16 merged at
 `6a912bc3e26f78b56a89d06d5c38cb6b8ecefa8a` and deployed the
@@ -1719,3 +1724,46 @@ No production D1, Cloudflare Worker, LYNX, CQI or model changes.
 Part 2 stays ~65%; overall ~55% (engineering estimates).
 Next safe action: specify one narrowly scoped official-source
 custody and permitted access review for explicit operator approval.
+
+## BUILD_10Z — Actual local-byte Census CBP custody gate (2026-10-16 IST; PASS)
+
+**Accepted source:** `aa20609af9eac30743a9315b3050b27d28d9671c`.
+**Evidence:** [source-only CI 38795886664](https://github.com/KaranBarua01/CHUCK/actions/runs/38795886664).
+**563/563 source tests PASSED**, frozen foundation, isolated local D1
+quota/concurrency safeguard and all three Worker dry-run compilations.
+
+New backend-only, isolated CHUCK files:
+- `shared/cbp23LocalCustody.js`: recomputes the SHA-256 of the
+  actual operator-local `cbp23st.zip`, full expanded CSV and
+  bounded 10H projection; reuses existing 10I ZIP structural,
+  CRC32, decompression/size, 73-column layout guards and 10H
+  disclosure/noise and duplicate-record validators.
+- `scripts/check-cbp23-local-custody.mjs`: read-only local-only
+  command, strict archive basename, bounded optional 10J
+  receipt filename, no symlink, traversal, URL, write or fetch.
+- `tests/cbp23-local-custody.test.mjs`: eight synthetic test
+  groups for intact ZIP/local digests, matching and conflicting
+  operator receipts, distinct ZIP copies, corrupt ZIP/CRC,
+  malformed statistical data, forged trust, unsafe CLI paths
+  and absence of network/D1/AI routes.
+- `docs/PART2_CBP23_LOCAL_CUSTODY_10Z.md`: acceptance scope
+  and exact original-Census-source stop rules.
+
+**Important distinctions:** Matching the historical 10I locally
+observed SHA-256 means only the two local copies are identical.
+A matching manually typed "official" checksum does not
+authenticate the publisher's original bytes. The existing operator
+2023 ZIP was NOT independently reacquired or reauthenticated in
+this build; CI used fictitious local ZIPs. The original Census
+edition/revision, exact www2 host robots/rights/bulk access,
+and the real QCEW source origins remain unresolved. No collector,
+real publisher request, production D1, new cloud resource, AI,
+LYNX integration or market-growth conclusion. Engineering Part 2
+~65%, Part 3 0%, total Phase 2 ~55%.
+
+**Next safe code milestone: BUILD_11A**, a strictly synthetic
+transport-boundary test harness with injected HTTPS responses
+to enforce exact host, path, no redirects, bounded bytes/time,
+and immutable receipts before any later, separately authorized
+real-source acquisition. Do not activate real network access,
+billing or source records.
