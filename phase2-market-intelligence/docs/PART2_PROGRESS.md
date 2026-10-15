@@ -1,18 +1,16 @@
 # Chuck Phase 2 — Development Completion Tracker
 
-**Latest backend checkpoint (2026-10-15):** BUILD_10X
-accepted at `e91dbf91275a5bc66abf049153e857626958658b`;
-[full no-deployment CI 38787681118](https://github.com/KaranBarua01/CHUCK/actions/runs/38787681118)
-PASS: **545/545 tests**, isolated local D1 and all three Worker
-dry-runs. Recomputed 10K/10L/10W inputs now drive offline historical
-disagreement diagnostics and human evidence gaps. No published
-facts, live data, production writes, AI, LYNX changes or market
-verdict. Engineering percentages unchanged: Part 1 100% bounded,
-Part 2 ~65%, Part 3 0%, overall ~55%.
-Prior BUILD_10W source acceptance is
-`ddcdbb8bcdaf8f71522365802bce82007270bcaa`,
-[CI 38785312400](https://github.com/KaranBarua01/CHUCK/actions/runs/38785312400)
-PASS: 535 tests. The LYNX frontend/connector remains parked.
+**Latest backend milestone (2026-10-16 IST): BUILD_10Y.**
+Accepted source `ce74a96c1625973a180dad201df1f765e2b28b39`;
+[CI 38793943129](https://github.com/KaranBarua01/CHUCK/actions/runs/38793943129)
+PASS **555/555 tests**, local D1 safeguards and all three Worker
+dry-runs. Registry candidate identity, Census 10J source/release
+worksheets and original 10K/L/W/X research inputs now produce an
+offline, **BLOCKED** source-admission ledger. No actual publisher
+evidence approved. LYNX integration and live collection deferred.
+Earlier BUILD_10X feature CI passed 545 tests. Engineering completion
+estimates unchanged: Part 1 100% scoped/frozen, Part 2 ~65%,
+Part 3 0%, overall ~55%.
 
 **Latest LYNX release reconciliation:** PR #16 merged at
 `6a912bc3e26f78b56a89d06d5c38cb6b8ecefa8a` and deployed the
@@ -1692,3 +1690,32 @@ provenance and research statuses, tested against synthetic
 forged/mislinked/suppressed inputs. Do not authorize real publisher
 GETs, deployed collection, company harvesting, AI, billing or LYNX
 integration from this source-only code.
+
+## BUILD_10Y — Blocked source admission and lineage (2026-10-16 IST)
+
+**Source:** `ce74a96c1625973a180dad201df1f765e2b28b39`.
+**Tests-only acceptance:** [CI 38793943129](https://github.com/KaranBarua01/CHUCK/actions/runs/38793943129)
+PASS 555/555, isolated local D1 and three Worker dry-runs.
+The first feature commit failed a syntax check; the single missing
+parenthesis was fixed before this passing acceptance run.
+
+Original 10K evidence cards now require exactly matched,
+unapproved sourceRegistry/sourceApproval identities, HTTPS hosts
+and URLs. Census 10J provenance, release-receipt and archive-host
+review checks are recomputed separately, while 10X derives
+historical QCEW and 10L human-research lineage. Reposted root labels,
+matching operator-reported file digests and human checkmarks do NOT
+authenticate publishers, license reuse, grant binary ZIP access,
+establish independent sources or approve historical market claims.
+Synthetic regressions reject fake approvals, spoofed host/URL,
+extra fields, missing/suppressed value misuse and cross-vintage joins.
+The local command is bounded, read-only and has no network path.
+[Technical runbook](PART2_SOURCE_ADMISSION_LINEAGE_10Y.md).
+
+**Still blocked:** exact original publisher bytes, Census archive
+revision custody, separate www2 access/robots/rights, independent
+QCEW source authentication, collection, Part 3 market analysis.
+No production D1, Cloudflare Worker, LYNX, CQI or model changes.
+Part 2 stays ~65%; overall ~55% (engineering estimates).
+Next safe action: specify one narrowly scoped official-source
+custody and permitted access review for explicit operator approval.
