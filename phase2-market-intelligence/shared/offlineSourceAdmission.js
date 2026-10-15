@@ -174,7 +174,7 @@ export function assessOfflineSourceAdmission(input){
    ['operator_reported_numeric_disagreement_is_not_verified_contradiction']:[]),
   ...(historical.summary.historicalFlagsIdentified?
    ['historical_value_suppression_absence_or_scope_needs_manual_review']:[]),
- ]]);
+ ])]);
  const statusFlags=Object.fromEntries(FALSE_KEYS.map(k=>[k,false]));
  return Object.freeze({
   mode:SOURCE_ADMISSION_MODE,status:SOURCE_ADMISSION_STATUS,
