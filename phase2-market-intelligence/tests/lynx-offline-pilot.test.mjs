@@ -332,7 +332,7 @@ test('10P browser runs local 10K and 10M files without a CLI export or network',
  assert.equal(v.map.get('review-list').children.length,4);
  await v.map.get('reset').dispatch('click');
  assert.equal(v.map.get('task-list').children.length,5);
- assert.match(v.map.get('origin').textContent,/FICTIONAL UI DEMONSTRATION/);
+ assert.match(v.map.get('origin').textContent,/FICTIONAL UI DEMO/);
 });
 
 test('10P hostile original evidence and review records cannot gain permissions by being opened in a browser',()=>{
