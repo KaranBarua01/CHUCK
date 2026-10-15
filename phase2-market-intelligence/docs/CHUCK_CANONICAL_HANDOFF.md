@@ -6,26 +6,18 @@
 **Snapshot reviewed:** 2026-10-15. This is the durable reference for
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
-**Latest accepted BACKEND SOURCE-ONLY feature:**
-`e91dbf91275a5bc66abf049153e857626958658b` — **BUILD_10X**,
-deterministic offline historical source-disagreement and evidence-gap
-analysis. It recomputes accepted 10K quality, 10L human research queue
-and 10W QCEW year-pair arithmetic from original unverified inputs.
-It does **not** validate publisher identities, authorize facts,
-prove a market contradiction or touch LYNX/production.
-**Latest passing backend CI:**
-[38787681118](https://github.com/KaranBarua01/CHUCK/actions/runs/38787681118):
-**545/545 tests PASS**, frozen foundation, isolated local D1 checks
-and three API/Collector/Analyst Worker dry-run compilations PASS.
-An earlier BUILD_10X run [38787533845](https://github.com/KaranBarua01/CHUCK/actions/runs/38787533845)
-failed one *synthetic test expectation* (544/545); the cited
-Connecticut QCEW observation was actually reported, not suppressed.
-The corrected test uses the truly suppressed fictional 333242 row;
-no source activation or production fix was involved.
-**Previously accepted backend BUILD_10W** at
-`ddcdbb8bcdaf8f71522365802bce82007270bcaa`, CI
-[38785312400](https://github.com/KaranBarua01/CHUCK/actions/runs/38785312400)
-PASS (535 tests), remains intact.
+**Latest accepted BACKEND SOURCE-ONLY feature:** BUILD_10Y,
+source SHA `ce74a96c1625973a180dad201df1f765e2b28b39`.
+[Full CI 38793943129](https://github.com/KaranBarua01/CHUCK/actions/runs/38793943129)
+PASSED **555/555 tests**, isolated local D1 and all three Worker dry-runs.
+BUILD_10Y integrates pending registry/source review drafts, Census 10J
+original-release checks, and original 10K/10L/10W/10X offline research
+into a blocked, nonexecuting source-lineage report. No publisher
+identities or facts were independently verified; no evidence admitted.
+Previous BUILD_10X source `e91dbf91275a5bc66abf049153e857626958658b`
+remains accepted (545 tests); BUILD_10W and LYNX 10R cores are unchanged.
+[BUILD_10Y runbook](PART2_SOURCE_ADMISSION_LINEAGE_10Y.md).
+
 **Previously accepted BUILD_10R LYNX-compatible source core** remains
 `22c470ead272eff15cc72833fb60524f20fd299a`; do not silently
 change the nine vendored LYNX modules because BUILD_10W is a separate
@@ -814,6 +806,21 @@ Engineering progress is still Part 1 100% bounded/frozen,
 Part 2 ~65%, Part 3 0%, whole Phase 2 ~55% (subjective estimates,
 not publisher-readiness percentage).
 
+## C.3 BUILD_10Y accepted backend-only checkpoint (2026-10-16 IST)
+
+Accepted code `ce74a96c1625973a180dad201df1f765e2b28b39`;
+[CI 38793943129](https://github.com/KaranBarua01/CHUCK/actions/runs/38793943129)
+PASS 555/555 tests, local D1 safeguards, three Worker dry-runs.
+SourceRegistry pending draft exact-ID/host/URL checks, Census 10J
+provenance/release/access packets and 10K/10L/10W/10X offline
+diagnostics now form one nonexecuting admission and lineage output.
+All sources, hashes, original families, QCEW files and manual tasks
+are still unverified. A matching manually reported Census checksum
+does not approve rights, revisions, host access or authentic bytes.
+No Census/QCEW cross-survey join, current market verdict, publication,
+production write, AI, crawling, new Cloudflare cost or LYNX changes.
+Part 2 ~65%, Part 3 0%, overall Phase 2 ~55% remain estimates.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -826,23 +833,15 @@ not publisher-readiness percentage).
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task: BUILD_10Y — backend-only, no-network source-admission
-integration tests using existing source registry, 10J provenance
-checks and 10K/L/W/X diagnostics.**
-Instead of another standalone CBP checksum worksheet, build a
-fail-closed *nonexecuting* admission/lineage contract that proves
-operator-local historical numbers and copied claims cannot be promoted
-to independently authenticated evidence without authenticated
-publisher origin, exact release identity, rights and revision
-decisions. Keep all candidate sources unapproved and the collector
-disabled; validate negative cases with synthetic fixtures.
-Only after that review should we discuss a separately authorized,
-one-time exact-host source verification.
-
-Publisher-host fetches, production D1 changes, billing, AI/analyst
-activation and Cloudflare deployments still require explicit
-scope-specific operator permission. The MI LYNX page already
-exists but all new frontend and CHUCK connector work stays deferred.
+**NEXT safe task: original-source custody planning for operator review.**
+BUILD_10Y's tests-only admission gate is accepted. Before any future
+real-source access, document one exact official endpoint, publisher-host
+terms/robots/rights review, original byte and revision custody,
+bounded attempt/timeout/byte/cost limits, and explicit operator
+authorization requirements. An operator-claimed checksum match is
+NOT independent publisher authentication. Do not fetch publishers,
+activate collection or AI, change D1/Workers or connect LYNX without
+separate authorization. Backend development remains isolated.
 
 
 ## E. Milestone-based conversation protocol (user-approved)
