@@ -331,7 +331,7 @@ test('10R browser detects stale case after source switch and refuses to attach o
  fillReviewFields(el);
  await el('review-save').dispatch('click');
  assert.match(el('review-status').textContent,/Evidence or review state changed/);
- assert.deepEqual(ctrl.getInput(),before);
+ assert.deepEqual(plain(ctrl.getInput()),before);
  assert.equal(rt.LynxPilotSession.currentWorkspace().summary.manualActivityLogged,0);
  await el('review-bind').dispatch('click');
  assert.equal(ctrl.getInput().evidence.brief.research.market,'Different fictional industrial sector');
