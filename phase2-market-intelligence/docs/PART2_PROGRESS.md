@@ -1379,7 +1379,7 @@ trust and publication rules. BUILD_10J publisher bytes and
 host rights remain OPEN. Estimates hold: Part 1 100% frozen,
 Part 2 ~65%, Part 3 0%, Phase 2 ~55%.
 
-## BUILD_10R — Offline LYNX human review activity entry (2026-10-15; SOURCE-ONLY CI PENDING)
+## BUILD_10R — Offline LYNX human review activity entry (2026-10-15; SOURCE-ONLY CI ACCEPTED)
 
 Added in-browser human-reported research activity to the
 standalone LYNX **Human activity** page. An operator can bind
@@ -1418,12 +1418,24 @@ company harvested, AI/ChatGPT API called, paid service used,
 Cloudflare/D1 production modified or Worker deployed.
 `docs/PART2_LYNX_HUMAN_REVIEW_10R.md` is the runbook.
 
-**FEATURE SOURCE-ONLY CI PENDING.** Do not mark acceptance
-until exact new feature SHA passes full source tests,
-frozen-branch safeguards, isolated local D1 and Worker dry-runs.
-Next safe step after CI: download the LYNX file and do a
-FICTIONAL operator walkthrough end-to-end; gather usability
-feedback before further UX features. Real BUILD_10J publisher
-bytes, automated host access and rights remain unresolved.
-Engineering estimates stay Part 1 100% frozen, Part 2 ~65%,
-Part 3 0%, Phase 2 overall ~55%.
+**SOURCE-ONLY FEATURE ACCEPTED:** `22c470ead272eff15cc72833fb60524f20fd299a`,
+[GitHub Actions 38737210534](https://github.com/KaranBarua01/CHUCK/actions/runs/38737210534) **SUCCESS**.
+The first new code commit passed 527/528 source tests; its
+only failure was an incorrect browser-realm object identity
+assertion in a new test. The following commit changed that
+test to compare JSON value, with **no changes to runtime
+code, original 10K–10N trust rules or live resources**.
+The corrected feature passed 528/528 source tests, frozen
+branches, isolated local D1 proofs and all three Worker
+dry-runs. A human has not yet reported a real visual UI
+walkthrough; source authenticity remains open.
+
+**NEXT BUILD_10S — FICTIONAL operator workflow usability:**
+download/open the local LYNX page, start a case, add a source,
+log deferred/not-located manual review, inspect the updated
+task queue, optionally download/reimport the original 10M
+JSON, then prioritize any navigation/field wording fixes.
+No permission to contact publishers or deploy production is
+implied. BUILD_10J official source-byte authenticity, rights
+and code-vintage comparability remain OPEN. Estimates hold:
+Part 1 100% frozen, Part 2 ~65%, Part 3 0%, overall ~55%.

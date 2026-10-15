@@ -60,3 +60,14 @@ BUILD_10R is engineering-accepted only after the exact dev-branch feature commit
 The next safe action is a short local **fictional end-to-end operator walkthrough**: create a case → add observation → inspect P0 research gap → record a deferred activity → observe unchanged truth gates → explicitly download and re-import the 10M JSON. Record any genuine navigation or wording issues before additional features. Do not deploy a live LYNX gateway or activate real collection without separately scoped approvals.
 
 Engineering estimates remain Phase 2 Part 1 100% frozen, Part 2 ~65%, Part 3 0%, Phase 2 overall ~55% until operator usefulness and real-source readiness justify a numerical revision.
+
+## Source-only feature acceptance — 2026-10-15
+
+- **Accepted BUILD_10R feature SHA:** `22c470ead272eff15cc72833fb60524f20fd299a`.
+- **Successful full GitHub Actions:** [38737210534](https://github.com/KaranBarua01/CHUCK/actions/runs/38737210534) — **SUCCESS**: 528/528 source tests, frozen-branch safeguards, isolated local D1 validations and all three Worker dry-runs.
+- Initial source-only commit `ed2dde3bbde30018748f7b0f43834022ba076607` passed 527/528 tests. The sole failure was a browser VM vs Node JavaScript prototype comparison in a new stale-evidence test; the next commit normalized the test's JSON comparison. No application code, publisher access or source-validation rules were changed.
+- The integrated browser UI can add/remove strictly task-linked 10M human activity, distinguish deferral from inspected-document reports, require claimed citation pointers when necessary, reject an attempt to attach prior reviews to changed original evidence, and download bounded original 10M JSON only upon a user gesture. All source/market/production approval flags remain blocked.
+- No operator has yet validated the actual rendering or flow in Chrome/Edge; CI tests a deterministic synthetic browser DOM, not a live usability session. The BUILD_10J official publisher release-byte origin, automated host rights, and historical NAICS comparability remain unverified.
+- **Next safe checkpoint: BUILD_10S** — user-guided local LYNX fictional-data walkthrough and focused usability corrections based on observed feedback; no real source collection, paid API/LLM, live website or production mutations.
+
+Estimated engineering progress remains Phase 2 Part 1 100% frozen, Part 2 ~65%, Part 3 0%, whole Phase 2 ~55%.
