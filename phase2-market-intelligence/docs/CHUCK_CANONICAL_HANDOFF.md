@@ -3,21 +3,26 @@
 **Applies to:** Phase 2 market-intelligence collection, branch
 `phase2/market-intelligence-collection` in
 [the CHUCK repository](https://github.com/KaranBarua01/CHUCK).
-**Snapshot reviewed:** 2026-10-15. This is the durable reference for
+**Snapshot reviewed:** 2026-10-16. This is the durable reference for
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
-**Latest accepted BACKEND SOURCE-ONLY feature:** BUILD_10Y,
-source SHA `ce74a96c1625973a180dad201df1f765e2b28b39`.
-[Full CI 38793943129](https://github.com/KaranBarua01/CHUCK/actions/runs/38793943129)
-PASSED **555/555 tests**, isolated local D1 and all three Worker dry-runs.
-BUILD_10Y integrates pending registry/source review drafts, Census 10J
-original-release checks, and original 10K/10L/10W/10X offline research
-into a blocked, nonexecuting source-lineage report. No publisher
-identities or facts were independently verified; no evidence admitted.
-Previous BUILD_10X source `e91dbf91275a5bc66abf049153e857626958658b`
-remains accepted (545 tests); BUILD_10W and LYNX 10R cores are unchanged.
-[BUILD_10Y runbook](PART2_SOURCE_ADMISSION_LINEAGE_10Y.md).
-
+**Latest accepted BACKEND SOURCE-ONLY feature:** **BUILD_10Z**
+at `aa20609af9eac30743a9315b3050b27d28d9671c`.
+[Full source-only CI 38795886664](https://github.com/KaranBarua01/CHUCK/actions/runs/38795886664)
+PASSED **563/563 tests**, frozen foundation, isolated local D1 checks
+and all three API/Collector/Analyst Worker dry-run compilations.
+BUILD_10Z independently computes hashes from *operator-held local*
+2023 Census CBP state ZIP bytes, reuses accepted 10I original ZIP/CRC/
+73-column CSV and 10H suppression/duplicate guards, and compares
+actual local byte size/hash with the earlier operator-local 10I
+fingerprint and optional UNTRUSTED 10J receipt. Agreement is **local
+integrity**, not Census publisher origin or edition authentication.
+**Previous accepted backend feature BUILD_10Y**:
+`ce74a96c1625973a180dad201df1f765e2b28b39`,
+[CI 38793943129](https://github.com/KaranBarua01/CHUCK/actions/runs/38793943129)
+PASS (555 tests). BUILD_10X/10W and nine vendored LYNX 10R
+modules remain unchanged.
+[BUILD_10Z runbook](PART2_CBP23_LOCAL_CUSTODY_10Z.md).
 **Previously accepted BUILD_10R LYNX-compatible source core** remains
 `22c470ead272eff15cc72833fb60524f20fd299a`; do not silently
 change the nine vendored LYNX modules because BUILD_10W is a separate
@@ -821,6 +826,39 @@ No Census/QCEW cross-survey join, current market verdict, publication,
 production write, AI, crawling, new Cloudflare cost or LYNX changes.
 Part 2 ~65%, Part 3 0%, overall Phase 2 ~55% remain estimates.
 
+## C.4 BUILD_10Z — accepted local Census ZIP custody (2026-10-16 IST)
+
+At `aa20609af9eac30743a9315b3050b27d28d9671c`, CHUCK
+backend-only BUILD_10Z passed
+[CI 38795886664](https://github.com/KaranBarua01/CHUCK/actions/runs/38795886664):
+**563/563 source tests**, frozen foundation, isolated local D1 quotas/
+transactions and all three Worker dry-run bundles.
+
+New `shared/cbp23LocalCustody.js`, read-only bounded
+`scripts/check-cbp23-local-custody.mjs`, eight synthetic
+`tests/cbp23-local-custody.test.mjs` cases, and
+[BUILD_10Z runbook](PART2_CBP23_LOCAL_CUSTODY_10Z.md).
+The code accepts actual operator-held ZIP bytes (no preapproved
+result packet), computes independent local ZIP/full CSV/projection
+SHA-256s, reuses 10I ZIP/CRC/decompressed-layout protections and
+10H statistical suppression and duplicate constraints, then compares
+them to the previously recorded operator-local 10I checksum and
+optional **operator-reported** 10J.3 receipt's size/hash. Mismatches
+are explicit; matches do NOT authenticate Census TLS, original
+publisher release, revision, rights, or third-party independence.
+Synthetic tests include tampered CRC/archive, duplicate selected
+rows, different intact local copies, mismatched claimed receipt,
+spoofed approval and CLI traversal/symlink/network refusal.
+
+This release performed **NO real Census source download**,
+did not operate on a freshly supplied real publisher file,
+did not authenticate the previously operator-supplied 2023 local ZIP,
+did not promote sources, join 2017/2022 NAICS or establish current
+market growth. No LYNX frontend/connector, production D1, Worker
+deployment, live collector, added Cloudflare resources or paid model
+was changed. Part 2 remains ~65%, Part 3 0%, overall Phase 2 ~55%;
+these are engineering estimates, not a statement of source readiness.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -833,15 +871,19 @@ Part 2 ~65%, Part 3 0%, overall Phase 2 ~55% remain estimates.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task: original-source custody planning for operator review.**
-BUILD_10Y's tests-only admission gate is accepted. Before any future
-real-source access, document one exact official endpoint, publisher-host
-terms/robots/rights review, original byte and revision custody,
-bounded attempt/timeout/byte/cost limits, and explicit operator
-authorization requirements. An operator-claimed checksum match is
-NOT independent publisher authentication. Do not fetch publishers,
-activate collection or AI, change D1/Workers or connect LYNX without
-separate authorization. Backend development remains isolated.
+**NEXT safe task: BUILD_11A — synthetic, nonexecuting
+trusted-capture transport boundary.** Prepare a transport adapter
+that accepts only injected test responses, enforces exact official
+host and path, TLS-only, zero redirects, no credentials, bounded
+size/timeout/attempt limits and records byte hashes before anything
+can be admitted. Reuse BUILD_10Z local integrity and existing 10J
+source-rights gates. Add negative tests that refuse forged transport,
+network permissions, publisher-domain substitution and source approval.
+Do not wire a real fetch, Worker route or production database.
+The separate exact-host www2 Census robots, licensing and release-
+revision review remains unresolved, and actual publisher access
+needs separately explicit operator authorization. Keep LYNX and
+CQI untouched until the backend is ready.
 
 
 ## E. Milestone-based conversation protocol (user-approved)
