@@ -547,6 +547,24 @@ operator, any actual website deployment, or verified publisher facts.
 No production, paid, crawling or inference permission changed.
 Engineering estimates unchanged at Part 2 ~65%, overall ~55%.
 
+**BUILD_10P (2026-10-15; SOURCE-ONLY CODE, CI PENDING):**
+LYNX single-file browser UI can now import original accepted 10K/10M
+JSON directly and recompute the same 10K→10L→10M→10N offline
+research pipeline in memory. Prior 10N report imports remain.
+The original source modules have not been modified: an allowlisted
+zero-dependency generator packages their exact code into the same
+single downloadable HTML, checked for byte-level reproducibility
+in CI. New parity tests compare generated browser reports to Node
+on fictional six-source/four-human-review fixtures; invalid source
+scope, withheld data, forged approvals and oversized inputs remain
+blocked. This is not a browser-based crawler or AI inference engine.
+No source GET, API token, paid model, company harvest, production
+Cloudflare/D1, Worker deploy or replayed 10I Census import.
+Details: docs/PART2_LYNX_BROWSER_INPUT_10P.md.
+CI PENDING; last accepted source-only feature remains BUILD_10O
+until exact 10P feature SHA has successful full GitHub Actions.
+Engineering estimates unchanged (Part 2 ~65%, Phase 2 ~55%).
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -559,16 +577,15 @@ Engineering estimates unchanged at Part 2 ~65%, overall ~55%.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task: BUILD_10P — Browser-native offline source input.**
-Have the operator try the accepted `lynx-pilot/index.html` in a
-local browser with fictional data. The next source-only engineering
-increment can let LYNX recompute accepted 10K/10L/10M and produce
-the 10N view directly from an explicitly chosen local 10K/10M JSON,
-removing the remaining CLI-export dependency while keeping the
-original fail-closed validation rules. Do not deploy LYNX, touch
-production D1/Workers, reveal MI_API_TOKEN, fetch publishers, spend,
-enable AI or claim a market thesis. BUILD_10J source identity, robots,
-rights and historical-year comparability remain OPEN.
+**NEXT safe task:** Verify full BUILD_10P source-only GitHub CI,
+remediate only newly introduced browser packaging or input validation
+regressions, and record the accepted SHA. Then ask operator to try
+the downloaded LYNX pilot with fictional 10K/10M source files;
+decide whether a local, user-guided evidence entry form is useful.
+Do not enable web collection, real source authentication claims,
+MI_API_TOKEN in browser, automated models, live LYNX deployment,
+Cloudflare/D1 writes, new spend or company harvesting. BUILD_10J
+publisher-byte and host access rights remain unresolved.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

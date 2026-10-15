@@ -1031,3 +1031,28 @@ future server-side LYNX requirements. `npm run research:lynx-pilot`
 runs the optional Node regression tests in development; the default
 GitHub CI also runs them automatically. No operator terminal is
 needed to try the sample HTML locally.
+
+## BUILD_10P — Browser-native offline evidence import
+
+LYNX's [single-file local pilot](lynx-pilot/index.html) can now
+compute the **accepted 10K → 10L → 10M → 10N** pipeline *in your
+browser* by opening existing `*.operator-evidence-quality.json` or
+`*.operator-human-review.json` files with the file picker. A separate
+pre-exported 10N JSON report is no longer required. Previously created
+`*.operator-workspace-report.json` files remain supported.
+
+The source validators are **unchanged** and reproducibly bundled
+inside the downloaded HTML using
+`scripts/build-lynx-browser-core.mjs`. CI checks that the embedded
+source equals the checked-in originals, and synthetic tests compare
+Node versus browser-produced reports. Use
+`npm run research:lynx-core:check` to validate the bundle and
+`npm run research:lynx-core:write` in a trusted development checkout
+after an accepted source change. None of these commands is needed
+to open the fictional example or import a local file in your browser.
+
+This is read-only in-memory research planning, not a website
+deployment or permission to collect real data, run an LLM, publish
+market conclusions, contact publishers, or write to Cloudflare/D1.
+The single-file browser UI never uploads your local research notes.
+See the [BUILD_10P browser-native input runbook](docs/PART2_LYNX_BROWSER_INPUT_10P.md).

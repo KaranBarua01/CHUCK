@@ -1271,3 +1271,43 @@ check. BUILD_10J government source-byte authenticity, publisher
 robots and data reuse remain OPEN.
 Estimates unchanged: Phase 2 Part 1 100% frozen,
 Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
+
+## BUILD_10P — Browser-native offline evidence input (2026-10-15; SOURCE-ONLY CI PENDING)
+
+Extended the accepted 10O LYNX single-file browser pilot to accept
+original offline evidence and review inputs, not only precomputed 10N
+report exports. The local picker now supports 64-KiB
+`*.operator-evidence-quality.json`, 256-KiB
+`*.operator-human-review.json` and 512-KiB
+`*.operator-workspace-report.json` bounded basenames.
+An imported 10K packet generates a 10M empty manual-review draft in
+memory before recomputing 10N. An imported 10M packet keeps logged
+human activity and regenerates the research tasks. No local CLI
+or PowerShell is required to run either workflow through LYNX.
+
+Instead of rebuilding validation rules separately in browser code,
+a zero-dependency deterministic generator
+`scripts/build-lynx-browser-core.mjs` embeds the exact unchanged
+accepted pure modules: contracts, taxonomy, offlineMarketBrief,
+10K offlineEvidenceQuality, 10L offlineEvidenceGapQueue, 10M
+offlineHumanResearchReview, and 10N offlineResearchWorkspace.
+It enforces a static import/export allowlist and browser-compatible
+module dependencies; CI `--check` fails if checked-in HTML diverges.
+Cross-realm Node-vs-browser parity tests and file-picker rejection
+checks added to `tests/lynx-offline-pilot.test.mjs`.
+
+No source trust, publisher rights, market direction or source-access
+decision is promoted by the browser. Suppressed/missing numeric
+entries still remain null; duplicate publishers and NAICS vintage
+mismatches still require human validation. The five-task
+FICTIONAL UI demonstration remains available separately.
+No external network, API keys, models, production D1, Cloudflare,
+publisher download, deployment, paid service or operator real Census
+ZIP replay. No update to frozen branches.
+
+**BUILD_10P implementation is NOT accepted until exact feature HEAD
+passes the existing full GitHub Actions tests and Worker dry-runs.**
+Next safe step: verify CI, fix only new regressions, then let the
+operator try local import on fictional sample inputs. Source-gating
+BUILD_10J remains open. Engineering estimates hold: Phase 2
+Part 1 100% frozen, Part 2 ~65%, Part 3 0% and Phase 2 overall ~55%.
