@@ -1,20 +1,18 @@
 # Chuck Phase 2 — Independent Market Intelligence
 
-## Latest accepted backend-only milestone (2026-10-15)
+## Latest accepted backend milestone (2026-10-16 IST)
 
-BUILD_10X at `e91dbf91275a5bc66abf049153e857626958658b`
-passed [545 source tests, local D1 safeguards and three
-Worker dry-runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38787681118).
-It composes original 10K quality, 10L human research gaps and
-10W annual QCEW arithmetic into offline **UNVERIFIED** historical
-disagreement diagnostics. No independent publisher authentication,
-market-growth verdict, collection, AI, D1 production write, LYNX
-integration or frontend work was authorized or performed.
-[BUILD_10X runbook](docs/PART2_OFFLINE_HISTORICAL_DISAGREEMENTS_10X.md).
-The prior backend BUILD_10W was accepted at
-`ddcdbb8bcdaf8f71522365802bce82007270bcaa` (535 tests).
-The user's instruction remains: backend development first,
-LYNX MI page and API connector integration later.
+**BUILD_10Y** source `ce74a96c1625973a180dad201df1f765e2b28b39`
+passed [555 source tests and local D1/three Worker dry-runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38793943129).
+It integrates original source cards, pending registry entries,
+Census 10J reviews, historical QCEW inputs, and 10K/L/W/X
+research gaps into a blocked source-admission record.
+No original source, publisher rights, revision or market
+direction is verified and no collection is authorized.
+See [BUILD_10Y runbook](docs/PART2_SOURCE_ADMISSION_LINEAGE_10Y.md).
+Prior backend BUILD_10X remains accepted (545 passing tests).
+Frontend and LYNX connector development remain deferred;
+the existing CHUCK Data Engine and production Workers are unchanged.
 
 ## Session continuity and build handoff (active collection branch)
 
