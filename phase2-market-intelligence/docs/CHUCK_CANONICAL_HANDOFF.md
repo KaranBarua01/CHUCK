@@ -667,6 +667,26 @@ production sync and separate deployment permission are STILL NEEDED.
 Phase 2 Part 2 remains ~65%, overall ~55% because this is only the
 native presentation surface, not verified live source collection.
 
+**Latest LYNX-only acceptance (BUILD_10U, 2026-10-15; SOURCE-ONLY, NOT DEPLOYED):**
+CHUCK's already accepted 10K–10R source modules are now reused
+inside a native React **Build research** tab on separate draft
+[LYNX PR #13](https://github.com/khalidhumayun99-droid/lynx/pull/13)
+(parent PR #11 remains unmerged). The native interface creates
+offline research, allows unverified evidence and task-linked human
+reviews, exports original 10K/10M files, and now **resumes** original
+10K/10M with strict type/size checks, restores edits and protects
+against silent loss of logged reviews. All nine copied CHUCK source
+modules pass exact accepted Git blob parity checks. The final
+source-only LYNX HEAD `db6d6bab39b12d7e18800ba538d9d76996bff7a4`
+passed [CI 38748856320](https://github.com/khalidhumayun99-droid/lynx/actions/runs/38748856320):
+offline regressions, full TypeScript/Vite build and no deploy.
+This is **not** a successful live site visual review, verified
+source, approved market thesis, or API/Worker activation.
+The latest accepted *CHUCK research engine* is still BUILD_10R.
+Part 2 remains ~65%; overall Phase 2 ~55%; Part 3 0%.
+See `docs/PART2_PROGRESS.md` and LYNX's
+`src/features/karan/market-analytics/BUILD_10U_RESEARCH_ROUNDTRIP.md`.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -679,18 +699,17 @@ native presentation surface, not verified live source collection.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task: BUILD_10S LYNX usability/production-safety review.**
-Have the LYNX owner review the successful source-only Market
-Analytics PR #11, confirm the native page layout in a safe
-non-production preview, and compare live Cloudflare Worker source
-with GitHub BEFORE considering any production merge/deployment.
-Separately, the existing 10Q/10R standalone local HTML remains
-the place for unverified manual evidence entry and 10M activity;
-native LYNX currently displays fictional/previously exported
-10N reports only. Future LYNX 10K/10M functionality should
-reuse accepted CHUCK offline validation, not reimplement trust
-rules. Ask the operator before any production LYNX deployment,
-live source GET, paid model/API, D1 change, Worker activation
+**NEXT safe task: BUILD_10U LYNX nonproduction visual and parity review.**
+Have the LYNX owner inspect open Market Analytics parent PR #11 and
+the source-only authoring / resume follow-on PR #13. Run the
+documented fictional desktop/mobile walkthrough and check SIR
+navigation, SDR Chat and Domain Engine regression. Native 10K/10M
+entry/review **source code now exists**; its user-visible/browser
+acceptance is not yet demonstrated on a safe preview or production.
+Compare the currently live Cloudflare LYNX Worker source/configuration
+with reviewed GitHub HEAD BEFORE any proposed full-Worker release.
+Ask the operator separately before production LYNX deployment,
+real publisher GET, paid model/API, D1 change, Worker activation
 or billed resource. BUILD_10J publisher original-byte custody,
 host robots/rights and cross-vintage NAICS remain OPEN.
 
