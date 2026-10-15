@@ -631,6 +631,42 @@ relaxed.** This is offline engineering, not an actual human
 visual usability acceptance or verified source evidence.
 Estimated Part 2 ~65%, overall Phase 2 ~55%.
 
+**BUILD_10S — LYNX source-only native Market Analytics page (2026-10-15):**
+Responding to the operator's existing LYNX SIR screenshots and request,
+created a real native React CHUCK Market Intelligence page INSIDE the
+existing bottom-dock **Market Analytics** route `/market-analytics`
+in the separate shared LYNX repository
+`khalidhumayun99-droid/lynx`. This uses the feature-owned
+`src/features/karan/market-analytics/` area, without modifying
+the SIR/SDR shell, Domain Engine, LYNX Worker or Wrangler config.
+The old route component was blank on the GitHub main source.
+The new React interface includes Overview, Evidence, Research queue,
+Human activity and Blockers, explicit disconnected/empty states,
+a clearly marked FICTIONAL illustration, and a strict read-only
+browser-memory original 10N `*.operator-workspace-report.json`
+(≤512 KiB) import. It preserves unverified source/market/rights
+flags, task-count consistency and inert text rendering. The full
+10K/10M local authoring engine remains in the separate accepted
+10Q/10R HTML pilot; it has NOT been copied into LYNX or enabled
+through a live API.
+
+**Native LYNX feature SHA:** `4daffc9d0822d6b7081820636a718aed05e05e75`.
+**Current docs-refined PR SHA:** `f5eb76260a28a682667f3fddfe7cc5226e31e78c`.
+**LYNX PR:** [#11](https://github.com/khalidhumayun99-droid/lynx/pull/11),
+OPEN and READY FOR REVIEW; `khalidhumayun99-droid` requested
+as owner reviewer; NOT MERGED.
+**Source-only PR validation:** [38741055765](https://github.com/khalidhumayun99-droid/lynx/actions/runs/38741055765)
+and [38741473441](https://github.com/khalidhumayun99-droid/lynx/actions/runs/38741473441)
+both SUCCESS: scope guard, offline contract negative tests, full
+LYNX TypeScript/Vite build. **NO LIVE LYNX DEPLOYMENT OR D1
+MODIFICATION**. The LYNX repo documents that live production Worker
+source may be newer than GitHub `src/worker.ts`; deploying from
+GitHub without prior production-source reconciliation could overwrite
+existing verification/R2 functionality. A visual operator approval,
+production sync and separate deployment permission are STILL NEEDED.
+Phase 2 Part 2 remains ~65%, overall ~55% because this is only the
+native presentation surface, not verified live source collection.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -643,19 +679,20 @@ Estimated Part 2 ~65%, overall Phase 2 ~55%.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task: BUILD_10S — LYNX fictional end-to-end usability checkpoint.**
-Have the operator download and open the accepted local
-`lynx-pilot/index.html` and walk through **Build research →
-Human activity → Research queue → Download original 10M JSON**.
-Ask which fields/navigation are confusing; verify browser use
-before designing any larger implementation or raising the Part 2
-engineering estimate. If usability feedback identifies a bounded
-fix, implement it source-only on this same development branch.
-Do not claim real-data readiness or deploy LYNX, contact
-publishers, harvest companies, expose browser API secrets,
-run paid AI, change production D1/Workers or pay for resources.
-BUILD_10J release-byte identity, automated-host rights and
-2017/2022 NAICS comparability remain unresolved.
+**NEXT safe task: BUILD_10S LYNX usability/production-safety review.**
+Have the LYNX owner review the successful source-only Market
+Analytics PR #11, confirm the native page layout in a safe
+non-production preview, and compare live Cloudflare Worker source
+with GitHub BEFORE considering any production merge/deployment.
+Separately, the existing 10Q/10R standalone local HTML remains
+the place for unverified manual evidence entry and 10M activity;
+native LYNX currently displays fictional/previously exported
+10N reports only. Future LYNX 10K/10M functionality should
+reuse accepted CHUCK offline validation, not reimplement trust
+rules. Ask the operator before any production LYNX deployment,
+live source GET, paid model/API, D1 change, Worker activation
+or billed resource. BUILD_10J publisher original-byte custody,
+host robots/rights and cross-vintage NAICS remain OPEN.
 
 ## E. Milestone-based conversation protocol (user-approved)
 
