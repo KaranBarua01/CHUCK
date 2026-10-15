@@ -667,7 +667,7 @@ production sync and separate deployment permission are STILL NEEDED.
 Phase 2 Part 2 remains ~65%, overall ~55% because this is only the
 native presentation surface, not verified live source collection.
 
-**Latest LYNX-only acceptance (BUILD_10U, 2026-10-15; SOURCE-ONLY, NOT DEPLOYED):**
+**Latest LYNX-only acceptance (BUILD_10V, 2026-10-15; SOURCE + LOCAL BROWSER CHECKS PASSED, NOT DEPLOYED):**
 CHUCK's already accepted 10K–10R source modules are now reused
 inside a native React **Build research** tab on separate draft
 [LYNX PR #13](https://github.com/khalidhumayun99-droid/lynx/pull/13)
@@ -687,6 +687,30 @@ Part 2 remains ~65%; overall Phase 2 ~55%; Part 3 0%.
 See `docs/PART2_PROGRESS.md` and LYNX's
 `src/features/karan/market-analytics/BUILD_10U_RESEARCH_ROUNDTRIP.md`.
 
+**BUILD_10V reconciliation (newer than BUILD_10U above):**
+[LYNX PR #13](https://github.com/khalidhumayun99-droid/lynx/pull/13)
+at `9b93461fb1a8ecec1901107e8619e6c2dfe84648`
+PASSED [CI 38753651384](https://github.com/khalidhumayun99-droid/lynx/actions/runs/38753651384):
+original CHUCK research contract tests and Git blob parity,
+TypeScript/Vite build, plus **real local Chromium** desktop/mobile
+native research, original downloaded 10M resume, bad JSON rejection,
+fictional data, and SDR default-off isolation. Seven fictional
+desktop/mobile screenshots were captured and visually inspected
+through the CI artifact. A mobile market table overflow was fixed
+inside the owned Market Analytics React panels, and human review
+textarea labels stabilized. Browser test refuses external/API calls
+and none occurred in checked flows.
+**Remaining shared SIR dock bug:** on 390px mobile, expanded navigation
+places the Market Analytics link outside the viewport. It is tracked
+in [LYNX issue #14](https://github.com/khalidhumayun99-droid/lynx/issues/14);
+this was *not* marked passing by source-only feature tests. No changes
+to shared app shell or Worker were included in PR #13.
+PR #13 is **ready for owner review** (Humayun requested), parent
+PR #11 remains open/unmerged. No live Cloudflare access, source
+collection, production deploy, authentic publisher evidence, D1
+write or model call was done. BUILD_10R remains last accepted CHUCK
+source-engine feature; Part 2 ~65%, Part 3 0%, overall ~55%.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -699,15 +723,15 @@ See `docs/PART2_PROGRESS.md` and LYNX's
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task: BUILD_10U LYNX nonproduction visual and parity review.**
-Have the LYNX owner inspect open Market Analytics parent PR #11 and
-the source-only authoring / resume follow-on PR #13. Run the
-documented fictional desktop/mobile walkthrough and check SIR
-navigation, SDR Chat and Domain Engine regression. Native 10K/10M
-entry/review **source code now exists**; its user-visible/browser
-acceptance is not yet demonstrated on a safe preview or production.
-Compare the currently live Cloudflare LYNX Worker source/configuration
-with reviewed GitHub HEAD BEFORE any proposed full-Worker release.
+**NEXT safe task: LYNX owner review, shared dock issue #14, and live Worker/source parity.**
+Have the LYNX owner review passing, source-only PRs #11/#13,
+including the documented Chromium desktop/mobile screenshots and
+the honest shared-dock tap blocker [issue #14](https://github.com/khalidhumayun99-droid/lynx/issues/14).
+The feature code has local-browser acceptance but the expanded
+shared SIR mobile dock still needs a separate owner-controlled patch.
+Confirm SIR/SDR visual and accessibility review, then compare the
+currently live Cloudflare LYNX Worker source, bindings, R2/verification
+and deployment revision with GitHub HEAD BEFORE any production release.
 Ask the operator separately before production LYNX deployment,
 real publisher GET, paid model/API, D1 change, Worker activation
 or billed resource. BUILD_10J publisher original-byte custody,

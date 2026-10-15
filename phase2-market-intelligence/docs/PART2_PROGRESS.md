@@ -1,10 +1,14 @@
 # Chuck Phase 2 — Development Completion Tracker
 
-**Latest cross-repository UI checkpoint (2026-10-15):** LYNX BUILD_10T/10U
-source-only React research entry, human review and original 10K/10M JSON
-round-trip in draft [LYNX PR #13](https://github.com/khalidhumayun99-droid/lynx/pull/13).
-[Latest source-only validation 38748856320](https://github.com/khalidhumayun99-droid/lynx/actions/runs/38748856320)
-PASSED on SHA `db6d6bab39b12d7e18800ba538d9d76996bff7a4`.
+**Latest cross-repository UI checkpoint (2026-10-15):** LYNX BUILD_10V
+source-only native 10K/10M authoring/recovery and desktop/mobile Chromium
+smoke tested on [LYNX PR #13](https://github.com/khalidhumayun99-droid/lynx/pull/13)
+(NOW ready for Humayun owner review, parent PR #11 not merged).
+[Local-only browser & full source CI 38753651384](https://github.com/khalidhumayun99-droid/lynx/actions/runs/38753651384)
+PASSED on SHA `9b93461fb1a8ecec1901107e8619e6c2dfe84648`.
+A shared mobile dock tappability problem is tracked separately in
+[LYNX issue #14](https://github.com/khalidhumayun99-droid/lynx/issues/14);
+the browser test does NOT claim owner-owned dock signoff.
 The older 10I header below is historical; see the end of this tracker
 for current UI status. No live LYNX deployment, authenticated publisher
 bytes or market verdict; Part 2 remains ~65%, Part 3 0%, overall ~55%.
@@ -1532,3 +1536,58 @@ true network collection and Part 3 reasoning remain OPEN.
 Estimates unchanged: Part 1 100% scoped/frozen; Part 2 ~65%;
 Part 3 0%; overall Phase 2 ~55%. This is an interface milestone,
 not an expansion of verified live source readiness.
+
+## BUILD_10V — Real local Chromium browser validation, mobile layout fix and LYNX owner handoff (2026-10-15; PASS, NOT DEPLOYED)
+
+LYNX [PR #13](https://github.com/khalidhumayun99-droid/lynx/pull/13),
+head `9b93461fb1a8ecec1901107e8619e6c2dfe84648`,
+passed the [source-only GitHub Actions run 38753651384](https://github.com/khalidhumayun99-droid/lynx/actions/runs/38753651384)
+with offline CHUCK 10K/10M and original 10N validation, full
+TypeScript/Vite compilation, and real headless Chromium checks
+against **127.0.0.1 Vite preview** (never Cloudflare). Tested
+desktop SIR native Market Analytics, fictional overview/queue,
+local research form, source observation and human activity entry,
+task review restoration, **actual downloaded 10M file reimport**,
+safe rejection of a forged saved file while preserving prior input,
+blockers, 390px mobile overview/editor and default-off SDR interface.
+Chromium routing denied all external and `/api/*` requests, and the
+test observed no attempts in its exercised paths. CI captured
+**seven fictional screenshots** as a 5-day GitHub Actions artifact;
+desktop/mobile images were visually inspected outside production.
+This does NOT establish authentic publisher access, actual market
+measurements, complete accessibility audits, Cloudflare source
+parity, or production login.
+
+Browser evidence revealed a genuine **mobile market comparison table
+overflow**, repaired inside owned
+`src/features/karan/market-analytics/components/panels.tsx`
+by bounding min-width and allowing horizontal table scrolling.
+Explicit textarea accessible labels were added so saved human notes
+remain stably addressable after reselecting a task.
+**Known separate shared-shell blocker:** expanded LYNX eight-link
+bottom dock places Market Analytics outside the mobile viewport and
+cannot be tapped reliably at 390px. It is documented as
+[LYNX issue #14](https://github.com/khalidhumayun99-droid/lynx/issues/14).
+The feature-specific Chromium QA deliberately *does not claim the
+owner-owned bottom-dock issue is fixed*, and did not modify
+`src/components/app-layout.tsx`, CQI, shared routing, Worker or
+deployment configurations.
+
+After full source and browser CI passed, PR #13 was marked
+**READY FOR OWNER REVIEW** with `khalidhumayun99-droid`
+explicitly requested. Parent [PR #11](https://github.com/khalidhumayun99-droid/lynx/pull/11)
+also remains open for owner review. No merge or production deployment,
+no actual publisher GET, no D1 writes, no paid AI and no Cloudflare
+cost-bearing change. All nine accepted CHUCK BUILD_10R source modules
+remain byte-exact and no CHUCK engine change was made.
+
+**Next safe work:** Humayun reviews PRs #11/#13, addresses shared
+mobile navigation issue #14 in a separately owned patch, and
+reconciles the live Cloudflare Worker verification/R2/backend
+source, binding and deployment revision with GitHub before any
+approved full-Worker release. Thereafter separately request
+permission to authenticate original publisher bytes and review
+specific official-data endpoints (robot/rights and cost caps)
+before turning on source collection.
+Phase 2 estimates unchanged: Part 1 100% bounded/frozen,
+Part 2 ~65%, Part 3 0%, overall ~55%.
