@@ -143,7 +143,8 @@ test('strict NAICS vintage, unit, source method, reference year and disclosure f
   [{methodologyId:'other_survey'},'DIFFERENT_METHODOLOGY'],
   [{referenceYear:2023},'REFERENCE_YEAR_MISMATCH'],
   [{naicsCode:'336413'},'INDUSTRY_OUTSIDE_REQUEST'],
-  [{geography:'09'},'EXTRACT_VALUE_SUPPRESSED_OR_MISSING'],
+  [{geography:'09'},'DIFFERENT_UNVERIFIED_OPERATOR_TEXT'],
+  [{naicsCode:'333242'},'EXTRACT_VALUE_SUPPRESSED_OR_MISSING'],
   [{valueStatus:'suppressed',value:null},'OPERATOR_NOTE_WITHHELD_OR_MISSING'],
   [{indicatorId:'qcew_unknown'},'INDICATOR_UNMAPPED'],
  ]){
