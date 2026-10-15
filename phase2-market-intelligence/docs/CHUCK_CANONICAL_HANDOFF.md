@@ -7,14 +7,25 @@
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
 **Latest accepted BACKEND SOURCE-ONLY feature:**
-`ddcdbb8bcdaf8f71522365802bce82007270bcaa` — **BUILD_10W**,
-bounded, offline historical QCEW annual-cohort arithmetic with explicit
-suppression/absence/zero-baseline handling and NAICS-vintage refusal.
-It reuses the BUILD_10H parser; it does **NOT** verify original sources,
-permit publication, connect to LYNX or produce a market-growth verdict.
-**Latest backend source-only feature CI:** [38785312400](https://github.com/KaranBarua01/CHUCK/actions/runs/38785312400) —
-SUCCESS: **535/535 tests**, frozen-boundary check, isolated local
-D1 acceptance tests and all three API/Collector/Analyst Worker dry-runs.
+`e91dbf91275a5bc66abf049153e857626958658b` — **BUILD_10X**,
+deterministic offline historical source-disagreement and evidence-gap
+analysis. It recomputes accepted 10K quality, 10L human research queue
+and 10W QCEW year-pair arithmetic from original unverified inputs.
+It does **not** validate publisher identities, authorize facts,
+prove a market contradiction or touch LYNX/production.
+**Latest passing backend CI:**
+[38787681118](https://github.com/KaranBarua01/CHUCK/actions/runs/38787681118):
+**545/545 tests PASS**, frozen foundation, isolated local D1 checks
+and three API/Collector/Analyst Worker dry-run compilations PASS.
+An earlier BUILD_10X run [38787533845](https://github.com/KaranBarua01/CHUCK/actions/runs/38787533845)
+failed one *synthetic test expectation* (544/545); the cited
+Connecticut QCEW observation was actually reported, not suppressed.
+The corrected test uses the truly suppressed fictional 333242 row;
+no source activation or production fix was involved.
+**Previously accepted backend BUILD_10W** at
+`ddcdbb8bcdaf8f71522365802bce82007270bcaa`, CI
+[38785312400](https://github.com/KaranBarua01/CHUCK/actions/runs/38785312400)
+PASS (535 tests), remains intact.
 **Previously accepted BUILD_10R LYNX-compatible source core** remains
 `22c470ead272eff15cc72833fb60524f20fd299a`; do not silently
 change the nine vendored LYNX modules because BUILD_10W is a separate
@@ -768,6 +779,41 @@ overall **~55%**. Counts are not authenticated-source readiness.
 Publisher 10J original-byte custody, rights/robots, revisions and
 2017↔2022 NAICS comparability still block real-world use.
 
+## C.2 BUILD_10X — Backend-only historical evidence disagreement and review (PASS)
+
+On 2026-10-15, source-only BUILD_10X was accepted at
+`e91dbf91275a5bc66abf049153e857626958658b`, with
+[full tests-only CI 38787681118](https://github.com/KaranBarua01/CHUCK/actions/runs/38787681118)
+PASS: **545/545 source tests**, frozen-boundary check, isolated
+local D1 migrations/transactional safeguards, and three Worker
+dry-run compilations. See
+[BUILD_10X runbook](PART2_OFFLINE_HISTORICAL_DISAGREEMENTS_10X.md).
+
+New `shared/offlineHistoricalDisagreements.js`, standalone local
+`scripts/assess-historical-disagreements.mjs`, ten groups of negative/
+positive regression cases and package commands. This work **recomputes
+10K, 10L and 10W** using original bounded operator inputs only.
+It identifies (a) mismatched numeric text within the *same
+reported original* or among separately *reported* root documents;
+(b) one-year QCEW cohort absence, suppression, zero denominators and
+different metric directions; and (c) exact-scope operator
+10K-note/QCEW-local-text mismatches. All such findings are labeled
+**UNVERIFIED and require manual independent inspection**.
+Duplicated publisher/root labels do not become independent sources;
+QCEW/Census CBP are NEVER auto-joined; NAICS vintage, year,
+indicator, unit and method mismatch fail closed. Inherited 10L
+human-task IDs are preserved without launching searches or tasks.
+
+**No actual independent source or Census publisher-byte attestation,
+rights clearance, source request, scheduler, active collection,
+market-growth inference, Part 3 reasoning, cloud D1 write, AI call,
+production Worker deploy, LYNX front end or connector change.**
+The user instructed us to finish the backend before attaching it
+to LYNX. Maintain that boundary explicitly.
+Engineering progress is still Part 1 100% bounded/frozen,
+Part 2 ~65%, Part 3 0%, whole Phase 2 ~55% (subjective estimates,
+not publisher-readiness percentage).
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -780,21 +826,24 @@ Publisher 10J original-byte custody, rights/robots, revisions and
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task: BUILD_10X — offline historical-data disagreement
-and evidence-gap handling within CHUCK only.**
-Using the accepted BUILD_10W QCEW cohort metadata, prepare a small
-fail-closed offline diagnostic that highlights conflicting, suppressed,
-missing or methodology-mismatched signals across separately labeled
-operator evidence — WITHOUT automatically joining CBP and QCEW,
-relabeling 2023 evidence as 2026 demand, declaring a market growth thesis,
-or enabling any live source. Reuse BUILD_10K/10L evidence diagnostics
-rather than replacing their provenance/approval rules.
+**NEXT safe task: BUILD_10Y — backend-only, no-network source-admission
+integration tests using existing source registry, 10J provenance
+checks and 10K/L/W/X diagnostics.**
+Instead of another standalone CBP checksum worksheet, build a
+fail-closed *nonexecuting* admission/lineage contract that proves
+operator-local historical numbers and copied claims cannot be promoted
+to independently authenticated evidence without authenticated
+publisher origin, exact release identity, rights and revision
+decisions. Keep all candidate sources unapproved and the collector
+disabled; validate negative cases with synthetic fixtures.
+Only after that review should we discuss a separately authorized,
+one-time exact-host source verification.
 
-Actual Census publisher ZIP downloads, source-host access verification,
-official byte authentication, production D1 changes, inference or
-Cloudflare releases still require separate, exact operator permission.
-No frontend work or LYNX connector activation before the operator
-reopens that workstream.
+Publisher-host fetches, production D1 changes, billing, AI/analyst
+activation and Cloudflare deployments still require explicit
+scope-specific operator permission. The MI LYNX page already
+exists but all new frontend and CHUCK connector work stays deferred.
+
 
 ## E. Milestone-based conversation protocol (user-approved)
 

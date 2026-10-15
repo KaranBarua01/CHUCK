@@ -2,17 +2,19 @@
 
 ## Latest accepted backend-only milestone (2026-10-15)
 
-BUILD_10W at `ddcdbb8bcdaf8f71522365802bce82007270bcaa` passed
-[535 source tests + local D1 regressions + three Worker dry-runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38785312400).
-It adds a bounded offline annual QCEW cohort-comparison diagnostic.
-All outputs remain **UNVERIFIED**; no current market conclusion,
-publisher collection, production data write or AI inference is enabled.
-See [BUILD_10W runbook](docs/PART2_QCEW_HISTORICAL_COHORT_10W.md)
-and the canonical handoff. The LYNX frontend is already deployed
-via separate PR #16 but the operator has requested **backend-only
-development** until MI is ready, so do not modify LYNX now.
-The older Build 10I material below is historical and still valid
-only for its limited operator-local parsing acceptance.
+BUILD_10X at `e91dbf91275a5bc66abf049153e857626958658b`
+passed [545 source tests, local D1 safeguards and three
+Worker dry-runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38787681118).
+It composes original 10K quality, 10L human research gaps and
+10W annual QCEW arithmetic into offline **UNVERIFIED** historical
+disagreement diagnostics. No independent publisher authentication,
+market-growth verdict, collection, AI, D1 production write, LYNX
+integration or frontend work was authorized or performed.
+[BUILD_10X runbook](docs/PART2_OFFLINE_HISTORICAL_DISAGREEMENTS_10X.md).
+The prior backend BUILD_10W was accepted at
+`ddcdbb8bcdaf8f71522365802bce82007270bcaa` (535 tests).
+The user's instruction remains: backend development first,
+LYNX MI page and API connector integration later.
 
 ## Session continuity and build handoff (active collection branch)
 

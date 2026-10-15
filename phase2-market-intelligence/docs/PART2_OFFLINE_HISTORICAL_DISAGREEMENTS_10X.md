@@ -1,7 +1,8 @@
 # BUILD_10X — Backend-only historical evidence disagreement diagnostics
 
 **Scope:** CHUCK Phase 2 Part 2, branch phase2/market-intelligence-collection.
-**Status:** source-only research engineering. No LYNX changes or Cloudflare activity.
+**Status:** source-only feature ACCEPTED at `e91dbf91275a5bc66abf049153e857626958658b`.
+[Full GitHub Actions CI 38787681118](https://github.com/KaranBarua01/CHUCK/actions/runs/38787681118) PASS: **545/545 tests**, frozen foundation and local D1 safeguards, three Worker dry-runs. No LYNX changes or Cloudflare activity.
 
 ## What BUILD_10X adds
 
@@ -79,6 +80,4 @@ fictional 2024/2025 year-pair inputs for development tests.
 - Part 2 ~65%, Part 3 0% and whole Phase 2 ~55% remain conservative
   engineering estimates pending genuine-source readiness.
 
-Acceptance needs the full no-deploy CHUCK CI suite, local D1 safeguards
-and all three Worker dry-run compilations, plus updated canonical
-handoff and tracker after evidence from that run.
+Acceptance complete for this bounded, unverified backend source-only feature. The first CI run 38787533845 (544/545) caught a mistaken synthetic suppression test; it was corrected and all 545 tests passed in 38787681118. See the canonical handoff. Real publisher data authenticity, eligibility, rights and economic claims remain blocked.

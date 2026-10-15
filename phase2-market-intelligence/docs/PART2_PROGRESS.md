@@ -1,14 +1,18 @@
 # Chuck Phase 2 — Development Completion Tracker
 
-**Latest backend checkpoint (2026-10-15):** BUILD_10W is accepted at
-`ddcdbb8bcdaf8f71522365802bce82007270bcaa`;
-[non-deploying full CI 38785312400](https://github.com/KaranBarua01/CHUCK/actions/runs/38785312400)
-PASSED **535/535 source tests**, local D1 checks and all three Worker
-dry-runs. Two local QCEW annual extracts can now be compared by
-geography/6-digit industry with exact descriptive arithmetic and
-suppression/NAICS/zero-denominator safeguards. **No real market
-verification, source collection, conclusion or production write.**
-The user explicitly deferred frontend work and API attachment.
+**Latest backend checkpoint (2026-10-15):** BUILD_10X
+accepted at `e91dbf91275a5bc66abf049153e857626958658b`;
+[full no-deployment CI 38787681118](https://github.com/KaranBarua01/CHUCK/actions/runs/38787681118)
+PASS: **545/545 tests**, isolated local D1 and all three Worker
+dry-runs. Recomputed 10K/10L/10W inputs now drive offline historical
+disagreement diagnostics and human evidence gaps. No published
+facts, live data, production writes, AI, LYNX changes or market
+verdict. Engineering percentages unchanged: Part 1 100% bounded,
+Part 2 ~65%, Part 3 0%, overall ~55%.
+Prior BUILD_10W source acceptance is
+`ddcdbb8bcdaf8f71522365802bce82007270bcaa`,
+[CI 38785312400](https://github.com/KaranBarua01/CHUCK/actions/runs/38785312400)
+PASS: 535 tests. The LYNX frontend/connector remains parked.
 
 **Latest LYNX release reconciliation:** PR #16 merged at
 `6a912bc3e26f78b56a89d06d5c38cb6b8ecefa8a` and deployed the
@@ -1639,3 +1643,52 @@ scope disagreements and source gaps, using but not weakening the
 existing offline 10K/10L provenance/fail-closed rules. The user
 explicitly deferred LYNX frontend/API integration until the MI
 backend is complete.
+
+## BUILD_10X — Offline historical disagreement and evidence-gap diagnostics (2026-10-15; PASS)
+
+**Accepted source:** `e91dbf91275a5bc66abf049153e857626958658b`.
+**Passing non-deploy CI:**
+[38787681118](https://github.com/KaranBarua01/CHUCK/actions/runs/38787681118).
+**545/545 tests passed**; frozen foundation and all existing local D1
+and three Worker dry-runs passed.
+
+Changes to CHUCK backend development branch only:
+
+- `shared/offlineHistoricalDisagreements.js`: recomputes source-only
+  BUILD_10K quality / BUILD_10L human research tasks / BUILD_10W
+  bounded annual QCEW cohorts from original input data; no trusted
+  uploaded summary, approval checkbox or source authorization.
+- Reports text-value disagreement candidates per reported
+  source original, without counting duplicate reposts as independent;
+  keeps measurement period and independent origin **UNVERIFIED**.
+- Flags suppressed/missing QCEW values, absent year/industry
+  records, undefined zero-denominator percentages, and opposed
+  directional changes among distinct historical metrics.
+- Checks explicitly labeled QCEW operator notes against local
+  original-format values ONLY when declared method, unit, vintage,
+  six-digit NAICS, year and geographic label match. It never
+  joins CBP and QCEW or validates NAICS/methodology provenance.
+- `scripts/assess-historical-disagreements.mjs`: local bounded
+  read-only command; blocks remote URLs, symlinks, forgery,
+  unsupported inputs and unapproved network options.
+- `tests/offline-historical-disagreements.test.mjs`: 10
+  synthetic fixture/negative test groups, including source
+  reprint collapse, exact decimal text comparison,
+  deliberate mismatches, suppressed and zero data, CLI safety and
+  deny-by-default trust assertions. The first run (544/545)
+  revealed a **test fixture mistake**, not a source-data defect;
+  corrected and retested successfully without a deploy.
+- `docs/PART2_OFFLINE_HISTORICAL_DISAGREEMENTS_10X.md`
+  documents use, limits and release boundaries.
+
+**No external publisher bytes fetched or authenticated; no
+production D1 schema or Worker change; no AI/model call; no
+Market Intelligence LYNX UI/code modification.** Current Part 2
+engineering ~65%; Part 3 still 0%; whole Phase 2 ~55%.
+
+**Next safe milestone: BUILD_10Y** — nonexecuting backend
+source-admission and lineage gate that reuses existing 10J source
+provenance and research statuses, tested against synthetic
+forged/mislinked/suppressed inputs. Do not authorize real publisher
+GETs, deployed collection, company harvesting, AI, billing or LYNX
+integration from this source-only code.
