@@ -1,11 +1,11 @@
 {
   "format": "CHUCK_AGENT_HANDOFF_V1",
-  "snapshot_date": "2026-10-14",
-  "transfer_reason": "User explicitly approved switching to a different chat; future switches must create a new machine-readable handoff using this same process.",
+  "snapshot_date": "2026-10-15",
+  "transfer_reason": "Proactive synchronization after accepted BUILD_10P; not an instruction or approval to start a new chat. Earlier user-approved chat-transfer history remains in canonical handoff.",
   "usage": {
     "entrypoint": "Read this JSON; then verify live GitHub branch HEAD, CI and canonical handoff before coding. Treat this snapshot as time-bounded, not as automatic ChatGPT memory.",
     "next_chat_must_not": "Repeat completed Build 10I tests or real-file parsing unless new evidence makes it necessary; reset progress; claim production readiness; switch branches; auto-deploy.",
-    "new_chat_bootstrap": "CONTINUE CHUCK FROM docs/CHUCK_MACHINE_HANDOFF.json ON GitHub KaranBarua01/CHUCK branch phase2/market-intelligence-collection. Read docs/CHUCK_CANONICAL_HANDOFF.md, docs/PART2_PROGRESS.md, docs/PART2_CBP23_STATE_ZIP_PROJECTION.md and AGENTS.md. Verify live HEAD and Actions. Preserve all frozen branches and $5 target. Latest accepted Build 10I real-format ZIP parser; next Build 10J source provenance/release verification ONLY. Show confirmed state and first safe action; do not re-run completed tests or activate data collectors, production D1, paid APIs/LLMs or Workers.",
+    "new_chat_bootstrap": "CONTINUE CHUCK from live GitHub KaranBarua01/CHUCK branch phase2/market-intelligence-collection; first read phase2-market-intelligence/docs/CHUCK_MACHINE_HANDOFF.json, docs/CHUCK_CANONICAL_HANDOFF.md, docs/PART2_PROGRESS.md, AGENTS.md and latest LYNX BUILD_10P runbook. Verify live branch HEAD and GitHub Actions before coding. Latest ACCEPTED source-only feature BUILD_10P SHA bb3463dd16f7275868fa9903f2050b208b487968, CI 38724322532 SUCCESS. NEXT BUILD_10Q guided local offline evidence-entry UX after fictional browser review. Preserved BUILD_10I operator-local real-format Census proof only; official original bytes, host terms and reuse unverified. Never touch frozen branches, production D1, Workers, publisher endpoints, paid models/API, scraping or budget without explicit approval.",
     "transfer_format_rule": "Carry a compact pasteable machine bootstrap in the final chat; all full context stays in this evergreen GitHub JSON. Future switch refreshes it after checking live source, CI and operator proof."
   },
   "product": {
@@ -13,7 +13,7 @@
     "project": "Chuck",
     "phase": "Phase 2 market intelligence",
     "objective": "Dynamic, trend-first, evidence-backed market intelligence across industries/regions. Discover investment/capacity/demand/technology/supply/risk trends, triangulate independent official evidence, challenge hypotheses and present a reasoned market direction. Manufacturing/casting/CNC are initial target contexts, not a hard-coded-only industry. Company-contact database harvesting and cold outreach are explicitly out of initial scope.",
-    "product_concepts": "User earlier considered a proprietary cloud/browser UI overlay on ChatGPT and open-source discovery/search; conceptual only, NOT built/approved. Prioritize existing offline research code and canonical roadmap rather than inventing a browser implementation.",
+    "product_concepts": "LYNX standalone local offline browser interface BUILT and source-only CI accepted through BUILD_10P, processing operator-selected 10K or 10M JSON into 10N without a CLI. No cloud-hosted LYNX release, ChatGPT overlay automation, live publisher retrieval, or market-analysis LLM is authorized or built.",
     "budget": {
       "target_usd_per_month": 5,
       "platform": "Cloudflare",
@@ -68,7 +68,8 @@
       "phase2-market-intelligence/docs/PART2_OFFICIAL_INDUSTRIAL_STATISTICS.md",
       "phase2-market-intelligence/AGENTS.md",
       "phase2-market-intelligence/README.md",
-      "phase2-market-intelligence/docs/CHUCK_MACHINE_HANDOFF.json"
+      "phase2-market-intelligence/docs/CHUCK_MACHINE_HANDOFF.json",
+      "phase2-market-intelligence/docs/PART2_LYNX_BROWSER_INPUT_10P.md"
     ],
     "evidence_priority": [
       "live branch HEAD + actual code + CI",
@@ -79,13 +80,13 @@
       "older chat messages or historical intermediate logs"
     ],
     "last_checked_before_handoff": {
-      "branch_head_sha": "5f23645d920245809c432a588ccf4e73640e53e5",
+      "branch_head_sha": "bb3463dd16f7275868fa9903f2050b208b487968",
       "branch_ci": {
-        "id": 38567110369,
+        "id": 38724322532,
         "conclusion": "success",
-        "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/38567110369"
+        "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/38724322532"
       },
-      "note": "Creating handoff docs will advance branch HEAD; verify again at session start."
+      "note": "Accepted source-only feature HEAD prior to this documentation/machine snapshot commit; verify live HEAD and documentation CI afterward."
     },
     "frozen_reference_shas_from_earlier_acceptance": {
       "main_phase1": "731c58ead1fab8bb9c917a654669186450ea1e92",
@@ -182,6 +183,55 @@
       "commit": "790d338806df9cb62e207a040003941112612d45",
       "ci": 38565415204,
       "note": "Real Census-format ZIP initially failed on NAICS 113/// at line 17 FIPS 01 LFO '-'. Fixed narrow aggregate slash-coded NAICS recognition and exclusion from six-digit targets. 12 ZIP tests and full CI green. Subsequent operator local real ZIP run succeeded completely; see real_cbp_operator_evidence."
+    },
+    {
+      "id": "10J_5",
+      "state": "accepted_offline_engineering_only",
+      "commit": "deee1dbd021bd83a0c33ce0adc15df8235682b64",
+      "ci": 38586648663,
+      "note": "Census bulk-host provenance and distinct automated-access issues documented. Publisher ZIP bytes and host permission still NOT authenticated."
+    },
+    {
+      "id": "10K",
+      "state": "accepted_offline_engineering_only",
+      "commit": "ef299ce0a2c5e5c91c10f1d6cb82c901beff9b76",
+      "ci": 38589466959,
+      "note": "Deterministic operator-reported evidence quality diagnostics and potential competing source tags; fictional data; no market verdict."
+    },
+    {
+      "id": "10L",
+      "state": "accepted_offline_engineering_only",
+      "commit": "0ebb292e60186feb6f2e9c5133428ae08ad30847",
+      "ci": 38593194755,
+      "note": "Prioritized manual evidence gap queue with provenance/reposting and scope blockers; no searches executed."
+    },
+    {
+      "id": "10M",
+      "state": "accepted_offline_engineering_only",
+      "commit": "5c935c695bf555d50b62048d47fdecc21f549888",
+      "ci": 38595874267,
+      "note": "Human-research activity protocol; operator citations remain unverified; no automatic completion or source approval."
+    },
+    {
+      "id": "10N",
+      "state": "accepted_offline_engineering_only",
+      "commit": "22ddb97727a0a7bd56e60cc4e0dc573da4e10e33",
+      "ci": 38600899731,
+      "note": "Integrated 10K/10L/10M offline report and inert HTML export, purely fictional demo."
+    },
+    {
+      "id": "10O",
+      "state": "accepted_offline_engineering_only",
+      "commit": "d42c6af9af40687a999443da8098fd9cce216394",
+      "ci": 38606693002,
+      "note": "Interactive LYNX standalone local HTML viewer for unverified precomputed 10N JSON; never deployed."
+    },
+    {
+      "id": "10P",
+      "state": "accepted_offline_engineering_only",
+      "commit": "bb3463dd16f7275868fa9903f2050b208b487968",
+      "ci": 38724322532,
+      "note": "LYNX local browser imports original 10K or 10M JSON and recomputes exact accepted 10K→10N pipeline with zero-dependency source bundler and Node/browser parity. CI 502 tests passed; no cloud access or paid services."
     }
   ],
   "dataset_catalog": {
@@ -318,32 +368,29 @@
     "dont_repeat_completed_verification": "Operator has already passed synthetic ZIP tests, both 10H synthetic CSV CLIs, and CBP 2023 real-format ZIP local parse. Re-run only when changed implementation/release makes it materially necessary."
   },
   "next_milestone": {
-    "id": "10J",
-    "label": "Official-data provenance, published release and evidence-quality gates",
+    "id": "10Q",
+    "label": "LYNX guided local evidence-entry usability workflow",
     "state": "NOT STARTED",
-    "permission_scope": "research/documentation and source-only tests only; no live publisher fetch without separate operator permission",
-    "first_safe_action": "Verify official Census 2023 CBP state archive URL and official release/revision/errata information, find authoritative documented checksums if any, cite access/attribution and data disclosure/noise methodology; compare only if an authentic official checksum is actually published. Avoid fabricating independent verification from internal CRC+SHA. Document confidence and gaps before any cross-year analysis.",
+    "permission_scope": "fictional/operator-local-only source changes and tests in isolated development branch; no hosting, publisher requests, paid services, production database or Workers",
+    "first_safe_action": "Have operator inspect the downloaded, standalone LYNX BUILD_10P page using fictional or existing local offline JSON. Design a bounded browser form for original 10K quality notes and human review activity, using unchanged accepted pure validators rather than a second research engine.",
     "then": [
-      "Review whether state CSV class/NAICS descriptions and 2017 vintage are correctly interpreted",
-      "Identify truly comparable historical state/industry data and source vintages, but do not auto-join 2017 and 2022 classifications",
-      "Design independent corroboration and counter-evidence for actual trends without automating downloads",
-      "If necessary add zero-network verifiable provenance review packet/tests and keep approvals false"
+      "Implement a local in-memory guided evidence entry prototype only if useful after UI review",
+      "Generate explicitly blocked 10N research views with no source authentication or market verdict",
+      "Run full offline Node/browser parity/security regression suite and GitHub CI before accepting"
     ],
     "blockers": [
-      "source ZIP not independently authenticated against official published bytes or checksum",
-      "published release date and revisions/errata not corroborated",
-      "reuse/attribution and permitted automated access need review",
-      "CBP 2023 alone cannot prove 2026/2027 CapEx, bookings or supplier demand",
-      "no verified NAICS 2017/2022 crosswalk",
-      "part3 evidence-grounded analysis not built"
+      "Census 2023 official original ZIP edition/bytes not independently authenticated",
+      "Publisher automated access, reuse rights and robots restrictions not cleared",
+      "NAICS vintages, methods and comparable time periods remain independently unverified",
+      "Phase 2 Part 3 real evidence-grounded market analysis not implemented",
+      "Any live LYNX site/Cloudflare rollout requires separate user approval and budget/security design"
     ],
     "not_next": [
-      "building another web browser or UI overlay",
-      "company list harvesting/cold calling",
-      "retesting synthetic 10H/10I without cause",
-      "production Worker deployment",
-      "cloud D1 writes",
-      "enabling paid LLM or bulk automated publisher requests"
+      "Cloudflare or LYNX production deploy",
+      "Scraping publishers or company directories",
+      "Paid API/LLM/ChatGPT browser automation",
+      "Inventing a current market-growth signal from 2023 CBP",
+      "Repeating accepted BUILD_10I real ZIP tests without new evidence"
     ]
   },
   "user_workstyle": {
@@ -355,8 +402,8 @@
   "verified_reference_links": {
     "repo": "https://github.com/KaranBarua01/CHUCK",
     "branch_docs": "https://github.com/KaranBarua01/CHUCK/tree/phase2/market-intelligence-collection/phase2-market-intelligence/docs",
-    "latest_accepted_feature_ci": "https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204",
-    "most_recent_pre_handoff_doc_ci": "https://github.com/KaranBarua01/CHUCK/actions/runs/38567110369",
+    "latest_accepted_feature_ci": "https://github.com/KaranBarua01/CHUCK/actions/runs/38724322532",
+    "most_recent_pre_handoff_doc_ci": "https://github.com/KaranBarua01/CHUCK/actions/runs/38607106541",
     "cbp_official_zip": "https://www2.census.gov/programs-surveys/cbp/datasets/2023/cbp23st.zip"
   }
 }

@@ -3,12 +3,12 @@
 **Applies to:** Phase 2 market-intelligence collection, branch
 `phase2/market-intelligence-collection` in
 [the CHUCK repository](https://github.com/KaranBarua01/CHUCK).
-**Snapshot reviewed:** 2026-10-14. This is the durable reference for
+**Snapshot reviewed:** 2026-10-15. This is the durable reference for
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
 **Latest accepted SOURCE-ONLY feature:**
-`d42c6af9af40687a999443da8098fd9cce216394` (BUILD_10O interactive read-only standalone LYNX offline browser pilot).
-**Latest source-only feature CI:** [38606693002](https://github.com/KaranBarua01/CHUCK/actions/runs/38606693002) — SUCCESS: full source tests, isolated local D1, frozen branches and API/Collector/Analyst Worker dry-runs.
+`bb3463dd16f7275868fa9903f2050b208b487968` (BUILD_10P browser-native offline 10K/10M input; exact original pure validators bundled into standalone LYNX).
+**Latest source-only feature CI:** [38724322532](https://github.com/KaranBarua01/CHUCK/actions/runs/38724322532) — SUCCESS: 502 source tests, isolated local D1 safety tests, frozen-branch safeguards and API/Collector/Analyst Worker dry-runs.
 **Latest operator-accepted real Census-format data parser:** Build 10I, source SHA `790d338806df9cb62e207a040003941112612d45`; CI [38565415204](https://github.com/KaranBarua01/CHUCK/actions/runs/38565415204). That operator-local parsing passed, but publisher-byte authenticity and collection permissions remain UNVERIFIED. Documentation-only commits do not themselves constitute new feature acceptance.
 
 ## Machine-readable session transfer (operator approved 2026-10-14)
@@ -547,7 +547,7 @@ operator, any actual website deployment, or verified publisher facts.
 No production, paid, crawling or inference permission changed.
 Engineering estimates unchanged at Part 2 ~65%, overall ~55%.
 
-**BUILD_10P (2026-10-15; SOURCE-ONLY CODE, CI PENDING):**
+**BUILD_10P (2026-10-15; SOURCE-ONLY FEATURE ACCEPTED, CI SUCCESS):**
 LYNX single-file browser UI can now import original accepted 10K/10M
 JSON directly and recompute the same 10K→10L→10M→10N offline
 research pipeline in memory. Prior 10N report imports remain.
@@ -561,8 +561,15 @@ blocked. This is not a browser-based crawler or AI inference engine.
 No source GET, API token, paid model, company harvest, production
 Cloudflare/D1, Worker deploy or replayed 10I Census import.
 Details: docs/PART2_LYNX_BROWSER_INPUT_10P.md.
-CI PENDING; last accepted source-only feature remains BUILD_10O
-until exact 10P feature SHA has successful full GitHub Actions.
+**Accepted source-only SHA:** `bb3463dd16f7275868fa9903f2050b208b487968`.
+**Full GitHub Actions CI:** [38724322532](https://github.com/KaranBarua01/CHUCK/actions/runs/38724322532) — SUCCESS,
+502/502 Node source tests, isolated local D1 checks, frozen-branch
+safeguards and three Worker dry-runs. The initial source commit
+passed 501/502 and failed one UI demo-text assertion; a narrow
+test-only fix matched the actual "FICTIONAL UI DEMO" label.
+No accepted 10K–10N source validator was modified.
+This validates offline code and synthetic fixtures only, not
+real publisher authentication or an operator's visual approval.
 Engineering estimates unchanged (Part 2 ~65%, Phase 2 ~55%).
 
 ## D. Current blockers and safe next milestone
@@ -577,15 +584,16 @@ Engineering estimates unchanged (Part 2 ~65%, Phase 2 ~55%).
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task:** Verify full BUILD_10P source-only GitHub CI,
-remediate only newly introduced browser packaging or input validation
-regressions, and record the accepted SHA. Then ask operator to try
-the downloaded LYNX pilot with fictional 10K/10M source files;
-decide whether a local, user-guided evidence entry form is useful.
-Do not enable web collection, real source authentication claims,
-MI_API_TOKEN in browser, automated models, live LYNX deployment,
-Cloudflare/D1 writes, new spend or company harvesting. BUILD_10J
-publisher-byte and host access rights remain unresolved.
+**NEXT safe task: BUILD_10Q — Guided local evidence entry UX.**
+Ask the operator to open the updated standalone LYNX pilot and try
+the fictional demo and original offline file imports. Based on that
+feedback, a bounded in-browser source-entry form could remove manual
+JSON editing while keeping exact 10K→10N validation and all
+uncertainty/rights guards. Do not enable publisher crawling, live
+website deployment, paid models, API credentials, company harvesting,
+production D1/Workers or source authentication claims. BUILD_10J
+publisher release bytes, automated-access terms, reuse rights and
+NAICS historical comparability remain unresolved.
 
 ## E. Milestone-based conversation protocol (user-approved)
 

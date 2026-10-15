@@ -1272,7 +1272,7 @@ robots and data reuse remain OPEN.
 Estimates unchanged: Phase 2 Part 1 100% frozen,
 Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
 
-## BUILD_10P — Browser-native offline evidence input (2026-10-15; SOURCE-ONLY CI PENDING)
+## BUILD_10P — Browser-native offline evidence input (2026-10-15; SOURCE-ONLY CI ACCEPTED)
 
 Extended the accepted 10O LYNX single-file browser pilot to accept
 original offline evidence and review inputs, not only precomputed 10N
@@ -1305,9 +1305,22 @@ No external network, API keys, models, production D1, Cloudflare,
 publisher download, deployment, paid service or operator real Census
 ZIP replay. No update to frozen branches.
 
-**BUILD_10P implementation is NOT accepted until exact feature HEAD
-passes the existing full GitHub Actions tests and Worker dry-runs.**
-Next safe step: verify CI, fix only new regressions, then let the
-operator try local import on fictional sample inputs. Source-gating
-BUILD_10J remains open. Engineering estimates hold: Phase 2
-Part 1 100% frozen, Part 2 ~65%, Part 3 0% and Phase 2 overall ~55%.
+**SOURCE-ONLY FEATURE ACCEPTED:** `bb3463dd16f7275868fa9903f2050b208b487968` with
+[GitHub Actions CI 38724322532](https://github.com/KaranBarua01/CHUCK/actions/runs/38724322532) **SUCCESS**. The
+first commit failed only one expected-display-text assertion
+(501/502 tests passed); a focused test-only correction produced
+502/502 passing source tests, isolated local D1 proofs,
+frozen-branch checks and all three Worker dry-runs.
+The deterministic browser-core check also passed, proving the
+embedded shared validators are synchronized with the accepted
+source files. There were no publisher network requests, paid
+providers, ChatGPT API integrations, Census ZIP rereads,
+Cloudflare resource changes, deployed Workers or production D1 writes.
+
+**NEXT BUILD_10Q:** inspect the downloaded LYNX HTML with fictional
+data, then consider a guided in-browser evidence-entry form so users
+can avoid editing raw JSON. This is not permission to fetch real
+publisher documents, authenticate sources or draw market direction.
+BUILD_10J source-gating remains unresolved. Engineering estimates
+hold: Phase 2 Part 1 100% frozen, Part 2 ~65%,
+Part 3 0% and Phase 2 overall ~55%.
