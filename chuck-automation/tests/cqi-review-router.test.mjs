@@ -154,3 +154,86 @@ test('Viktor cannot send a review answer unless review flag is enabled in exact 
   assert.equal(anotherChannel.handled,false);
   assert.equal(requests.length,0);
 });
+
+
+test('VAULT acknowledgements must belong to the requested review step',async()=>{
+  const mismatches=[
+    {text:'<@U_CHUCK> Question Approved',user:'U_ATL',status:'APPROVED',
+      path:'/v1/reviews/question-decision'},
+    {text:'<@U_CHUCK> Question Approved',user:'U_ATL',status:'DRAFT_RECORDED',
+      path:'/v1/reviews/question-decision'},
+    {text:'<@U_CHUCK> Answer: synthetic client statement',user:'U_VIKTOR',
+      status:'APPROVED',path:'/v1/handoffs/slack-viktor-reply'},
+    {text:'<@U_CHUCK> Answer Approved',user:'U_ATL',
+      status:'QUESTION_APPROVED',path:'/v1/reviews/thread-answer-decision'},
+    {text:'<@U_CHUCK> Answer Rejected: not verified',user:'U_ATL',
+      status:'DRAFT_RECORDED',path:'/v1/reviews/thread-answer-decision'}
+  ];
+  for(const mismatch of mismatches){
+    const {env,payload,requests}=fixture(mismatch.status);
+    const result=await handleCqiReviewThread(
+      payload(mismatch.text,mismatch.user),env);
+    assert.equal(result.handled,true);
+    assert.match(result.message,/publication was not confirmed/i);
+    assert.doesNotMatch(result.message,/Approved recorded|now reusable|saved as an unapproved draft/i);
+    assert.equal(requests.length,1);
+    assert.equal(new URL(requests[0].url).pathname,mismatch.path);
+  }
+});
+
+test('both rejection responses remain scoped to their genuine review stage',async()=>{
+  for(const item of [
+    {command:'Question Rejected: irrelevant',
+      status:'QUESTION_REJECTED',message:/Question rejected by ATL/},
+    {command:'Answer Rejected: source missing',
+      status:'REJECTED',message:/ATL rejected the draft/}
+  ]){
+    const {env,payload,requests}=fixture(item.status);
+    const result=await handleCqiReviewThread(payload('<@U_CHUCK> '+item.command),env);
+    assert.equal(result.handled,true);
+    assert.match(result.message,item.message);
+    assert.equal(requests.length,1);
+    assert.equal(requests[0].headers.get('X-CQI-Token'),'atl-secret');
+  }
+});
+
+test('Slack retried event IDs keep the same downstream idempotency event key',async()=>{
+  const {env,payload,requests}=fixture('QUESTION_APPROVED');
+  const first=payload('<@U_CHUCK> Question Approved');
+  first.event_id='EvDeliveryAttempt1';
+  const second=payload('<@U_CHUCK> Question Approved');
+  second.event_id='EvDeliveryAttempt2';
+  const a=await handleCqiReviewThread(first,env);
+  const b=await handleCqiReviewThread(second,env);
+  assert.equal(a.handled,true);
+  assert.equal(b.handled,true);
+  assert.equal(requests.length,2);
+  const firstBody=await requests[0].json();
+  const secondBody=await requests[1].json();
+  assert.equal(firstBody.event_key,'slack:C_QA:17000000.2');
+  assert.equal(secondBody.event_key,firstBody.event_key);
+  assert.equal(firstBody.thread_ts,secondBody.thread_ts);
+  // This isolated relay test does NOT imply two actual Slack events reach
+  // VAULT; the ordinary CHUCK ingress de-duplication runs upstream.
+});
+
+test('missing/malformed and failed VAULT responses are never affirmative',async()=>{
+  const {env,payload,requests}=fixture();
+  const bodies=[
+    {http:200,payload:{status:null}},
+    {http:200,payload:{status:'UNKNOWN_SUCCESS'}},
+    {http:503,payload:{status:'QUESTION_APPROVED'}}
+  ];
+  for(const item of bodies){
+    env.CQI_VAULT={async fetch(req){
+      requests.push(req);
+      return new Response(JSON.stringify(item.payload),{
+        status:item.http,headers:{'content-type':'application/json'}});
+    }};
+    const result=await handleCqiReviewThread(
+      payload('<@U_CHUCK> Question Approved'),env);
+    assert.equal(result.handled,true);
+    assert.doesNotMatch(result.message,/Question Approved recorded|knowledge is now reusable/i);
+  }
+  assert.equal(requests.length,bodies.length);
+});
