@@ -6,23 +6,25 @@
 **Snapshot reviewed:** 2026-10-16. This is the durable reference for
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
-**Latest accepted BACKEND SOURCE-ONLY feature:** **BUILD_10Z**
-at `aa20609af9eac30743a9315b3050b27d28d9671c`.
-[Full source-only CI 38795886664](https://github.com/KaranBarua01/CHUCK/actions/runs/38795886664)
-PASSED **563/563 tests**, frozen foundation, isolated local D1 checks
-and all three API/Collector/Analyst Worker dry-run compilations.
-BUILD_10Z independently computes hashes from *operator-held local*
-2023 Census CBP state ZIP bytes, reuses accepted 10I original ZIP/CRC/
-73-column CSV and 10H suppression/duplicate guards, and compares
-actual local byte size/hash with the earlier operator-local 10I
-fingerprint and optional UNTRUSTED 10J receipt. Agreement is **local
-integrity**, not Census publisher origin or edition authentication.
-**Previous accepted backend feature BUILD_10Y**:
-`ce74a96c1625973a180dad201df1f765e2b28b39`,
-[CI 38793943129](https://github.com/KaranBarua01/CHUCK/actions/runs/38793943129)
-PASS (555 tests). BUILD_10X/10W and nine vendored LYNX 10R
-modules remain unchanged.
-[BUILD_10Z runbook](PART2_CBP23_LOCAL_CUSTODY_10Z.md).
+**Latest accepted BACKEND SOURCE-ONLY feature:** **BUILD_11A**
+at `860c84d59fa755cda0fdc6bfeb545a3ff14a097c`.
+[Non-deploy CI 38797634693](https://github.com/KaranBarua01/CHUCK/actions/runs/38797634693)
+PASSED **574/574 tests**, frozen Phase 1 guard, isolated local
+D1 quotas/transactions and three API/Collector/Analyst dry runs.
+BUILD_11A adds a pure **injected-response** Census archive
+capture-envelope checker: exact official HTTPS host/path; fixed
+GET, zero redirect/retry/credentials; narrow headers, HTTP 200,
+bounded chunks, simulated time and body size; SHA-256 and original
+ZIP/layout/suppression validation through accepted BUILD_10Z.
+**This performs NO request and simulates, rather than enforces,
+a real wall-clock deadline.** Publisher DNS/TLS, rights,
+bytes/revision authenticity and live collection remain UNVERIFIED.
+**Previous accepted BUILD_10Z**:
+`aa20609af9eac30743a9315b3050b27d28d9671c`,
+[CI 38795886664](https://github.com/KaranBarua01/CHUCK/actions/runs/38795886664)
+PASS (563 tests). BUILD_10Y/10X/10W, frozen Phase 1 and nine LYNX
+vendored BUILD_10R modules remain unchanged.
+[BUILD_11A runbook](PART2_SIMULATED_CBP_CAPTURE_11A.md).
 **Previously accepted BUILD_10R LYNX-compatible source core** remains
 `22c470ead272eff15cc72833fb60524f20fd299a`; do not silently
 change the nine vendored LYNX modules because BUILD_10W is a separate
@@ -859,6 +861,38 @@ deployment, live collector, added Cloudflare resources or paid model
 was changed. Part 2 remains ~65%, Part 3 0%, overall Phase 2 ~55%;
 these are engineering estimates, not a statement of source readiness.
 
+## C.5 BUILD_11A — Simulated source-capture envelope (2026-10-16 IST; PASS)
+
+**Source-only acceptance:** `860c84d59fa755cda0fdc6bfeb545a3ff14a097c`,
+[passing no-deploy CI 38797634693](https://github.com/KaranBarua01/CHUCK/actions/runs/38797634693):
+**574/574 tests**, frozen foundation, isolated D1 checks, three
+Worker dry-run compilations. New files in CHUCK active branch only:
+`shared/simulatedCbp23Capture.js`,
+`tests/simulated-cbp23-capture.test.mjs`,
+[BUILD_11A runbook](PART2_SIMULATED_CBP_CAPTURE_11A.md),
+and `package.json` source-check/test additions.
+
+BUILD_11A consumes **only explicit in-memory test chunks** and
+immutable request-descriptor data. No request executor or callback
+exists. It checks the exact `www2.census.gov` 2023 CBP ZIP URL,
+GET, credential-free headers, one attempt, zero redirects/retries,
+HTTP 200, supported Content-Type/Length, maximum 24 MiB body,
+256 frames/256 KiB each and a **simulated** 30-second timeline.
+It rejects spoofed URLs, extra header fields, forged source
+approval, malformed/changed ZIPs, incorrect CSV structure and
+unsupported source rights. Passing fixture bytes are rechecked by
+the accepted BUILD_10Z local custody and 10J access-preflight
+guards; local SHA-256, CRC, 73-column format and suppressed
+values are inspected without promoting a source.
+
+**Limitations:** Synthetic times do not enforce actual wall-clock
+timeouts; literal URL strings do not establish DNS, TLS or publisher
+origin; a fixture hash is not publisher-signed; no actual Census
+archive rights/revision authentication. No real external requests,
+billing, LYNX changes, production D1, active collection, Worker
+deploy, company research or AI/model calls. Previous Part 2
+engineering estimate ~65%, Part 3 0%, overall ~55% unchanged.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -871,19 +905,23 @@ these are engineering estimates, not a statement of source readiness.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task: BUILD_11A — synthetic, nonexecuting
-trusted-capture transport boundary.** Prepare a transport adapter
-that accepts only injected test responses, enforces exact official
-host and path, TLS-only, zero redirects, no credentials, bounded
-size/timeout/attempt limits and records byte hashes before anything
-can be admitted. Reuse BUILD_10Z local integrity and existing 10J
-source-rights gates. Add negative tests that refuse forged transport,
-network permissions, publisher-domain substitution and source approval.
-Do not wire a real fetch, Worker route or production database.
-The separate exact-host www2 Census robots, licensing and release-
-revision review remains unresolved, and actual publisher access
-needs separately explicit operator authorization. Keep LYNX and
-CQI untouched until the backend is ready.
+**NEXT safe task: BUILD_11B — link the simulated capture
+receipt to the blocked source-admission lineage, not production.**
+Build a source-only, deterministic **non-promoting** ingestion
+contract between BUILD_11A fixture metadata and BUILD_10Y
+source-admission/evidence-review records. It must preserve exact
+archive SHA, year/NAICS and missing/rights/revision gates while
+refusing to treat simulated transport as authentic publisher data,
+active approved source, Part 3 insight, D1 publication, or
+live acquisition. Test forged receipts, mismatched source IDs,
+cross-vintage joins and stale snapshots with synthetic inputs.
+
+Before real access, separately request operator approval of
+the exact www2 Census URL, host-specific robots/access and
+reuse terms, original edition/revision custody, one-request
+byte/time limits and cost exposure. This build did NOT authorize
+a live GET. Do not touch LYNX, CQI, production D1, paid AI,
+existing CHUCK Phase 1 Workers or deployment workflows.
 
 
 ## E. Milestone-based conversation protocol (user-approved)

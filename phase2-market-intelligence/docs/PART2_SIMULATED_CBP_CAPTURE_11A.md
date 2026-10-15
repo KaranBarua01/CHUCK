@@ -3,6 +3,11 @@
 **Branch:** `phase2/market-intelligence-collection` in CHUCK.
 **Scope:** Nonexecuting, in-memory fixture validation. Not a source collector.
 
+**Acceptance:** feature SHA `860c84d59fa755cda0fdc6bfeb545a3ff14a097c`;
+[CI 38797634693](https://github.com/KaranBarua01/CHUCK/actions/runs/38797634693)
+PASS **574/574 tests**, frozen foundation, isolated local D1 checks and
+all three Worker dry-run compilations. No live endpoints or releases.
+
 ## Why this build exists
 
 BUILD_10Z can verify locally held Census CBP 2023 State ZIP bytes, ZIP

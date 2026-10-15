@@ -1,21 +1,19 @@
 # Chuck Phase 2 — Development Completion Tracker
 
-**Latest backend milestone (2026-10-16 IST): BUILD_10Z.**
-Feature source `aa20609af9eac30743a9315b3050b27d28d9671c`;
-[non-deploy CI 38795886664](https://github.com/KaranBarua01/CHUCK/actions/runs/38795886664)
-PASS **563/563 tests**, isolated local D1 checks and all three
-Worker dry-run compilations. The original operator-local
-Census 2023 CBP state ZIP can now be fingerprinted and fully
-integrity-checked locally, including reusing 10I ZIP/CRC/CSV
-record-layout checks and 10H suppression handling. Computed
-actual bytes are compared to the prior local 10I fingerprint and
-any untrusted 10J receipt without claiming publisher origin or
-release edition authentication. No real publisher request was made.
-Previous backend BUILD_10Y at
-`ce74a96c1625973a180dad201df1f765e2b28b39`
-passed 555 tests and is unchanged. LYNX backend/website connection
-remains deferred. Estimated Part 1 100% scoped/frozen,
-Part 2 ~65%, Part 3 0%, overall ~55%.
+**Latest backend milestone (2026-10-16 IST): BUILD_11A.**
+Feature commit `860c84d59fa755cda0fdc6bfeb545a3ff14a097c`,
+[full non-deploying CI 38797634693](https://github.com/KaranBarua01/CHUCK/actions/runs/38797634693)
+PASS **574/574 tests**, frozen foundation, isolated local D1
+safeguards and three Worker dry runs. The new in-memory-only
+Census HTTPS-response simulation checks exact source URL, no
+credentials/redirects/retries, response bytes, bounded frames
+and simulated timing, then reuses BUILD_10Z to inspect SHA/ZIP/
+Census layout/disclosure. No actual HTTP, publisher authentication
+or real timeouts were exercised. Previous BUILD_10Z
+`aa20609af9eac30743a9315b3050b27d28d9671c`
+(563 tests) remains accepted. LYNX/production/AI untouched.
+Part 1 100% scoped/frozen, Part 2 ~65%, Part 3 0%,
+overall Phase 2 ~55% (engineering estimates, not source readiness).
 
 **Latest LYNX release reconciliation:** PR #16 merged at
 `6a912bc3e26f78b56a89d06d5c38cb6b8ecefa8a` and deployed the
@@ -1767,3 +1765,38 @@ to enforce exact host, path, no redirects, bounded bytes/time,
 and immutable receipts before any later, separately authorized
 real-source acquisition. Do not activate real network access,
 billing or source records.
+
+## BUILD_11A — Strict simulated Census response boundary (2026-10-16 IST; PASS)
+
+**Accepted source:** `860c84d59fa755cda0fdc6bfeb545a3ff14a097c`.
+**Full validation:** [CI 38797634693](https://github.com/KaranBarua01/CHUCK/actions/runs/38797634693)
+PASS **574/574 source tests**, frozen foundation, isolated local
+D1 quota/transaction proofs and three Worker dry-run compilations.
+
+The new backend-only `shared/simulatedCbp23Capture.js`:
+requires an exact immutable GET descriptor for
+`https://www2.census.gov/programs-surveys/cbp/datasets/2023/cbp23st.zip`
+and an **injected in-memory fixture**, not a real Request or
+fetch callback. Rejects changed URLs, credentials, method,
+attempts/retries/redirects, non-200 status, cookies/extra headers,
+content length mismatch, large/malformed frames and impossible
+simulated timing. Max 24 MiB body, 256 frames of <=256 KiB,
+simulated <=30 seconds. It composes BUILD_10J rights/robots
+preflight and BUILD_10Z actual local SHA/CRC/statistical-CSV
+integrity checks, but **never** claims publisher authenticated
+content or permits collection/publication.
+Eleven adversarial synthetic test groups added in
+`tests/simulated-cbp23-capture.test.mjs`.
+[Runbook](PART2_SIMULATED_CBP_CAPTURE_11A.md).
+
+No real network request, DNS/TLS validation, real deadline
+enforcement, published-release/revision proof, host policy
+clearance, production D1, Cloudflare deployment, billing, AI,
+LYNX modification or market verdict. Part 2 ~65%, Part 3 0%,
+whole Phase 2 ~55% engineering estimates unchanged.
+
+**Next source-only milestone: BUILD_11B** — tie the
+simulated capture receipt into the existing offline 10Y
+admission/lineage contract, preserving provenance and
+the non-promotable state. Real publisher access still needs
+separate exact-host operator authorization.
