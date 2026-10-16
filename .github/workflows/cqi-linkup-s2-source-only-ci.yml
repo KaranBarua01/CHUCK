@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - cqi/linkup-s2-response-guard-source-only
+      - cqi/m10-atl-confirmed-binding-gate-source-only
 
 permissions:
   contents: read

@@ -9,6 +9,11 @@ function fixture(status='QUESTION_APPROVED'){
   const env={CQI_REVIEW_ENABLED:'true',CQI_REVIEW_CHANNEL_ID:'C_QA',
     CQI_REVIEW_CLIENT_ID:'DPI',CQI_ATL_USER_ID:'U_ATL',CQI_VIKTOR_USER_ID:'U_VIKTOR',
     CQI_VIKTOR_BOT_ID:'B_VIKTOR',
+    // Synthetic operator-confirmed pairing for tests only.
+    // No real reviewer/channel validation or production secret is implied.
+    CQI_REVIEW_OWNER_AUTHORIZED:'true',
+    CQI_REVIEW_CONFIRMED_ATL_USER_ID:'U_ATL',
+    CQI_REVIEW_CONFIRMED_CHANNEL_ID:'C_QA',
     CQI_CHUCK_BOT_USER_ID:'U_CHUCK',CHUCK_SLACK_BOT_USER_ID:'U_CHUCK',
     CHUCK_TRUSTED_BOT_IDS:'B_VIKTOR,U_VIKTOR',
     CHUCK_TRUSTED_BOT_MESSAGE_EVENT_IDS:'B_VIKTOR,U_VIKTOR',
