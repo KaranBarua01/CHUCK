@@ -1,0 +1,156 @@
+{
+  "schema": "chmi-cbp23-external-official-document-evidence-11E-v1",
+  "researchAsOfDateUTC": "2026-10-16",
+  "researchMethod": "public indexed official-document review only, no ZIP, no real collector, no signed publisher receipt",
+  "sourceId": "census_cbp_state_2023",
+  "exactArchiveCandidateUrl": "https://www2.census.gov/programs-surveys/cbp/datasets/2023/cbp23st.zip",
+  "declaredReferenceYear": 2023,
+  "declaredNaicsVintage": "2017",
+  "documentedPublisherReleaseDate": "2025-06-26",
+  "archiveIndexDisplay": "2025-06-26 08:00; 11M rounded; NOT an authenticated byte checksum",
+  "publisherDocuments": [
+    {
+      "id": "dataset_release",
+      "url": "https://www.census.gov/data/datasets/2023/econ/cbp/2023-cbp.html",
+      "observation": "DOCUMENTED_ON_OFFICIAL_PAGE",
+      "conclusion": "2023 CBP release dated 2025-06-26; State File linked as downloadable 10.9 MB; no byte checksum shown on this page."
+    },
+    {
+      "id": "archive_directory",
+      "url": "https://www2.census.gov/programs-surveys/cbp/datasets/2023/",
+      "observation": "DOCUMENTED_ON_OFFICIAL_INDEX",
+      "conclusion": "Index lists cbp23st.zip, displayed modified 2025-06-26 08:00 and rounded size 11M. Search cache may be older than review date; this is NOT authenticated current ZIP identity."
+    },
+    {
+      "id": "current_reference_year",
+      "url": "https://www.census.gov/programs-surveys/cbp/data.html",
+      "observation": "DOCUMENTED_ON_OFFICIAL_PAGE",
+      "conclusion": "Census indexed page last revised 2026-09-16 says 2023 remains most current CBP reference year; 2024 release has no planned date while the agency evaluates alternatives to noise infusion."
+    },
+    {
+      "id": "cbp_methodology",
+      "url": "https://www.census.gov/programs-surveys/cbp/technical-documentation/methodology.html",
+      "observation": "DOCUMENTED_ON_OFFICIAL_PAGE",
+      "conclusion": "Methodology explicitly states 2017-2023 CBP reference years use 2017 NAICS and warns its older description is no longer current following the noise-infusion policy change."
+    },
+    {
+      "id": "data_citation",
+      "url": "https://www.census.gov/about/policies/citation.html",
+      "observation": "DOCUMENTED_ON_OFFICIAL_PAGE",
+      "conclusion": "Census calls for author/program, file, vintage/version or access date, URL; analysis conclusions belong to the analyst. Citation guidance is not automated static-ZIP access authorization."
+    },
+    {
+      "id": "api_terms_only",
+      "url": "https://www.census.gov/data/developers/about/terms-of-service.html",
+      "observation": "DOCUMENTED_VIA_OFFICIAL_SEARCH_INDEX",
+      "conclusion": "Indexed Census terms govern the Data API and disallow respondent identification; API terms do not independently establish rights to unattended static ZIP retrieval on www2."
+    },
+    {
+      "id": "cbp_updates",
+      "url": "https://www.census.gov/programs-surveys/cbp/news-updates/updates.html",
+      "observation": "DOCUMENTED_ON_OFFICIAL_PAGE",
+      "conclusion": "Listed update confirms 2023 CBP and ZBP release on 2025-06-26; it is not a complete certified archive edition or correction ledger."
+    },
+    {
+      "id": "general_errata",
+      "url": "https://www.census.gov/data/errata-notes.html",
+      "observation": "DYNAMIC_PAGE_INCONCLUSIVE",
+      "conclusion": "Census errata listing rendered unexpanded template/loading placeholders to review browser; cannot verify absence or completeness of CBP 2023 file-specific corrections."
+    },
+    {
+      "id": "www_robots_different_host",
+      "url": "https://www.census.gov/robots.txt",
+      "observation": "VISIBLE_BUT_DIFFERENT_HOST",
+      "conclusion": "Census documentation host robots text was displayed. Its directives do not establish www2.census.gov archive-host rules."
+    },
+    {
+      "id": "www2_robots_exact_host",
+      "url": "https://www2.census.gov/robots.txt",
+      "observation": "INACCESSIBLE_TO_REVIEW_BROWSER",
+      "conclusion": "Direct robots URL returned not accessible via research browser. This is an unresolved evidence gap, NOT evidence that collection is allowed or prohibited."
+    }
+  ],
+  "authorizationGates": [
+    {
+      "id": "exact_www2_robots_and_automation_rules",
+      "status": "BLOCKED",
+      "independentlyCleared": false
+    },
+    {
+      "id": "static_zip_bulk_access_permission",
+      "status": "BLOCKED",
+      "independentlyCleared": false
+    },
+    {
+      "id": "archive_specific_reuse_and_attribution_conditions",
+      "status": "BLOCKED",
+      "independentlyCleared": false
+    },
+    {
+      "id": "authenticated_original_census_archive_bytes",
+      "status": "BLOCKED",
+      "independentlyCleared": false
+    },
+    {
+      "id": "publisher_signed_archive_checksum_or_controlled_original_custody",
+      "status": "BLOCKED",
+      "independentlyCleared": false
+    },
+    {
+      "id": "exact_release_edition_revision_and_full_errata_history",
+      "status": "BLOCKED",
+      "independentlyCleared": false
+    },
+    {
+      "id": "actual_enforced_network_timeout_size_and_peer_safety",
+      "status": "BLOCKED",
+      "independentlyCleared": false
+    },
+    {
+      "id": "cloudflare_cost_quota_and_spend_review",
+      "status": "BLOCKED",
+      "independentlyCleared": false
+    },
+    {
+      "id": "separate_one_get_operator_authorization",
+      "status": "BLOCKED",
+      "independentlyCleared": false
+    },
+    {
+      "id": "independent_market_evidence_admission_and_survey_comparability",
+      "status": "BLOCKED",
+      "independentlyCleared": false
+    }
+  ],
+  "requiredOriginalHostPolicyReview": true,
+  "documentedPublicDistributionPagePresent": true,
+  "exactArchiveSignedDigestAttested": false,
+  "originalPublisherBytesAuthenticated": false,
+  "originalPublisherEditionAndErrataAuthenticated": false,
+  "realWww2RobotsFetchedAndVerified": false,
+  "staticZipAutomatedDownloadRightsIndependentlyCleared": false,
+  "apiTermsGrantZipCrawlingRights": false,
+  "publisherReleaseRevisionsComplete": false,
+  "local10IHashIsPublisherSignature": false,
+  "externalDocumentReviewGrantsCollection": false,
+  "exactSourceOperatorOneGetApproved": false,
+  "originalZipDownloadedThisBuild": false,
+  "totalCollectorPublisherRequests": 0,
+  "realCloudflareOperations": 0,
+  "d1Writes": 0,
+  "workerDeploys": 0,
+  "modelCalls": 0,
+  "newBilledSpendAuthorizedUsd": 0,
+  "proposedZipMaxBytes": 25165824,
+  "proposedTimeoutMs": 30000,
+  "proposedMaxAttempts": 1,
+  "proposedRetries": 0,
+  "proposedRedirects": 0,
+  "proposedCloudflareTargetUsdMonthly": 5,
+  "enforceableHardBillingCap": false,
+  "sourceRegistrationAllowed": false,
+  "analystAutoRunAllowed": false,
+  "publicationEligible": false,
+  "miProductionReady": false,
+  "nextDecision": "CONTINUE_HUMAN_SOURCE_RIGHTS_AND_ORIGINAL_RELEASE_EVIDENCE_REVIEW_ONLY"
+}
