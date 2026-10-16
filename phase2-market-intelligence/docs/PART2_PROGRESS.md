@@ -1,24 +1,27 @@
 # Chuck Phase 2 — Development Completion Tracker
 
-**Latest backend milestone (2026-10-16 IST): BUILD_11D.**
-Accepted source SHA `8473535de26dc24e7f7ce796369e2af780bfe9cf`,
-[CI 38891606525](https://github.com/KaranBarua01/CHUCK/actions/runs/38891606525)
-PASS **611/611 tests**, frozen Phase 1, local D1
-safeguards and all three Worker dry runs. New offline
-Census 2023 CBP original-source authorization dossier
-recomputes 10J/10Y/11A/11B/11C blocked provenance
-and synthetic capture lineage, with eight explicit
-approval gates all **NOT AUTHORIZED**. The proposed
-one-GET/24-MiB/30-second/$5-target conditions are
-design constraints, NOT actual transport enforcement
-or an approved spend. No current independent
-www2 host policy, original archive bytes or official
-revision history was verified in this build. Previous
-BUILD_11C `fcc8c86f0b8bf36ac6db826ae0760b436d020857`
-passed 599 tests. Engineering progress unchanged:
-Part 1 100% scoped/frozen, Part 2 ~65%,
-Part 3 0%, overall ~55% (not source readiness).
-LYNX/production/AI untouched.
+**Latest backend milestone (2026-10-16 IST): BUILD_11E.**
+Feature source `f5435c0070a745e1504cf1a8a998eb887d8a09bd`;
+[CI 38894054899](https://github.com/KaranBarua01/CHUCK/actions/runs/38894054899)
+**621/621 source tests PASS**, frozen Phase 1 guard,
+isolated local D1 safeguards and three Worker dry runs.
+A real primary-source DOCUMENTATION review—not Census
+ZIP bytes—confirms the published 2023 dataset,
+2025-06-26 official release, www2 archive directory
+listing, 2017 NAICS and latest 2023 reference year.
+The correct `www2.census.gov/robots.txt` could
+not be retrieved through the review browser and
+is NOT interpreted as an Allow or Disallow.
+No original publisher checksum, full errata/release
+chain, static bulk-download machine-access rights
+or source approval was independently established.
+Ten documented observations and ten permanent
+nonauthorization gates are tracked in source-only
+JSON with automated schema/approval-forgery tests.
+Previous BUILD_11D passed 611 tests. No archive
+GET/collection/production/LYNX/AI actions.
+Engineering progress remains Part 1 100% bounded,
+Part 2 ~65%, Part 3 0%, overall ~55%.
 
 **Latest LYNX release reconciliation:** PR #16 merged at
 `6a912bc3e26f78b56a89d06d5c38cb6b8ecefa8a` and deployed the
@@ -1952,3 +1955,52 @@ rights, release history and original publication
 evidence without downloading the ZIP. Flag any
 unknowns; request explicit separate approval
 before any one-shot real archive acquisition.
+
+## BUILD_11E — Review of original publisher documentation and blocked policy (2026-10-16 IST; PASS)
+
+**Accepted code:** `f5435c0070a745e1504cf1a8a998eb887d8a09bd`.
+**Non-deploy CI:** [38894054899](https://github.com/KaranBarua01/CHUCK/actions/runs/38894054899),
+**621/621 source tests PASS**, frozen Phase 1,
+isolated local D1 checks and all three Worker
+dry-run compilations.
+
+Official 2023 CBP publication page dated June 26, 2025
+and the `www2` datasets/2023/ directory list the
+state `cbp23st.zip`. The directory renders its
+2025-06-26 timestamp and rounded 11M display, not an
+authenticated publication revision or signed checksum.
+Current indexed CBP program overview (revised 2026-09-16)
+states latest reference year 2023 and no planned
+2024 release date; methodology uses 2017 NAICS
+and warns of changes to noise-infusion methods.
+Census citation and Data API terms were reviewed
+in their own scope; API terms are NOT permission
+for unattended static www2 ZIP collection.
+Exact www2 robots document could NOT be inspected
+with the research browser. A www host robots file
+was viewable but is a different host. Generic
+errata listing did not expose a complete
+specific-archive correction record.
+
+[BUILD_11E runbook](PART2_CBP23_OFFICIAL_POLICY_REVIEW_11E.md)
+and [structured evidence file](CBP23_OFFICIAL_DOCUMENT_EVIDENCE_11E.json)
+record ten official documentation observations and
+ten blocked original-source gates.
+`shared/cbp23PublishedSourceReview.js` keeps
+documentation evidence unapproved, rejects forged
+rights/origin/ZIP/paid resource claims and matches
+the frozen 10J one-GET/24-MiB/30-second proposal.
+`tests/cbp23-published-document-review.test.mjs`
+adds ten adversarial groups. Validators do not
+independently re-fetch or authenticate publisher pages.
+
+No actual `cbp23st.zip` GET or bytes,
+source activation, deployment, AI, LYNX/CQI or
+production D1; no new billed Cloudflare
+resources. Part 2 ~65% and overall ~55%
+unchanged as engineering estimates.
+**Next BUILD_11F:** resolve exact-host
+permission/original release custody or select
+an official lower-friction source with clearly
+published machine-access rules before any
+real acquisition or source trust.

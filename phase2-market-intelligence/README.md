@@ -2,29 +2,28 @@
 
 ## Latest accepted backend milestone (2026-10-16 IST)
 
-**BUILD_11D** source `8473535de26dc24e7f7ce796369e2af780bfe9cf`
-passed [611 tests, isolated local D1 safeguards and three Worker
-dry-runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38891606525).
-The new `shared/cbp23AuthorizationDecisionDossier.js`
-is a nonexecuting, **NOT AUTHORIZED** decision report
-for the exact U.S. Census 2023 State CBP original ZIP.
-It composes 10J publisher provenance/release/host rights
-with original 11C synthetic capture differences,
-sets eight independent review gates to BLOCKED and
-lists only **proposed**, unenforced one-GET/24-MiB/
-30-second limits and the $5/month cost target.
-An operator receipt or matching local SHA-256 does
-not authenticate an official Census original, grant
-archive reuse rights or approve a crawler.
-[BUILD_11D runbook](docs/PART2_CBP23_SOURCE_AUTHORIZATION_11D.md).
-Previous BUILD_11C
-`fcc8c86f0b8bf36ac6db826ae0760b436d020857`
-remains accepted (599 tests).
-No live collection, production D1, Phase 1 Worker,
-Cloudflare deploy/new resource, paid model or
-LYNX/CQI connector change occurred. Original
-source rights and publisher byte provenance
-remain unresolved.
+**BUILD_11E** at `f5435c0070a745e1504cf1a8a998eb887d8a09bd`
+passed [621 source tests, local D1 and three Worker dry-runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38894054899).
+This build reviewed genuine **Census official documentation**
+without downloading the original archive: the 2023 CBP
+publication and www2 directory list `cbp23st.zip`,
+the June 26, 2025 release and 2017 NAICS.
+The latest 2026 Census overview still describes
+2023 as the newest CBP reference year.
+Exact `www2` host robots and automated bulk ZIP
+rights were NOT independently cleared; the direct
+robots URL was inaccessible to the research browser.
+Archive original bytes/signed checksum and complete
+edition/errata history remain unverified.
+[11E publisher-policy review](docs/PART2_CBP23_OFFICIAL_POLICY_REVIEW_11E.md)
+and [source-only evidence packet](docs/CBP23_OFFICIAL_DOCUMENT_EVIDENCE_11E.json)
+contain ten source observations and ten BLOCKED
+authorization gates. Its validator/tests cannot
+be used to promote original-source trust.
+Prior BUILD_11D remains accepted (611 tests).
+No Census ZIP GET, LYNX/CQI integration,
+real collection, production D1, CHUCK Phase 1
+Worker changes, model calls or new Cloudflare spend.
 
 ## Session continuity and build handoff (active collection branch)
 

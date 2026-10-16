@@ -1,5 +1,10 @@
 # BUILD_11E — Independent Census source-document policy and release review
 
+**Accepted source commit:** `f5435c0070a745e1504cf1a8a998eb887d8a09bd`.
+[No-deploy CI 38894054899](https://github.com/KaranBarua01/CHUCK/actions/runs/38894054899)
+**PASS 621/621 tests**, frozen Phase 1, isolated local
+D1 safeguards and three Worker dry runs.
+
 **Review date:** 2026-10-16 (UTC/IST calendar date).
 **Repository:** `KaranBarua01/CHUCK`, branch `phase2/market-intelligence-collection`.
 **Scope:** Review **public original Census documentation**, directory index
