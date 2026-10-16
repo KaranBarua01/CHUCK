@@ -32,6 +32,22 @@ export async function handleCqiReviewThread(payload,env){
   const action=parseAction(evt.text,botId);
   if(!action)return {handled:false};
 
+  // This is a SECOND, owner-controlled configuration gate, not a substitute
+  // for verified human identity or Slack request signatures. An existing
+  // reviewer ID and channel in Wrangler are only proposed routing values.
+  // An operator must explicitly confirm an EXACT reviewer/channel binding
+  // before enabled CQI commands may reach VAULT. Default absent = DENY.
+  const verifiedReviewBinding=
+    env.CQI_REVIEW_OWNER_AUTHORIZED==='true' &&
+    typeof env.CQI_REVIEW_CONFIRMED_ATL_USER_ID==='string' &&
+    env.CQI_REVIEW_CONFIRMED_ATL_USER_ID.length>0 &&
+    env.CQI_REVIEW_CONFIRMED_ATL_USER_ID===env.CQI_ATL_USER_ID &&
+    typeof env.CQI_REVIEW_CONFIRMED_CHANNEL_ID==='string' &&
+    env.CQI_REVIEW_CONFIRMED_CHANNEL_ID.length>0 &&
+    env.CQI_REVIEW_CONFIRMED_CHANNEL_ID===env.CQI_REVIEW_CHANNEL_ID;
+  if(!verifiedReviewBinding)
+    return {handled:true,message:'CQI reviewer and private review destination are not operator-confirmed; no review command was forwarded.'};
+
   // Slack identities are taken only from the signed Event API envelope.
   // Human ATL alone can decide questions/answers; ALL bot-authored approvals
   // fail closed, including a bot_message carrying the ATL's user ID.
