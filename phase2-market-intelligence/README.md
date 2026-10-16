@@ -1,5 +1,10 @@
 # Chuck Phase 2 — Independent Market Intelligence
 
+## Latest — exact Cloudflare Store ID binding candidate (2026-10-16)
+
+**Source-only, no Cloudflare configuration changed.** Operator supplied nonsecret Store ID `a05650eba4c74e8588cbd8d1bb162fd8` and confirmed its `workers` scope (account metadata and Census key unverified independently). New [review-only JSON](docs/PART2_BUILD_12A_CLOUDFLARE_BINDING_REVIEW.json) contains the exact proposed `CENSUS_CBP_API_KEY` Secrets Store binding for disabled `chph2-mi-collector`. Source `9bd01d18298a71fe0526587c76a837378d115629` passed [671/671 source tests, local D1 and Worker dry runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38924594345). Existing actual Collector Wrangler config and 404 handler remain unchanged; no binding, version save, deployment, Census GET, production D1 or spend. Next requires separate operator approval for inactive Worker version and then separate permission for one Census API request. BUILD_12A live pilot open; Phase 2 ~55%.
+
+
 ## Latest BUILD_12A checkpoint — Cloudflare secret binding preview (2026-10-16)
 
 **SOURCE-ONLY READINESS PASS; LIVE CENSUS GET AND CLOUDFLARE BINDING DISABLED.**

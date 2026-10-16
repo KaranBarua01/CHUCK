@@ -7,7 +7,10 @@
 **Snapshot reviewed:** 2026-10-16. This is the durable reference for
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
-**Latest accepted BACKEND source-only checkpoint: BUILD_12A CLOUDFLARE SECRET BINDING READINESS.**
+**Latest accepted BACKEND source-only checkpoint: BUILD_12A EXACT CLOUDFLARE STORE BINDING CANDIDATE (UNBOUND).**
+Source `9bd01d18298a71fe0526587c76a837378d115629`; [no-deploy CI 38924594345](https://github.com/KaranBarua01/CHUCK/actions/runs/38924594345) **PASS 671/671 tests**. Operator provided 32-hex Store ID and reports `workers` scope. Config is staged only under `docs/`, not installed in any Worker; original cloud metadata cannot be independently verified and real Census HTTP requests remain unauthorized. [Review JSON](PART2_BUILD_12A_CLOUDFLARE_BINDING_REVIEW.json).
+
+**Previously accepted source-only checkpoint: BUILD_12A CLOUDFLARE SECRET BINDING READINESS.**
 Source `a29fa59f5520184d2239d0009f434e63592fdb8c`; [full no-deploy CI 38921303846](https://github.com/KaranBarua01/CHUCK/actions/runs/38921303846) **PASS 666/666 tests**. Operator reports saving the Census key in Cloudflare Secrets Store; status/scope/value are NOT independently verified. Offline helper previews but DOES NOT CREATE a binding for disabled `chph2-mi-collector`. No production Worker, D1, paid resource or Census GET touched. [Runbook](PART2_BUILD_12A_CLOUDFLARE_SECRET_HANDOFF.md).
 
 **Previously accepted source-only checkpoint: BUILD_12A STREAM INTAKE + OPERATOR PREFLIGHT.**
@@ -1250,6 +1253,16 @@ Pure offline `shared/cbp23CloudflareSecretBinding.js`, zero-argument CLI and six
 **Accepted source:** `a29fa59f5520184d2239d0009f434e63592fdb8c`, [no-deploy CI 38921303846](https://github.com/KaranBarua01/CHUCK/actions/runs/38921303846) PASS **666/666 tests**, frozen Part 1 safety, isolated local D1 and all three Worker dry-runs. An initial attempt had two test-only false positives matching the pre-existing Worker fetch handler and a comment; corrected with no runtime activation.
 
 [Cloudflare secret readiness runbook](PART2_BUILD_12A_CLOUDFLARE_SECRET_HANDOFF.md): operator must check `CENSUS_CBP_API_KEY`, Workers scope, active account secret and nonsecret Store ID. **Do not bind, Save version or Deploy without separate approval.** Account secret storage does not expose the key to a Worker until that binding is made available. Census 2023 CBP Ohio 39 / NAICS2017 332710 authentic response remains uncollected. BUILD_12A and downstream nationwide BUILD_12B–12F remain gated. Cloudflare ~$5/month is a target, not a hard cap. Estimates unchanged Part 1 100%, Part 2 ~65%, Part 3 0%, overall ~55%.
+
+## C.16 BUILD_12A — Operator-confirmed Store ID; exact binding staged for review (2026-10-16)
+
+The operator provided Cloudflare Secrets Store ID `a05650eba4c74e8588cbd8d1bb162fd8` and confirmed the `workers` scope. The Store ID matches the expected 32-hex format and is **not** a Census API key; the exact account secret, name, scope and credential validity were **not independently verified** through a Cloudflare connector.
+
+**Accepted review source:** `9bd01d18298a71fe0526587c76a837378d115629`; [no-deploy CI 38924594345](https://github.com/KaranBarua01/CHUCK/actions/runs/38924594345) **671/671 tests PASSED**, frozen Part 1, local-only D1 checks and all three Worker dry-run compilations. Exact `secrets_store_secrets` Wrangler patch and account-level Store ID are staged in [BUILD_12A review JSON](PART2_BUILD_12A_CLOUDFLARE_BINDING_REVIEW.json); five additional tests confirm scope, shape, disabled current Worker and no credential contents.
+
+**Actual `chph2-mi-collector/wrangler.jsonc` is unchanged** and does NOT have this binding. Its `PHASE2_CRAWLER_ENABLED=false` and 404-only handler remain. No binding was created in Cloudflare, no Worker version saved or deployed, no actual secret read, no original Census 2023 data GET, no production D1 write and no new spending.
+
+**Next gate:** Ask for separate explicit authorization to add the reviewed Secrets Store binding to an **inactive saved Worker version**, not Deploy. Cloudflare requires permission to bind Secrets Store secrets as well as `workers` scope. A live Census query is a **separate** approval and cannot be activated until true HTTPS/15s/128KiB capture, key-redaction and origin proofs are ready. BUILD_12A remains open and Phase 2 progress stays ~55%. See [Cloudflare handoff](PART2_BUILD_12A_CLOUDFLARE_SECRET_HANDOFF.md).
 
 ## D. Current blockers and safe next milestone
 
