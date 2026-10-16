@@ -1,11 +1,11 @@
 {
   "format": "CHUCK_AGENT_HANDOFF_V1",
   "snapshot_date": "2026-10-16",
-  "transfer_reason": "Operator requested BUILD_12A planning-only machine-handoff synchronization and bounded Ohio/332710 pilot specification. This is NOT a request to switch chats and NOT approval for live Census API access, key registration or Cloudflare operations.",
+  "transfer_reason": "Source-only BUILD_12A mock-capture engineering checkpoint accepted after 644/644 tests. BUILD_12A live Census publisher response remains NOT AUTHORIZED or acquired; this is not user approval for key registration, a live GET or a chat switch.",
   "usage": {
-    "entrypoint": "Read this current machine snapshot; verify live GitHub branch HEAD and no-deploy CI, canonical handoff, 11F runbook and 12A planning spec before further work. Documentation is not evidence of a live API response or permission.",
+    "entrypoint": "Read this machine snapshot, then verify current GitHub HEAD, latest CI, canonical handoff and the BUILD_12A mock/permissioned pilot runbooks. The accepted BUILD_12A source-only mock is not the live Census pilot.",
     "next_chat_must_not": "Resume from obsolete 10P/10Q; alter frozen Phase 1 or Part 1; claim BUILD_12A executed/accepted; register/store API keys; request publisher data; deploy Workers; write production D1; spend or run AI without separate operator approval.",
-    "new_chat_bootstrap": "CONTINUE CHUCK in KaranBarua01/CHUCK branch phase2/market-intelligence-collection. Read phase2-market-intelligence/docs/CHUCK_MACHINE_HANDOFF.json, docs/CHUCK_CANONICAL_HANDOFF.md, docs/PART2_PROGRESS.md, docs/PART2_BUILD_11F_SOURCE_ROUTE_AND_HANDOFF.md and docs/PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md; verify current HEAD/CI. Latest accepted backend BUILD_11F b7f6d7ee72c545528865ef4d1db2665ca1e18822 CI 38897820256 PASS 632/632; docs handoff HEAD before 12A planning 925ac5c19e0e4cb5ad7f2d10eb6107d2965d0e60, CI 38898312575 SUCCESS. BUILD_12A is PLANNING ONLY for Ohio FIPS 39, 2017 NAICS 332710; no live Census requests or key authorized. No frozen branches, production D1, workers, scraping, AI or spend. Next safe task: offline mock transport and capture-provenance/redaction design, then seek separate operator permission for exact one GET.",
+    "new_chat_bootstrap": "CONTINUE CHUCK Phase 2 in KaranBarua01/CHUCK branch phase2/market-intelligence-collection. Read phase2-market-intelligence/docs/CHUCK_MACHINE_HANDOFF.json, docs/CHUCK_CANONICAL_HANDOFF.md, docs/PART2_PROGRESS.md, docs/PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md and docs/PART2_BUILD_12A_MOCK_CAPTURE_SAFETY.md. Verify latest HEAD/CI. BUILD_11F closed; BUILD_12A MOCK-ONLY checkpoint accepted source d6cd73639a25738fcee7d72dd850888109913baf CI 38908000489 PASS 644/644. Pilot scope Ohio state FIPS 39, 2017 NAICS 332710, CBP 2023. No Census key registration, real GET, secret, Cloudflare deployment, production D1 write, AI call or spending approved. BUILD_12A LIVE RESPONSE milestone is OPEN. Seek separate exact-run operator approval before any publisher request.",
     "transfer_format_rule": "Carry a compact pasteable machine bootstrap in the final chat; all full context stays in this evergreen GitHub JSON. Future switch refreshes it after checking live source, CI and operator proof."
   },
   "product": {
@@ -80,19 +80,19 @@
       "older chat messages or historical intermediate logs"
     ],
     "last_checked_before_handoff": {
-      "branch_head_sha": "925ac5c19e0e4cb5ad7f2d10eb6107d2965d0e60",
+      "branch_head_sha": "d6cd73639a25738fcee7d72dd850888109913baf",
       "branch_ci": {
-        "id": 38898312575,
+        "id": 38908000489,
         "conclusion": "success",
-        "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/38898312575"
+        "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/38908000489"
       },
-      "accepted_source_sha": "b7f6d7ee72c545528865ef4d1db2665ca1e18822",
+      "accepted_source_sha": "d6cd73639a25738fcee7d72dd850888109913baf",
       "accepted_source_ci": {
-        "id": 38897820256,
+        "id": 38908000489,
         "conclusion": "success",
-        "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/38897820256"
+        "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/38908000489"
       },
-      "note": "Snapshot against accepted pre-planning branch HEAD, not self-referential post-planning commit. Always verify latest branch HEAD and newly triggered no-deploy CI after publishing documentation."
+      "note": "Code SHA is accepted mock-only source feature; latest docs HEAD will be a subsequent docs-only commit requiring its own CI. Do not read this as an approved live publisher capture."
     },
     "frozen_reference_shas_from_earlier_acceptance": {
       "main_phase1": "731c58ead1fab8bb9c917a654669186450ea1e92",
@@ -302,8 +302,10 @@
     },
     {
       "id": "12A",
-      "state": "PLANNING_ONLY",
-      "note": "Ohio FIPS 39, 2017 NAICS 332710; exact future keyed Census pilot envelope documented; separate live approval absent."
+      "state": "accepted_offline_mock_component_live_pilot_open",
+      "note": "In-memory fake Census JSON frame capture and strict scope, zero-redirect/one-simulated-attempt, size/time, credential-exclusion and source-trust negative tests accepted (644/644 CI). No real HTTPS, key, publisher byte custody, production operations or cost.",
+      "commit": "d6cd73639a25738fcee7d72dd850888109913baf",
+      "ci": 38908000489
     }
   ],
   "dataset_catalog": {
@@ -442,12 +444,12 @@
   "next_milestone": {
     "id": "12A",
     "label": "First independently verifiable Census CBP API response — Ohio Machine Shops",
-    "state": "PLANNING_ONLY_LIVE_API_GET_NOT_AUTHORIZED",
+    "state": "OFFLINE_MOCK_ACCEPTED_LIVE_PILOT_NOT_AUTHORIZED",
     "selectedStateFips": "39",
     "selectedNaics2017": "332710",
     "referenceYear": 2023,
-    "approvedActivityNow": "Update only documentation and machine handoff on isolated CHUCK development branch; validate no-deploy GitHub CI.",
-    "first_safe_action": "Design and locally test a mock-only bounded HTTP capture, redaction, trusted-origin receipt and schema-validation boundary without sending requests, storing a key, deploying or spending.",
+    "approvedActivityNow": "Offline development documentation and test validation accepted. No Census API key or real source access authorized.",
+    "first_safe_action": "Before requesting any key or live GET, provide the operator the exact Ohio/332710 one-request approval checklist (privacy, credential storage, return-data custody, current API limits, cost and execution environment), and ask for separate scoped authorization. Do not dispatch a request without it.",
     "livePilotRequiresSeparateApproval": true,
     "livePilotEnvelopeProposed": {
       "maxRequests": 1,
@@ -460,11 +462,11 @@
       "newPaidResources": false
     },
     "blockers": [
-      "No operator permission for Census key registration or the keyed live data request",
-      "No original publisher-delivered 2023 CBP response captured",
-      "No reviewed trusted transport/capture runner with secret redaction",
-      "No actual Cloudflare cost/spend approval or live activation",
-      "No current-year direction inference from the historical 2023 dataset"
+      "Operator has NOT separately authorized Census API key registration/storage or the exact one-request live GET.",
+      "An actual secure real HTTPS transport, wall-clock timeout and trusted capture receipt have NOT been implemented or validated; only a mock was tested.",
+      "No authenticated publisher JSON response captured.",
+      "Current Census API terms/rates and actual Cloudflare cost exposure must be confirmed before any nonlocal execution.",
+      "No production ingestion, Part 3 market direction or LYNX live integration is approved."
     ],
     "not_next": [
       "11G–11Z",
@@ -483,23 +485,27 @@
   "verified_reference_links": {
     "repo": "https://github.com/KaranBarua01/CHUCK",
     "branch_docs": "https://github.com/KaranBarua01/CHUCK/tree/phase2/market-intelligence-collection/phase2-market-intelligence/docs",
-    "latest_accepted_feature_ci": "https://github.com/KaranBarua01/CHUCK/actions/runs/38897820256",
+    "latest_accepted_feature_ci": "https://github.com/KaranBarua01/CHUCK/actions/runs/38908000489",
     "most_recent_pre_handoff_doc_ci": "https://github.com/KaranBarua01/CHUCK/actions/runs/38898312575",
     "cbp_official_zip": "https://www2.census.gov/programs-surveys/cbp/datasets/2023/cbp23st.zip",
     "build12a_plan": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md",
     "build12a_plan_json": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.json",
-    "branch_head_before_plan": "https://github.com/KaranBarua01/CHUCK/commit/925ac5c19e0e4cb5ad7f2d10eb6107d2965d0e60"
+    "branch_head_before_plan": "https://github.com/KaranBarua01/CHUCK/commit/925ac5c19e0e4cb5ad7f2d10eb6107d2965d0e60",
+    "mock_checkpoint_runbook": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12A_MOCK_CAPTURE_SAFETY.md"
   },
   "last_accepted_feature": {
-    "milestone": "BUILD_11F",
-    "sourceCommit": "b7f6d7ee72c545528865ef4d1db2665ca1e18822",
-    "sourceCI": 38897820256,
-    "testCountPassed": 632,
-    "acceptanceKind": "BACKEND_SOURCE_ONLY_NO_LIVE",
-    "docsCheckpointCommitBefore12APlan": "925ac5c19e0e4cb5ad7f2d10eb6107d2965d0e60",
-    "docsCheckpointCI": 38898312575,
+    "milestone": "BUILD_12A_MOCK_ONLY_SAFETY_CHECKPOINT",
+    "sourceCommit": "d6cd73639a25738fcee7d72dd850888109913baf",
+    "sourceCI": 38908000489,
+    "testCountPassed": 644,
+    "acceptanceKind": "BACKEND_OFFLINE_MOCK_ONLY_NO_LIVE_CENSUS_RESPONSE",
+    "priorAcceptedBuild11F": "b7f6d7ee72c545528865ef4d1db2665ca1e18822",
+    "priorAccepted11FCI": 38897820256,
     "build11Closed": true,
-    "build12aRealPilotCompleted": false
+    "build12aRealPilotCompleted": false,
+    "noPublisherDataCall": true,
+    "noKeyRegistration": true,
+    "noDeployment": true
   },
   "build12a_planning_only": {
     "specMarkdown": "docs/PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md",
@@ -519,6 +525,34 @@
     "independentAuthenticatedPublisherResponseCaptured": false,
     "noProductionWrites": true,
     "noNewCloudflareSpend": true,
-    "firstSafeNextStep": "Mock-only capture and secret-redaction test plan; no API call."
+    "firstSafeNextStep": "Mock-only safety component passed CI. Next obtain separately scoped operator approval and independently review current Census terms and costs before provisioning secrets or building an executable one-shot capture."
+  },
+  "build12a_mock_checkpoint": {
+    "state": "PASSED_SOURCE_ONLY_LIVE_CBP_BLOCKED",
+    "feature_sha": "d6cd73639a25738fcee7d72dd850888109913baf",
+    "full_CI": 38908000489,
+    "tests_passed": 644,
+    "failed": 0,
+    "files": [
+      "phase2-market-intelligence/shared/cbp23ApiMockCapture.js",
+      "phase2-market-intelligence/tests/cbp23-api-mock-capture.test.mjs",
+      "phase2-market-intelligence/scripts/preview-cbp23-api-mock.mjs",
+      "phase2-market-intelligence/docs/PART2_BUILD_12A_MOCK_CAPTURE_SAFETY.md"
+    ],
+    "mock_demo_command": "npm run research:cbp-api-mock",
+    "scope": {
+      "state": "39",
+      "naics2017": "332710",
+      "year": 2023
+    },
+    "data_gets": 0,
+    "original_responses": 0,
+    "key_provisioned": false,
+    "cloudflare_deployments": 0,
+    "production_d1_writes": 0,
+    "extra_spend_authorized_usd": 0,
+    "excludes_network_transport": true,
+    "source_promotion": false,
+    "market_direction": false
   }
 }

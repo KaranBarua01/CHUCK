@@ -6,7 +6,19 @@
 **Snapshot reviewed:** 2026-10-16. This is the durable reference for
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
-**Latest accepted BACKEND SOURCE-ONLY feature: BUILD_11F — BUILD_11 SERIES CLOSED.**
+**Latest accepted BACKEND source-only checkpoint: BUILD_12A MOCK CAPTURE SAFETY.**
+Source `d6cd73639a25738fcee7d72dd850888109913baf`; [no-deploy CI 38908000489](https://github.com/KaranBarua01/CHUCK/actions/runs/38908000489)
+**PASS 644/644 tests**, frozen Phase 1 safety checks, isolated
+D1 local evidence and API/Collector/Analyst dry-run compilations.
+The one-state/one-NAICS in-memory Census API fixture gate refuses
+credential, raw URL, live approval and publisher-authenticity claims.
+**NO actual HTTP transport, key, authenticated original response,
+production D1, Worker deployment, AI/LYNX, or new spend.**
+**The BUILD_12A LIVE pilot is still OPEN**; an actual one-query Census
+GET requires separate explicit permission and current policy/cost review.
+[12A mock runbook](PART2_BUILD_12A_MOCK_CAPTURE_SAFETY.md).
+
+**Prior accepted route-decision build: BUILD_11F — BUILD_11 SERIES CLOSED.**
 Accepted code `b7f6d7ee72c545528865ef4d1db2665ca1e18822`, [full CI 38897820256](https://github.com/KaranBarua01/CHUCK/actions/runs/38897820256)
 **PASS 632/632 source tests**, frozen Phase 1 protections, isolated
 local D1 batch/quota/replay checks and three API/Collector/Analyst
@@ -1142,6 +1154,37 @@ estimates pending independently verified real evidence.
 Operator selected **Ohio (state FIPS 39), 2017 NAICS 332710 (Machine Shops)** for an eventual **single** authorized 2023 Census County Business Patterns Data API response. Exact planned query fields, authorization/credential/privacy/cost preconditions, one-request limits, transport/capture/rejection criteria and nonexecuting acceptance gates are in [BUILD_12A pilot plan](PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md) and its [machine-readable JSON](PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.json).
 
 **The operator authorized planning and development-branch documentation synchronization only.** No Census key registration/injection, no original publisher data request, no Cloudflare Worker deployment, production D1, LYNX/AI integration or new spending. Existing BUILD_11F source code and **632-test acceptance** remain latest accepted features; BUILD_12A's real-source goal is OPEN and Phase 2 estimates remain 100%/65%/0% (~55% overall). The evergreen CHUCK_MACHINE_HANDOFF.json is now reconciled with BUILD_11F and this proposed BUILD_12A scope rather than its obsolete BUILD_10P/10Q pointer.
+
+## C.12 BUILD_12A — source-only fictional capture accepted; live milestone OPEN (2026-10-16 IST)
+
+After the operator approved *offline-only preparation*, CHUCK added
+`shared/cbp23ApiMockCapture.js`, an in-memory, nonexecutable JSON
+capture envelope fixed to **Ohio FIPS 39, 2017 NAICS 332710**.
+It rejects malformed/oversized/redirected/retried/scope-changing
+fictional responses, key-bearing URL and forged publisher-trust fields,
+retains 2023 CBP flags/suppression using the accepted 11F local parser,
+and emits only an explicitly FICTIONAL summary without original bytes
+or secrets. The CLI `npm run research:cbp-api-mock` has zero external
+input, HTTP, credential, D1, model or Worker execution.
+
+**Accepted code SHA:** `d6cd73639a25738fcee7d72dd850888109913baf`; [full no-deploy CI 38908000489](https://github.com/KaranBarua01/CHUCK/actions/runs/38908000489)
+**PASS 644/644 tests**, frozen Phase 1 guard, isolated Wrangler
+local D1 schema and Worker transactional proof and three Worker
+dry-run compilations. Initial CI attempt had a test-only assertion
+referencing a nonexistent JSON policy key; corrected to the existing
+`apiKeyRegistrationNow`/`addSecretNow` schema before acceptance.
+**No percentage increase**: Part 1 100% (scoped), Part 2 ~65%,
+Part 3 0%, overall ~55%.
+
+**Not completed:** no actual Census key or publisher-data request,
+real DNS/TLS, real wall-clock request, original-source receipt,
+Cloudflare deployment, production D1, AI, LYNX or new paid resource.
+This accepts an **offline safety component**, NOT the full
+BUILD_12A real-data pilot. The next safe step is a separate
+operator decision on the exact one-keyed-GET proposal after current
+Census terms/quotas, credential storage, cost and capture plan review.
+See [12A mock safety runbook](PART2_BUILD_12A_MOCK_CAPTURE_SAFETY.md)
+and [12A exact pilot specification](PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md).
 
 ## D. Current blockers and safe next milestone
 

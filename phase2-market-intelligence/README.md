@@ -1,6 +1,12 @@
 # Chuck Phase 2 — Independent Market Intelligence
 
-## Latest accepted backend milestone (2026-10-16 IST)
+## Latest backend source-only checkpoint — BUILD_12A mock safety (2026-10-16 IST)
+
+**BUILD_12A OFFLINE MOCK COMPONENT ACCEPTED; LIVE DATA PILOT NOT YET APPROVED.**
+Source `d6cd73639a25738fcee7d72dd850888109913baf` passed [644/644 source tests, isolated local D1 and all three Worker dry-runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38908000489). The in-memory, fictional Census CBP JSON capture safety gate targets **Ohio FIPS 39, NAICS 332710 (2017)** with one simulated attempt, zero redirects/retries, 15s simulated duration and 128KiB response bound. It rejects secret/raw URL/live approval and forged source trust, and reuses the accepted 11F local schema/suppression parser. It has no actual HTTP transport, API key, production D1, AI/model, LYNX integration, paid API, deploy or new billed resource. The existing ~$5/month Cloudflare goal is not a hard spending cap.
+See [BUILD_12A mock-only runbook](docs/PART2_BUILD_12A_MOCK_CAPTURE_SAFETY.md), [one-query pilot planning spec](docs/PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md) and current [canonical handoff](docs/CHUCK_CANONICAL_HANDOFF.md). **BUILD_12A live acceptance stays OPEN pending separate exact-request authorization.** Part 1 100% scoped, Part 2 ~65%, Part 3 0%, overall ~55%.
+
+## Previous accepted backend milestone — BUILD_11F (2026-10-16 IST)
 
 **BUILD_11F — BUILD_11 CLOSED AT F.**
 `b7f6d7ee72c545528865ef4d1db2665ca1e18822` passed

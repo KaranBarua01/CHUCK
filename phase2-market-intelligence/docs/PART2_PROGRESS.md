@@ -1,6 +1,10 @@
 # Chuck Phase 2 — Development Completion Tracker
 
-**Latest accepted backend milestone (2026-10-16 IST):
+**Latest accepted backend source-only checkpoint — BUILD_12A MOCK ONLY (2026-10-16):**
+Source `d6cd73639a25738fcee7d72dd850888109913baf`; [CI 38908000489](https://github.com/KaranBarua01/CHUCK/actions/runs/38908000489) **PASS 644/644 tests**, frozen Phase 1, isolated local D1 and three Worker dry-runs. Added a fully non-executing `shared/cbp23ApiMockCapture.js` plus negative/positive tests and a fictional replay CLI for Census 2023 CBP, **Ohio state FIPS 39 / 2017 NAICS 332710**. The mock rejects URL/credential/approval injections, multi-attempt/redirect/timeout and malformed/suppressed JSON data; its hashes are untrusted local fixture fingerprints, never actual publisher or real TLS authentication. [BUILD_12A mock runbook](PART2_BUILD_12A_MOCK_CAPTURE_SAFETY.md) and [exact future pilot plan](PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md).
+**BUILD_12A remains OPEN:** no key registered, real API GET, original HTTP response, Worker deployment, production D1, AI/LYNX, or paid resources. Engineering estimates unchanged: Part 1 100%, Part 2 ~65%, Part 3 0%, overall ~55%. Next gate is a separate operator decision on the exact one-request Census pilot; current Census terms, credential storage, and Cloudflare costs must be reviewed.
+
+**Prior completed milestone (2026-10-16 IST):
 BUILD_11F — CLOSE BUILD 11.** Source SHA
 `b7f6d7ee72c545528865ef4d1db2665ca1e18822`;
 [no-deploy CI 38897820256](https://github.com/KaranBarua01/CHUCK/actions/runs/38897820256)

@@ -1,7 +1,7 @@
 # BUILD_12A — Mock-only API capture safety checkpoint
 
 **Scope:** Ohio state FIPS 39, 2017 NAICS 332710 (Machine Shops), Census 2023 CBP Data API.
-**Status:** backend-only simulated capture and credential-exclusion tests. **NOT** authenticated original publisher capture or a live API approval.
+**Status:** SOURCE-ONLY MOCK ACCEPTED at `d6cd73639a25738fcee7d72dd850888109913baf`; [full GitHub CI 38908000489](https://github.com/KaranBarua01/CHUCK/actions/runs/38908000489) PASS **644/644 tests**, frozen Part 1 safety, local D1 and all Worker dry-runs. **BUILD_12A live request remains UNAUTHORIZED and OPEN.**
 **Base specification:** [BUILD_12A Ohio/332710 pilot plan](PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md).
 
 ## What this code does
