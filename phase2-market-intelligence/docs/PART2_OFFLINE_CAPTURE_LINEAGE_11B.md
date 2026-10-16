@@ -1,5 +1,11 @@
 # BUILD_11B — Simulated capture to blocked source admission lineage
 
+**Acceptance:** BUILD_11B source SHA
+`e76f06cb41a1db71cdd7e1e79ef295b5283a16f4`;
+[full no-deploy CI 38886336955](https://github.com/KaranBarua01/CHUCK/actions/runs/38886336955)
+PASS 586/586 tests, frozen Phase 1, isolated local D1 checks and
+API/Collector/Analyst Worker dry-runs.
+
 **Scope:** CHUCK Phase 2 Part 2 backend-only, source-only development branch
 `phase2/market-intelligence-collection`. No LYNX code, Worker deployment,
 production D1, crawler activation, publisher HTTP requests or AI.

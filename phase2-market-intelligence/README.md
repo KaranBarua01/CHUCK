@@ -2,20 +2,21 @@
 
 ## Latest accepted backend milestone (2026-10-16 IST)
 
-**BUILD_11A** at `860c84d59fa755cda0fdc6bfeb545a3ff14a097c`
-passed [574 tests, isolated D1 and three Worker dry-run checks](https://github.com/KaranBarua01/CHUCK/actions/runs/38797634693).
-The new `shared/simulatedCbp23Capture.js` validates an
-in-memory fake Census HTTPS GET response against an exact URL,
-no credentials/redirects, byte/header/frame bounds and **simulated**
-time limits. It uses existing BUILD_10J source-access refusal and
-BUILD_10Z local ZIP/CSV integrity checks. There is **NO actual
-HTTP/TLS/DNS, publisher authenticity, source rights, real timeout,
-production operation or market conclusion**.
-[BUILD_11A runbook](docs/PART2_SIMULATED_CBP_CAPTURE_11A.md).
-Previous BUILD_10Z remains accepted
-(`aa20609af9eac30743a9315b3050b27d28d9671c`, 563 tests).
-Continue CHUCK MI backend only; no LYNX connector, SDR,
-live source collection, production D1, Workers or AI activation.
+**BUILD_11B** source `e76f06cb41a1db71cdd7e1e79ef295b5283a16f4`
+passed [586 source tests, isolated D1 safeguards and three
+Worker dry runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38886336955).
+`shared/offlineSimulatedCaptureLineage.js` now joins original
+BUILD_11A **simulated** Census archive frames to independent,
+unapproved BUILD_10Y source-admission records. It confirms
+exact Census source ID/snapshot, local byte/receipt comparisons,
+separate QCEW surveys, pending human research tasks and
+nonpromotable evidence. This is NOT a trusted publisher
+transport, right-to-crawl decision, live collector, current
+growth claim, AI workflow or LYNX backend integration.
+[BUILD_11B runbook](docs/PART2_OFFLINE_CAPTURE_LINEAGE_11B.md).
+Prior BUILD_11A (`860c84d59fa755cda0fdc6bfeb545a3ff14a097c`)
+remains accepted (574 tests). Production D1, deployed Workers,
+Phase 1, LYNX/CQI and $5 Cloudflare budget remain untouched.
 
 ## Session continuity and build handoff (active collection branch)
 

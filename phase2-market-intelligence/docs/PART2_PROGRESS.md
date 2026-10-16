@@ -1,19 +1,21 @@
 # Chuck Phase 2 — Development Completion Tracker
 
-**Latest backend milestone (2026-10-16 IST): BUILD_11A.**
-Feature commit `860c84d59fa755cda0fdc6bfeb545a3ff14a097c`,
-[full non-deploying CI 38797634693](https://github.com/KaranBarua01/CHUCK/actions/runs/38797634693)
-PASS **574/574 tests**, frozen foundation, isolated local D1
-safeguards and three Worker dry runs. The new in-memory-only
-Census HTTPS-response simulation checks exact source URL, no
-credentials/redirects/retries, response bytes, bounded frames
-and simulated timing, then reuses BUILD_10Z to inspect SHA/ZIP/
-Census layout/disclosure. No actual HTTP, publisher authentication
-or real timeouts were exercised. Previous BUILD_10Z
-`aa20609af9eac30743a9315b3050b27d28d9671c`
-(563 tests) remains accepted. LYNX/production/AI untouched.
-Part 1 100% scoped/frozen, Part 2 ~65%, Part 3 0%,
-overall Phase 2 ~55% (engineering estimates, not source readiness).
+**Latest backend milestone (2026-10-16 IST): BUILD_11B.**
+Accepted feature source `e76f06cb41a1db71cdd7e1e79ef295b5283a16f4`,
+[no-deploy CI 38886336955](https://github.com/KaranBarua01/CHUCK/actions/runs/38886336955):
+**586/586 tests PASS**, frozen Phase 1, local D1 safeguards
+and API/Collector/Analyst Worker dry runs. Original 10Y
+source-admission packets and original injected 11A simulated
+Census ZIP bytes now produce an explicitly BLOCKED
+capture-to-lineage report: hash/receipt comparison, exact
+2023 Census identity, separate 2024–25 QCEW series, preserved
+human research queue, and forged-source/status rejection.
+No actual publisher network access, release authentication,
+source admission, AI, production D1 or LYNX connection.
+Previous BUILD_11A at
+`860c84d59fa755cda0fdc6bfeb545a3ff14a097c`
+passed 574 tests. Progress unchanged: Part 1 100% scoped/frozen,
+Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
 
 **Latest LYNX release reconciliation:** PR #16 merged at
 `6a912bc3e26f78b56a89d06d5c38cb6b8ecefa8a` and deployed the
@@ -1800,3 +1802,48 @@ simulated capture receipt into the existing offline 10Y
 admission/lineage contract, preserving provenance and
 the non-promotable state. Real publisher access still needs
 separate exact-host operator authorization.
+
+## BUILD_11B — Simulated capture to blocked admission lineage (2026-10-16 IST; PASS)
+
+**Accepted source:** `e76f06cb41a1db71cdd7e1e79ef295b5283a16f4`.
+**Passing no-deploy validation:**
+[CI 38886336955](https://github.com/KaranBarua01/CHUCK/actions/runs/38886336955).
+**586/586 tests pass**, frozen foundation, isolated local D1
+batch/quota/concurrency checks and three Wrangler Worker dry-runs.
+
+The CHUCK-only bridge
+`shared/offlineSimulatedCaptureLineage.js` recomputes
+BUILD_10Y and BUILD_11A (and their nested 10J/10Z/10K/10L/10W/10X
+validators) from original unverified inputs. Requires exact
+Census 2023 archive identity, same UTC snapshot, the one
+existing 10J unapproved access draft, consistent local SHA/CSV
+integrity checks, and bounded operator-reported receipt
+comparisons. Reproducible local lineage fingerprints are not
+publisher signatures, TLS receipts or independent verification.
+
+`scripts/preview-simulated-capture-lineage.mjs` previews
+strict local original packets, two annual QCEW CSV slices and
+one `*.synthetic-cbp23.zip` fictional test file.
+Refuses URLs/traversal/symlinks, unsupported flags, real
+collection mode and unbounded local data.
+`tests/offline-simulated-capture-lineage.test.mjs` adds
+12 regression groups. [Full runbook](PART2_OFFLINE_CAPTURE_LINEAGE_11B.md).
+
+The sample 10K Census-looking card is operator/fictional
+and is NOT the official Census `census_cbp_state_2023` source
+nor bulk-host access permission. QCEW 2024/2025 (declared 2022
+NAICS) and CBP 2023 (declared 2017 NAICS) stay separate.
+Missing/suppressed values stay unavailable; no automatic
+crosswalk, publisher-origin authentication, market-direction
+claim or source admission.
+
+**No LYNX/SDR/shared Worker change, production D1, new
+Cloudflare resource, network request or paid model call.**
+Engineering progress unchanged: Part 2 ~65%, Part 3 0%,
+overall Phase 2 ~55%; authentic-source readiness not established.
+
+**Next source-only task: BUILD_11C** — compare independent
+fictional capture snapshots for exact duplicate versus changed
+archive bytes, requiring manual release-revision review rather
+than trusting local digests. Any real publisher download still
+needs separate operator approval and rights checks.

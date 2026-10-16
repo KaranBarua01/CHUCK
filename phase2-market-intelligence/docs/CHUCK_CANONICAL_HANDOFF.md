@@ -6,25 +6,23 @@
 **Snapshot reviewed:** 2026-10-16. This is the durable reference for
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
-**Latest accepted BACKEND SOURCE-ONLY feature:** **BUILD_11A**
-at `860c84d59fa755cda0fdc6bfeb545a3ff14a097c`.
-[Non-deploy CI 38797634693](https://github.com/KaranBarua01/CHUCK/actions/runs/38797634693)
-PASSED **574/574 tests**, frozen Phase 1 guard, isolated local
-D1 quotas/transactions and three API/Collector/Analyst dry runs.
-BUILD_11A adds a pure **injected-response** Census archive
-capture-envelope checker: exact official HTTPS host/path; fixed
-GET, zero redirect/retry/credentials; narrow headers, HTTP 200,
-bounded chunks, simulated time and body size; SHA-256 and original
-ZIP/layout/suppression validation through accepted BUILD_10Z.
-**This performs NO request and simulates, rather than enforces,
-a real wall-clock deadline.** Publisher DNS/TLS, rights,
-bytes/revision authenticity and live collection remain UNVERIFIED.
-**Previous accepted BUILD_10Z**:
-`aa20609af9eac30743a9315b3050b27d28d9671c`,
-[CI 38795886664](https://github.com/KaranBarua01/CHUCK/actions/runs/38795886664)
-PASS (563 tests). BUILD_10Y/10X/10W, frozen Phase 1 and nine LYNX
-vendored BUILD_10R modules remain unchanged.
-[BUILD_11A runbook](PART2_SIMULATED_CBP_CAPTURE_11A.md).
+**Latest accepted BACKEND SOURCE-ONLY feature:** **BUILD_11B**
+at `e76f06cb41a1db71cdd7e1e79ef295b5283a16f4`.
+[Non-deploy CI 38886336955](https://github.com/KaranBarua01/CHUCK/actions/runs/38886336955)
+**PASS: 586/586 source tests**, frozen Phase 1 guard, isolated
+local D1 migration/quota/replay safeguards and three API/Collector/
+Analyst Worker dry-run compilations.
+BUILD_11B deterministically composes original 10Y source-admission
+and 11A simulated Census capture inputs; it links exact Census
+archive hash and source scope, records untrusted receipt mismatch,
+keeps historical QCEW and 10K evidence separate, and inherits
+manual evidence tasks. **No publisher authenticity, source rights,
+approved fact, live collection, or current market conclusion.**
+[BUILD_11B runbook](PART2_OFFLINE_CAPTURE_LINEAGE_11B.md).
+**Previous accepted BUILD_11A:** `860c84d59fa755cda0fdc6bfeb545a3ff14a097c`,
+[CI 38797634693](https://github.com/KaranBarua01/CHUCK/actions/runs/38797634693)
+PASS (574 tests). BUILD_10Z/10Y/10X/10W and LYNX's nine
+BUILD_10R modules remain unchanged.
 **Previously accepted BUILD_10R LYNX-compatible source core** remains
 `22c470ead272eff15cc72833fb60524f20fd299a`; do not silently
 change the nine vendored LYNX modules because BUILD_10W is a separate
@@ -893,6 +891,51 @@ billing, LYNX changes, production D1, active collection, Worker
 deploy, company research or AI/model calls. Previous Part 2
 engineering estimate ~65%, Part 3 0%, overall ~55% unchanged.
 
+## C.6 BUILD_11B — Simulated capture to source admission lineage (2026-10-16 IST; PASS)
+
+At source SHA `e76f06cb41a1db71cdd7e1e79ef295b5283a16f4`,
+[full non-deploy CI 38886336955](https://github.com/KaranBarua01/CHUCK/actions/runs/38886336955)
+passed **586/586 tests**, frozen Phase 1 guard, isolated
+local D1 source safeguards and API/Collector/Analyst Worker dry-runs.
+
+New CHUCK backend-only files:
+`shared/offlineSimulatedCaptureLineage.js`,
+`scripts/preview-simulated-capture-lineage.mjs`,
+`tests/offline-simulated-capture-lineage.test.mjs`,
+`docs/PART2_OFFLINE_CAPTURE_LINEAGE_11B.md`,
+with new source-only `package.json` commands.
+The bridge **recomputes** accepted 10Y source-admission and 11A
+capture validators from original bounded operator inputs and
+synthetic response bytes, not uploaded "approved" reports. It
+requires exactly aligned `asOf`, official Census CBP 2023
+source ID, URL, 2017 NAICS, immutable 10J access draft and actual
+synthetic archive SHA computed via 11A/10Z. It compares
+operator-reported 10J size/hash to the simulated bytes without
+claiming TLS or publisher custody. The historical operator
+10I ZIP digest is an equality reference, not an independently
+attested publisher signature. A reproducible SHA256 of selected
+unverified lineage values is not a signed or trusted receipt.
+
+10Y operator-entered 10K cards (including fictional
+`source_test_cbp`) remain separate from the actual
+`census_cbp_state_2023` publisher candidate. No source registry
+card is silently promoted into Census archive rights. QCEW
+2024–25 annual and CBP 2023 remain different surveys; NAICS
+2017/2022 are never auto-crosswalked; missing and suppressed
+measurements remain unavailable. All existing 10L manual task
+IDs remain pending and are not executed.
+
+Adversarial tests cover corrupted response bytes, changed URLs,
+multi-attempt requests, forged trusted fields, stale snapshots,
+source-ID confusion, signed-looking operator receipts, historical
+NAICS mismatch, source-review assertions, unsafe local file
+paths and renderer forgery. No real publisher HTTP, network
+deadline/DNS/TLS validation, Cloudflare Worker/D1 production
+changes, paid AI, new costs, LYNX/CQI connection, verified
+independent source, or Part 3 market inference.
+Part 1 100% bounded, Part 2 ~65%, Part 3 0%, overall Phase 2
+~55% remain subjective engineering estimates, not source readiness.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -905,23 +948,24 @@ engineering estimate ~65%, Part 3 0%, overall ~55% unchanged.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task: BUILD_11B — link the simulated capture
-receipt to the blocked source-admission lineage, not production.**
-Build a source-only, deterministic **non-promoting** ingestion
-contract between BUILD_11A fixture metadata and BUILD_10Y
-source-admission/evidence-review records. It must preserve exact
-archive SHA, year/NAICS and missing/rights/revision gates while
-refusing to treat simulated transport as authentic publisher data,
-active approved source, Part 3 insight, D1 publication, or
-live acquisition. Test forged receipts, mismatched source IDs,
-cross-vintage joins and stale snapshots with synthetic inputs.
+**NEXT safe task: BUILD_11C — test-only duplicate/archive-revision
+lineage and source-authorization decision boundary.**
+Using two independently injected **fictional** 11A captures,
+verify that identical bytes are deduplicated only as LOCAL
+fixtures, changed but valid ZIP bytes become a **manual release
+revision inquiry** (not a certified publisher revision), and
+mismatched source years, methods or NAICS vintages cannot be
+promoted as current market evidence. Reuse the new 11B blocked
+lineage and existing 10J rights/release preflight; zero collector
+egress, zero source approval and no production database write.
 
-Before real access, separately request operator approval of
-the exact www2 Census URL, host-specific robots/access and
-reuse terms, original edition/revision custody, one-request
-byte/time limits and cost exposure. This build did NOT authorize
-a live GET. Do not touch LYNX, CQI, production D1, paid AI,
-existing CHUCK Phase 1 Workers or deployment workflows.
+The more important real-world blocker is separately verified
+www2 Census rights/robots and actual publisher-origin edition/
+revision custody. A future exact-host **single bounded HTTP GET**
+requires separate scope-specific operator approval, independently
+reviewed permission and practical cost/timeout/byte safeguards.
+No permission was given here. Continue backend CHUCK branch only,
+no LYNX, CQI, Phase 1 Worker, production D1, model or deploy.
 
 
 ## E. Milestone-based conversation protocol (user-approved)
