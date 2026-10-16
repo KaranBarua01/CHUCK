@@ -59,11 +59,23 @@ An eventual dashboard binding requires **Workers & Pages > chph2-mi-collector > 
 
 This review step does NOT grant authority to save a version, deploy, read the key, run a live Census GET, touch production D1 or spend money. Actual Census pilot remains Ohio FIPS 39, 2017 NAICS 332710, 2023 County Business Patterns, one request after independent consent and testing. Cloudflare binding does not grant the local offline pilot access to production Secrets Store values.
 
+## Authorized but not yet executed: Save version ONLY
+
+On 2026-10-16, the operator explicitly approved the **narrow dashboard action** of binding the existing account-level `CENSUS_CBP_API_KEY` secret to **`chph2-mi-collector`** and selecting **Save version**, without deploying. This supersedes earlier *approval pending* notes **solely for that inactive-version action**. All other restrictions remain.
+
+1. Open Cloudflare Dashboard > **Workers & Pages** > `chph2-mi-collector`.
+2. Choose **Settings > Bindings > Add** and **Secrets Store**.
+3. Variable name: `CENSUS_CBP_API_KEY`. Select the **existing** account secret named `CENSUS_CBP_API_KEY`. No secret value is entered, pasted, exported or read.
+4. Select **Save version** from the deployment-options control, **not Deploy**. If no Save version action is offered, stop instead of accepting a deployment.
+5. In **Deployments**, confirm a new saved version is listed and no newly deployed version/traffic promotion occurred. Report only the nonsecret version ID or safe screenshot.
+
+The validated review candidate is [BUILD_12A Cloudflare binding JSON](PART2_BUILD_12A_CLOUDFLARE_BINDING_REVIEW.json). Store ID: `a05650eba4c74e8588cbd8d1bb162fd8`; `workers` scope was reported enabled by operator but not connector-verified. **Version creation is not confirmed by this documentation commit.** Saving the version does not authorize the separately gated one-shot Census 2023 CBP Ohio FIPS 39 / 2017 NAICS 332710 GET or any production use. The actual Worker source and D1 configuration in GitHub remain unchanged.
+
 ## Next operator action
 
 On the Cloudflare dashboard, verify **Secrets Store > `CENSUS_CBP_API_KEY`** shows **Active** and **scope `workers`**. The secret value must remain hidden. Locate the associated **Store ID**; this is a nonsecret locator, distinct from the Census key. Report that the scope/name are correct. If later sharing Store ID for a config change, send only the Store ID, not the key or a screenshot exposing it.
 
-**Do not yet bind the secret to `chph2-mi-collector`, Save version, Deploy, change the production D1, or make a Census GET.** First obtain separate permission to alter the Cloudflare Worker version/binding and to issue an exact one-time authenticated Census data GET. The present BUILD_12A live pilot is still OPEN, and nationwide 12B collection still needs its own permissions.
+**Current exception:** The operator has now explicitly approved binding this exact secret to the existing `chph2-mi-collector` and **Save version ONLY**, without deployment; that action is still awaiting operator confirmation. **Do not Deploy**, change production D1, or make a Census GET. A real Census request requires separate authorization. The present BUILD_12A live pilot is still OPEN, and nationwide 12B collection still needs its own permissions.
 
 ## Cost and custody
 

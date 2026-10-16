@@ -1,5 +1,9 @@
 # Chuck Phase 2 — Development Completion Tracker
 
+**BUILD_12A INACTIVE BINDING VERSION SAVE AUTHORIZED (NOT EXECUTED; 2026-10-16):**
+Operator separately approved **only** attaching existing account-level `CENSUS_CBP_API_KEY` Secrets Store secret to `chph2-mi-collector` and selecting **Save version** without deploying it. Store ID `a05650eba4c74e8588cbd8d1bb162fd8` is nonsecret and `workers` scope operator-confirmed. No Cloudflare account action can be independently performed/verified here: operator must follow [dashboard instructions](PART2_BUILD_12A_CLOUDFLARE_SECRET_HANDOFF.md) and confirm an inactive version exists. **No deployment, traffic change, Census GET, original source response, D1 write, AI or new spend approved or performed by this authorization.** Latest source acceptance still `9bd01d18298a71fe0526587c76a837378d115629`, [671/671 CI](https://github.com/KaranBarua01/CHUCK/actions/runs/38924594345); estimates remain ~55% overall Phase 2.
+
+
 **BUILD_12A STORE ID RECEIVED, EXACT BINDING STAGED (SOURCE REVIEW ONLY; 2026-10-16):**
 Operator provided Store ID `a05650eba4c74e8588cbd8d1bb162fd8` and confirmed `workers` scope. This is operator metadata, NOT independent Cloudflare verification. Exact [Secrets Store candidate patch](PART2_BUILD_12A_CLOUDFLARE_BINDING_REVIEW.json) is held in `docs/` and matched to the existing nonexecuting helper/Collector config. Source `9bd01d18298a71fe0526587c76a837378d115629` passed [no-deploy CI 38924594345](https://github.com/KaranBarua01/CHUCK/actions/runs/38924594345) **671/671 tests** with isolated local D1 and three Worker dry runs. **No changes to actual Worker Wrangler config, Worker account version, binding, deploy, real Census GET, production D1, AI or spend.** Separate explicit operator approval is required before saving even an inactive binding/version, and independently for any live Census GET. Nationwide BUILD_12B–12F roadmap and ~55% Phase 2 estimate unchanged.
 

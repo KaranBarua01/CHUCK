@@ -1264,6 +1264,14 @@ The operator provided Cloudflare Secrets Store ID `a05650eba4c74e8588cbd8d1bb162
 
 **Next gate:** Ask for separate explicit authorization to add the reviewed Secrets Store binding to an **inactive saved Worker version**, not Deploy. Cloudflare requires permission to bind Secrets Store secrets as well as `workers` scope. A live Census query is a **separate** approval and cannot be activated until true HTTPS/15s/128KiB capture, key-redaction and origin proofs are ready. BUILD_12A remains open and Phase 2 progress stays ~55%. See [Cloudflare handoff](PART2_BUILD_12A_CLOUDFLARE_SECRET_HANDOFF.md).
 
+## C.17 BUILD_12A — operator authorized Save version ONLY for binding (2026-10-16)
+
+The operator explicitly approved connecting the existing account-level Census Secrets Store secret `CENSUS_CBP_API_KEY` (operator Store ID `a05650eba4c74e8588cbd8d1bb162fd8`; `workers` scope operator-confirmed) to **`chph2-mi-collector`** and selecting Cloudflare **Save version ONLY**. This authorizes creating an **inactive saved version**, not Deploy, traffic promotion, a Census API GET, D1 writes, new spending or paid AI. Cloudflare's [official Workers Secrets Store instructions](https://developers.cloudflare.com/secrets-store/integrations/workers/) identify **Settings > Bindings > Add > Secrets Store**, then **Save version** as separate from **Deploy**. [Worker version docs](https://developers.cloudflare.com/workers/versions-and-deployments/) distinguish saved versions from active deployments.
+
+**Permission has been granted, but execution has NOT been independently observed.** This assistant has no connected Cloudflare dashboard access or secret value. User must perform the binding/save manually and confirm the resulting new version remains **not deployed**. The existing GitHub source config remains unchanged; no claim of account activation, runtime secret retrieval, publisher GET or extra spend.
+
+The operator has already been given exact dashboard instructions and static [review-only binding JSON](PART2_BUILD_12A_CLOUDFLARE_BINDING_REVIEW.json). Do not request the Census key in chat or GitHub. When the user reports completion, record version ID (nonsecret) if available and verify active deployment was not promoted. This remains a BUILD_12A setup step, not completion of the live authentic-source pilot. Last accepted backend source `9bd01d18298a71fe0526587c76a837378d115629`, [CI 38924594345](https://github.com/KaranBarua01/CHUCK/actions/runs/38924594345) **671/671**; Part 2 ~65%, overall Phase 2 ~55% unchanged.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing

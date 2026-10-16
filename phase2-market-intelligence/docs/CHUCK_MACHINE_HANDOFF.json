@@ -1,11 +1,11 @@
 {
   "format": "CHUCK_AGENT_HANDOFF_V1",
   "snapshot_date": "2026-10-16",
-  "transfer_reason": "2026-10-16: operator provided valid-format nonsecret Cloudflare Secrets Store ID and confirmed workers scope; staged exact binding as review-only docs with source/tests 671/671. No live Worker binding, version, deployment or Census HTTP data request approved or executed.",
+  "transfer_reason": "2026-10-16 operator EXPLICITLY approved adding CENSUS_CBP_API_KEY Secrets Store binding for chph2-mi-collector and choosing Save version ONLY. Approval is not evidence execution occurred; no deployment or actual publisher GET authorized.",
   "usage": {
-    "entrypoint": "Check live development-branch HEAD and CI, 12A Cloudflare binding candidate JSON, canonical handoff, and nationwide roadmap. Store ID format and tests passed; actual Cloudflare secret name, existence, scope and key validity were NOT independently verified.",
+    "entrypoint": "Read current HEAD and CI plus BUILD_12A Cloudflare secret binding runbook. Operator approved only saving an inactive version with CENSUS_CBP_API_KEY binding, and must perform it in Cloudflare dashboard. Do not claim save occurred before independent operator evidence; DO NOT deploy or fetch Census.",
     "next_chat_must_not": "Resume from obsolete 10P/10Q; alter frozen Phase 1 or Part 1; claim BUILD_12A executed/accepted; register/store API keys; request publisher data; deploy Workers; write production D1; spend or run AI without separate operator approval.",
-    "new_chat_bootstrap": "CONTINUE CHUCK KaranBarua01/CHUCK branch phase2/market-intelligence-collection. Review phase2-market-intelligence/docs/CHUCK_MACHINE_HANDOFF.json, docs/CHUCK_CANONICAL_HANDOFF.md, docs/PART2_BUILD_12A_CLOUDFLARE_BINDING_REVIEW.json, docs/PART2_BUILD_12A_CLOUDFLARE_SECRET_HANDOFF.md, docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.md and CI/HEAD. Latest accepted source-only scoped Secrets Store binding candidate at 9bd01d18298a71fe0526587c76a837378d115629, CI 38924594345 PASS 671/671; operator-provided store ID a05650eba4c74e8588cbd8d1bb162fd8 has workers scope per user, but account metadata is not connector-verified. The CHUCK collector wrangler config & 404-only handler are unchanged; zero account changes, versions, deployments, Census GETs or paid actions. BUILD_12A first authentic Census 2023 CBP Ohio FIPS 39/2017 NAICS 332710 pilot remains OPEN. Seek separate explicit approval to Save Worker binding/version; then separately approve exact one GET after a real transport is built/tested. BUILD_12B–12F nationwide MVP roadmap is planning approved only.",
+    "new_chat_bootstrap": "Continue CHUCK KaranBarua01/CHUCK branch phase2/market-intelligence-collection. Read docs/CHUCK_MACHINE_HANDOFF.json, docs/CHUCK_CANONICAL_HANDOFF.md, docs/PART2_BUILD_12A_CLOUDFLARE_SECRET_HANDOFF.md and latest HEAD/CI. Operator APPROVED saving an INACTIVE chph2-mi-collector Worker version binding existing account Secrets Store secret CENSUS_CBP_API_KEY; Store ID a05650eba4c74e8588cbd8d1bb162fd8; workers scope operator-confirmed. Cloudflare action must be performed manually and is NOT verified complete. Never click Deploy, never alter Worker traffic, production D1 or request Census data without separate authorization. Last accepted code 9bd01d18298a71fe0526587c76a837378d115629, CI 38924594345 PASS 671/671; Phase 2 ~55%, BUILD_12A live OH39/NAICS332710 Census API pilot still OPEN. Nationwide 12B-12F target approved as plan only.",
     "transfer_format_rule": "Carry a compact pasteable machine bootstrap in the final chat; all full context stays in this evergreen GitHub JSON. Future switch refreshes it after checking live source, CI and operator proof."
   },
   "product": {
@@ -80,11 +80,11 @@
       "older chat messages or historical intermediate logs"
     ],
     "last_checked_before_handoff": {
-      "branch_head_sha": "9bd01d18298a71fe0526587c76a837378d115629",
+      "branch_head_sha": "b8ae4e28bc7d987a4480f05829ea12fb0a529a8a",
       "branch_ci": {
-        "id": 38924594345,
+        "id": 38925101371,
         "conclusion": "success",
-        "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/38924594345"
+        "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/38925101371"
       },
       "accepted_source_sha": "9bd01d18298a71fe0526587c76a837378d115629",
       "accepted_source_ci": {
@@ -92,7 +92,7 @@
         "conclusion": "success",
         "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/38924594345"
       },
-      "note": "Documentation snapshot before follow-up doc commit; verify new HEAD and no-deployment CI. User-confirmed scope is not independent Cloudflare account verification."
+      "note": "Before docs-only approval commit. No changes to live Worker or Secrets Store; verify resulting HEAD and CI after commit."
     },
     "frozen_reference_shas_from_earlier_acceptance": {
       "main_phase1": "731c58ead1fab8bb9c917a654669186450ea1e92",
@@ -121,7 +121,9 @@
     "apiKeyRegistration": false,
     "apiKeyStorage": false,
     "liveCbPDataGet": false,
-    "developmentBranchDocumentationOnly": true
+    "developmentBranchDocumentationOnly": true,
+    "saveInactiveSecretsStoreBindingVersionNow": true,
+    "saveInactiveSecretsStoreBindingVersionScope": "chph2-mi-collector only; attach existing CENSUS_CBP_API_KEY from Secrets Store and select Save version; NOT Deploy; no Census HTTP, no D1 writes, no extra billed resources."
   },
   "progress": {
     "phase1": "frozen/complete in its accepted scope",
@@ -333,6 +335,12 @@
       "commit": "9bd01d18298a71fe0526587c76a837378d115629",
       "ci": 38924594345,
       "note": "Cloudflare Secrets Store 32-hex Store ID supplied by operator; workers scope confirmed by operator. Exact binding staged under docs/, never inserted in disabled collector Worker wrangler config. Five extra tests, all 671 passed, isolated D1 and three Worker dry runs. No Cloudflare account read or mutation, no real Census data GET."
+    },
+    {
+      "id": "12A-inactive-binding-save-authorization",
+      "state": "USER_EXPLICIT_PERMISSION_GRANTED_SAVE_VERSION_ONLY_NOT_EXECUTED",
+      "date": "2026-10-16",
+      "note": "Approved attach CENSUS_CBP_API_KEY existing account Secrets Store secret to chph2-mi-collector and choose Save version only. No independent Cloudflare account action, deployment, original Census GET or financial action; ask operator for confirmation of inactive saved version."
     }
   ],
   "dataset_catalog": {
@@ -471,12 +479,12 @@
   "next_milestone": {
     "id": "12A",
     "label": "First independently verifiable Census CBP API response — Ohio Machine Shops",
-    "state": "STORE_ID_OPERATOR_CONFIRMED_SOURCE_REVIEW_ACCEPTED_WORKER_BINDING_AND_CENSUS_GET_NOT_APPROVED",
+    "state": "EXPLICIT_SAVE_INACTIVE_WORKER_VERSION_APPROVAL_AWAITING_OPERATOR_EXECUTION_NO_DEPLOY_OR_CENSUS_GET",
     "selectedStateFips": "39",
     "selectedNaics2017": "332710",
     "referenceYear": 2023,
-    "approvedActivityNow": "Read-only documentation and isolated source-only development. Actual publisher data access, registration and secret creation remain unauthorized.",
-    "first_safe_action": "Seek explicit operator authorization to configure a Secrets Store binding for chph2-mi-collector using the staged review-only JSON and Save version (NOT Deploy). Independently verify Cloudflare secret metadata and ability to bind. No Census request unless separately approved.",
+    "approvedActivityNow": "Manually add existing Secrets Store CENSUS_CBP_API_KEY binding to chph2-mi-collector and choose Save version (inactive) ONLY. This does not approve Worker Deploy, Census data GET, production D1, AI, or spending. Offline engineering remains allowed.",
+    "first_safe_action": "Operator completes Dashboard Secrets Store binding to the existing chph2-mi-collector then selects Save version; independently check new version exists and no new active deployment. Never click Deploy. Report nonsecret version ID/status. Separate Census GET consent remains necessary.",
     "livePilotRequiresSeparateApproval": true,
     "livePilotEnvelopeProposed": {
       "maxRequests": 1,
@@ -489,12 +497,12 @@
       "newPaidResources": false
     },
     "blockers": [
-      "Operator provided 32-hex Cloudflare Store ID and reports workers scope, but Cloudflare account/secret metadata and secret name not independently verified.",
-      "Exact binding candidate JSON has passed source tests, but is NOT applied to the actual collector Wrangler config and no Worker version is saved.",
-      "No separate operator authorization to alter a Worker binding/version, activate or deploy Collector Worker.",
-      "A real authenticated, bounded Census HTTPS capture runner and original-response custody receipt remain unimplemented.",
-      "Separate explicit operator authorization for exactly one official 2023 CBP Ohio FIPS 39, 2017 NAICS 332710 GET is not yet granted.",
-      "No permission for production D1 writes, LYNX/AI integrations, scheduled collection or additional spending."
+      "User has approved saving an inactive binding version, but no evidence the operator has yet clicked Save version or that a Cloudflare version exists.",
+      "Cloudflare account secret name, existing secret, secret scope and permissions are operator-reported and not independently verified through a connector.",
+      "No permission to Deploy or activate any version, including a partially configured Collector Worker.",
+      "Real independent authenticated Census HTTPS transport with enforced 15s deadline/128KiB ceiling and original-byte custody is not built/authorized.",
+      "Exactly one official 2023 CBP Census API GET for Ohio FIPS 39, 2017 NAICS 332710 requires separate explicit operator approval.",
+      "No production D1 writes, AI, LYNX integration, automated nationwide querying, new paid resources or spending authorized."
     ],
     "not_next": [
       "11G–11Z",
@@ -531,7 +539,8 @@
     "build12_national_mvp_roadmap": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.md",
     "build12_national_mvp_roadmap_json": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.json",
     "build12a_cloudflare_secret_runbook": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12A_CLOUDFLARE_SECRET_HANDOFF.md",
-    "build12a_exact_binding_candidate": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12A_CLOUDFLARE_BINDING_REVIEW.json"
+    "build12a_exact_binding_candidate": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12A_CLOUDFLARE_BINDING_REVIEW.json",
+    "build12a_save_version_instructions": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12A_CLOUDFLARE_SECRET_HANDOFF.md"
   },
   "last_accepted_feature": {
     "milestone": "BUILD_12A_CLOUDFLARE_EXACT_STORE_BINDING_REVIEW_SOURCE_ONLY",
@@ -660,20 +669,23 @@
     "workerBindingCreated": false,
     "targetWorker": "chph2-mi-collector",
     "targetWorkerActivationAuthorized": false,
-    "separateApprovalToSaveWorkerVersion": false,
+    "separateApprovalToSaveWorkerVersion": true,
     "separateApprovalToDeploy": false,
     "separateApprovalForLivePublisherGet": false,
     "sourceCommit": "a29fa59f5520184d2239d0009f434e63592fdb8c",
     "CI": 38921303846,
     "testsPassed": 671,
     "sourceOnlyRunbook": "docs/PART2_BUILD_12A_CLOUDFLARE_SECRET_HANDOFF.md",
-    "nextSafeAction": "Review the source-only exact Store ID candidate; obtain explicit permission for saving a new INACTIVE Worker binding/version. Obtain separate permission for any deploy or the one-shot Census GET, after real capture tests.",
+    "nextSafeAction": "Operator applies binding only through Cloudflare dashboard, selects Save version, confirms new inactive version on Deployments page without any new active deployment. Share only version ID/screenshot with no secret value.",
     "nonsecretStoreId": "a05650eba4c74e8588cbd8d1bb162fd8",
     "storeIdFormatVerified": true,
     "operatorConfirmedWorkersScope": true,
     "independentlyVerifiedScope": false,
     "bindingReviewJson": "docs/PART2_BUILD_12A_CLOUDFLARE_BINDING_REVIEW.json",
     "bindingReviewCodeSha": "9bd01d18298a71fe0526587c76a837378d115629",
-    "bindingReviewCI": 38924594345
+    "bindingReviewCI": 38924594345,
+    "operatorApprovedBindingAction": "Dashboard: Workers & Pages > chph2-mi-collector > Settings > Bindings > Add > Secrets Store > Variable name CENSUS_CBP_API_KEY > existing secret name CENSUS_CBP_API_KEY > Save version, NOT Deploy",
+    "bindingSavedByOperator": false,
+    "actualCloudflareVersionIdVerified": false
   }
 }
