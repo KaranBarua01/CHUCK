@@ -1,0 +1,47 @@
+# BUILD_12A — Cloudflare Census Secret: operator-reported storage, unbound
+
+**State:** OFFLINE BINDING PLAN ONLY. The operator reported on 2026-10-16 that they saved the Census API key in Cloudflare after following the Secrets Store instructions. This is an **operator statement, not independently verified Cloudflare metadata or key access**. No credential value was supplied to CHUCK/ChatGPT/GitHub.
+
+## Existing official source requirements
+
+- Cloudflare [Workers + Secrets Store integration](https://developers.cloudflare.com/secrets-store/integrations/workers/): an account-level secret is separate from a Worker; linking it needs a Worker Secrets Store binding with `binding`, `store_id` and `secret_name`.
+- Binding variable: `CENSUS_CBP_API_KEY`.
+- Account secret name: `CENSUS_CBP_API_KEY`.
+- Required account secret scope: `workers` (check [access control](https://developers.cloudflare.com/secrets-store/access-control/)).
+- Intended future CHUCK Worker: `chph2-mi-collector`, **currently disabled**, with `workers_dev:false`, `preview_urls:false`, `PHASE2_CRAWLER_ENABLED:"false"`, production D1 binding frozen, and a 404-only fetch handler.
+- Secrets Store account-level values are accessed after a Worker binding is deployed using `await env.CENSUS_CBP_API_KEY.get()`; they are **not** available to ordinary local Wrangler development. **Do not attempt to extract the value from Cloudflare.**
+- Official dashboard path: **Workers & Pages > Worker > Settings > Bindings > Add > Secrets Store**; Cloudflare offers **Save version** instead of deploying to 100%. Either binding action changes Cloudflare Worker configuration and is explicitly **not authorized in this checkpoint**.
+- No Cloudflare API token is needed to prepare this offline plan; do not grant high-privilege Secrets Store Edit tokens to GitHub CI merely for preflight.
+
+## Nonexecuting code and tests
+
+`shared/cbp23CloudflareSecretBinding.js` validates a *nonsecret* 32-character hexadecimal Store ID and produces a frozen, nondeploying descriptor equivalent to:
+
+```json
+{
+  "secrets_store_secrets": [
+    {
+      "binding": "CENSUS_CBP_API_KEY",
+      "store_id": "<STORE_ID_FROM_CLOUDFLARE_DASHBOARD>",
+      "secret_name": "CENSUS_CBP_API_KEY"
+    }
+  ]
+}
+```
+
+This example is **not** a modified Worker Wrangler config, not a binding, not a key and not a deployment. Nothing stores, reads, rotates or exposes the Census key.
+
+`scripts/preview-cbp23-cloudflare-binding.mjs` prints review instructions only. `npm run research:cbp-cloudflare-binding` shows the template. `npm run research:cbp-cloudflare-binding:test` checks strict identifier allowlist, unknown secret/approval injection refusal, no-live flags, and verifies the real `chph2-mi-collector` Wrangler config and fetch handler remain unchanged.
+
+## Next operator action
+
+On the Cloudflare dashboard, verify **Secrets Store > `CENSUS_CBP_API_KEY`** shows **Active** and **scope `workers`**. The secret value must remain hidden. Locate the associated **Store ID**; this is a nonsecret locator, distinct from the Census key. Report that the scope/name are correct. If later sharing Store ID for a config change, send only the Store ID, not the key or a screenshot exposing it.
+
+**Do not yet bind the secret to `chph2-mi-collector`, Save version, Deploy, change the production D1, or make a Census GET.** First obtain separate permission to alter the Cloudflare Worker version/binding and to issue an exact one-time authenticated Census data GET. The present BUILD_12A live pilot is still OPEN, and nationwide 12B collection still needs its own permissions.
+
+## Cost and custody
+
+Census key registration is free, but the account's Cloudflare Workers Paid ~$5 base target is not a hard spending ceiling. Binding/secrets access, Worker execution, logging and any additional resources must be reviewed for billing before deployment. The Secrets Store value may be inaccessible from local testing; use fictional **local** secrets in tests, never real production credentials.
+
+This preparation creates **zero actual Census API GETs, Cloudflare bindings/deployments/paid resources, production D1 writes or model calls**. No claim of verified secret installation, publisher response origin, Census data, national coverage or market growth follows from operator-reported secret storage.
+
