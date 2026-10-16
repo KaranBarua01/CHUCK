@@ -1137,6 +1137,12 @@ Part 1 100% bounded/frozen, Part 2 ~65%, Part 3 0%,
 whole Phase 2 ~55% remain subjective engineering
 estimates pending independently verified real evidence.
 
+## C.11 BUILD_12A — offline planning checkpoint (2026-10-16; OPEN)
+
+Operator selected **Ohio (state FIPS 39), 2017 NAICS 332710 (Machine Shops)** for an eventual **single** authorized 2023 Census County Business Patterns Data API response. Exact planned query fields, authorization/credential/privacy/cost preconditions, one-request limits, transport/capture/rejection criteria and nonexecuting acceptance gates are in [BUILD_12A pilot plan](PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md) and its [machine-readable JSON](PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.json).
+
+**The operator authorized planning and development-branch documentation synchronization only.** No Census key registration/injection, no original publisher data request, no Cloudflare Worker deployment, production D1, LYNX/AI integration or new spending. Existing BUILD_11F source code and **632-test acceptance** remain latest accepted features; BUILD_12A's real-source goal is OPEN and Phase 2 estimates remain 100%/65%/0% (~55% overall). The evergreen CHUCK_MACHINE_HANDOFF.json is now reconciled with BUILD_11F and this proposed BUILD_12A scope rather than its obsolete BUILD_10P/10Q pointer.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -1148,6 +1154,9 @@ estimates pending independently verified real evidence.
   market evidence. Verify evidence provenance and competing signals
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
+
+**Selected BUILD_12A query scope (planning only): Ohio FIPS 39, NAICS 332710 (2017), LFO 001 and EMPSZES 001. No live approval granted.**
+[Exact scoped pilot plan](PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md).
 
 **NEXT milestone: BUILD_12A — one approved, authenticated
 official real-data API pilot, NOT BUILD_11G.**

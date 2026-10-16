@@ -27,6 +27,8 @@ actual keyed API GET. Engineering estimates
 unchanged: Part 1 100% scoped/frozen, Part 2
 ~65%, Part 3 0%, whole Phase 2 ~55%.
 
+**BUILD_12A planning-only checkpoint (2026-10-16; NOT accepted live build):** Operator selected Ohio, FIPS **39**, 2017 NAICS **332710** (Machine Shops), legal-form/size totals 001/001 for a future single Census 2023 CBP Data API GET. [Exact draft request, free key registration/private storage, policy/attribution, 1-request/0-retry/15s/128KiB, original-byte provenance and cost gates](PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md) and [machine-readable specification](PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.json) are **DOCUMENTATION ONLY**. Reconciled CHUCK_MACHINE_HANDOFF.json from stale BUILD_10P/10Q to accepted BUILD_11F/next BUILD_12A. NO API call, key, secret, deployment, D1 production write, AI, cost authorization or data authenticity claim; Part 2 **~65%**, whole **~55%** unchanged. BUILD_12A remains open. Fresh CI for this documentation commit must be independently verified after push.
+
 **Latest LYNX release reconciliation:** PR #16 merged at
 `6a912bc3e26f78b56a89d06d5c38cb6b8ecefa8a` and deployed the
 offline Market Intelligence page to LYNX; desktop/mobile and API safety

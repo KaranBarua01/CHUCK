@@ -1,0 +1,193 @@
+{
+  "schema": "chmi-build12a-ohio-machine-shops-pilot-plan-v1",
+  "plannedAtUTC": "2026-10-16",
+  "status": "PLANNING_ONLY_LIVE_REQUEST_NOT_APPROVED",
+  "milestone": "BUILD_12A",
+  "acceptedPredecessor": {
+    "build": "BUILD_11F",
+    "sourceCommit": "b7f6d7ee72c545528865ef4d1db2665ca1e18822",
+    "sourceCI": 38897820256,
+    "docsHeadBeforePlanning": "925ac5c19e0e4cb5ad7f2d10eb6107d2965d0e60",
+    "docsCI": 38898312575
+  },
+  "requestScope": {
+    "publisher": "U.S. Census Bureau",
+    "dataset": "2023 County Business Patterns (CBP)",
+    "year": 2023,
+    "naicsVintage": "2017",
+    "naics2017": "332710",
+    "industry": "Machine Shops",
+    "stateFips": "39",
+    "stateName": "Ohio",
+    "legalFormTotal": "001",
+    "employmentSizeTotal": "001",
+    "officialOrigin": "https://api.census.gov",
+    "exactMethod": "GET",
+    "exactPath": "/data/2023/cbp",
+    "host": "api.census.gov",
+    "queryWithoutKey": {
+      "get": "NAME,NAICS2017,NAICS2017_LABEL,ESTAB,EMP,PAYANN,LFO,EMPSZES,YEAR,ESTAB_F,EMP_F,PAYANN_F",
+      "for": "state:39",
+      "NAICS2017": "332710",
+      "LFO": "001",
+      "EMPSZES": "001"
+    },
+    "allowlistedFields": [
+      "NAME",
+      "NAICS2017",
+      "NAICS2017_LABEL",
+      "ESTAB",
+      "EMP",
+      "PAYANN",
+      "LFO",
+      "EMPSZES",
+      "YEAR",
+      "ESTAB_F",
+      "EMP_F",
+      "PAYANN_F"
+    ],
+    "geographyResponseColumn": "state",
+    "sanitizedQueryTargetForReviewOnly": "https://api.census.gov/data/2023/cbp?get=NAME,NAICS2017,NAICS2017_LABEL,ESTAB,EMP,PAYANN,LFO,EMPSZES,YEAR,ESTAB_F,EMP_F,PAYANN_F&for=state%3A39&NAICS2017=332710&LFO=001&EMPSZES=001",
+    "note": "The exact query and requested flag attributes are a proposed design, not a successful or executed data response. Never send a no-key URL and mistake any error for data."
+  },
+  "credential": {
+    "censusKeyRequired": true,
+    "freeOperatorRegistrationDocumented": true,
+    "requiredServerSideSecretNameProposed": "CENSUS_CBP_API_KEY",
+    "secretAlreadyObtained": false,
+    "registrationAuthorizedNow": false,
+    "storageAuthorizedNow": false,
+    "queryKeyParameter": "key",
+    "sendOnlyFromIsolatedApprovedRunner": true,
+    "neverEmbedInSourceGitBrowserLogsEvidence": true,
+    "noFullRequestUrlLogging": true,
+    "denyRedirectCredentials": true,
+    "privateSetupAndSecretInjectionRequireFurtherApproval": true
+  },
+  "proposedEnvelopeAFTERSeparateApproval": {
+    "maxRequests": 1,
+    "additionalRequestsOnFailure": 0,
+    "maxRedirects": 0,
+    "maxRetries": 0,
+    "realWallClockDeadlineMs": 15000,
+    "maxResponseBodyBytes": 131072,
+    "maxNonHeaderRecords": 1,
+    "expectedHeaderAndOneTotalRow": true,
+    "disableSchedule": true,
+    "disableCrawler": true,
+    "secureTlsHostnameValidation": true,
+    "failClosedOnInvalidStatusTypeSizeJsonOrFields": true,
+    "noProductionDatabaseAccess": true,
+    "noWorkersDeploy": true,
+    "noQueue": true,
+    "noPaidModel": true,
+    "provenanceReceiptRequired": true,
+    "redactedAuditRequired": true
+  },
+  "dataSemantics": {
+    "establishments": "ESTAB = employer establishments",
+    "employees": "EMP = employment during the week of March 12 (not annual average)",
+    "annualPayroll": "PAYANN = annual payroll, USD thousands (not raw USD)",
+    "suppression": [
+      "ESTAB_F",
+      "EMP_F",
+      "PAYANN_F"
+    ],
+    "missingOrFlaggedMustNotBecomeZero": true,
+    "comparison": "Single 2023 cross-sectional record does not establish 2026 growth or an industry trend",
+    "sourceStatusBeforePilot": "NOT_AUTHENTICATED",
+    "existingLocalParser": "shared/cbp23ApiPilotReview.js",
+    "existingLocalReviewOnly": "scripts/review-cbp23-api-local.mjs",
+    "parserRequires": [
+      "NAME",
+      "NAICS2017",
+      "ESTAB",
+      "EMP",
+      "PAYANN",
+      "LFO",
+      "EMPSZES",
+      "state"
+    ],
+    "note": "Parser acceptance of operator-file shape is not transport authentication. Live capture adapter/receipt verification not yet implemented."
+  },
+  "approvals": {
+    "offlinePlanDocumentEditsOnDevelopmentBranch": true,
+    "apiKeyRegistrationNow": false,
+    "addSecretNow": false,
+    "liveKeyedGetNow": false,
+    "automatedPublisherCollectionNow": false,
+    "extraPaidSpendNow": false,
+    "deployNow": false,
+    "productionD1WriteNow": false,
+    "lynxIntegrationNow": false,
+    "analysisNow": false,
+    "requiresSeparateOperatorAuthorizationForExactQuery": true,
+    "operatorMustApproveRequestCountRuntimeSecretHandlingAndCost": true,
+    "operatorMustReviewCurrentTermsRateLimitsPrivacyAndAttribution": true,
+    "thisPlanningInstructionIsNotLiveRequestAuthorization": true
+  },
+  "cost": {
+    "censusKeyRegistrationFeeUsd": 0,
+    "cloudflareWorkersPaidBaseMonthlyTargetUsd": 5,
+    "estimatedIncrementalPlanningResourceChargesUsd": 0,
+    "cloudflareAccountWideHardCapKnown": false,
+    "noNewPaidResourcesAuthorized": true,
+    "accountActualUsageAndPricingMustBeCheckedBeforeCloudflareExecution": true,
+    "preferOperatorLocalApprovalScopedCaptureFirst": true,
+    "doNotPromiseZeroTotalAccountBilling": true
+  },
+  "captureAfterApproval": {
+    "requireTlsVerifiedOfficialOrigin": true,
+    "saveOriginalJsonBytesPrivately": true,
+    "sha256OriginalRawBytes": true,
+    "captureStartAndEndUtc": true,
+    "redactApiKeyAndFullUrl": true,
+    "documentStatusAndContentType": true,
+    "neverStoreKeyOrRawRequestUrl": true,
+    "sourceTransportReceiptNotPublisherDigitalSignature": true,
+    "keepRawCaptureOutOfRepository": true,
+    "neverAutomaticallyPromoteToPart3OrProduction": true
+  },
+  "releaseGates": {
+    "planningCompletionRequires": [
+      "Documented exact one-query scope",
+      "Updated canonical and machine handoff",
+      "Passing no-deploy GitHub CI"
+    ],
+    "futureLiveAcceptanceRequires": [
+      "Separate exact-run operator approval",
+      "Provisioned private Census key",
+      "Current terms and quotas checked",
+      "Verified original response from publisher with bounded capture receipt",
+      "Data schema, scope, suppression and provenance validation"
+    ],
+    "unapprovedNow": [
+      "All live publisher requests",
+      "Secret registration/injection",
+      "Production D1 or Worker changes",
+      "LYNX/CQI integration",
+      "AI/model calls",
+      "Scheduled collection",
+      "New paid Cloudflare resources"
+    ]
+  },
+  "references": {
+    "censusCbP": "https://www.census.gov/data/developers/data-sets/cbp-zbp/cbp-api.html",
+    "censusDataset": "https://api.census.gov/data/2023/cbp.html",
+    "censusVariables": "https://api.census.gov/data/2023/cbp/variables.html",
+    "censusExamples": "https://api.census.gov/data/2023/cbp/examples.html",
+    "censusTerms": "https://www.census.gov/data/developers/about/terms-of-service.html",
+    "censusApiKey": "https://www.census.gov/data/developers/guidance/api-user-guide.API_Key.html",
+    "censusIndustryDefinition": "https://www.census.gov/naics/resources/archives/sect31-33.html",
+    "cloudflareWorkersPricing": "https://developers.cloudflare.com/workers/platform/pricing/",
+    "accepted11FRunbook": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_11F_SOURCE_ROUTE_AND_HANDOFF.md"
+  },
+  "actualActionsAtPlanningCheckpoint": {
+    "apiDataRequests": 0,
+    "keysGeneratedOrStored": 0,
+    "deployments": 0,
+    "productionD1Writes": 0,
+    "paidModelCalls": 0,
+    "newPaidResources": 0
+  }
+}
