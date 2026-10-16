@@ -296,7 +296,7 @@ test('11D: extra flags, faked publisher permissions, source URL substitutions an
   const p=pair();p.baseline.admissionInput.cbpReview.archiveBytesAuthenticated=true;bad.push(p);
  }
  {
-  const p=pair();p.baseline.captureFixture.request.url=CBP23_CANONICAL_URL+'?token=1';bad.push(p);
+  const p=pair();p.baseline.captureFixture.request={...p.baseline.captureFixture.request,url:CBP23_CANONICAL_URL+'?token=1'};bad.push(p);
  }
  {
   const p=pair();p.candidate.captureFixture.response.redirectCount=1;bad.push(p);
