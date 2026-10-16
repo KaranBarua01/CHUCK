@@ -1,5 +1,5 @@
 // BUILD_12A — offline Cloudflare Secrets Store binding proposal only.
-// Deliberately no fetch(), Worker deployment, secret.get(), env access, D1, or publisher GET.
+// No runtime outbound network operation, Worker deploy, secret retrieval, or D1 access.
 // A binding is NOT created by this file; actual account secret contents are never read.
 export const CBP23_CF_BINDING_MODE='chmi-12a-cloudflare-secret-binding-preview-v1';
 export const CBP23_CF_BINDING_SECRET='CENSUS_CBP_API_KEY';

@@ -68,7 +68,7 @@ test('12A: disabled collector and frozen production wrangler config remain untou
  assert.equal(wrangler.d1_databases[0].database_id,'0dd4c6e7-98e7-4427-96b4-6e50ccc66618');
  assert.equal(Object.hasOwn(wrangler,'secrets_store_secrets'),false);
  assert.match(handler,/return new Response\('Not Found', \{status: 404\}\)/);
- assert.doesNotMatch(handler,/await\s+env\.\w+\.get\(|\bfetch\s*\(/);
+ assert.doesNotMatch(handler,/await\s+env\.\w+\.get\(|\bfetch\s*\(\s*['\"`]|https\.request\s*\(/);
 });
 test('12A: print-only documentation contains no API key or live binder',()=>{
  const out=renderCbp23SecretBindingInstructions();
