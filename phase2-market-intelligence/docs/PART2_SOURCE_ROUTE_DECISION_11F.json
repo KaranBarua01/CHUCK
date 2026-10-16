@@ -1,0 +1,119 @@
+{
+  "schema": "chmi-build11f-official-source-route-v1",
+  "reviewedAtUTC": "2026-10-16",
+  "decision": "PREFER_CENSUS_2023_CBP_DATA_API_FOR_FIRST_AUTHORIZED_PILOT",
+  "decisionStatus": "DOCUMENTED_ROUTE_SELECTED_NOT_EXECUTED_NOT_APPROVED",
+  "completeBuild11After11F": true,
+  "firstRealDataPilotPlannedInNextMilestone": true,
+  "censusCbPApiCandidate": {
+    "id": "census_cbp_api_2023",
+    "base": "https://api.census.gov/data/2023/cbp",
+    "publisher": "U.S. Census Bureau",
+    "datasetYear": 2023,
+    "naicsVintage": "2017",
+    "documentedStateGeography": true,
+    "availableMetrics": [
+      "ESTAB",
+      "EMP",
+      "PAYANN"
+    ],
+    "exampleFilterFields": [
+      "NAICS2017",
+      "LFO",
+      "EMPSZES",
+      "state"
+    ],
+    "documentation": [
+      "https://www.census.gov/data/developers/data-sets/cbp-zbp/cbp-api.html",
+      "https://api.census.gov/data/2023/cbp.html",
+      "https://api.census.gov/data/2023/cbp/variables.html",
+      "https://api.census.gov/data/2023/cbp/examples.html",
+      "https://www.census.gov/data/developers/about/terms-of-service.html",
+      "https://www.census.gov/data/developers/guidance/api-user-guide.API_Key.html"
+    ],
+    "keyRequiredByCurrentPublisherCBPDocs": true,
+    "keyAvailableViaFreeOperatorRegistration": true,
+    "keyPresentInRepository": false,
+    "keyEverStoredInSourceOrLogs": false,
+    "perIPQueryLimitNeedsCurrentOperatorConfirmation": true,
+    "pilotQueryRequestCountAuthorizedNow": 0,
+    "requiresSeparateOperatorApprovalBeforeRequest": true,
+    "originalResponseCaptured": false,
+    "parsedViaLocalFileOnly": true,
+    "rightsConstraints": [
+      "Display the Census API attribution and non-endorsement notice prominently in a consuming application.",
+      "Do not attempt to identify respondents, organizations or establishments by joining restricted or other datasets.",
+      "Do not misrepresent modified or interpreted data as original Census Bureau output.",
+      "Observe current API rate limits, access controls and key handling."
+    ],
+    "existingZipShaDoesNotAuthenticateApiJson": true,
+    "newApiResponseRequiresIndependentCaptureProvenance": true
+  },
+  "oldCensusZipRoute": {
+    "sourceId": "census_cbp_state_2023",
+    "exactArchiveUrl": "https://www2.census.gov/programs-surveys/cbp/datasets/2023/cbp23st.zip",
+    "decision": "DEFER_KEEP_BLOCKED",
+    "exactHostRobotsNotIndependentlyVerified": true,
+    "automatedStaticZipRightsNotIndependentlyCleared": true,
+    "exactPublisherArchiveChecksumNotAuthenticated": true,
+    "originalReleaseErrataLedgerNotComplete": true,
+    "zipGetsApproved": 0,
+    "zipCollectorEnabled": false
+  },
+  "secondOfficialSourceCandidate": {
+    "id": "bls_qcew_open_data_csv",
+    "publisher": "U.S. Bureau of Labor Statistics",
+    "decision": "SECOND_SOURCE_CANDIDATE_NOT_APPROVED",
+    "documentation": [
+      "https://www.bls.gov/cew/additional-resources/open-data/home.htm",
+      "https://www.bls.gov/cew/additional-resources/open-data/csv-data-slices.htm"
+    ],
+    "machineReadableCsvSlicesDocumented": true,
+    "geographicIndustryAndTimeSlicesDocumented": true,
+    "recentQuarterlyAndAnnualDataPossible": true,
+    "noClaimThatNAICS2022AndCensus2017AreDirectlyComparable": true,
+    "actualDatasetResponseFetched": false,
+    "ingestionAuthorizationGranted": false
+  },
+  "suggestedOneRequestTestEnvelopeOnly": {
+    "datasetUrl": "https://api.census.gov/data/2023/cbp",
+    "exactHost": "api.census.gov",
+    "method": "GET",
+    "dataYear": 2023,
+    "naicsVintage": "2017",
+    "oneStateAndSixDigitIndustryOnly": true,
+    "requireServerSideKey": true,
+    "neverPrintKeyInFullRequestUrl": true,
+    "maxRequestsProposed": 1,
+    "maxRedirectsProposed": 0,
+    "maxRetriesProposed": 0,
+    "responseJsonMaxBytesProposed": 131072,
+    "realWallClockDeadlineMsProposed": 15000,
+    "doNotEnableSchedule": true,
+    "newCloudflarePaidResourceAuthorized": false,
+    "cloudflareMonthlyBudgetTargetUsd": 5,
+    "cloudflareHardCostCapPresent": false,
+    "actualTransportImplemented": false
+  },
+  "blockedUntilSeparatelyAuthorized": {
+    "liveApiRequest": true,
+    "addApiKey": true,
+    "activateCollector": true,
+    "writeProductionD1": true,
+    "publishMarketEvidence": true,
+    "generatePart3MarketThesis": true,
+    "connectLynx": true,
+    "deployWorker": true,
+    "addBilledResources": true
+  },
+  "actionsRecorded": {
+    "apiDataCalls": 0,
+    "zipArchiveGets": 0,
+    "productionDatabaseWrites": 0,
+    "deployments": 0,
+    "modelCalls": 0,
+    "authorizedExtraSpendUsd": 0
+  },
+  "nextMilestone": "BUILD_12A_SINGLE_APPROVED_OFFICIAL_REAL_DATA_PILOT",
+  "explanation": "BUILD_11 ends at 11F. Move to a specifically approved, strictly bounded first genuine Census API response capture or an operator-provided original JSON file; never claim local-file provenance equals an authenticated publisher response."
+}
