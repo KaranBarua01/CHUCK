@@ -1,0 +1,56 @@
+{
+  "schema": "chmi-12a-cloudflare-store-binding-review-only-v1",
+  "recordedUTC": "2026-10-16",
+  "status": "REVIEW_ONLY_NOT_APPLIED",
+  "repository": "KaranBarua01/CHUCK",
+  "branch": "phase2/market-intelligence-collection",
+  "candidateWorker": "chph2-mi-collector",
+  "configurationFile": "chph2-mi-collector/wrangler.jsonc",
+  "nonSecretStoreId": "a05650eba4c74e8588cbd8d1bb162fd8",
+  "requestedSecretName": "CENSUS_CBP_API_KEY",
+  "scope": {
+    "required": "workers",
+    "operatorConfirmedEnabled": true,
+    "independentlyVerifiedByCloudflareConnector": false
+  },
+  "proposedWranglerPatch": {
+    "secrets_store_secrets": [
+      {
+        "binding": "CENSUS_CBP_API_KEY",
+        "store_id": "a05650eba4c74e8588cbd8d1bb162fd8",
+        "secret_name": "CENSUS_CBP_API_KEY"
+      }
+    ]
+  },
+  "currentWorkerState": {
+    "handler": "Returns 404 without reading a secret or fetching external data",
+    "workersDev": false,
+    "previewUrls": false,
+    "crawlerEnabled": false,
+    "configContainsBinding": false,
+    "productionD1Unchanged": true
+  },
+  "permissions": {
+    "updateWorkerConfigurationNow": false,
+    "saveWorkerVersionNow": false,
+    "deployWorkerNow": false,
+    "accessCensusKeyNow": false,
+    "oneLiveCensusGetNow": false,
+    "productionD1WritesNow": false,
+    "cloudflareSpendNow": false,
+    "paidAiNow": false
+  },
+  "futureApprovalRequired": [
+    "Explicit authorization to change the chph2-mi-collector binding/version",
+    "Cloudflare role or token permitted to bind Secrets Store secret, beyond workers secret scope",
+    "Separate authorization for exact Census one-shot real GET (Ohio 39, 2017 NAICS 332710, 2023 CBP) after reviewed live transport",
+    "Confirm Cloudflare pricing/plan and no new paid resources"
+  ],
+  "operatorReportedMetadataNotPublisherData": true,
+  "independentlyRetrievedCloudflareMetadata": false,
+  "actualKeyValueKnown": false,
+  "apiCallsMade": 0,
+  "workerVersionsSaved": 0,
+  "workerDeployments": 0,
+  "originalPublisherResponsesCaptured": 0
+}

@@ -33,6 +33,30 @@ This example is **not** a modified Worker Wrangler config, not a binding, not a 
 
 `scripts/preview-cbp23-cloudflare-binding.mjs` prints review instructions only. `npm run research:cbp-cloudflare-binding` shows the template. `npm run research:cbp-cloudflare-binding:test` checks strict identifier allowlist, unknown secret/approval injection refusal, no-live flags, and verifies the real `chph2-mi-collector` Wrangler config and fetch handler remain unchanged.
 
+## Exact Store ID reported and next review-only binding proposal
+
+The operator provided the nonsecret **Secrets Store ID** `a05650eba4c74e8588cbd8d1bb162fd8` and confirmed `workers` scope on 2026-10-16. The format matches Cloudflare's documented Store ID syntax, and the exact Wrangler binding has been staged in [BUILD_12A Cloudflare binding review JSON](PART2_BUILD_12A_CLOUDFLARE_BINDING_REVIEW.json). **Cloudflare account metadata, the secret's exact name/value, and binding permissions have not been independently verified** through a connected Cloudflare account.
+
+The proposed Wrangler fragment is:
+
+```json
+{
+  "secrets_store_secrets": [
+    {
+      "binding": "CENSUS_CBP_API_KEY",
+      "store_id": "a05650eba4c74e8588cbd8d1bb162fd8",
+      "secret_name": "CENSUS_CBP_API_KEY"
+    }
+  ]
+}
+```
+
+This is **only a review record in `docs/`**, not part of the actual `chph2-mi-collector/wrangler.jsonc`. The existing Worker handler continues to return 404. The code invokes neither `env.CENSUS_CBP_API_KEY.get()` nor any Census endpoint.
+
+An eventual dashboard binding requires **Workers & Pages > chph2-mi-collector > Settings > Bindings > Add > Secrets Store**, variable `CENSUS_CBP_API_KEY`, selecting the account secret named `CENSUS_CBP_API_KEY`. Cloudflare offers **Save version** (do not deploy) or **Deploy**, either of which changes account configuration and requires separate operator approval. The operator must also have a Secrets Store Deployer/Super Administrator role or equivalent Secrets Store Edit API permission, in addition to the `workers` secret scope. [Official Worker integration](https://developers.cloudflare.com/secrets-store/integrations/workers/) and [access control](https://developers.cloudflare.com/secrets-store/access-control/).
+
+This review step does NOT grant authority to save a version, deploy, read the key, run a live Census GET, touch production D1 or spend money. Actual Census pilot remains Ohio FIPS 39, 2017 NAICS 332710, 2023 County Business Patterns, one request after independent consent and testing. Cloudflare binding does not grant the local offline pilot access to production Secrets Store values.
+
 ## Next operator action
 
 On the Cloudflare dashboard, verify **Secrets Store > `CENSUS_CBP_API_KEY`** shows **Active** and **scope `workers`**. The secret value must remain hidden. Locate the associated **Store ID**; this is a nonsecret locator, distinct from the Census key. Report that the scope/name are correct. If later sharing Store ID for a config change, send only the Store ID, not the key or a screenshot exposing it.
