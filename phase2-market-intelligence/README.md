@@ -1,5 +1,10 @@
 # Chuck Phase 2 — Independent Market Intelligence
 
+## Latest BUILD_12A checkpoint — Cloudflare secret binding preview (2026-10-16)
+
+**SOURCE-ONLY READINESS PASS; LIVE CENSUS GET AND CLOUDFLARE BINDING DISABLED.**
+The operator reported saving a Census API key in Cloudflare Secrets Store; account metadata/scope/key were not verified. A strict nonexecuting `shared/cbp23CloudflareSecretBinding.js`, CLI and six tests provide a future `CENSUS_CBP_API_KEY` binding descriptor for `chph2-mi-collector` without modifying its configuration/404 handler/production D1. [CI 38921303846](https://github.com/KaranBarua01/CHUCK/actions/runs/38921303846) passed **666/666 tests** and Worker dry runs. No Cloudflare binding, version, deployment, data GET, paid resource or LYNX integration. Read [runbook](docs/PART2_BUILD_12A_CLOUDFLARE_SECRET_HANDOFF.md). Operator must confirm secret name, Workers scope and nonsecret Store ID; separate approval needed before binding or a real request. Progress stays ~55%.
+
 ## Approved product target — BUILD_12 USA-Wide Market Intelligence MVP (2026-10-16)
 
 **Roadmap approved; data collection and production remain gated.** BUILD_12 now aims for **national cross-industry evidence screening**, with the 50 states and DC as the initial state-level coverage target and official U.S. baseline where published. Selected broad NAICS sectors are screened first; counties and detailed industries are only investigated on demand. 12A remains the narrow Ohio FIPS 39/2017 NAICS 332710 Census one-request source pilot. 12B national source coverage, 12C isolated evidence index, 12D independent BLS evidence, 12E deterministic signal screening, 12F one traceable national report. See [approved BUILD_12 roadmap](docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.md) and [machine-readable plan](docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.json).

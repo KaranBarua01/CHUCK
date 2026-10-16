@@ -1,11 +1,11 @@
 {
   "format": "CHUCK_AGENT_HANDOFF_V1",
   "snapshot_date": "2026-10-16",
-  "transfer_reason": "2026-10-16: operator approved documentation-only change of BUILD_12B–12F target to nationwide, cross-industry USA Market Intelligence MVP; 12A narrowly gated Ohio pilot and previously accepted source/CI are unchanged.",
+  "transfer_reason": "BUILD_12A Cloudflare Census API-key handling readiness; operator reported key saved in Secrets Store. This is NOT independent verification or authorization to bind/deploy/fetch; source-only code/tests passed.",
   "usage": {
-    "entrypoint": "Read current machine snapshot, current branch HEAD + CI, canonical handoff, the BUILD_12 nationwide MVP roadmap and 12A exact-query runbook. The nationwide roadmap is an acceptance target, not collection permission.",
+    "entrypoint": "Read branch HEAD & latest CI, current nationwide roadmap, BUILD_12A source and Cloudflare Secret binding runbooks. Operator reported saving a Census key in Cloudflare, but no Cloudflare metadata, secret value, Worker binding or live Census response was independently verified.",
     "next_chat_must_not": "Resume from obsolete 10P/10Q; alter frozen Phase 1 or Part 1; claim BUILD_12A executed/accepted; register/store API keys; request publisher data; deploy Workers; write production D1; spend or run AI without separate operator approval.",
-    "new_chat_bootstrap": "CONTINUE CHUCK in KaranBarua01/CHUCK, development branch phase2/market-intelligence-collection. Read phase2-market-intelligence/docs/CHUCK_MACHINE_HANDOFF.json, docs/CHUCK_CANONICAL_HANDOFF.md, docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.md, docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.json, docs/PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md, docs/PART2_PROGRESS.md. Verify GitHub branch HEAD and current no-deploy Actions result. Latest accepted source-only BUILD_12A: a91288633a0b1f506f0a2a7abedec4b407f91bd9 CI 38910871760, 660/660 tests, zero live Census GET. User approved ROADMAP ONLY: nationwide U.S. 50 states + DC cross-industry 12B–12F, 12A stays Ohio 39/NAICS2017 332710 first trusted pilot, still no API-key setup or live request. $5 Cloudflare budget goal not hard cap; no frozen branches, production D1, Workers/LYNX deploy, paid models or unapproved source requests. Next safe step is separate exact-run operator authorization for the 12A Census key and single GET, or continue offline national catalog/mock metadata work.",
+    "new_chat_bootstrap": "CONTINUE CHUCK KaranBarua01/CHUCK branch phase2/market-intelligence-collection. Read phase2-market-intelligence/docs/CHUCK_MACHINE_HANDOFF.json, docs/CHUCK_CANONICAL_HANDOFF.md, docs/PART2_PROGRESS.md, docs/PART2_BUILD_12A_CLOUDFLARE_SECRET_HANDOFF.md, docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.md; verify latest HEAD/CI. Latest accepted source-only Cloudflare secret binding preview a29fa59f5520184d2239d0009f434e63592fdb8c [CI 38921303846] 666/666, no Worker changed. Operator reported a Census key added to Cloudflare Secrets Store. Do NOT assert independent verification or Worker availability. Need nonsecret Secrets Store ID, workers scope confirmation, separate approval for any Cloudflare binding/version action, and separate exact one GET approval. BUILD_12A Ohio 39/NAICS2017 332710 Census 2023 live GET remains unapproved; no Census GET, deployment, production D1, models or spending. BUILD_12B-12F nationwide roadmap approved for planning only.",
     "transfer_format_rule": "Carry a compact pasteable machine bootstrap in the final chat; all full context stays in this evergreen GitHub JSON. Future switch refreshes it after checking live source, CI and operator proof."
   },
   "product": {
@@ -80,19 +80,19 @@
       "older chat messages or historical intermediate logs"
     ],
     "last_checked_before_handoff": {
-      "branch_head_sha": "003214f1155318cdcca7d797050b7318572d6b60",
+      "branch_head_sha": "a29fa59f5520184d2239d0009f434e63592fdb8c",
       "branch_ci": {
-        "id": 38911393382,
+        "id": 38921303846,
         "conclusion": "success",
-        "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/38911393382"
+        "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/38921303846"
       },
-      "accepted_source_sha": "a91288633a0b1f506f0a2a7abedec4b407f91bd9",
+      "accepted_source_sha": "a29fa59f5520184d2239d0009f434e63592fdb8c",
       "accepted_source_ci": {
-        "id": 38910871760,
+        "id": 38921303846,
         "conclusion": "success",
-        "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/38910871760"
+        "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/38921303846"
       },
-      "note": "Document-only nationwide roadmap commit will create a new HEAD; confirm new no-deploy CI after publishing. The latest accepted source remains BUILD_12A offline preflight."
+      "note": "Source-commit CI; documentation-only follow-up HEAD requires its own CI. No independent Cloudflare access; operator-reported secret remains unverified."
     },
     "frozen_reference_shas_from_earlier_acceptance": {
       "main_phase1": "731c58ead1fab8bb9c917a654669186450ea1e92",
@@ -319,6 +319,13 @@
       "state": "DOCUMENTATION_SCOPE_APPROVED_NOT_IMPLEMENTED",
       "date": "2026-10-16",
       "note": "Operator confirmed nationwide cross-industry MVP inside BUILD_12A–12F. Ohio 39/NAICS2017 332710 remains 12A pilot only; 12B national/50+DC broad-sector; 12C local evidence index; 12D independent BLS; 12E deterministic triage; 12F traceable nationwide report. No API key, live GET, spending, deployment or new feature acceptance."
+    },
+    {
+      "id": "12A-cloudflare-secret-readiness",
+      "state": "SOURCE_ONLY_ACCEPTED_OPERATOR_SECRET_STORAGE_UNVERIFIED",
+      "commit": "a29fa59f5520184d2239d0009f434e63592fdb8c",
+      "ci": 38921303846,
+      "note": "6 new tests, 666/666 passed. Offline 32-hex Store ID preview for Secrets Store workers scope, CENSUS_CBP_API_KEY binding and chph2-mi-collector target. No config edits, account API, secret read or Census GET. Operator reports key saved but status/validity not independently verified."
     }
   ],
   "dataset_catalog": {
@@ -457,12 +464,12 @@
   "next_milestone": {
     "id": "12A",
     "label": "First independently verifiable Census CBP API response — Ohio Machine Shops",
-    "state": "OFFLINE_STREAM_PREFLIGHT_ACCEPTED_LIVE_CENSUS_GET_NOT_AUTHORIZED",
+    "state": "CLOUDFLARE_KEY_REPORTED_STORED_BINDING_AND_LIVE_CENSUS_PILOT_UNAUTHORIZED",
     "selectedStateFips": "39",
     "selectedNaics2017": "332710",
     "referenceYear": 2023,
     "approvedActivityNow": "Read-only documentation and isolated source-only development. Actual publisher data access, registration and secret creation remain unauthorized.",
-    "first_safe_action": "Obtain separate operator decision for official Census key registration/activation and exactly one local HTTPS CBP 2023 Ohio FIPS 39/NAICS2017 332710 GET (no redirects/retries, 15s, 128KiB, zero cloud deployment); then build/review the actual operator-local one-shot transport and test before execution.",
+    "first_safe_action": "Operator verify Secrets Store name CENSUS_CBP_API_KEY, Workers scope and nonsecret Store ID; THEN separately authorize saving Worker binding/version and exactly one scoped official Census 2023 CBP GET after reviewed transport. Do not bind, deploy, fetch or spend on storage confirmation alone.",
     "livePilotRequiresSeparateApproval": true,
     "livePilotEnvelopeProposed": {
       "maxRequests": 1,
@@ -475,11 +482,11 @@
       "newPaidResources": false
     },
     "blockers": [
-      "No separate explicit user approval for Census API key registration/activation or a one-time real GET.",
-      "No operator-held API key provisioned; do not request/paste keys in chat.",
-      "Real local HTTPS transport with validated TLS origin, actual 15-second deadline and private capture writer is not yet implemented or approved.",
-      "No genuine original Census CBP API response or independently verified custody receipt acquired.",
-      "Cloudflare expense cap is not guaranteed and no new resources, model or production D1 operations are approved."
+      "Operator-reported account secret exists, but CHUCK cannot independently inspect Cloudflare metadata or validate the API key.",
+      "Cloudflare Secrets Store ID and workers scope not independently confirmed.",
+      "No approval to bind secret to chph2-mi-collector or save/deploy a Worker version.",
+      "Real HTTPS transport with actual 15s timeout and original response custody not implemented or approved.",
+      "Separate authorization for Census API 2023 CBP Ohio 39 / NAICS2017 332710 one GET remains absent; no production D1, Cloudflare activation, AI or new spend."
     ],
     "not_next": [
       "11G–11Z",
@@ -505,7 +512,7 @@
   "verified_reference_links": {
     "repo": "https://github.com/KaranBarua01/CHUCK",
     "branch_docs": "https://github.com/KaranBarua01/CHUCK/tree/phase2/market-intelligence-collection/phase2-market-intelligence/docs",
-    "latest_accepted_feature_ci": "https://github.com/KaranBarua01/CHUCK/actions/runs/38910871760",
+    "latest_accepted_feature_ci": "https://github.com/KaranBarua01/CHUCK/actions/runs/38921303846",
     "most_recent_pre_handoff_doc_ci": "https://github.com/KaranBarua01/CHUCK/actions/runs/38898312575",
     "cbp_official_zip": "https://www2.census.gov/programs-surveys/cbp/datasets/2023/cbp23st.zip",
     "build12a_plan": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md",
@@ -514,21 +521,22 @@
     "mock_checkpoint_runbook": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12A_MOCK_CAPTURE_SAFETY.md",
     "build12a_stream_approval_runbook": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12A_STREAM_INTAKE_AND_APPROVAL.md",
     "build12_national_mvp_roadmap": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.md",
-    "build12_national_mvp_roadmap_json": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.json"
+    "build12_national_mvp_roadmap_json": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.json",
+    "build12a_cloudflare_secret_runbook": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12A_CLOUDFLARE_SECRET_HANDOFF.md"
   },
   "last_accepted_feature": {
-    "milestone": "BUILD_12A_STREAM_INTAKE_PREFLIGHT",
-    "sourceCommit": "a91288633a0b1f506f0a2a7abedec4b407f91bd9",
-    "sourceCI": 38910871760,
-    "testCountPassed": 660,
-    "acceptanceKind": "BACKEND_SOURCE_ONLY_INJECTED_STREAM_PREVIEW_NO_REAL_TRANSPORT",
-    "priorAcceptedMockCommit": "d6cd73639a25738fcee7d72dd850888109913baf",
-    "priorMockCI": 38908000489,
+    "milestone": "BUILD_12A_CLOUDFLARE_SECRET_BINDING_READINESS_SOURCE_ONLY",
+    "sourceCommit": "a29fa59f5520184d2239d0009f434e63592fdb8c",
+    "sourceCI": 38921303846,
+    "testCountPassed": 666,
+    "acceptanceKind": "NO_CLOUDFLARE_BINDING_OR_API_REQUEST_OFFLINE_GUARD_ONLY",
+    "priorSourceSha": "a91288633a0b1f506f0a2a7abedec4b407f91bd9",
+    "priorSourceCI": 38910871760,
     "build11Closed": true,
     "build12aRealPilotCompleted": false,
     "noPublisherDataCall": true,
-    "noKeyRegistration": true,
-    "noDeployment": true
+    "noKeyValueInRepository": true,
+    "noCloudflareDeploy": true
   },
   "build12a_planning_only": {
     "specMarkdown": "docs/PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md",
@@ -630,5 +638,25 @@
     "acceptanceTarget": "Traceable bounded national cross-industry screening and 51-jurisdiction coverage audit with two separate authenticated official publishers; otherwise partial/demo only.",
     "estimatedProgressUnchanged": true,
     "nextSafeStep": "Keep 12A pilot gated; only offline national sector catalog and fictional 51-state query/coverage design without separate authorization."
+  },
+  "build12a_cloudflare_secret_handoff": {
+    "operatorReportedAdded": true,
+    "operatorClaimRecordedOn": "2026-10-16",
+    "independentlyVerifiedCloudflareSecret": false,
+    "secretNameExpected": "CENSUS_CBP_API_KEY",
+    "secretScopeExpected": "workers",
+    "storeIdProvidedToCHUCK": false,
+    "apiKeyValueReadOrKnown": false,
+    "workerBindingCreated": false,
+    "targetWorker": "chph2-mi-collector",
+    "targetWorkerActivationAuthorized": false,
+    "separateApprovalToSaveWorkerVersion": false,
+    "separateApprovalToDeploy": false,
+    "separateApprovalForLivePublisherGet": false,
+    "sourceCommit": "a29fa59f5520184d2239d0009f434e63592fdb8c",
+    "CI": 38921303846,
+    "testsPassed": 666,
+    "sourceOnlyRunbook": "docs/PART2_BUILD_12A_CLOUDFLARE_SECRET_HANDOFF.md",
+    "nextSafeAction": "Operator should verify secret metadata and nonsecret Store ID in Cloudflare, never send key value. Seek separate Worker binding/version and exact Census GET approval."
   }
 }

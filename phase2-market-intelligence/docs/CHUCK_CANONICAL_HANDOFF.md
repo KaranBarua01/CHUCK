@@ -7,7 +7,10 @@
 **Snapshot reviewed:** 2026-10-16. This is the durable reference for
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
-**Latest accepted BACKEND source-only checkpoint: BUILD_12A STREAM INTAKE + OPERATOR PREFLIGHT.**
+**Latest accepted BACKEND source-only checkpoint: BUILD_12A CLOUDFLARE SECRET BINDING READINESS.**
+Source `a29fa59f5520184d2239d0009f434e63592fdb8c`; [full no-deploy CI 38921303846](https://github.com/KaranBarua01/CHUCK/actions/runs/38921303846) **PASS 666/666 tests**. Operator reports saving the Census key in Cloudflare Secrets Store; status/scope/value are NOT independently verified. Offline helper previews but DOES NOT CREATE a binding for disabled `chph2-mi-collector`. No production Worker, D1, paid resource or Census GET touched. [Runbook](PART2_BUILD_12A_CLOUDFLARE_SECRET_HANDOFF.md).
+
+**Previously accepted source-only checkpoint: BUILD_12A STREAM INTAKE + OPERATOR PREFLIGHT.**
 Source `a91288633a0b1f506f0a2a7abedec4b407f91bd9`; [no-deploy CI 38910871760](https://github.com/KaranBarua01/CHUCK/actions/runs/38910871760)
 **PASS 660/660 source tests**, frozen Phase 1 safety, isolated local
 D1 and all three Worker dry-run compilations. Bounded in-memory
@@ -1237,6 +1240,16 @@ The operator approved fitting a USA-wide, **cross-industry** Market Intelligence
 **Revised downstream stages:** 12B = nationwide broad-sector screening and 50 states+DC coverage; 12C = bounded isolated evidence index and lineage; 12D = separately authorized independent BLS publisher evidence; 12E = deterministic comparable-period and regional signal triage; 12F = one reproducible nationwide cross-industry evidence report, with two independently authenticated official publishers for full evidence acceptance or an explicitly blocked/partial status. More than one Census table does not count as independent publishers; one 2023 snapshot does not prove 2026 trend. Geography and industry drill-down must be demand-driven, not entire-catalog bulk ingestion.
 
 **No implementation/cost/readiness acceptance implied by this documentation.** The original ~$5/month Cloudflare target is not an enforceable spend ceiling. No extra publisher requests, keys, billed resources, production or LYNX integrations are approved. Engineering estimates unchanged: Part 1 100% scoped/frozen, Part 2 ~65%, Part 3 0%, whole Phase 2 ~55%. Next permitted decision remains separate operator authorization for the narrow 12A first source pilot; until then, only offline metadata/query planning and fictional coverage fixtures.
+
+## C.15 BUILD_12A — Cloudflare key operator report and safe binding preview (2026-10-16)
+
+The operator reported saving the free Census API key under Cloudflare Secrets Store as previously instructed. **Operator statement only:** CHUCK did not access Cloudflare, inspect or retrieve the secret, check its Workers scope, or verify its validity.
+
+Pure offline `shared/cbp23CloudflareSecretBinding.js`, zero-argument CLI and six tests specify the expected `CENSUS_CBP_API_KEY` secret name and Worker binding, required `workers` scope and an allowlisted nonsecret 32-hex Store ID. Intended future target remains the disabled `chph2-mi-collector`. Its actual `wrangler.jsonc`, 404-only handler and production D1 binding were **not changed**. No Cloudflare Secrets Store binding, Worker version/deploy, secret read, account API call, Census GET or cost was incurred by this code.
+
+**Accepted source:** `a29fa59f5520184d2239d0009f434e63592fdb8c`, [no-deploy CI 38921303846](https://github.com/KaranBarua01/CHUCK/actions/runs/38921303846) PASS **666/666 tests**, frozen Part 1 safety, isolated local D1 and all three Worker dry-runs. An initial attempt had two test-only false positives matching the pre-existing Worker fetch handler and a comment; corrected with no runtime activation.
+
+[Cloudflare secret readiness runbook](PART2_BUILD_12A_CLOUDFLARE_SECRET_HANDOFF.md): operator must check `CENSUS_CBP_API_KEY`, Workers scope, active account secret and nonsecret Store ID. **Do not bind, Save version or Deploy without separate approval.** Account secret storage does not expose the key to a Worker until that binding is made available. Census 2023 CBP Ohio 39 / NAICS2017 332710 authentic response remains uncollected. BUILD_12A and downstream nationwide BUILD_12B–12F remain gated. Cloudflare ~$5/month is a target, not a hard cap. Estimates unchanged Part 1 100%, Part 2 ~65%, Part 3 0%, overall ~55%.
 
 ## D. Current blockers and safe next milestone
 
