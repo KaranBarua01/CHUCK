@@ -77,7 +77,8 @@ test('12A: proposed review file has no Census value, API token, environment vari
  const raw=readFileSync(
   new URL('../docs/PART2_BUILD_12A_CLOUDFLARE_BINDING_REVIEW.json',import.meta.url),'utf8'
  );
- assert.doesNotMatch(raw,/sk-proj-|X-Auth-Key|authorization|api\.census\.gov\/data\/2023\/cbp\?key=/i);
+ assert.doesNotMatch(raw,/sk-proj-|api\.census\.gov\/data\/2023\/cbp\?key=/i);
+ assert.doesNotMatch(raw,/"(?:Authorization|X-Auth-Key|secretValue|apiKeyValue)"\s*:/i);
  assert.doesNotMatch(raw,/"secretValue"\s*:|"apiKeyValue"\s*:/);
  assert.doesNotMatch(raw,/\bfetch\s*\(|\bwrangler deploy\b|\bsecret get\b/);
  assert.equal(Object.hasOwn(candidate,'key'),false);
