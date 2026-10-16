@@ -1,0 +1,186 @@
+{
+  "schema": "chmi-build12-nationwide-cross-industry-mvp-roadmap-v1",
+  "approvedAtUTC": "2026-10-16",
+  "approvalScope": "DOCUMENTATION_ONLY_ROADMAP_REVISION",
+  "status": "NATIONWIDE_MVP_TARGET_APPROVED_IMPLEMENTATION_AND_LIVE_GET_NOT_AUTOMATICALLY_AUTHORIZED",
+  "sourceRepository": "KaranBarua01/CHUCK",
+  "developmentBranch": "phase2/market-intelligence-collection",
+  "acceptedTechnicalFoundation": {
+    "milestone": "BUILD_12A_SOURCE_ONLY_STREAM_PREFLIGHT",
+    "sourceSha": "a91288633a0b1f506f0a2a7abedec4b407f91bd9",
+    "sourceCiRun": 38910871760,
+    "sourceTestsPassed": 660,
+    "lastDocsHeadBeforeRevision": "003214f1155318cdcca7d797050b7318572d6b60",
+    "lastDocsCi": 38911393382
+  },
+  "mission": "Discover evidence-backed USA-wide cross-industry market patterns, prioritize research across industries and geographies, and export one reproducible national evidence MVP without buying a new cloud stack or pretending to make investment recommendations.",
+  "markets": [
+    "United States nationwide",
+    "50 states",
+    "District of Columbia"
+  ],
+  "coverage": {
+    "defaultGeography": "UNITED_STATES_NATIONAL_AND_50_STATES_PLUS_DC",
+    "initialGeographicUnit": "state",
+    "deeperGeographies": "metro/county only on evidence-driven drill-down, subject to publisher coverage",
+    "nationalAggregateRequiredWhereSupported": true,
+    "territoriesAndPuertoRico": "dataset-availability review required, not silently excluded or presumed present",
+    "initialIndustryGranularity": "broad NAICS sectors (2-digit) before 3-6 digit drill-down",
+    "crossIndustryNotManufacturingOnly": true,
+    "requiredMetadata": [
+      "year_or_period",
+      "naics_vintage",
+      "geography",
+      "indicator_definition",
+      "units",
+      "source_publisher",
+      "disclosure_status",
+      "source_release",
+      "original_capture_sha256"
+    ],
+    "oneHistoricalSnapshotDoesNotEstablishCurrentTrend": true,
+    "multipleCensusDatasetsDoNotCountAsIndependentPublishers": true
+  },
+  "stages": [
+    {
+      "id": "12A",
+      "title": "Authenticated one-request pilot",
+      "scope": "Existing Ohio FIPS 39 / 2017 NAICS 332710 / 2023 CBP API only",
+      "outputs": [
+        "Separately authorized single official GET",
+        "Original bytes, SHA-256, UTC receipt with private key redacted",
+        "Exact source/year/state/NAICS/LFO/size and suppression validation"
+      ],
+      "acceptance": "Do not close until independently observed actual publisher HTTPS response and source-bound capture receipt pass checks; a mock and successful CI are NOT sufficient.",
+      "state": "OPEN_OFFLINE_PREFLIGHT_PASSED_LIVE_NOT_AUTHORIZED"
+    },
+    {
+      "id": "12B",
+      "title": "Nationwide sector and geography collection",
+      "scope": "U.S. national aggregate + 50 states and DC, selected broad 2-digit NAICS sectors before finer-grained sector drill-down",
+      "outputs": [
+        "Dataset API catalog and explicit dataset/variable/geography/year inventory",
+        "Deterministic national and state query planner with request/row/byte quotas",
+        "Validated 51-jurisdiction coverage matrix for selected sector observations; missing or suppressed results remain unknown",
+        "Source-specific national/state streaming adapter and pagination/chunk plan when necessary"
+      ],
+      "acceptance": "Demonstrate real independently captured nationwide coverage for at least one authorized official dataset; enumerate missing jurisdictions, coverage exclusions and all query costs/quotas. A hypothetical fixture is engineering acceptance only.",
+      "state": "PLANNED"
+    },
+    {
+      "id": "12C",
+      "title": "Nationwide evidence catalog and lineage",
+      "scope": "Isolated local D1-compatible evidence index, not the frozen production D1",
+      "outputs": [
+        "Stable keys for publisher/dataset/release/reference period/geography/NAICS vintage/code/indicator/units/disclosure status",
+        "Deduplicated, replayable source receipt links, data version and query scope",
+        "Bounded normalized facts suitable for national/state comparisons with missing-not-zero semantics",
+        "Privacy and audit protections; original bytes retained privately only after separate approval"
+      ],
+      "acceptance": "Replay from held approved source bytes produces identical rows and hashes; duplicates/revisions/corruption fail closed; local D1 quota/rollback/concurrency tests pass.",
+      "state": "PLANNED"
+    },
+    {
+      "id": "12D",
+      "title": "Independent publisher evidence",
+      "scope": "BLS QCEW selected official data slices, potentially BEA later by separate source-specific approval",
+      "outputs": [
+        "Independent official source custody and provenance receipt",
+        "Source-specific classification/definitions/coverage/year/suppression checks",
+        "Compatibility matrix: what can be compared, what cannot, and why",
+        "No automatic treating multiple Census datasets as independent publisher corroboration"
+      ],
+      "acceptance": "At least one independently authorized and authenticated non-Census publisher source admitted before claiming two-publisher verification; unsupported cross-source joins stay blocked.",
+      "state": "PLANNED"
+    },
+    {
+      "id": "12E",
+      "title": "Nationwide deterministic signal screening",
+      "scope": "Transparent national-sector and 51-jurisdiction research triage, not predictions or investments",
+      "outputs": [
+        "Comparable-indicator changes only where at least two valid compatible periods exist",
+        "Concentration/specialization and factual contrasts for historical one-year snapshots, without calling them growth",
+        "Rule-based prioritized hypotheses with source/period/definition/coverage/exclusions/conflict notes",
+        "No contacts, employer reidentification, unsupported AI conclusions or market-growth extrapolation"
+      ],
+      "acceptance": "Deterministic ranking and negative tests for stale single-period data, inconsistent NAICS vintages, units, suppressed cells and self-corroboration; all flags cite raw lineage.",
+      "state": "PLANNED"
+    },
+    {
+      "id": "12F",
+      "title": "Reproducible nationwide intelligence MVP",
+      "scope": "At least one bounded report across selected broad sectors and 50 states + DC, plus national baseline where published",
+      "outputs": [
+        "National cross-industry sector screening and 51-state coverage/missing-data audit",
+        "State-level differences, qualifying compatible-period movements and prioritized research questions",
+        "Two separately authenticated official publishers for full two-source acceptance, plus explicit agreement/disagreement and definition caveats",
+        "Audit/replay bundle with source URLs stripped of keys, original hashes, dates, classification vintages and budget/quota receipt",
+        "Manual, operator-controlled local report; live LYNX and autonomous agents remain out of scope"
+      ],
+      "acceptance": "Only mark national evidence MVP complete when coverage, legitimate source custody, independent-publisher minimum, replayability and conflict/suppression tests all pass. If blocked, deliver a clearly labeled partial/demo report, not a false complete result.",
+      "state": "PLANNED"
+    }
+  ],
+  "preferredOfficialSourceCandidates": [
+    "U.S. Census Bureau CBP Data API",
+    "Census ACS / NES where relevant, independent release validation required",
+    "U.S. BLS QCEW (independent publisher, separate authorization)",
+    "U.S. BEA (later candidate, separate authorization)"
+  ],
+  "costAndOperations": {
+    "monthlyCloudflareTargetUsd": 5,
+    "monthlyHardCapKnown": false,
+    "newPaidResourcesAuthorized": false,
+    "defaultAcquisition": "Approved local one-shot pull, curated narrow queries, cached reusable source provenance",
+    "bulkAllYearAllIndustryAllCountyDownload": false,
+    "nationalSectorScreenThenDrillDown": true,
+    "boundedRequestsPerSourceApproval": true,
+    "explicitQuotaAndBudgetChecksBeforeEachNewPublisher": true,
+    "productionD1WritesAuthorized": false,
+    "workerDeploysAuthorized": false,
+    "autonomousCrawlingAuthorized": false,
+    "paidLlmAuthorized": false
+  },
+  "acceptanceTargets": {
+    "geography": "50 states plus DC for selected comparable indicators, with explicit complete/missing/suppressed coverage report",
+    "nationalBenchmark": "National publisher statistic if available; never fabricate by naive state summation",
+    "industry": "More than one major broad NAICS sector, cross-industry selection is not constrained to one manufacturing example",
+    "sources": "At least two independently authenticated official publishers for full two-source evidence acceptance",
+    "historicalTrend": "Compatible multi-period data required; otherwise use clearly labeled concentration/status comparisons",
+    "deliverable": "One deterministic, provenance-bearing nationwide opportunity research screening report and audit/replay output",
+    "noInvestmentAdviceWithoutEvidence": true,
+    "partialIfAnyGateUnmet": true
+  },
+  "nonGoals": [
+    "Download all Census source rows/datasets at once",
+    "Nationwide all-county six-digit-by-year data warehouse",
+    "Automatic full-company search or lead harvesting",
+    "LLM-based autonomous investment decisions",
+    "Production D1, Cloudflare deploy, LYNX site integration in BUILD_12",
+    "Unsupported claims of 2026 market growth using only 2023 CBP"
+  ],
+  "approvals": {
+    "thisTurnApprovesRoadmap": true,
+    "thisTurnApprovesLiveCensusGet": false,
+    "thisTurnApprovesApiKeyRegistration": false,
+    "thisTurnApprovesCredentialStorage": false,
+    "thisTurnApprovesBlsOrBeaDataGet": false,
+    "thisTurnApprovesCensusNationwideGet": false,
+    "thisTurnApprovesProductionD1Writes": false,
+    "thisTurnApprovesCloudflareDeployment": false,
+    "thisTurnApprovesPaidApiOrModel": false,
+    "keepExistingBuild12aOneRequestEnvelope": true,
+    "requireSeparateExplicitOperatorApprovalForEveryPublisherAndLiveDataRequest": true
+  },
+  "currentEvidence": {
+    "originalCensusApiResponseCaptured": false,
+    "liveCensusApiCallsByNewPlan": 0,
+    "additionalLiveRequestsAuthorized": 0,
+    "noNewSourceTestsFromDocumentation": true,
+    "part1EstimatePercent": 100,
+    "part2EstimatePercent": 65,
+    "part3EstimatePercent": 0,
+    "overallPhase2EstimatePercentApprox": 55
+  },
+  "nextSafeAction": "Maintain BUILD_12A existing Ohio 39/332710 approval gate; user must separately authorize private Census key registration and exact one GET before live-data execution. Meanwhile, create only offline/fictional nationwide metadata/query-plan fixtures if proceeding without live approval."
+}

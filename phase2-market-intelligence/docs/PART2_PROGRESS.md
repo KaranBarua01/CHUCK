@@ -1,5 +1,9 @@
 # Chuck Phase 2 — Development Completion Tracker
 
+**BUILD_12 NATIONWIDE MVP ROADMAP (APPROVED PLANNING ONLY; 2026-10-16):**
+Product scope changed from an Ohio example to USA-wide **national plus 50 states and DC, cross-industry broad-sector screening** with selective deeper investigation. [12A–12F nationwide implementation and release-gate plan](PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.md), [JSON acceptance criteria](PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.json). Existing 12A Ohio FIPS 39 / NAICS2017 332710 remains a separately authorized **one GET max** pilot; **no** live request, API key, nationwide GET, production D1/Worker, LYNX, paid AI or increased Cloudflare spend approved by this roadmap decision. BUILD_12B national sector/state coverage, 12C isolated index, 12D independent BLS source, 12E deterministic screening, 12F first reproducible nationwide evidence report. **Full acceptance is gated by authentic sources, coverage/cost audits and qualified source comparability, not docs or mock tests.** Latest accepted implementation still BUILD_12A source-only CI 38910871760 PASS **660/660**; estimates stay 100%/65%/0%, overall **~55%**.
+
+
 **LATEST ACCEPTED SOURCE-ONLY CHECKPOINT — BUILD_12A STREAM PREFLIGHT (2026-10-16):**
 `a91288633a0b1f506f0a2a7abedec4b407f91bd9` passed [no-deploy CI 38910871760](https://github.com/KaranBarua01/CHUCK/actions/runs/38910871760)
 **660/660 source tests**, frozen foundation checks, isolated local

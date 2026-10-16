@@ -1,5 +1,11 @@
 # Chuck Phase 2 — Independent Market Intelligence
 
+## Approved product target — BUILD_12 USA-Wide Market Intelligence MVP (2026-10-16)
+
+**Roadmap approved; data collection and production remain gated.** BUILD_12 now aims for **national cross-industry evidence screening**, with the 50 states and DC as the initial state-level coverage target and official U.S. baseline where published. Selected broad NAICS sectors are screened first; counties and detailed industries are only investigated on demand. 12A remains the narrow Ohio FIPS 39/2017 NAICS 332710 Census one-request source pilot. 12B national source coverage, 12C isolated evidence index, 12D independent BLS evidence, 12E deterministic signal screening, 12F one traceable national report. See [approved BUILD_12 roadmap](docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.md) and [machine-readable plan](docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.json).
+
+**No new publisher requests, API keys, credentials, Cloudflare deployment or resource spend were authorized by this roadmap approval.** Full evidence acceptance requires authentic publisher captures, a 51-jurisdiction coverage audit and independent source corroboration; old single-year CBP data alone does not establish a 2026 trend. Target Cloudflare cost remains ~$5/month but is not a hard cap. Last accepted source CI remains 660/660, Phase 2 ~55%.
+
 ## Latest source-only checkpoint — BUILD_12A API stream intake (2026-10-16 IST)
 
 **ACCEPTED OFFLINE, LIVE CENSUS PILOT NOT AUTHORIZED.**

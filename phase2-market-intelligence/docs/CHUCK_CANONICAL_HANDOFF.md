@@ -3,6 +3,7 @@
 **Applies to:** Phase 2 market-intelligence collection, branch
 `phase2/market-intelligence-collection` in
 [the CHUCK repository](https://github.com/KaranBarua01/CHUCK).
+**BUILD_12 nationwide cross-industry MVP roadmap approved for planning only** (2026-10-16). See [revised 12A–12F roadmap](PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.md). Ohio is the 12A pilot, **not** the final geography or industry scope; actual data requests remain unapproved.
 **Snapshot reviewed:** 2026-10-16. This is the durable reference for
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
@@ -1226,6 +1227,16 @@ The next action is explicit permission for a private free Census
 API key under operator control and ONE specified Census GET after a
 local approved transport has been built/tested. Estimates remain
 Part 1 100% scoped/frozen; Part 2 ~65%; Part 3 0%; overall ~55%.
+
+## C.14 BUILD_12 Nationwide cross-industry MVP roadmap — scope APPROVED (2026-10-16)
+
+The operator approved fitting a USA-wide, **cross-industry** Market Intelligence MVP into **BUILD_12A–12F**, rather than reserving nationwide coverage for BUILD_13. This is an approval **to update the roadmap**, NOT permission to register a Census API key, issue any national or Ohio publisher request, deploy Cloudflare, write production D1, use paid AI, or automate browsing. See [BUILD_12 nationwide MVP roadmap](PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.md) and [machine-readable acceptance and gate plan](PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.json).
+
+**12A stays unchanged/open:** one separately approved official Census 2023 CBP API GET for Ohio FIPS 39 / 2017 NAICS 332710 and authenticated original bytes/receipt. The source-only stream/capture safeguards are accepted at `a91288633a0b1f506f0a2a7abedec4b407f91bd9`, [CI 38910871760](https://github.com/KaranBarua01/CHUCK/actions/runs/38910871760) PASS 660 tests; no real HTTP.
+
+**Revised downstream stages:** 12B = nationwide broad-sector screening and 50 states+DC coverage; 12C = bounded isolated evidence index and lineage; 12D = separately authorized independent BLS publisher evidence; 12E = deterministic comparable-period and regional signal triage; 12F = one reproducible nationwide cross-industry evidence report, with two independently authenticated official publishers for full evidence acceptance or an explicitly blocked/partial status. More than one Census table does not count as independent publishers; one 2023 snapshot does not prove 2026 trend. Geography and industry drill-down must be demand-driven, not entire-catalog bulk ingestion.
+
+**No implementation/cost/readiness acceptance implied by this documentation.** The original ~$5/month Cloudflare target is not an enforceable spend ceiling. No extra publisher requests, keys, billed resources, production or LYNX integrations are approved. Engineering estimates unchanged: Part 1 100% scoped/frozen, Part 2 ~65%, Part 3 0%, whole Phase 2 ~55%. Next permitted decision remains separate operator authorization for the narrow 12A first source pilot; until then, only offline metadata/query planning and fictional coverage fixtures.
 
 ## D. Current blockers and safe next milestone
 

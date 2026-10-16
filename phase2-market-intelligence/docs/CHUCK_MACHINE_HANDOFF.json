@@ -1,11 +1,11 @@
 {
   "format": "CHUCK_AGENT_HANDOFF_V1",
   "snapshot_date": "2026-10-16",
-  "transfer_reason": "2026-10-16 source-only BUILD_12A response-stream intake/approval preflight accepted, 660/660 tests. NO Census key, real data GET, deployment, D1 production mutation or new spend. User's 'go next' permitted safe offline development, not separately scoped publisher access.",
+  "transfer_reason": "2026-10-16: operator approved documentation-only change of BUILD_12B–12F target to nationwide, cross-industry USA Market Intelligence MVP; 12A narrowly gated Ohio pilot and previously accepted source/CI are unchanged.",
   "usage": {
-    "entrypoint": "Read canonical handoff, current branch HEAD and latest Actions, BUILD_12A approval runbook and prior mock runbook before changing source. This machine file is a checkpoint, not executable authorization.",
+    "entrypoint": "Read current machine snapshot, current branch HEAD + CI, canonical handoff, the BUILD_12 nationwide MVP roadmap and 12A exact-query runbook. The nationwide roadmap is an acceptance target, not collection permission.",
     "next_chat_must_not": "Resume from obsolete 10P/10Q; alter frozen Phase 1 or Part 1; claim BUILD_12A executed/accepted; register/store API keys; request publisher data; deploy Workers; write production D1; spend or run AI without separate operator approval.",
-    "new_chat_bootstrap": "CONTINUE CHUCK in KaranBarua01/CHUCK branch phase2/market-intelligence-collection. Read docs/CHUCK_MACHINE_HANDOFF.json, docs/CHUCK_CANONICAL_HANDOFF.md, docs/PART2_PROGRESS.md, docs/PART2_BUILD_12A_STREAM_INTAKE_AND_APPROVAL.md inside phase2-market-intelligence/ and validate current branch HEAD and no-deploy CI. BUILD_11 closed. Latest accepted source-only BUILD_12A stream intake/authorization preflight a91288633a0b1f506f0a2a7abedec4b407f91bd9, CI 38910871760 PASS 660/660; earlier mock component d6cd736 CI 38908000489 passed 644 tests. Census 2023 CBP Ohio FIPS 39 NAICS2017 332710; only injected fake responses, zero real transport or API keys. BUILD_12A LIVE RESPONSE remains OPEN. No frozen branches, production D1, Worker/LYNX deploy, paid AI, API key registration or real data request authorized. Next get separately explicit operator approval for Census API key registration and exact single local GET, then build and test real local transport before sending a request.",
+    "new_chat_bootstrap": "CONTINUE CHUCK in KaranBarua01/CHUCK, development branch phase2/market-intelligence-collection. Read phase2-market-intelligence/docs/CHUCK_MACHINE_HANDOFF.json, docs/CHUCK_CANONICAL_HANDOFF.md, docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.md, docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.json, docs/PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md, docs/PART2_PROGRESS.md. Verify GitHub branch HEAD and current no-deploy Actions result. Latest accepted source-only BUILD_12A: a91288633a0b1f506f0a2a7abedec4b407f91bd9 CI 38910871760, 660/660 tests, zero live Census GET. User approved ROADMAP ONLY: nationwide U.S. 50 states + DC cross-industry 12B–12F, 12A stays Ohio 39/NAICS2017 332710 first trusted pilot, still no API-key setup or live request. $5 Cloudflare budget goal not hard cap; no frozen branches, production D1, Workers/LYNX deploy, paid models or unapproved source requests. Next safe step is separate exact-run operator authorization for the 12A Census key and single GET, or continue offline national catalog/mock metadata work.",
     "transfer_format_rule": "Carry a compact pasteable machine bootstrap in the final chat; all full context stays in this evergreen GitHub JSON. Future switch refreshes it after checking live source, CI and operator proof."
   },
   "product": {
@@ -80,11 +80,11 @@
       "older chat messages or historical intermediate logs"
     ],
     "last_checked_before_handoff": {
-      "branch_head_sha": "a91288633a0b1f506f0a2a7abedec4b407f91bd9",
+      "branch_head_sha": "003214f1155318cdcca7d797050b7318572d6b60",
       "branch_ci": {
-        "id": 38910871760,
+        "id": 38911393382,
         "conclusion": "success",
-        "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/38910871760"
+        "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/38911393382"
       },
       "accepted_source_sha": "a91288633a0b1f506f0a2a7abedec4b407f91bd9",
       "accepted_source_ci": {
@@ -92,7 +92,7 @@
         "conclusion": "success",
         "url": "https://github.com/KaranBarua01/CHUCK/actions/runs/38910871760"
       },
-      "note": "Source SHA accepted after CI, docs follow-up commit needs separate CI validation. No live publisher-data response authenticated."
+      "note": "Document-only nationwide roadmap commit will create a new HEAD; confirm new no-deploy CI after publishing. The latest accepted source remains BUILD_12A offline preflight."
     },
     "frozen_reference_shas_from_earlier_acceptance": {
       "main_phase1": "731c58ead1fab8bb9c917a654669186450ea1e92",
@@ -313,6 +313,12 @@
       "commit": "a91288633a0b1f506f0a2a7abedec4b407f91bd9",
       "ci": 38910871760,
       "note": "Offline WHATWG ReadableStream intake of injected fake Census JSON, keyless approval preview, constant disabled real capture entrypoint, 16 negative/positive tests. CI 660/660 pass with isolated D1 and 3 Worker dry runs. No API key/HTTP publisher GET/deploy/paid resource."
+    },
+    {
+      "id": "12-roadmap-nationwide",
+      "state": "DOCUMENTATION_SCOPE_APPROVED_NOT_IMPLEMENTED",
+      "date": "2026-10-16",
+      "note": "Operator confirmed nationwide cross-industry MVP inside BUILD_12A–12F. Ohio 39/NAICS2017 332710 remains 12A pilot only; 12B national/50+DC broad-sector; 12C local evidence index; 12D independent BLS; 12E deterministic triage; 12F traceable nationwide report. No API key, live GET, spending, deployment or new feature acceptance."
     }
   ],
   "dataset_catalog": {
@@ -481,7 +487,14 @@
       "Bulk www2 Census ZIP acquisition",
       "Company or directory scraping",
       "Part 3 conclusions without independently verified data"
-    ]
+    ],
+    "downstreamProductRoadmap": {
+      "roadmapMarkdown": "docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.md",
+      "roadmapJson": "docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.json",
+      "unmodifiedFirstLivePilot": true,
+      "nationalCoverageStartsIn": "12B",
+      "scopeApprovalDoesNotAuthorizeRealQueries": true
+    }
   },
   "user_workstyle": {
     "preferred_step_size": "Give one concrete safe task/PowerShell command at a time when requesting operator action.",
@@ -499,7 +512,9 @@
     "build12a_plan_json": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.json",
     "branch_head_before_plan": "https://github.com/KaranBarua01/CHUCK/commit/925ac5c19e0e4cb5ad7f2d10eb6107d2965d0e60",
     "mock_checkpoint_runbook": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12A_MOCK_CAPTURE_SAFETY.md",
-    "build12a_stream_approval_runbook": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12A_STREAM_INTAKE_AND_APPROVAL.md"
+    "build12a_stream_approval_runbook": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12A_STREAM_INTAKE_AND_APPROVAL.md",
+    "build12_national_mvp_roadmap": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.md",
+    "build12_national_mvp_roadmap_json": "https://github.com/KaranBarua01/CHUCK/blob/phase2/market-intelligence-collection/phase2-market-intelligence/docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.json"
   },
   "last_accepted_feature": {
     "milestone": "BUILD_12A_STREAM_INTAKE_PREFLIGHT",
@@ -586,5 +601,34 @@
       "docs/PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md"
     ],
     "nextAction": "Operator must separately approve key registration and one exact live GET; after approval, implement local one-shot trusted transport and revalidate before any network use."
+  },
+  "build12_nationwide_mvp_roadmap": {
+    "state": "APPROVED_FOR_PLANNING_ONLY",
+    "approvalDateUTC": "2026-10-16",
+    "roadmapMarkdown": "docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.md",
+    "roadmapJson": "docs/PART2_BUILD_12_NATIONWIDE_MVP_ROADMAP.json",
+    "coverage": "U.S. national reference and 50 states + District of Columbia for selected major sectors where supported",
+    "notSingleRegion": true,
+    "crossIndustry": true,
+    "broadToDeep": true,
+    "stages": [
+      "12A",
+      "12B",
+      "12C",
+      "12D",
+      "12E",
+      "12F"
+    ],
+    "currentStage": "12A",
+    "build12aOhioPilotUnchanged": true,
+    "subsequentImplementationPending": true,
+    "liveApiPermissionGranted": false,
+    "apiKeyPermissionGranted": false,
+    "cloudflareSpendingPermissionGranted": false,
+    "source1Authenticated": false,
+    "independentSource2Authenticated": false,
+    "acceptanceTarget": "Traceable bounded national cross-industry screening and 51-jurisdiction coverage audit with two separate authenticated official publishers; otherwise partial/demo only.",
+    "estimatedProgressUnchanged": true,
+    "nextSafeStep": "Keep 12A pilot gated; only offline national sector catalog and fictional 51-state query/coverage design without separate authorization."
   }
 }
