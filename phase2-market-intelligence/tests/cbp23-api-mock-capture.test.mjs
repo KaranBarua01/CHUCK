@@ -283,7 +283,8 @@ test('12A: machine-readable pilot plan matches hardcoded scope and remains expli
  assert.equal(plan.requestScope.queryWithoutKey.NAICS2017,'332710');
  assert.equal(plan.requestScope.queryWithoutKey.for,'state:39');
  assert.equal(plan.approvals.liveKeyedGetNow,false);
- assert.equal(plan.approvals.addApiKeyNow,false);
+ assert.equal(plan.approvals.apiKeyRegistrationNow,false);
+ assert.equal(plan.approvals.addSecretNow,false);
  assert.equal(plan.proposedEnvelopeAFTERSeparateApproval.maxRequests,1);
  assert.equal(plan.proposedEnvelopeAFTERSeparateApproval.maxResponseBodyBytes,CBP12A_MOCK_MAX_BYTES);
  assert.equal(machine.next_milestone.id,'12A');
