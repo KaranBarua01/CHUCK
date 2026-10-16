@@ -77,7 +77,9 @@ test('M10: owner assertion must be exact, nonempty and match both current bindin
   ];
   for(const delta of cases){
     const unconfirmed={...env,...delta};
-    const result=await handleCqiReviewThread(payload('<@U_SYNTHETIC_CHUCK> Answer Approved'),unconfirmed);
+    const result=await handleCqiReviewThread(
+      payload('<@U_SYNTHETIC_CHUCK> Answer Approved','U_SYNTHETIC_ATL',unconfirmed.CQI_REVIEW_CHANNEL_ID),
+      unconfirmed);
     assert.equal(result.handled,true,JSON.stringify(delta));
     assert.match(result.message,/not operator-confirmed/,JSON.stringify(delta));
   }
