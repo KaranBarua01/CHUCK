@@ -1,6 +1,23 @@
 # Chuck Phase 2 — Independent Market Intelligence
 
-## Latest backend source-only checkpoint — BUILD_12A mock safety (2026-10-16 IST)
+## Latest source-only checkpoint — BUILD_12A API stream intake (2026-10-16 IST)
+
+**ACCEPTED OFFLINE, LIVE CENSUS PILOT NOT AUTHORIZED.**
+At `a91288633a0b1f506f0a2a7abedec4b407f91bd9` [CI 38910871760](https://github.com/KaranBarua01/CHUCK/actions/runs/38910871760) passed **660/660**
+source tests, isolated D1 safeguards and three Worker dry-runs.
+An injected fake-response ReadableStream intake checks bounded JSON,
+exact Ohio FIPS 39, 2017 NAICS 332710/2023, no redirects or
+unknown secret parameters, no suppressed-to-zero conversion, and
+safe redacted metadata. The approved next scope is ONE possible
+operator-local key-bearing Census API GET, **only after explicit
+separate operator authorization, private key registration, real
+transport implementation/review and cost confirmation**.
+No executable publisher transport, actual HTTP data GET, API key,
+Cloudflare/D1 production/paid AI/LYNX integration or spend.
+[Approval and stream guard runbook](docs/PART2_BUILD_12A_STREAM_INTAKE_AND_APPROVAL.md).
+Part 1 100% scoped, Part 2 ~65%, Part 3 0%, overall ~55%.
+
+## Previous accepted backend checkpoint — BUILD_12A mock safety (2026-10-16 IST)
 
 **BUILD_12A OFFLINE MOCK COMPONENT ACCEPTED; LIVE DATA PILOT NOT YET APPROVED.**
 Source `d6cd73639a25738fcee7d72dd850888109913baf` passed [644/644 source tests, isolated local D1 and all three Worker dry-runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38908000489). The in-memory, fictional Census CBP JSON capture safety gate targets **Ohio FIPS 39, NAICS 332710 (2017)** with one simulated attempt, zero redirects/retries, 15s simulated duration and 128KiB response bound. It rejects secret/raw URL/live approval and forged source trust, and reuses the accepted 11F local schema/suppression parser. It has no actual HTTP transport, API key, production D1, AI/model, LYNX integration, paid API, deploy or new billed resource. The existing ~$5/month Cloudflare goal is not a hard spending cap.

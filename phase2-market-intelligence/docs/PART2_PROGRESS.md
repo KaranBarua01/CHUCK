@@ -1,5 +1,23 @@
 # Chuck Phase 2 — Development Completion Tracker
 
+**LATEST ACCEPTED SOURCE-ONLY CHECKPOINT — BUILD_12A STREAM PREFLIGHT (2026-10-16):**
+`a91288633a0b1f506f0a2a7abedec4b407f91bd9` passed [no-deploy CI 38910871760](https://github.com/KaranBarua01/CHUCK/actions/runs/38910871760)
+**660/660 source tests**, frozen foundation checks, isolated local
+D1 and three Worker dry-run compilations. Added an entirely
+**nonexecuting** web-standard injected-response stream intake,
+strict bounded JSON/industry/geography checks, and an operator
+approval preview fixed to Census 2023 CBP Ohio FIPS 39 and 2017
+NAICS 332710. New tests cover fake URL/key injection, status,
+redirect, response length/byte limits, cancellation and
+nonpromoting source metadata.
+[12A stream/approval runbook](PART2_BUILD_12A_STREAM_INTAKE_AND_APPROVAL.md).
+**No live publisher transport, Census key, original source
+response, D1 production write, Cloudflare deployment, model call
+or spending. BUILD_12A live pilot remains OPEN.**
+Current estimate Part 1 100%, Part 2 ~65%, Part 3 0%,
+overall ~55%; no increase until authentic publisher evidence.
+
+
 **Latest accepted backend source-only checkpoint — BUILD_12A MOCK ONLY (2026-10-16):**
 Source `d6cd73639a25738fcee7d72dd850888109913baf`; [CI 38908000489](https://github.com/KaranBarua01/CHUCK/actions/runs/38908000489) **PASS 644/644 tests**, frozen Phase 1, isolated local D1 and three Worker dry-runs. Added a fully non-executing `shared/cbp23ApiMockCapture.js` plus negative/positive tests and a fictional replay CLI for Census 2023 CBP, **Ohio state FIPS 39 / 2017 NAICS 332710**. The mock rejects URL/credential/approval injections, multi-attempt/redirect/timeout and malformed/suppressed JSON data; its hashes are untrusted local fixture fingerprints, never actual publisher or real TLS authentication. [BUILD_12A mock runbook](PART2_BUILD_12A_MOCK_CAPTURE_SAFETY.md) and [exact future pilot plan](PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md).
 **BUILD_12A remains OPEN:** no key registered, real API GET, original HTTP response, Worker deployment, production D1, AI/LYNX, or paid resources. Engineering estimates unchanged: Part 1 100%, Part 2 ~65%, Part 3 0%, overall ~55%. Next gate is a separate operator decision on the exact one-request Census pilot; current Census terms, credential storage, and Cloudflare costs must be reviewed.

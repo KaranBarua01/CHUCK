@@ -6,7 +6,17 @@
 **Snapshot reviewed:** 2026-10-16. This is the durable reference for
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
-**Latest accepted BACKEND source-only checkpoint: BUILD_12A MOCK CAPTURE SAFETY.**
+**Latest accepted BACKEND source-only checkpoint: BUILD_12A STREAM INTAKE + OPERATOR PREFLIGHT.**
+Source `a91288633a0b1f506f0a2a7abedec4b407f91bd9`; [no-deploy CI 38910871760](https://github.com/KaranBarua01/CHUCK/actions/runs/38910871760)
+**PASS 660/660 source tests**, frozen Phase 1 safety, isolated local
+D1 and all three Worker dry-run compilations. Bounded in-memory
+fake-response streaming, credential-safe origin/scope checks, and
+one-keyless operator approval preview. Live API dispatch remains a
+hard stop; no Census key or real original response acquired.
+[Approval and intake runbook](PART2_BUILD_12A_STREAM_INTAKE_AND_APPROVAL.md).
+**BUILD_12A remains OPEN for separate authorization and real data.**
+
+**Previously accepted backend mock-only checkpoint: BUILD_12A MOCK CAPTURE SAFETY.**
 Source `d6cd73639a25738fcee7d72dd850888109913baf`; [no-deploy CI 38908000489](https://github.com/KaranBarua01/CHUCK/actions/runs/38908000489)
 **PASS 644/644 tests**, frozen Phase 1 safety checks, isolated
 D1 local evidence and API/Collector/Analyst dry-run compilations.
@@ -1185,6 +1195,37 @@ operator decision on the exact one-keyed-GET proposal after current
 Census terms/quotas, credential storage, cost and capture plan review.
 See [12A mock safety runbook](PART2_BUILD_12A_MOCK_CAPTURE_SAFETY.md)
 and [12A exact pilot specification](PART2_BUILD_12A_OHIO_MACHINE_SHOPS_PILOT_PLAN.md).
+
+## C.13 BUILD_12A — source-only stream intake and operator approval preflight ACCEPTED (2026-10-16)
+
+Source `a91288633a0b1f506f0a2a7abedec4b407f91bd9`, [full no-deploy CI 38910871760](https://github.com/KaranBarua01/CHUCK/actions/runs/38910871760)
+**PASS 660/660 tests**, zero failures/skips, frozen Phase 1 isolation,
+local D1 schema/batch proof and API/Collector/Analyst Worker dry-runs.
+New `shared/cbp23ApiStreamPreflight.js`,
+`scripts/preview-cbp23-api-approval.mjs`, sixteen
+`tests/cbp23-api-stream-preflight.test.mjs` cases, and
+[runbook](PART2_BUILD_12A_STREAM_INTAKE_AND_APPROVAL.md).
+
+The source has no HTTP dispatcher and accepts only fake injected
+ReadableStreams, with 128-KiB total-body and 64-frame ceilings,
+content-type and matching content-length checks, strict
+Ohio/332710/2023 state/industry/year/LFO/size/suppression review,
+abort, fake URL/scope checks and no key material in reports.
+The `runLiveCbpCapture` function ALWAYS rejects; a real local
+one-shot transport, trusted HTTPS provenance, key storage and
+actual wall-clock deadline are **NOT implemented or exercised**.
+No API key registered, actual publisher data GET, Cloudflare
+deploy/spend, production D1 write, model call, or LYNX change.
+
+The operator said "go next" following the offline safety checkpoint;
+this authorizes continuation of isolated, nonexecuting development,
+**not separate operator authorization for registration or retrieval**.
+Official Census documentation/terms/key guidance and Cloudflare
+pricing were reviewed without querying a Census data endpoint.
+The next action is explicit permission for a private free Census
+API key under operator control and ONE specified Census GET after a
+local approved transport has been built/tested. Estimates remain
+Part 1 100% scoped/frozen; Part 2 ~65%; Part 3 0%; overall ~55%.
 
 ## D. Current blockers and safe next milestone
 

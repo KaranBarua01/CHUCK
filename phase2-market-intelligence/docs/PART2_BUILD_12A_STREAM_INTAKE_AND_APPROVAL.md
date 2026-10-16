@@ -1,6 +1,6 @@
 # BUILD_12A — Operator approval and stream-intake preflight (NO LIVE API)
 
-**Status:** Pending source-only CI acceptance. This is not a Census key registration, API GET, deployed collector, or publisher transport validation.
+**Status:** SOURCE-ONLY ACCEPTED at `a91288633a0b1f506f0a2a7abedec4b407f91bd9`; [GitHub CI 38910871760](https://github.com/KaranBarua01/CHUCK/actions/runs/38910871760) **PASS 660/660 tests**, isolated local D1 and three Worker dry-runs. Still NOT a Census key registration, live API GET, deployed collector or authenticated publisher transport.
 **Source candidate:** [Census 2023 County Business Patterns Data API](https://api.census.gov/data/2023/cbp.html).
 **Scope:** Ohio FIPS `39`; 2017 NAICS `332710` Machine Shops; totals `LFO=001` and `EMPSZES=001`.
 **Existing mock acceptance:** BUILD_12A source `d6cd73639a25738fcee7d72dd850888109913baf`, [CI 38908000489](https://github.com/KaranBarua01/CHUCK/actions/runs/38908000489) 644/644.
