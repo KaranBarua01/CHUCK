@@ -1,22 +1,24 @@
 # Chuck Phase 2 — Development Completion Tracker
 
-**Latest backend milestone (2026-10-16 IST): BUILD_11C.**
-Accepted source SHA `fcc8c86f0b8bf36ac6db826ae0760b436d020857`,
-[CI 38888250977](https://github.com/KaranBarua01/CHUCK/actions/runs/38888250977)
-PASS **599/599 source tests**, frozen Phase 1 guard,
-local isolated D1 safeguards, and API/Collector/Analyst
-dry-run builds. Original synthetic 11B capture pairs are
-now compared as identical local ZIP, changed packaging
-with the same CSV or changed CSV contents. All differences
-require only human source review and remain UNVERIFIED.
-No official edition/revision determination, source
-approval, publisher request, QCEW crosswalk, analysis,
-Cloudflare deployment, production D1, AI or LYNX change.
-Previous BUILD_11B
-`e76f06cb41a1db71cdd7e1e79ef295b5283a16f4`
-passed 586 tests. Part 1 100% bounded/frozen,
-Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%
-(engineering estimates; original evidence not validated).
+**Latest backend milestone (2026-10-16 IST): BUILD_11D.**
+Accepted source SHA `8473535de26dc24e7f7ce796369e2af780bfe9cf`,
+[CI 38891606525](https://github.com/KaranBarua01/CHUCK/actions/runs/38891606525)
+PASS **611/611 tests**, frozen Phase 1, local D1
+safeguards and all three Worker dry runs. New offline
+Census 2023 CBP original-source authorization dossier
+recomputes 10J/10Y/11A/11B/11C blocked provenance
+and synthetic capture lineage, with eight explicit
+approval gates all **NOT AUTHORIZED**. The proposed
+one-GET/24-MiB/30-second/$5-target conditions are
+design constraints, NOT actual transport enforcement
+or an approved spend. No current independent
+www2 host policy, original archive bytes or official
+revision history was verified in this build. Previous
+BUILD_11C `fcc8c86f0b8bf36ac6db826ae0760b436d020857`
+passed 599 tests. Engineering progress unchanged:
+Part 1 100% scoped/frozen, Part 2 ~65%,
+Part 3 0%, overall ~55% (not source readiness).
+LYNX/production/AI untouched.
 
 **Latest LYNX release reconciliation:** PR #16 merged at
 `6a912bc3e26f78b56a89d06d5c38cb6b8ecefa8a` and deployed the
@@ -1895,3 +1897,58 @@ rights, release-authentication, exact-host and
 bounded-cost operator approval dossier. No actual
 `www2.census.gov` GET without affirmative
 operator permission and fresh policy review.
+
+## BUILD_11D — Official-source authorization and release-verification dossier (2026-10-16 IST; PASS)
+
+**Accepted code:** `8473535de26dc24e7f7ce796369e2af780bfe9cf`.
+**Full non-deploying CI:**
+[38891606525](https://github.com/KaranBarua01/CHUCK/actions/runs/38891606525)
+PASS **611/611 source tests**, frozen foundation guard,
+isolated local D1 transaction/quota/concurrency checks
+and three Wrangler Worker dry-runs.
+
+New `shared/cbp23AuthorizationDecisionDossier.js`
+recomputes the original two 11C simulated capture
+and 10J official-source policy/release/provenance
+packets. It produces eight permanently BLOCKED
+decision gates for the exact Census 2023 CBP State
+ZIP URL; fake permissions, conflicting review
+snapshots, forged operator claims, ZIP hash matches
+and filled source checklists cannot activate a
+publisher request, D1 write, analyst, collector
+or source publication.
+`scripts/preview-cbp23-authorization-dossier.mjs`
+generates a read-only local approval dossier
+from original synthetic ZIPs/QCEW and six-field
+operator input. Twelve test groups cover
+cost/transport, source identity, rights/robots,
+fake HTTP receipts, revisions, forged approvals,
+CLI traversal/symlink/network refusal and
+source fingerprint tampering.
+[Full 11D technical runbook](PART2_CBP23_SOURCE_AUTHORIZATION_11D.md).
+
+**Initial CI 38891467188 failed 1/611** because a
+new negative test tried mutating an intentionally
+frozen request descriptor. The test now creates a
+forged copy and all **611/611 pass** at accepted
+commit. This was a test defect, no production issue.
+
+**Remaining blocks:** genuine publisher custody,
+official ZIP checksum/revision/errata, current
+www2 host robots and bulk reuse terms, real
+TLS/streaming deadline and cost enforcement,
+separate exact-source operator approval,
+real independent QCEW sources and Part 3
+research-grade market synthesis.
+
+**No publisher GET, production D1 change,
+Cloudflare deploy/worker alteration, new billed
+resources, AI call or LYNX/CQI change.**
+Part 2 ~65% and overall ~55% engineering estimates.
+
+**Next safe milestone: BUILD_11E** — independently
+review current original-host published policy,
+rights, release history and original publication
+evidence without downloading the ZIP. Flag any
+unknowns; request explicit separate approval
+before any one-shot real archive acquisition.

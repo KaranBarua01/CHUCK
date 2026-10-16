@@ -1,5 +1,12 @@
 # BUILD_11D — Official-source authorization decision dossier (SOURCE ONLY)
 
+**Acceptance:** Source commit `8473535de26dc24e7f7ce796369e2af780bfe9cf`;
+[GitHub CI 38891606525](https://github.com/KaranBarua01/CHUCK/actions/runs/38891606525)
+PASS 611/611 tests, isolated local D1 safeguards and three
+Worker dry-runs. The first run 38891467188 caught a
+test-only attempt to mutate an intentionally frozen
+request descriptor; corrected before acceptance.
+
 **Scope:** CHUCK Phase 2 Part 2 on
 `phase2/market-intelligence-collection`. This is an **offline,
 nonexecuting operator decision packet**. It authorizes **zero real

@@ -2,24 +2,29 @@
 
 ## Latest accepted backend milestone (2026-10-16 IST)
 
-**BUILD_11C** source `fcc8c86f0b8bf36ac6db826ae0760b436d020857`
-passed [599 source tests, isolated local D1 and three Worker
-dry-runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38888250977).
-`shared/offlineSyntheticArchiveRevisionComparison.js`
-recomputes two independent **fictional injected** BUILD_11B
-capture inputs and classifies identical ZIP bytes, different
-ZIP wrappers with the same CSV or different local CSV content.
-These are untrusted historical file observations, not proof
-of a new publisher edition, rights, independent corroboration
-or current market movement. It preserves all 10Y/10J
-admission, 11A/11B provenance, NAICS and human research stops.
-[BUILD_11C runbook](docs/PART2_SYNTHETIC_ARCHIVE_REVISION_11C.md).
-Previous BUILD_11B
-`e76f06cb41a1db71cdd7e1e79ef295b5283a16f4`
-remains accepted (586 tests).
-No real Census access, LYNX, CQI, production D1,
-phase 1 Worker modifications, paid AI, extra cost
-or live collector authorization.
+**BUILD_11D** source `8473535de26dc24e7f7ce796369e2af780bfe9cf`
+passed [611 tests, isolated local D1 safeguards and three Worker
+dry-runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38891606525).
+The new `shared/cbp23AuthorizationDecisionDossier.js`
+is a nonexecuting, **NOT AUTHORIZED** decision report
+for the exact U.S. Census 2023 State CBP original ZIP.
+It composes 10J publisher provenance/release/host rights
+with original 11C synthetic capture differences,
+sets eight independent review gates to BLOCKED and
+lists only **proposed**, unenforced one-GET/24-MiB/
+30-second limits and the $5/month cost target.
+An operator receipt or matching local SHA-256 does
+not authenticate an official Census original, grant
+archive reuse rights or approve a crawler.
+[BUILD_11D runbook](docs/PART2_CBP23_SOURCE_AUTHORIZATION_11D.md).
+Previous BUILD_11C
+`fcc8c86f0b8bf36ac6db826ae0760b436d020857`
+remains accepted (599 tests).
+No live collection, production D1, Phase 1 Worker,
+Cloudflare deploy/new resource, paid model or
+LYNX/CQI connector change occurred. Original
+source rights and publisher byte provenance
+remain unresolved.
 
 ## Session continuity and build handoff (active collection branch)
 
