@@ -6,23 +6,26 @@
 **Snapshot reviewed:** 2026-10-16. This is the durable reference for
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
-**Latest accepted BACKEND SOURCE-ONLY feature:** **BUILD_11B**
-at `e76f06cb41a1db71cdd7e1e79ef295b5283a16f4`.
-[Non-deploy CI 38886336955](https://github.com/KaranBarua01/CHUCK/actions/runs/38886336955)
-**PASS: 586/586 source tests**, frozen Phase 1 guard, isolated
-local D1 migration/quota/replay safeguards and three API/Collector/
-Analyst Worker dry-run compilations.
-BUILD_11B deterministically composes original 10Y source-admission
-and 11A simulated Census capture inputs; it links exact Census
-archive hash and source scope, records untrusted receipt mismatch,
-keeps historical QCEW and 10K evidence separate, and inherits
-manual evidence tasks. **No publisher authenticity, source rights,
-approved fact, live collection, or current market conclusion.**
-[BUILD_11B runbook](PART2_OFFLINE_CAPTURE_LINEAGE_11B.md).
-**Previous accepted BUILD_11A:** `860c84d59fa755cda0fdc6bfeb545a3ff14a097c`,
-[CI 38797634693](https://github.com/KaranBarua01/CHUCK/actions/runs/38797634693)
-PASS (574 tests). BUILD_10Z/10Y/10X/10W and LYNX's nine
-BUILD_10R modules remain unchanged.
+**Latest accepted BACKEND SOURCE-ONLY feature:** **BUILD_11C**
+at `fcc8c86f0b8bf36ac6db826ae0760b436d020857`.
+[Non-deploy CI 38888250977](https://github.com/KaranBarua01/CHUCK/actions/runs/38888250977)
+**PASS: 599/599 source tests**, frozen Phase 1 guard, isolated
+local D1 transaction/quota/concurrency tests and three
+API/Collector/Analyst Worker dry-run compilations.
+BUILD_11C compares two independently **injected fictional**
+11B capture inputs after recomputing full 10J/10Y/10Z/11A/11B
+checks. It distinguishes duplicate local ZIP bytes, different
+ZIP packaging with the same full CSV, and different CSV bytes
+requiring manual investigation. **None establishes a real
+publisher revision, independent source, collection right,
+market direction or official release.**
+[BUILD_11C runbook](PART2_SYNTHETIC_ARCHIVE_REVISION_11C.md).
+**Previous accepted BUILD_11B**:
+`e76f06cb41a1db71cdd7e1e79ef295b5283a16f4`,
+[CI 38886336955](https://github.com/KaranBarua01/CHUCK/actions/runs/38886336955)
+PASS (586 tests). BUILD_11A/10Z/10Y/10X/10W,
+frozen Phase 1 and LYNX's nine vendored BUILD_10R modules
+remain unchanged.
 **Previously accepted BUILD_10R LYNX-compatible source core** remains
 `22c470ead272eff15cc72833fb60524f20fd299a`; do not silently
 change the nine vendored LYNX modules because BUILD_10W is a separate
@@ -936,6 +939,45 @@ independent source, or Part 3 market inference.
 Part 1 100% bounded, Part 2 ~65%, Part 3 0%, overall Phase 2
 ~55% remain subjective engineering estimates, not source readiness.
 
+## C.7 BUILD_11C — Synthetic duplicate and release-change triage (2026-10-16 IST; PASS)
+
+**Code:** `fcc8c86f0b8bf36ac6db826ae0760b436d020857`,
+[GitHub CI 38888250977](https://github.com/KaranBarua01/CHUCK/actions/runs/38888250977):
+**599/599 source tests PASS**, frozen Phase 1 guard,
+isolated local D1 safeguards and all three Worker dry runs.
+
+New backend-only
+`shared/offlineSyntheticArchiveRevisionComparison.js`,
+`scripts/compare-synthetic-cbp-revisions.mjs`,
+`tests/offline-synthetic-archive-revisions.test.mjs`,
+[runbook](PART2_SYNTHETIC_ARCHIVE_REVISION_11C.md),
+and two npm commands.
+Original 11B inputs for two fictional captures are fully
+revalidated; they must share exact Census 2023 archive URL,
+source ID/2017 NAICS, same UTC research snapshot, registry
+review data, QCEW 2024-25 hash/year/vintage scope,
+industry/state selections and human task lineage.
+
+Three statuses are assigned to untrusted local bytes only:
+`IDENTICAL_LOCAL_ARCHIVE_BYTES` (collapse duplicate to
+one LOCAL fingerprint); `DIFFERENT_ZIP_WRAPPER_SAME_LOCAL_CSV`
+(packaging-only difference and human check); and
+`DIFFERENT_LOCAL_CSV_CONTENT` (manual origin/release/errata
+inquiry). Even different, CRC-valid fictional ZIPs are NOT
+evidence of a new official Census release or market change.
+No independently verified timeline, publisher signed digest,
+source rights/robots, release revision or real network
+custody was obtained. Matching the previously observed 10I
+operator ZIP is not external authentication. QCEW/CBP remain
+different surveys; classification crosswalk and suppressed
+value inference remain blocked.
+
+**No live host request, source promotion, production D1,
+Cloudflare deploy, new resource, paid model, LYNX or CQI
+modification.** Progress remains Part 1 100% bounded/frozen,
+Part 2 ~65%, Part 3 0%, overall Phase 2 ~55% (engineering
+estimates, not publisher-data readiness).
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -948,24 +990,26 @@ Part 1 100% bounded, Part 2 ~65%, Part 3 0%, overall Phase 2
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe task: BUILD_11C — test-only duplicate/archive-revision
-lineage and source-authorization decision boundary.**
-Using two independently injected **fictional** 11A captures,
-verify that identical bytes are deduplicated only as LOCAL
-fixtures, changed but valid ZIP bytes become a **manual release
-revision inquiry** (not a certified publisher revision), and
-mismatched source years, methods or NAICS vintages cannot be
-promoted as current market evidence. Reuse the new 11B blocked
-lineage and existing 10J rights/release preflight; zero collector
-egress, zero source approval and no production database write.
+**NEXT safe task: BUILD_11D — official-source authorization
+decision dossier, not a real crawler.**
+Use the existing 10J host/right/revision checklists,
+10Y blocked admission, 11B capture lineage and 11C manual
+difference statuses to prepare a narrowly scoped review
+packet for the single Census 2023 CBP State ZIP at
+`https://www2.census.gov/programs-surveys/cbp/datasets/2023/cbp23st.zip`.
+It must state which publisher-original byte custody,
+edition/revision, robots and reuse permissions are still
+not independently verified, and propose explicit fail-closed
+cost, 24 MiB, one GET/no retry/redirect and actual
+30-second wall-clock constraints for an operator decision.
 
-The more important real-world blocker is separately verified
-www2 Census rights/robots and actual publisher-origin edition/
-revision custody. A future exact-host **single bounded HTTP GET**
-requires separate scope-specific operator approval, independently
-reviewed permission and practical cost/timeout/byte safeguards.
-No permission was given here. Continue backend CHUCK branch only,
-no LYNX, CQI, Phase 1 Worker, production D1, model or deploy.
+**Do not execute the GET, assert rights or deploy a real
+collector** without separate affirmative source-specific
+operator authorization and fresh verification of the host
+policy. More synthetic engineering alone cannot lift
+Part 2 source readiness. Keep CHUCK Phase 1 Workers,
+production D1, LYNX/CQI, paid AI and all live collection
+isolated until those gates are independently resolved.
 
 
 ## E. Milestone-based conversation protocol (user-approved)

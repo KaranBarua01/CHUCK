@@ -1,5 +1,9 @@
 # BUILD_11C — Synthetic Census ZIP duplicate and possible revision triage
 
+**Accepted feature:** `fcc8c86f0b8bf36ac6db826ae0760b436d020857`.
+[Passing source-only CI 38888250977](https://github.com/KaranBarua01/CHUCK/actions/runs/38888250977):
+599/599 tests, local D1 safeguards and three Worker dry-runs.
+
 **Scope:** CHUCK Phase 2 Part 2, isolated backend-only branch
 `phase2/market-intelligence-collection`. Source-only engineering:
 **NO publisher HTTP, Cloudflare deploy, production D1, paid AI,

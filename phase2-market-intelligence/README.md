@@ -2,21 +2,24 @@
 
 ## Latest accepted backend milestone (2026-10-16 IST)
 
-**BUILD_11B** source `e76f06cb41a1db71cdd7e1e79ef295b5283a16f4`
-passed [586 source tests, isolated D1 safeguards and three
-Worker dry runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38886336955).
-`shared/offlineSimulatedCaptureLineage.js` now joins original
-BUILD_11A **simulated** Census archive frames to independent,
-unapproved BUILD_10Y source-admission records. It confirms
-exact Census source ID/snapshot, local byte/receipt comparisons,
-separate QCEW surveys, pending human research tasks and
-nonpromotable evidence. This is NOT a trusted publisher
-transport, right-to-crawl decision, live collector, current
-growth claim, AI workflow or LYNX backend integration.
-[BUILD_11B runbook](docs/PART2_OFFLINE_CAPTURE_LINEAGE_11B.md).
-Prior BUILD_11A (`860c84d59fa755cda0fdc6bfeb545a3ff14a097c`)
-remains accepted (574 tests). Production D1, deployed Workers,
-Phase 1, LYNX/CQI and $5 Cloudflare budget remain untouched.
+**BUILD_11C** source `fcc8c86f0b8bf36ac6db826ae0760b436d020857`
+passed [599 source tests, isolated local D1 and three Worker
+dry-runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38888250977).
+`shared/offlineSyntheticArchiveRevisionComparison.js`
+recomputes two independent **fictional injected** BUILD_11B
+capture inputs and classifies identical ZIP bytes, different
+ZIP wrappers with the same CSV or different local CSV content.
+These are untrusted historical file observations, not proof
+of a new publisher edition, rights, independent corroboration
+or current market movement. It preserves all 10Y/10J
+admission, 11A/11B provenance, NAICS and human research stops.
+[BUILD_11C runbook](docs/PART2_SYNTHETIC_ARCHIVE_REVISION_11C.md).
+Previous BUILD_11B
+`e76f06cb41a1db71cdd7e1e79ef295b5283a16f4`
+remains accepted (586 tests).
+No real Census access, LYNX, CQI, production D1,
+phase 1 Worker modifications, paid AI, extra cost
+or live collector authorization.
 
 ## Session continuity and build handoff (active collection branch)
 

@@ -1,21 +1,22 @@
 # Chuck Phase 2 — Development Completion Tracker
 
-**Latest backend milestone (2026-10-16 IST): BUILD_11B.**
-Accepted feature source `e76f06cb41a1db71cdd7e1e79ef295b5283a16f4`,
-[no-deploy CI 38886336955](https://github.com/KaranBarua01/CHUCK/actions/runs/38886336955):
-**586/586 tests PASS**, frozen Phase 1, local D1 safeguards
-and API/Collector/Analyst Worker dry runs. Original 10Y
-source-admission packets and original injected 11A simulated
-Census ZIP bytes now produce an explicitly BLOCKED
-capture-to-lineage report: hash/receipt comparison, exact
-2023 Census identity, separate 2024–25 QCEW series, preserved
-human research queue, and forged-source/status rejection.
-No actual publisher network access, release authentication,
-source admission, AI, production D1 or LYNX connection.
-Previous BUILD_11A at
-`860c84d59fa755cda0fdc6bfeb545a3ff14a097c`
-passed 574 tests. Progress unchanged: Part 1 100% scoped/frozen,
-Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%.
+**Latest backend milestone (2026-10-16 IST): BUILD_11C.**
+Accepted source SHA `fcc8c86f0b8bf36ac6db826ae0760b436d020857`,
+[CI 38888250977](https://github.com/KaranBarua01/CHUCK/actions/runs/38888250977)
+PASS **599/599 source tests**, frozen Phase 1 guard,
+local isolated D1 safeguards, and API/Collector/Analyst
+dry-run builds. Original synthetic 11B capture pairs are
+now compared as identical local ZIP, changed packaging
+with the same CSV or changed CSV contents. All differences
+require only human source review and remain UNVERIFIED.
+No official edition/revision determination, source
+approval, publisher request, QCEW crosswalk, analysis,
+Cloudflare deployment, production D1, AI or LYNX change.
+Previous BUILD_11B
+`e76f06cb41a1db71cdd7e1e79ef295b5283a16f4`
+passed 586 tests. Part 1 100% bounded/frozen,
+Part 2 ~65%, Part 3 0%, overall Phase 2 ~55%
+(engineering estimates; original evidence not validated).
 
 **Latest LYNX release reconciliation:** PR #16 merged at
 `6a912bc3e26f78b56a89d06d5c38cb6b8ecefa8a` and deployed the
@@ -1847,3 +1848,50 @@ fictional capture snapshots for exact duplicate versus changed
 archive bytes, requiring manual release-revision review rather
 than trusting local digests. Any real publisher download still
 needs separate operator approval and rights checks.
+
+## BUILD_11C — Synthetic ZIP duplication and possible release-change triage (2026-10-16 IST; PASS)
+
+**Accepted feature SHA:** `fcc8c86f0b8bf36ac6db826ae0760b436d020857`.
+**Full no-deploy CI:**
+[38888250977](https://github.com/KaranBarua01/CHUCK/actions/runs/38888250977)
+PASS **599/599 tests**, frozen Phase 1 safeguards,
+isolated local D1 quota/concurrency checks and three
+Worker Wrangler dry runs.
+
+New `shared/offlineSyntheticArchiveRevisionComparison.js`
+recomputes two original 11B synthetic source lineages,
+then insists on the same frozen research and review
+snapshot, exact Census CBP 2023 source ID/host/2017
+NAICS, original 10K/10J rights packets, unchanged
+QCEW years/vintage/local source hashes, CBP industry
+and state selection, and 10L human task lineage.
+`scripts/compare-synthetic-cbp-revisions.mjs` reads only
+bounded local fictional ZIPs and original operator
+packets; no real URL or hidden source fetch is possible.
+13 synthetic tests cover matching ZIPs, changed wrapper
+only, changed data, differing snapshots/NAICS/scopes,
+operator rights, forged approvals, source authenticity,
+corrupt ZIP/CSV, symlink and remote-path refusal.
+
+Classification `IDENTICAL_LOCAL_ARCHIVE_BYTES`
+collapses duplicate local fingerprints only.
+`DIFFERENT_ZIP_WRAPPER_SAME_LOCAL_CSV` flags
+ZIP packaging/timestamp metadata, not an actual
+release change. `DIFFERENT_LOCAL_CSV_CONTENT`
+requires manual release/errata investigation,
+not market inference.
+[Complete runbook](PART2_SYNTHETIC_ARCHIVE_REVISION_11C.md).
+Even two different synthetic fixtures cannot prove
+independent publisher source, temporal publication
+order, reuse rights or market growth.
+
+**No active collector, actual network request,
+production DB, Cloudflare deploy, model call or
+LYNX/CQI integration.** Engineering completion
+Part 2 ~65%, Part 3 0%, overall ~55% unchanged.
+
+**Next safe action:** prepare an original-source
+rights, release-authentication, exact-host and
+bounded-cost operator approval dossier. No actual
+`www2.census.gov` GET without affirmative
+operator permission and fresh policy review.
