@@ -1,27 +1,31 @@
 # Chuck Phase 2 — Development Completion Tracker
 
-**Latest backend milestone (2026-10-16 IST): BUILD_11E.**
-Feature source `f5435c0070a745e1504cf1a8a998eb887d8a09bd`;
-[CI 38894054899](https://github.com/KaranBarua01/CHUCK/actions/runs/38894054899)
-**621/621 source tests PASS**, frozen Phase 1 guard,
-isolated local D1 safeguards and three Worker dry runs.
-A real primary-source DOCUMENTATION review—not Census
-ZIP bytes—confirms the published 2023 dataset,
-2025-06-26 official release, www2 archive directory
-listing, 2017 NAICS and latest 2023 reference year.
-The correct `www2.census.gov/robots.txt` could
-not be retrieved through the review browser and
-is NOT interpreted as an Allow or Disallow.
-No original publisher checksum, full errata/release
-chain, static bulk-download machine-access rights
-or source approval was independently established.
-Ten documented observations and ten permanent
-nonauthorization gates are tracked in source-only
-JSON with automated schema/approval-forgery tests.
-Previous BUILD_11D passed 611 tests. No archive
-GET/collection/production/LYNX/AI actions.
-Engineering progress remains Part 1 100% bounded,
-Part 2 ~65%, Part 3 0%, overall ~55%.
+**Latest accepted backend milestone (2026-10-16 IST):
+BUILD_11F — CLOSE BUILD 11.** Source SHA
+`b7f6d7ee72c545528865ef4d1db2665ca1e18822`;
+[no-deploy CI 38897820256](https://github.com/KaranBarua01/CHUCK/actions/runs/38897820256)
+**632/632 tests PASS**, frozen Phase 1, isolated
+local D1 safeguards, three Worker dry-run compilations.
+Official U.S. Census **2023 CBP Data API** chosen
+as preferred next **permissioned** original-source
+pilot over the unresolved static Census ZIP route.
+Census API explicitly publishes state/NAICS variables,
+requires an API key (free registration), and has its
+own usage/attribution/privacy terms. No key or
+data request was made. New bounded offline
+API-shaped JSON reviewer validates one 2023
+2017-NAICS state/industry observation but marks
+all original operator bytes UNVERIFIED. BLS
+QCEW machine-readable CSV slices documented as
+separate secondary source. Existing ZIP path
+remains blocked on `www2` host permissions and
+publisher byte/version proof. No production
+D1, new Cloudflare resources, AI or LYNX.
+**BUILD_11A–11F closed. Next BUILD_12A**
+requires separate operator approval before one
+actual keyed API GET. Engineering estimates
+unchanged: Part 1 100% scoped/frozen, Part 2
+~65%, Part 3 0%, whole Phase 2 ~55%.
 
 **Latest LYNX release reconciliation:** PR #16 merged at
 `6a912bc3e26f78b56a89d06d5c38cb6b8ecefa8a` and deployed the
@@ -2004,3 +2008,58 @@ permission/original release custody or select
 an official lower-friction source with clearly
 published machine-access rules before any
 real acquisition or source trust.
+
+## BUILD_11F — Select official CBP API over ZIP; CLOSE BUILD 11 (2026-10-16 IST; PASS)
+
+**Accepted source code:** `b7f6d7ee72c545528865ef4d1db2665ca1e18822`.
+**CI:** [38897820256](https://github.com/KaranBarua01/CHUCK/actions/runs/38897820256):
+**632/632 source tests passed**, frozen Part 1 guard,
+isolated local D1 batch/quota/replay controls and
+three API/Collector/Analyst Wrangler dry-run builds.
+
+**New source decision:**
+- Primary: Census `https://api.census.gov/data/2023/cbp`
+  (official 2023 CBP Data API, 2017 NAICS,
+  establishment/employment/payroll); publisher
+  documents free API key registration, key required
+  on the current CBP API page, Data API terms
+  for retrieval/analysis subject to no respondent
+  identification and visible nonendorsement notice.
+  **No actual key or API data response acquired.**
+- Deferred: Census
+  `https://www2.census.gov/programs-surveys/cbp/datasets/2023/cbp23st.zip`
+  (unresolved exact-host automated access, complete
+  release revision and signed original bytes).
+  **Zero original archive GETs.**
+- Secondary: U.S. BLS QCEW official
+  machine-readable CSV slices, potentially fresher
+  geography/industry statistics; NOT assumed
+  statistically comparable to CBP 2017 NAICS.
+  **Zero BLS data requests.**
+
+Added
+`shared/cbp23ApiPilotReview.js` (bounded
+operator-original 2023 Census API JSON structure,
+metric flags/missing, state/NAICS/year/LFO/size
+restrictions and local SHA),
+`scripts/review-cbp23-api-local.mjs` (read only,
+symlink/path/key/URL refusal),
+`tests/cbp23-api-pilot-local.test.mjs`
+(11 negative/positive groups),
+[runbook](PART2_BUILD_11F_SOURCE_ROUTE_AND_HANDOFF.md)
+and [decision JSON](PART2_SOURCE_ROUTE_DECISION_11F.json).
+Local form checks do not prove Census publisher
+origin, authenticated TLS, new market direction
+or source rights.
+
+**No live API calls, Census ZIP download, LYNX/CQI,
+production D1, Cloudflare deploy/new charge, paid
+model or source admission.** Overall ~55% and
+Part 2 ~65% engineering estimates unchanged.
+
+**BUILD_11 CLOSED** after 11A–11F. Do not invent
+11G–11Z. Next BUILD_12A is a single, separate
+operator-approved, bounded Census API pilot.
+If approval/key unavailable, manual file intake
+remains nonpromoting and BLS QCEW may be
+investigated without activating collection.

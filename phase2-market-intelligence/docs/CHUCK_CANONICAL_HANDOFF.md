@@ -6,38 +6,55 @@
 **Snapshot reviewed:** 2026-10-16. This is the durable reference for
 starting new Chuck Project conversations, **not** a substitute for
 checking the current branch and CI.
-**Latest accepted BACKEND SOURCE-ONLY feature:** **BUILD_11E**
-at `f5435c0070a745e1504cf1a8a998eb887d8a09bd`.
-[Full non-deploy CI 38894054899](https://github.com/KaranBarua01/CHUCK/actions/runs/38894054899)
-**PASS: 621/621 tests**, frozen Phase 1 protections, isolated
-local D1 replay/quota/concurrency checks and all three
-API/Collector/Analyst Worker dry-run compilations.
+**Latest accepted BACKEND SOURCE-ONLY feature: BUILD_11F — BUILD_11 SERIES CLOSED.**
+Accepted code `b7f6d7ee72c545528865ef4d1db2665ca1e18822`, [full CI 38897820256](https://github.com/KaranBarua01/CHUCK/actions/runs/38897820256)
+**PASS 632/632 source tests**, frozen Phase 1 protections, isolated
+local D1 batch/quota/replay checks and three API/Collector/Analyst
+Worker dry-run compilations. BUILD_11A–11F is now complete in its
+defined backend-only, nonexecuting source-readiness scope.
+**Do not extend BUILD_11 through 11G–11Z.**
 
-Unlike prior synthetic-only milestones, BUILD_11E reviewed
-**publisher-hosted Census documentation** via public web search
-and indexed/document page access on 2026-10-16, **not the ZIP
-itself**. Official 2023 CBP publication shows 2025-06-26 release;
-the www2 directory lists `cbp23st.zip` with timestamp and
-rounded size; the updated 2026-09-16 CBP overview still names
-2023 as the latest reference year; Census methodology explains
-2017 NAICS and comparability. The correct **www2** robots file
-was NOT accessible through the research browser; another host's
-robots and the separate API terms cannot authorize this ZIP.
-No publisher-signed exact archive digest, complete edition/
-errata chain or automated static archive access rights was
-independently established. Search result caches can be older
-than the review date.
+BUILD_11F made a concrete original-source decision: **preferred
+first controlled publisher pilot is the official Census Data
+API for 2023 County Business Patterns at
+`https://api.census.gov/data/2023/cbp`**, rather than the still
+blocked `www2.census.gov` static ZIP host. Census currently
+documents an API key requirement and free registration, with
+specific Data API terms allowing retrieval and analysis subject
+to privacy, attribution and no implied endorsement. A key was
+NOT obtained or stored; ZERO API data requests were made.
+Official [dataset](https://api.census.gov/data/2023/cbp.html),
+[variables](https://api.census.gov/data/2023/cbp/variables.html),
+[examples](https://api.census.gov/data/2023/cbp/examples.html),
+[API terms](https://www.census.gov/data/developers/about/terms-of-service.html)
+and [key guidance](https://www.census.gov/data/developers/guidance/api-user-guide.API_Key.html)
+support this separate API route. Historical 2023/2017 NAICS
+cannot establish 2026 market direction.
 
-New [11E policy-evidence runbook](PART2_CBP23_OFFICIAL_POLICY_REVIEW_11E.md),
-[machine-readable documentary notes](CBP23_OFFICIAL_DOCUMENT_EVIDENCE_11E.json),
-`shared/cbp23PublishedSourceReview.js`, and 10 adversarial
-source-only tests keep **10 external documentation observations
-and 10 authorization gates BLOCKED**. They validate shape and
-nonauthorization, not live publisher truth or TLS origin.
-Prior accepted **BUILD_11D** `8473535de26dc24e7f7ce796369e2af780bfe9cf`
-passed [CI 38891606525](https://github.com/KaranBarua01/CHUCK/actions/runs/38891606525)
-(611 tests). Zero original Census ZIP downloads or production
-actions; no website integration.
+`shared/cbp23ApiPilotReview.js` and
+`scripts/review-cbp23-api-local.mjs` can inspect
+**original local operator-supplied API-shaped JSON** with exact
+state/6-digit 2017 NAICS/2023 year and LFO/size scope,
+preserve missing/flagged values rather than converting them
+to zero, and compute an untrusted local byte fingerprint.
+This is format validation, not authenticated API transport,
+source promotion or market analysis. Eleven new negative/
+positive test groups are accepted.
+[BUILD_11F full runbook](PART2_BUILD_11F_SOURCE_ROUTE_AND_HANDOFF.md)
+and [machine source-route decision](PART2_SOURCE_ROUTE_DECISION_11F.json).
+
+The original `www2.census.gov` ZIP route remains **BLOCKED**:
+current host robots/bulk permissions, signed original bytes
+and complete release errata not authenticated.
+A second, separate candidate is BLS QCEW official
+[Open Data CSV slices](https://www.bls.gov/cew/additional-resources/open-data/home.htm),
+with [industry/geography/year documentation](https://www.bls.gov/cew/additional-resources/open-data/csv-data-slices.htm);
+NO BLS data retrieval or cross-survey join was authorized.
+Previous accepted BUILD_11E `f5435c0070a745e1504cf1a8a998eb887d8a09bd`,
+[CI 38894054899](https://github.com/KaranBarua01/CHUCK/actions/runs/38894054899)
+PASS 621 tests. Part 2 engineering estimate ~65%, overall
+Phase 2 ~55%, Part 3 0% remain unchanged because authentic
+source responses have not been captured.
 **Previously accepted BUILD_10R LYNX-compatible source core** remains
 `22c470ead272eff15cc72833fb60524f20fd299a`; do not silently
 change the nine vendored LYNX modules because BUILD_10W is a separate
@@ -1078,6 +1095,48 @@ call or LYNX/CQI modifications. Part 1 100% bounded,
 Part 2 ~65%, Part 3 0%, overall Phase 2 ~55% remain
 subjective engineering estimates, not source readiness.
 
+## C.10 BUILD_11F — source route chosen, build series CLOSED (2026-10-16 IST)
+
+**Accepted source:** `b7f6d7ee72c545528865ef4d1db2665ca1e18822`.
+[Source-only CI 38897820256](https://github.com/KaranBarua01/CHUCK/actions/runs/38897820256)
+**PASS 632/632 tests**, frozen Phase 1 guard, isolated
+local D1, all three Worker dry-run builds.
+
+This build **ends BUILD_11 at F**, with a concrete
+low-friction original-source alternative. The official
+2023 Census CBP **Data API** includes state/industry
+statistics and has documented developer terms,
+key rules, example queries and a free key registration
+process. This is a different original-source transport
+than the static 2023 CBP State ZIP. API JSON and local
+ZIP SHA-256s are not byte-comparable. The API is
+preferred for a separately authorized one-request
+pilot; the ZIP remains blocked for unresolved
+`www2` robots/automated rights/original-byte custody.
+BLS QCEW CSV slices are a separately documented
+second publisher candidate for more recent data,
+not automatically comparable with Census 2017 NAICS.
+
+New read-only `shared/cbp23ApiPilotReview.js`,
+`scripts/review-cbp23-api-local.mjs`, eleven
+`tests/cbp23-api-pilot-local.test.mjs` cases,
+[BUILD_11F runbook](PART2_BUILD_11F_SOURCE_ROUTE_AND_HANDOFF.md)
+and [route decision JSON](PART2_SOURCE_ROUTE_DECISION_11F.json).
+They validate bounded **operator-provided** original
+Census API-shaped JSON, one state/industry, total
+LFO/size-class, year, and explicit suppression
+without pretending to authenticate source transport.
+All original-source permissions, collector routes,
+D1 production writes, billing, model runs, LYNX
+integration and publication remain inactive.
+
+**No API key collected, no 2023 Census API data GET,
+no Census archive ZIP GET, BLS download, Cloudflare
+deploy/spend, production D1, paid AI or market verdict.**
+Part 1 100% bounded/frozen, Part 2 ~65%, Part 3 0%,
+whole Phase 2 ~55% remain subjective engineering
+estimates pending independently verified real evidence.
+
 ## D. Current blockers and safe next milestone
 
 - Approve a specific publisher endpoint only after reviewing
@@ -1090,26 +1149,30 @@ subjective engineering estimates, not source readiness.
   before analysis or market-direction claims.
 - Part 3 analysis and automated conclusions remain unimplemented.
 
-**NEXT safe milestone: BUILD_11F — resolve original-source
-access uncertainty or choose a documented lower-friction
-official source.** Do NOT extend synthetic capture logic
-to pretend publisher authentication. Obtain an independent
-human verification of the exact `www2.census.gov` host
-robots and static ZIP automated access/reuse conditions,
-plus official 2023 ZIP revision/errata and original
-publisher-byte custody evidence. The research browser
-could not access `www2` robots and a general Census
-site listing is insufficient to clear those rights.
+**NEXT milestone: BUILD_12A — one approved, authenticated
+official real-data API pilot, NOT BUILD_11G.**
+The operator must separately authorize the exact Census
+2023 CBP Data API data request with a server-only
+Census key, selected 6-digit 2017 NAICS, one state,
+legal-form and employment-size totals; proposed
+maximum one GET, zero redirects/retries, 15-second
+real deadline, 128-KiB response, redacted request logs,
+original byte hash and transport receipt. Current
+Census Data API terms/privacy/attribution and real
+Cloudflare execution quotas/costs must be checked
+at approval. Do not promise a hard $5 billing cap.
 
-If those checks remain unresolved, evaluate another
-approved official source with clear machine-access
-terms and recent data, or prepare a non-promoting
-human-supplied original-file review. Any actual
-one-shot Census ZIP GET must be separately and
-explicitly approved by the operator for its exact
-URL, limits and cost. No real Census archive GET,
-Cloudflare resources, production D1, Worker
-deployment, AI or LYNX changes are authorized.
+Until the operator authorizes that action, continue
+only non-promoting **operator-provided** original-file
+review, or evaluate BLS QCEW Open Data CSV under
+its separate rights/custody conditions. All existing
+real GET, LYNX/CQI, production D1/Workers, collection
+and AI permissions remain disabled. Need authentic
+original source + corroboration before Part 3.
+
+BUILD_11 is **CLOSED at 11F** as a source-choice and
+engineering-readiness series. Further letters in
+BUILD_11 are not justified.
 
 
 ## E. Milestone-based conversation protocol (user-approved)

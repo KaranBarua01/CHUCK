@@ -2,28 +2,34 @@
 
 ## Latest accepted backend milestone (2026-10-16 IST)
 
-**BUILD_11E** at `f5435c0070a745e1504cf1a8a998eb887d8a09bd`
-passed [621 source tests, local D1 and three Worker dry-runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38894054899).
-This build reviewed genuine **Census official documentation**
-without downloading the original archive: the 2023 CBP
-publication and www2 directory list `cbp23st.zip`,
-the June 26, 2025 release and 2017 NAICS.
-The latest 2026 Census overview still describes
-2023 as the newest CBP reference year.
-Exact `www2` host robots and automated bulk ZIP
-rights were NOT independently cleared; the direct
-robots URL was inaccessible to the research browser.
-Archive original bytes/signed checksum and complete
-edition/errata history remain unverified.
-[11E publisher-policy review](docs/PART2_CBP23_OFFICIAL_POLICY_REVIEW_11E.md)
-and [source-only evidence packet](docs/CBP23_OFFICIAL_DOCUMENT_EVIDENCE_11E.json)
-contain ten source observations and ten BLOCKED
-authorization gates. Its validator/tests cannot
-be used to promote original-source trust.
-Prior BUILD_11D remains accepted (611 tests).
-No Census ZIP GET, LYNX/CQI integration,
-real collection, production D1, CHUCK Phase 1
-Worker changes, model calls or new Cloudflare spend.
+**BUILD_11F — BUILD_11 CLOSED AT F.**
+`b7f6d7ee72c545528865ef4d1db2665ca1e18822` passed
+[632 source tests, isolated D1 safeguards and three
+Worker dry runs](https://github.com/KaranBarua01/CHUCK/actions/runs/38897820256).
+The official **2023 Census CBP Data API** is now
+the preferred candidate for a separately authorized
+one-query first real-source pilot. The API has
+dataset/variable/query documentation, currently
+requires a key (free registration), and provides
+retrieval/analysis terms with privacy/attribution
+obligations. The original `www2` static CBP ZIP
+remains BLOCKED; BLS QCEW CSV slices are an
+independent alternative, not yet collected.
+New `shared/cbp23ApiPilotReview.js` and
+`scripts/review-cbp23-api-local.mjs` accept
+**locally supplied** original Census API-style
+JSON with strict source/year/state/NAICS, flags
+and missing-data checks but **cannot authenticate
+the publisher, call the API or enable the collector**.
+[Source-route runbook](docs/PART2_BUILD_11F_SOURCE_ROUTE_AND_HANDOFF.md);
+[machine decision](docs/PART2_SOURCE_ROUTE_DECISION_11F.json).
+No API key or real data GET, Census ZIP download,
+Cloudflare deploy/resource/spend, production D1,
+paid AI/model or LYNX/CQI modification.
+Next: **BUILD_12A**, only after a separate exact
+Census API request approval. Engineering progress
+Part 1 100% bounded, Part 2 ~65%, Part 3 0%,
+overall ~55% (not real-data readiness).
 
 ## Session continuity and build handoff (active collection branch)
 

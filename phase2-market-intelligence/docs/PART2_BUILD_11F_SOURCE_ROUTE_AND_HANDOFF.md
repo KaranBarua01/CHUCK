@@ -1,5 +1,11 @@
 # BUILD_11F — Source route decision, official API intake, and CLOSE BUILD 11
 
+**Accepted source commit:** `b7f6d7ee72c545528865ef4d1db2665ca1e18822`.
+[GitHub full CI 38897820256](https://github.com/KaranBarua01/CHUCK/actions/runs/38897820256)
+**PASS: 632/632 tests**, frozen Phase 1,
+isolated local D1 and all three Worker dry-runs.
+**BUILD_11 SERIES IS CLOSED AT 11F.**
+
 **Decision date:** 2026-10-16.  
 **Branch:** `phase2/market-intelligence-collection`.  
 **Scope:** MI backend only. No real dataset queries, publisher archive ZIP request, API key creation/storage, D1 production write, AI/model call, LYNX/CQI integration, deployment, or new Cloudflare expense.
