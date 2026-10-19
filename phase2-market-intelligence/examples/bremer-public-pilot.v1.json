@@ -1,0 +1,100 @@
+{
+  "schemaVersion": "chuck-client-intelligence-pilot-v1",
+  "asOf": "2026-10-19",
+  "dataHandling": {
+    "mode": "public_sources_only",
+    "containsRestrictedRecords": false
+  },
+  "client": {
+    "id": "bremer-public",
+    "name": "Bremer Manufacturing Company, Inc.",
+    "manufacturingCountry": "United States",
+    "manufacturingRegion": "St. Anna area, Wisconsin, United States",
+    "materials": [
+      "aluminum"
+    ],
+    "capabilities": [
+      "aluminum_sand_casting",
+      "green_sand_molding",
+      "air_set_molding",
+      "core_making",
+      "cnc_on_castings"
+    ],
+    "unsupportedServices": [
+      "cast_iron_sand_casting"
+    ],
+    "sourceUrls": [
+      "https://www.bremermfg.com/custom-aluminum-casting/",
+      "https://www.bremermfg.com/custom-aluminum-casting/machining/"
+    ]
+  },
+  "signals": [
+    {
+      "id": "gea-janesville-2026",
+      "company": "GEA Group",
+      "industry": "food_processing_equipment",
+      "publishedAt": "2026-09-30",
+      "publisher": "GEA",
+      "sourceUrl": "https://www.gea.com/en/news/trade-press/2026/gea-expand-janesville-campus/",
+      "announcement": "GEA announced a roughly 70,000-square-foot Janesville, Wisconsin expansion and approximately USD 25 million in construction, machinery and equipment for food and beverage production, testing, and engineering.",
+      "hypothesis": "Investigate whether any newly supported equipment platforms need engineering-intensive aluminum sand castings and machining; the announcement does not say they do.",
+      "alignment": "adjacent",
+      "buyerRequirement": {
+        "material": "unknown",
+        "process": "unknown",
+        "directlyConfirmed": false
+      },
+      "discoveryQuestions": [
+        "Which equipment families will be developed or built at the expanded Wisconsin campus?",
+        "Do those equipment assemblies use complex aluminum sand castings rather than weldments or other processes?",
+        "Is external casting procurement relevant, or is production fully internal?"
+      ],
+      "sdrQuestion": "With the Janesville capacity expansion, are there equipment programs where engineering-supported aluminum castings and machining could be useful?"
+    },
+    {
+      "id": "vermeer-bondurant-2026",
+      "company": "Vermeer Corporation",
+      "industry": "industrial_equipment",
+      "publishedAt": "2026-05-21",
+      "publisher": "Vermeer Corporation",
+      "sourceUrl": "https://www.vermeer.com/na/news/vermeer-breaks-ground-on-all-new-des-moines-facility-expanding-iowa-manufacturing-footprint",
+      "announcement": "Vermeer announced groundbreaking for a new manufacturing facility in Bondurant, Iowa following its earlier 2026 facility and investment plans.",
+      "hypothesis": "Industrial-equipment programs can involve cast components, but this project does not establish that Vermeer seeks an outside supplier of aluminum castings.",
+      "alignment": "adjacent",
+      "buyerRequirement": {
+        "material": "unknown",
+        "process": "unknown",
+        "directlyConfirmed": false
+      },
+      "discoveryQuestions": [
+        "Which industrial-equipment products and components will the Bondurant expansion support?",
+        "Are aluminum sand castings relevant to any of those specific parts?",
+        "Does the relevant program use external foundries or existing contracted sources?"
+      ],
+      "sdrQuestion": "As Vermeer expands its equipment-manufacturing footprint, are there specific complex aluminum components where foundry engineering or cast-and-machine integration is relevant?"
+    },
+    {
+      "id": "rehlko-kenosha-2026",
+      "company": "Rehlko",
+      "industry": "power_equipment",
+      "publishedAt": "2026-06-01",
+      "publisher": "Rehlko",
+      "sourceUrl": "https://www.rehlko.com/en-US/newsroom-rehlko-expands-assembly-capacity",
+      "announcement": "Rehlko announced a Kenosha, Wisconsin assembly expansion for integrated generator enclosures serving data-center power systems.",
+      "hypothesis": "The announced enclosures are not evidence of aluminum casting demand. Only investigate whether adjacent generator-system component lines have suitable cast-aluminum applications.",
+      "alignment": "weak",
+      "buyerRequirement": {
+        "material": "unknown",
+        "process": "unknown",
+        "directlyConfirmed": false
+      },
+      "discoveryQuestions": [
+        "Do any components of the broader generator systems use complex aluminum sand castings?",
+        "Is the announced work primarily enclosure fabrication rather than casting?",
+        "Is there any externally sourced casting requirement beyond the published assembly expansion?"
+      ],
+      "sdrQuestion": "With the new Kenosha assembly investment, are any related generator-system components sourced as engineered aluminum castings, or is the need primarily enclosure fabrication?"
+    }
+  ],
+  "campaigns": []
+}
