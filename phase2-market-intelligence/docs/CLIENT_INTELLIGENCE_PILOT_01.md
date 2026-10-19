@@ -90,7 +90,8 @@ Files:
 Campaigns are an optional **authorized metadata-only** array of existing names,
 target industries and supported processes. If absent, output says
 "not_evaluable_without_authorized_campaign_records". If supplied, industry
-overlap is only a *candidate for human review*; no performance/QBO inference,
+and documented-process overlap are only *candidates for human review*. Known
+material/process mismatches veto campaign overlap; no performance/QBO inference,
 automatic outreach or campaign activation is implemented.
 
 An SDR question is an **analyst-authored hypothesis**, not a claim about a buyer's

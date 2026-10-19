@@ -149,11 +149,16 @@ function assessSignal(client, signal, campaigns, asOf) {
       priority = freshness === 'recent' ? 'investigate_first' : 'investigate_later';
     else priority = 'watch_only';
   }
-  const matchingCampaigns = campaigns.filter(c => c.targetIndustries.includes(signal.industry))
+  const matchingCampaigns = (status === 'technical_mismatch' ? [] : campaigns.filter(c =>
+    c.targetIndustries.includes(signal.industry) &&
+    c.targetProcesses.every(p => client.capabilities.includes(p) &&
+      !client.unsupportedServices.includes(p)) &&
+    (b.process === 'unknown' || c.targetProcesses.length === 0 ||
+      c.targetProcesses.includes(b.process))))
     .map(c => ({
       id:c.id,name:c.name,
-      assessment:'industry_overlap_only',
-      caution:'Not a campaign recommendation; buyer need and past campaign performance are unverified.'
+      assessment:'industry_and_process_metadata_overlap_only',
+      caution:'Not a campaign recommendation; buyer demand, campaign effectiveness and qualification are unverified.'
     }));
   const caveats = [
     'This announcement establishes the publisher statement, not a purchase need or open RFQ.',

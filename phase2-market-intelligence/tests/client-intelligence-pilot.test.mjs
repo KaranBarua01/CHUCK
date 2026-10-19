@@ -77,6 +77,30 @@ test('standalone contract machining does not qualify when client cannot provide 
   assert.equal(r.prospects.find(s=>s.id==='gea-janesville-2026').technicalFit,'technical_mismatch');
 });
 
+test('an industry-matching campaign cannot override a known technical mismatch',()=>{
+  const item=fresh();
+  item.campaigns.push({id:'casting-campaign',name:'Aluminum casting outreach',
+    targetIndustries:['food_processing_equipment'],
+    targetProcesses:['aluminum_sand_casting']});
+  item.signals[0].buyerRequirement={
+    material:'cast_iron',process:'cast_iron_sand_casting',directlyConfirmed:true
+  };
+  const candidate=buildClientPilot(item).prospects.find(x=>x.id==='gea-janesville-2026');
+  assert.equal(candidate.technicalFit,'technical_mismatch');
+  assert.equal(candidate.matchingCampaigns.length,0);
+  assert.equal(candidate.campaignAssessment,'no_matching_metadata');
+});
+
+test('industry overlap alone does not promote campaigns outside client capabilities',()=>{
+  const item=fresh();
+  item.campaigns.push({id:'precision-grinding',name:'Grinding qualification campaign',
+    targetIndustries:['food_processing_equipment'],
+    targetProcesses:['cylindrical_grinding']});
+  const candidate=buildClientPilot(item).prospects.find(x=>x.id==='gea-janesville-2026');
+  assert.equal(candidate.matchingCampaigns.length,0);
+  assert.equal(candidate.qualifiedBusinessOpportunity,false);
+});
+
 test('direct buyer technical requirements do not imply an approved QBO',()=>{
   const item=fresh();
   item.signals[0].buyerRequirement={
