@@ -1,5 +1,8 @@
 # Chuck Phase 2 — Development Completion Tracker
 
+**2026-10-19 CLIENT PILOT HARDENING (ACCEPTED):** source `cfe0838c70f0c3b8eea94d2bf0da275dfca781b5`, [CI 39241888412](https://github.com/KaranBarua01/CHUCK/actions/runs/39241888412) **689/689 PASS**, local Wrangler D1 and three dry runs. Campaign candidate matching now refuses all campaigns after a confirmed material/process mismatch or an unsupported campaign process. Two regression tests added. Prior intermediate [CI 39241727980](https://github.com/KaranBarua01/CHUCK/actions/runs/39241727980) failed 1/689 due to stale assertion; follow-up corrected and independently passed. No Phase 2 nationwide change, no new spend or protected inputs.
+
+
 **BUILD_CLIENT_PILOT_01 — BREMER PUBLIC INTELLIGENCE PILOT (ACCEPTED SOURCE-ONLY; 2026-10-19):** [commit da63de4](https://github.com/KaranBarua01/CHUCK/commit/da63de4270a195b64e9dd57cc1440bc34a401d79), [CI 39240697206](https://github.com/KaranBarua01/CHUCK/actions/runs/39240697206) **PASS 687/687 source tests**, local D1 and three Worker dry runs. Added separately scoped client-pilot module, static HTML renderer, local CLI, public Bremer/GEA/Vermeer/Rehlko input, 16 new negative/positive tests, and [runbook](CLIENT_INTELLIGENCE_PILOT_01.md). The report distinguishes public publisher announcements from client-specific castings demand, preserves no-QBO and missing-campaign-data constraints, and excludes NDA/OS private records. No live search, LLM, outreach, production changes or spending. Nationwide BUILD_12A–12F development is **unchanged**; Phase 2 estimates 100% / 65% / 0% (~55% overall) remain. Next client-pilot step: add reviewable GTM/campaign workflow using permitted metadata, without invented campaign winners or protected input.
 
 

@@ -1,6 +1,6 @@
 # BUILD_CLIENT_PILOT_01 — Bremer public-source intelligence demonstration
 
-**Status:** Source-only proposal pending GitHub CI acceptance. This is a separate
+**Status:** Source-only pilot accepted: code `cfe0838c70f0c3b8eea94d2bf0da275dfca781b5`, [CI 39241888412](https://github.com/KaranBarua01/CHUCK/actions/runs/39241888412) **689/689 tests PASS**. No production release or verified QBO. This is a separate
 thin client-application layer and does NOT replace Phase 2 BUILD_12A–12F.
 **Snapshot:** 2026-10-19. **No external API, crawler, LLM, Cloudflare Worker,
 production D1, paid operation, buyer outreach or real QBO generation.**
