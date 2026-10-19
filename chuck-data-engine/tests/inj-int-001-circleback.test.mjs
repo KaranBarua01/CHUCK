@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {classifyThread,meetingType,parseParent,redact} from '../src/features/intelligence/circleback.js';
+const channelId='C0BMTE5G97D',user='U0B4Q20EP71';
+const parent={user,ts:'1792077475.664159',text:'<https://circleback.ai/meetings/example123|*Bremer <> Fives Group - Introduction*>'};
+const reply={user,ts:'1792077475.790929',text:'*Overview*\n• Fives needs cylindrical grinding (ID/OD) and prefers one supplier that can cast and machine complete\n• Fives rarely buys aluminum castings'};
+test('parses parent and title',()=>assert.equal(parseParent(parent.text).circlebackId,'example123'));
+test('routes account review distinctly',()=>assert.equal(meetingType('Bremer - Account review'),'CLIENT_ACCOUNT_REVIEW'));
+test('extracts source-linked Bremer facts',()=>{const r=classifyThread({workspaceId:'T1',channelId,rootTs:parent.ts,messages:[parent,reply]});assert.equal(r.eligible,true);assert.equal(r.meeting.clientId,'bremer');assert.equal(r.facts.length,2);assert.equal(r.facts[0].sourceMessageTs,reply.ts)});
+test('rejects other clients',()=>{const r=classifyThread({workspaceId:'T1',channelId,rootTs:parent.ts,messages:[{...parent,text:'<https://circleback.ai/meetings/abc|*Corey Associates - Account review*>'},reply]});assert.equal(r.eligible,false)});
+test('rejects untrusted sender',()=>{const r=classifyThread({workspaceId:'T1',channelId,rootTs:parent.ts,messages:[{...parent,user:'Ubad'},reply]});assert.equal(r.eligible,false)});
+test('redacts contact information',()=>assert.equal(redact('Send to x@example.com now'),'Send to [REDACTED] now'));
