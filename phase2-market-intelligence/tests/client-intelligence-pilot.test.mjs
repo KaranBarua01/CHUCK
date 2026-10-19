@@ -53,7 +53,7 @@ test('named metadata campaigns remain provisional, never predicted winners',()=>
   });
   const r=buildClientPilot(item);
   assert.equal(r.prospects[0].campaignAssessment,'provisional_topic_overlap');
-  assert.equal(r.prospects[0].matchingCampaigns[0].assessment,'industry_overlap_only');
+  assert.equal(r.prospects[0].matchingCampaigns[0].assessment,'industry_and_process_metadata_overlap_only');
   assert.equal(r.campaignStatus,'metadata_only_no_performance_or_buyer_verification');
 });
 
