@@ -16,6 +16,7 @@ import {
 import {
   handleSlackEvent
 } from "./integrations/slack/router.js";
+import { captureJobFromSlack, enqueueCapture, beginBackfill } from './features/intelligence/circlebackCollector.js';
 
 import { handleSlackInteractionPayload } from "./integrations/slack/interactionRouter.js";
 import { handleMappingAdminImmediateInteraction } from "./features/mapping-admin/interactions.js";
@@ -355,6 +356,21 @@ export async function handleRequest(request, env, ctx) {
     return jsonResponse({ ok: true });
   }
 
+  // Restricted backfill trigger. A repeat call resumes from saved checkpoint.
+  if (request.method === 'POST' && url.pathname === '/internal/intelligence/backfill') {
+    const secret=String(env.CHUCK_INTEL_ADMIN_TOKEN || '');
+    const supplied=String(request.headers.get('authorization') || '');
+    if (secret.length < 32 || supplied !== 'Bearer ' + secret) {
+      return jsonResponse({ok:false,error:'Unauthorized.'},403);
+    }
+    try {
+      return jsonResponse(await beginBackfill(env),202);
+    } catch (error) {
+      console.error('Intelligence backfill kickoff failed:',String(error?.message||'error').slice(0,120));
+      return jsonResponse({ok:false,error:'Backfill kickoff failed. Check bindings and configuration.'},503);
+    }
+  }
+
   if (request.method === "POST" && url.pathname === "/slack/events") {
     const rawBody = await request.text();
 
@@ -372,6 +388,18 @@ export async function handleRequest(request, env, ctx) {
     }
 
     const payload = JSON.parse(rawBody);
+
+    // Passive collector uses an independent queue path, never the bot reply path.
+    // Identity-only queue bodies; feature disabled until expressly configured.
+    if (captureJobFromSlack(payload,env)) {
+      try {
+        await enqueueCapture(payload,env);
+        return jsonResponse({ok:true});
+      } catch (error) {
+        console.error('Circleback queue unavailable:',String(error?.message||'error').slice(0,100));
+        return jsonResponse({ok:false,error:'Circleback collector unavailable; retry delivery.'},503);
+      }
+    }
 
     if (payload.type === "url_verification") {
       return jsonResponse({
