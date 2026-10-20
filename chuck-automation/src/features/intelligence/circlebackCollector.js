@@ -2,12 +2,21 @@
 // All queue messages contain identifiers/cursors ONLY, never meeting text.
 const CHANNEL='C0BMTE5G97D';
 const BOT='U0B4Q20EP71';
+const BOT_ID='B0B5ZPWUCBS'; // Verified Circleback Slack app bot ID
 const SCHEMA='chuck-request-pipeline-v1';
 const HOURS_24=86400;
 const MAX_PAGES=30;
 const MAX_MESSAGES=400;
 const DELAY=90;
 const isOn=env=>String(env?.CHUCK_INTEL_ENABLED||'').toLowerCase()==='true';
+
+function isCirclebackSender(message,env) {
+  const expectedUser=String(env.CHUCK_INTEL_BOT_USER_ID||BOT);
+  const expectedBot=String(env.CHUCK_INTEL_BOT_ID||BOT_ID);
+  const user=String(message?.user||'');
+  const botId=String(message?.bot_id||message?.bot_id_override||'');
+  return user===expectedUser || (!user && botId===expectedBot);
+}
 
 export function captureJobFromSlack(payload,env) {
   if (!isOn(env)) return null;
@@ -17,11 +26,9 @@ export function captureJobFromSlack(payload,env) {
   if (subtype && !['bot_message','message_changed','message_deleted','thread_broadcast','reply_broadcast'].includes(subtype)) return null;
   const msg=event.message||event;
   const previous=event.previous_message||{};
-  const expected=String(env.CHUCK_INTEL_BOT_USER_ID||BOT);
   if (subtype==='message_deleted') {
-    const who=String(previous.user||previous.bot_user_id||'');
-    if (who && who!==expected) return null;
-  } else if (String(msg.user||msg.bot_user_id||'')!==expected) return null;
+    if (!isCirclebackSender(previous,env)) return null;
+  } else if (!isCirclebackSender(msg,env)) return null;
   const rootTs=String(msg.thread_ts||previous.thread_ts||event.thread_ts||
     (subtype==='message_deleted'?(event.deleted_ts||''):(msg.ts||event.ts||'')));
   if (!/^\d{9,13}\.\d{1,9}$/.test(rootTs)) return null;
@@ -94,7 +101,7 @@ export async function checkCirclebackSlackAccess(env,{fetchImpl=fetch}={}) {
     const response=await slackApi(env,'conversations.history',{channel:channelId,limit:30},{fetchImpl});
     report.history={ok:true};
     const parent=(response.messages||[]).find(m=>
-      String(m.user||m.bot_user_id||'')===String(env.CHUCK_INTEL_BOT_USER_ID||BOT) &&
+      isCirclebackSender(m,env) &&
       /circleback\.ai\/meetings\//i.test(String(m.text||'')) &&
       /^\d{9,13}\.\d{1,9}$/.test(String(m.ts||'')));
     if(parent)parentTs=String(parent.ts);
@@ -124,7 +131,7 @@ export async function fetchCompleteThread(env,channelId,rootTs,{fetchImpl=fetch}
     for(const msg of body.messages||[]){
       if(!msg.ts||seen.has(String(msg.ts)))continue;
       seen.add(String(msg.ts));
-      messages.push({ts:String(msg.ts),thread_ts:String(msg.thread_ts||''),user:String(msg.user||msg.bot_user_id||''),text:String(msg.text||'').slice(0,60000),deleted:!!msg.deleted});
+      messages.push({ts:String(msg.ts),thread_ts:String(msg.thread_ts||''),user:isCirclebackSender(msg,env)?String(env.CHUCK_INTEL_BOT_USER_ID||BOT):String(msg.user||''),text:String(msg.text||'').slice(0,60000),deleted:!!msg.deleted});
       if(messages.length>MAX_MESSAGES)throw new Error('CIRCLEBACK_THREAD_TOO_LARGE');
     }
     const next=String(body.response_metadata?.next_cursor||'');
@@ -215,7 +222,7 @@ export async function processBackfillPage(job,env,{fetchImpl=fetch}={}) {
   },{fetchImpl});
   const eligible=(body.messages||[]).filter(m=>{
     const text=String(m.text||'');
-    return String(m.user||m.bot_user_id||'')===String(env.CHUCK_INTEL_BOT_USER_ID||BOT) &&
+    return isCirclebackSender(m,env) &&
       /circleback\.ai\/meetings\//i.test(text) && /\bbremer\b|\bbrimer\b/i.test(text) &&
       /^\d{9,13}\.\d{1,9}$/.test(String(m.ts||''));
   });
