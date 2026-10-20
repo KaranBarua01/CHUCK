@@ -148,6 +148,40 @@ async function dataEngine(env,path,body,{fetchImpl}={}) {
   if(!result?.ok)throw new Error('CIRCLEBACK_DATA_ENGINE_ERROR');
   return result;
 }
+// Read-only service-binding and shared D1 readiness probe. Does not require
+// CHUCK_INTEL_ENABLED=true, and never persists meeting content.
+export async function checkCirclebackStorageBridge(env) {
+  const result={ok:false,bindingReady:!!env?.DATA_ENGINE?.fetch,bridgeConfigured:false};
+  const secret=String(env?.CHUCK_INTEL_BRIDGE_TOKEN||'');
+  result.bridgeConfigured=secret.length>=32;
+  if(!result.bindingReady||!result.bridgeConfigured)return result;
+  try {
+    const response=await env.DATA_ENGINE.fetch(new Request(
+      'https://chuck-data-engine/v1/intelligence/circleback/check-storage',
+      {method:'POST',headers:{'x-chuck-intel-secret':secret,'content-type':'application/json'},body:'{}'}
+    ));
+    if(response.status===403){
+      return {...result,error:'BRIDGE_SECRET_REJECTED'};
+    }
+    if(response.status!==200&&response.status!==424){
+      return {...result,error:'DATA_ENGINE_CHECK_UNAVAILABLE',status:response.status};
+    }
+    const body=await response.json();
+    return {
+      ok:response.ok&&body.ok===true,
+      bindingReady:true,bridgeConfigured:true,
+      databaseBound:body.databaseBound===true,
+      schemaReady:body.schemaReady===true,
+      retentionConfigured:body.retentionConfigured===true,
+      ingestionEnabled:body.ingestionEnabled===true,
+      missingTables:Array.isArray(body.missingTables)?body.missingTables.slice(0,5):[],
+      ...(body.error?{error:String(body.error).slice(0,80)}:{})
+    };
+  } catch {
+    return {...result,error:'DATA_ENGINE_CHECK_UNAVAILABLE'};
+  }
+}
+
 export async function processCapture(job,env,{fetchImpl=fetch}={}) {
   if(!isOn(env))return {ok:true,status:'disabled'};
   if(!job?.workspaceId||job.channelId!==String(env.CHUCK_INTEL_CHANNEL_ID||CHANNEL))throw new Error('CIRCLEBACK_CAPTURE_IDENTITY_INVALID');

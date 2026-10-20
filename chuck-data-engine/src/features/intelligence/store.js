@@ -21,6 +21,33 @@ function messageUrl(channelId,ts,rootTs) {
 }
 function prep(db,sql,...args) { return db.prepare(sql).bind(...args); }
 
+// Non-mutating health check. Available to authenticated service-binding calls
+// even while ingestion is disabled, to verify D1 schema before a live rollout.
+export async function inspectCirclebackStorage(env) {
+  const expected=['intel_meetings','intel_facts','intel_source_messages','intel_ingest_jobs','intel_sync_cursors'];
+  const retentionDays=Number(env?.CHUCK_INTEL_RETENTION_DAYS||0);
+  const report={
+    ok:false,
+    databaseBound:!!env?.CHUCK_INTEL_DB,
+    schemaReady:false,
+    retentionConfigured:Number.isInteger(retentionDays)&&retentionDays>=30&&retentionDays<=3650,
+    ingestionEnabled:String(env?.CHUCK_INTEL_ENABLED||'').toLowerCase()==='true',
+    missingTables:[...expected]
+  };
+  if(!report.databaseBound)return report;
+  try {
+    const sql="SELECT name FROM sqlite_master WHERE type='table' AND name IN (?,?,?,?,?)";
+    const response=await env.CHUCK_INTEL_DB.prepare(sql).bind(...expected).all();
+    const present=new Set((response?.results||[]).map(row=>String(row.name||'')));
+    report.missingTables=expected.filter(name=>!present.has(name));
+    report.schemaReady=report.missingTables.length===0;
+    report.ok=report.schemaReady&&report.retentionConfigured;
+  } catch {
+    report.error='INTEL_D1_READ_FAILED';
+  }
+  return report;
+}
+
 export async function saveCirclebackThread(env, payload) {
   const db = intelDb(env);
   const classified = classifyThread(payload);
