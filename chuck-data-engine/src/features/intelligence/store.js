@@ -24,7 +24,7 @@ function prep(db,sql,...args) { return db.prepare(sql).bind(...args); }
 // Non-mutating health check. Available to authenticated service-binding calls
 // even while ingestion is disabled, to verify D1 schema before a live rollout.
 export async function inspectCirclebackStorage(env) {
-  const expected=['intel_meetings','intel_facts','intel_source_messages','intel_ingest_jobs','intel_sync_cursors'];
+  const expected=['intel_meetings','intel_facts','intel_source_messages','intel_ingest_jobs','intel_sync_cursors','intel_slack_confirmations'];
   const retentionDays=Number(env?.CHUCK_INTEL_RETENTION_DAYS||0);
   const report={
     ok:false,
@@ -36,7 +36,7 @@ export async function inspectCirclebackStorage(env) {
   };
   if(!report.databaseBound)return report;
   try {
-    const sql="SELECT name FROM sqlite_master WHERE type='table' AND name IN (?,?,?,?,?)";
+    const sql="SELECT name FROM sqlite_master WHERE type='table' AND name IN (?,?,?,?,?,?)";
     const response=await env.CHUCK_INTEL_DB.prepare(sql).bind(...expected).all();
     const present=new Set((response?.results||[]).map(row=>String(row.name||'')));
     report.missingTables=expected.filter(name=>!present.has(name));
@@ -55,7 +55,7 @@ export async function saveCirclebackThread(env, payload) {
     // When a previously approved parent is edited or no longer belongs to
     // Bremer, erase stale extracted intelligence rather than leaving it live.
     // Only allowlisted-channel, valid-identity input can trigger this cleanup.
-    const revoked=['not-bremer','not-circleback-parent','sender-not-allowlisted'].includes(classified.reason);
+    const revoked=['not-bremer','client-not-approved','not-circleback-parent','sender-not-allowlisted'].includes(classified.reason);
     if (revoked && payload?.channelId==='C0BMTE5G97D' &&
         payload?.workspaceId && /^\d{9,13}\.\d{1,9}$/.test(String(payload?.rootTs||''))) {
       const result=await removeCirclebackMeeting(env,payload);
@@ -77,7 +77,7 @@ export async function saveCirclebackThread(env, payload) {
   const now = new Date().toISOString();
   const status = meeting.meetingType === 'UNCLASSIFIED' ? 'needs_review' : 'active';
   const statements = [
-    prep(db, 'INSERT INTO intel_meetings (id,workspace_id,channel_id,root_ts,circleback_id,client_id,title,meeting_type,source_url,source_hash,source_version,status,processed_at) VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,meeting_type=excluded.meeting_type,source_url=excluded.source_url,source_hash=excluded.source_hash,source_version=intel_meetings.source_version+1,status=excluded.status,processed_at=excluded.processed_at',
+    prep(db, 'INSERT INTO intel_meetings (id,workspace_id,channel_id,root_ts,circleback_id,client_id,title,meeting_type,source_url,source_hash,source_version,status,processed_at) VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,client_id=excluded.client_id,meeting_type=excluded.meeting_type,source_url=excluded.source_url,source_hash=excluded.source_hash,source_version=intel_meetings.source_version+1,status=excluded.status,processed_at=excluded.processed_at',
       id, meeting.workspaceId,meeting.channelId,meeting.rootTs,meeting.circlebackId,meeting.clientId,meeting.title,meeting.meetingType,meeting.sourceUrl,sourceHash,status,now),
     prep(db, "UPDATE intel_source_messages SET state='removed',last_seen_at=? WHERE meeting_id=?",now,id),
     prep(db, "UPDATE intel_facts SET state='superseded',last_seen_at=? WHERE meeting_id=? AND state='active'",now,id),
@@ -97,7 +97,46 @@ export async function saveCirclebackThread(env, payload) {
   if (jobId) statements.push(prep(db,jobSql,jobId,id,runType));
   // D1 batch is atomic; source/fact invalidations roll back if an upsert fails.
   await db.batch(statements);
-  return {ok:true,status:existing?'updated':'created',meetingId:id,sourceMessages:messages.length,facts:facts.length};
+  return {ok:true,status:existing?'updated':'created',meetingId:id,clientId:meeting.clientId,sourceMessages:messages.length,facts:facts.length};
+}
+
+// A D1 lease coordinates concurrent events for the same thread. Slack messages
+// are posted only by chuck-automation; Data Engine stores their identifiers.
+export async function claimCirclebackConfirmation(env,{meetingId}) {
+  const db=intelDb(env);
+  if(!/^cb_[0-9a-f]{40}$/.test(String(meetingId||'')))throw new Error('INVALID_INTEL_MEETING_ID');
+  const meeting=await prep(db,'SELECT id,client_id,title,source_version FROM intel_meetings WHERE id=?',meetingId).first();
+  if(!meeting)throw new Error('INTEL_MEETING_NOT_FOUND');
+  const existing=await prep(db,'SELECT confirmation_ts,confirmed_version,lease_until FROM intel_slack_confirmations WHERE meeting_id=?',meetingId).first();
+  const version=Number(meeting.source_version||0);
+  if(existing?.confirmation_ts && Number(existing.confirmed_version)>=version)
+    return {ok:true,status:'current',meetingId,confirmationTs:existing.confirmation_ts};
+  const now=Math.floor(Date.now()/1000),leaseUntil=now+120,claimId=crypto.randomUUID();
+  const updated=await prep(db,`INSERT INTO intel_slack_confirmations
+    (meeting_id,lease_until,claim_id,updated_at) VALUES (?,?,?,CURRENT_TIMESTAMP)
+    ON CONFLICT(meeting_id) DO UPDATE SET
+    lease_until=excluded.lease_until,claim_id=excluded.claim_id,updated_at=CURRENT_TIMESTAMP
+    WHERE intel_slack_confirmations.lease_until < ?`,
+    meetingId,leaseUntil,claimId,now).run();
+  if(Number(updated?.meta?.changes??updated?.changes??0)!==1)
+    return {ok:true,status:'busy',retryAfterSeconds:125,meetingId};
+  return {ok:true,status:'claimed',action:existing?.confirmation_ts?'update':'post',
+    claimId,meetingId,clientId:String(meeting.client_id),title:String(meeting.title),
+    sourceVersion:version,confirmationTs:String(existing?.confirmation_ts||'')};
+}
+
+export async function completeCirclebackConfirmation(env,{meetingId,claimId,confirmationTs,sourceVersion}) {
+  const db=intelDb(env),ts=String(confirmationTs||''),version=Number(sourceVersion);
+  if(!/^cb_[0-9a-f]{40}$/.test(String(meetingId||'')) ||
+     !/^\d{9,13}\.\d{1,9}$/.test(ts) || !String(claimId||'') ||
+     !Number.isInteger(version)||version<1)throw new Error('INVALID_INTEL_CONFIRMATION');
+  const written=await prep(db,`UPDATE intel_slack_confirmations
+    SET confirmation_ts=?,confirmed_version=?,lease_until=0,claim_id='',updated_at=CURRENT_TIMESTAMP
+    WHERE meeting_id=? AND claim_id=? AND lease_until>=?`,
+    ts,version,meetingId,String(claimId),Math.floor(Date.now()/1000)).run();
+  if(Number(written?.meta?.changes??written?.changes??0)!==1)
+    throw new Error('INTEL_CONFIRMATION_CLAIM_EXPIRED');
+  return {ok:true,status:'recorded',meetingId,confirmationTs:ts};
 }
 
 export async function removeCirclebackMeeting(env,{workspaceId,channelId,rootTs}) {
