@@ -9,7 +9,7 @@ const SLACK_MENTION = /<@U[A-Z0-9]+(?:\|[^>]+)?>/g;
 const CATEGORIES = [
   ['buyer_requirement', /\b(?:needs?|requires?|looking for|interested in|seeking|wants?|prefers?)\b/i],
   ['constraint', /\b(?:cannot|can't|doesn't|don't|not set up|no-go|no go|not looking|high.volume|low.volume|minimum|maximum|tolerances?|limitations?)\b/i],
-  ['manufacturing_process', /\b(?:casting|machining|grinding|sand.cast|cnc|fabrication|sheet.metal|molding|heat.treat|assemblies?|polishing|coating)\b/i],
+  ['manufacturing_process', /\b(?:castings?|machining|grinding|sand.cast|cnc|fabrication|sheet.metal|molding|heat.treat|assemblies?|polishing|coating)\b/i],
   ['commercial_signal', /\b(?:rfqs?|quotes?|nda|suppliers?|sourcing|pricing?|lead.times?|volumes?|purchase.order|order|prospects?)\b/i],
   ['action_item', /\b(?:follow.up|send|confirm|schedule|prepare|review|introduce|verify|target|retarget|remove|focus)\b/i],
 ];
