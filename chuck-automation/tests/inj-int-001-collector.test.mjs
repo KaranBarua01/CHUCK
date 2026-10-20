@@ -2,7 +2,7 @@ import test from 'node:test';
 import {createHmac} from 'node:crypto';
 import {handleRequest} from '../src/app.js';
 import assert from 'node:assert/strict';
-import {captureJobFromSlack,enqueueCapture,fetchCompleteThread,processCapture,beginBackfill,processBackfillPage} from '../src/features/intelligence/circlebackCollector.js';
+import {captureJobFromSlack,enqueueCapture,fetchCompleteThread,processCapture,beginBackfill,processBackfillPage,checkCirclebackSlackAccess} from '../src/features/intelligence/circlebackCollector.js';
 const channel='C0BMTE5G97D',sender='U0B4Q20EP71',root='1792077475.664159';
 const config={CHUCK_INTEL_ENABLED:'true',CHUCK_INTEL_CHANNEL_ID:channel,CHUCK_INTEL_BOT_USER_ID:sender,CHUCK_INTEL_WORKSPACE_ID:'T1',CHUCK_INTEL_BRIDGE_TOKEN:'x'.repeat(40),CHUCK_INTEL_SLACK_READ_TOKEN:'test'};
 const payload={event_id:'Ev1',team_id:'T1',event:{type:'message',channel,user:sender,ts:root,text:'SECRET raw meeting text'}};
@@ -115,4 +115,47 @@ test('backfill operator endpoint is inaccessible without the admin secret',async
   const {env}=queueEnvironment();
   const response=await handleRequest(new Request('https://chuck.example/internal/intelligence/backfill',{method:'POST'}),env,{waitUntil(){}});
   assert.equal(response.status,403);
+});
+
+test('diagnostic proves existing bot token can read Circleback history and thread',async()=>{
+  const requested=[];
+  const env={...config,CHUCK_INTEL_ENABLED:'false',CHUCK_INTEL_SLACK_READ_TOKEN:undefined,SLACK_BOT_TOKEN:'xoxb-fake-for-test'};
+  const fetchImpl=async (url,options)=>{
+    const path=new URL(url).pathname;
+    requested.push({path,auth:options.headers.Authorization});
+    if(path.endsWith('auth.test'))return Response.json({ok:true,team_id:'T1',user_id:'U0BQ8FXEX0E'});
+    if(path.endsWith('conversations.history'))return Response.json({ok:true,messages:[
+      {user:sender,ts:root,text:'<https://circleback.ai/meetings/aBc|*Bremer <> Fives - Introduction*>'}
+    ]});
+    if(path.endsWith('conversations.replies'))return Response.json({ok:true,messages:[{ts:root}]});
+    throw new Error('unexpected Slack API URL');
+  };
+  const result=await checkCirclebackSlackAccess(env,{fetchImpl});
+  assert.equal(result.ok,true);
+  assert.equal(result.tokenSource,'existing_bot_token');
+  assert.equal(result.identity.workspaceId,'T1');
+  assert.deepEqual(requested.map(r=>r.path),['/api/auth.test','/api/conversations.history','/api/conversations.replies']);
+  assert(requested.every(r=>r.auth==='Bearer xoxb-fake-for-test'));
+  assert(!JSON.stringify(result).includes('xoxb-fake-for-test'));
+});
+test('diagnostic reports missing thread permission without leaking body',async()=>{
+  const env={...config,CHUCK_INTEL_SLACK_READ_TOKEN:undefined,SLACK_BOT_TOKEN:'xoxb-test'};
+  const fetchImpl=async url=>{
+    const path=new URL(url).pathname;
+    if(path.endsWith('auth.test'))return Response.json({ok:true,team_id:'T1',user_id:'U0BQ8FXEX0E'});
+    if(path.endsWith('conversations.history'))return Response.json({ok:true,messages:[{user:sender,ts:root,text:'<https://circleback.ai/meetings/aBc|*Bremer <> Fives - Introduction*>'}]});
+    return Response.json({ok:false,error:'missing_scope'});
+  };
+  const result=await checkCirclebackSlackAccess(env,{fetchImpl});
+  assert.equal(result.ok,false);
+  assert.equal(result.history.ok,true);
+  assert.equal(result.replies.ok,false);
+  assert.equal(result.replies.error,'CIRCLEBACK_SLACK_missing_scope');
+});
+test('diagnostic endpoint refuses calls without separate admin secret',async()=>{
+  const env={...config,CHUCK_INTEL_ADMIN_TOKEN:'z'.repeat(40)};
+  const response=await handleRequest(new Request('https://chuck.example/internal/intelligence/check-slack',{method:'POST'}),env,{waitUntil(){}});
+  assert.equal(response.status,403);
+  const data=await response.json();
+  assert.equal(data.error,'Unauthorized.');
 });
