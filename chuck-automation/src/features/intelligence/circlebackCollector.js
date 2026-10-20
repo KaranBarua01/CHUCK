@@ -1,3 +1,5 @@
+import { matchIntelClient } from './clientScope.js';
+import { postSlackMessage, updateSlackMessage } from '../../integrations/slack/client.js';
 // INJ-INT-001: passive, opt-in Circleback collector. This never posts into Slack.
 // All queue messages contain identifiers/cursors ONLY, never meeting text.
 const CHANNEL='C0BMTE5G97D';
@@ -18,9 +20,10 @@ function isCirclebackSender(message,env) {
   return user===expectedUser || (!user && botId===expectedBot);
 }
 
-function isBremerParentText(text) {
+function isApprovedParentText(text,env) {
   const t=String(text||'');
-  return /<https?:\/\/circleback\.ai\/meetings\//i.test(t) && /\bbremer\b/i.test(t);
+  const m=t.match(/<https?:\/\/circleback\.ai\/meetings\/[a-z0-9_-]+\|([^\n]+)>/i);
+  return !!(m&&matchIntelClient(m[1].replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/\*/g,''),env));
 }
 
 export function captureJobFromSlack(payload,env) {
@@ -40,7 +43,7 @@ export function captureJobFromSlack(payload,env) {
   // the Data Engine can revoke stale source evidence after reclassification.
   const isReply=Boolean(msg.thread_ts||previous.thread_ts||event.thread_ts);
   if(!isReply && subtype!=='message_deleted' &&
-      !isBremerParentText(msg.text) && !isBremerParentText(previous.text)) return null;
+      !isApprovedParentText(msg.text,env) && !isApprovedParentText(previous.text,env)) return null;
   const rootTs=String(msg.thread_ts||previous.thread_ts||event.thread_ts||
     (subtype==='message_deleted'?(event.deleted_ts||''):(msg.ts||event.ts||'')));
   if (!/^\d{9,13}\.\d{1,9}$/.test(rootTs)) return null;
@@ -209,9 +212,32 @@ export async function processCapture(job,env,{fetchImpl=fetch}={}) {
   }
   const messages=await fetchCompleteThread(env,job.channelId,job.rootTs,{fetchImpl});
   if(!messages.length)throw new Error('CIRCLEBACK_THREAD_EMPTY');
-  return dataEngine(env,'ingest',{workspaceId:job.workspaceId,channelId:job.channelId,rootTs:job.rootTs,messages,jobId:String(job.jobId||job.workspaceId+':'+job.rootTs),runType:job.runType||'live',
+  const result=await dataEngine(env,'ingest',{workspaceId:job.workspaceId,channelId:job.channelId,rootTs:job.rootTs,messages,jobId:String(job.jobId||job.workspaceId+':'+job.rootTs),runType:job.runType||'live',
     circlebackBotUserId:String(env.CHUCK_INTEL_BOT_USER_ID||BOT),allowedChannelId:String(env.CHUCK_INTEL_CHANNEL_ID||CHANNEL)});
+  if(result.meetingId && ['created','updated','unchanged'].includes(result.status) &&
+     job.runType==='live' && String(env.CHUCK_INTEL_CONFIRM_ENABLED||'false').toLowerCase()==='true') {
+    await acknowledgeCircleback(env,job,result);
+  }
+  return result;
 }
+export async function acknowledgeCircleback(env,job,result,{post=postSlackMessage,update=updateSlackMessage}={}) {
+  if (!result.meetingId || !result.clientId) return {status:'skipped'};
+  const saved=await dataEngine(env,'confirmation-state',{meetingId:result.meetingId});
+  const text='CHUCK Market Intelligence: processed and saved to DB\\nClient: '+result.clientId+
+    '\\nIntelligence ID: '+result.meetingId+'\\nSource thread: '+job.rootTs+
+    '\\nMessages processed: '+Number(result.sourceMessages||0);
+  if(saved.messageTs){
+    if(result.status==='unchanged')return {status:'unchanged'};
+    await update(env.SLACK_BOT_TOKEN,job.channelId,saved.messageTs,text);
+    return {status:'updated',ts:saved.messageTs};
+  }
+  if(!env.SLACK_BOT_TOKEN)throw new Error('CIRCLEBACK_CONFIRM_BOT_TOKEN_MISSING');
+  const posted=await post(env.SLACK_BOT_TOKEN,job.channelId,text,{threadTs:job.rootTs});
+  if(!/^\\d{9,13}\\.\\d{1,9}$/.test(String(posted.ts||'')))throw new Error('CIRCLEBACK_CONFIRM_POST_ID_MISSING');
+  await dataEngine(env,'confirmation-record',{meetingId:result.meetingId,messageTs:posted.ts});
+  return {status:'created',ts:posted.ts};
+}
+
 export async function beginBackfill(env,{fetchImpl=fetch}={}) {
   if(!isOn(env))throw new Error('CIRCLEBACK_DISABLED');
   // Use a configured team ID when available; otherwise discover it from the
@@ -241,7 +267,7 @@ export async function processBackfillPage(job,env,{fetchImpl=fetch}={}) {
   const eligible=(body.messages||[]).filter(m=>{
     const text=String(m.text||'');
     return isCirclebackSender(m,env) &&
-      /circleback\.ai\/meetings\//i.test(text) && /\bbremer\b|\bbrimer\b/i.test(text) &&
+      isApprovedParentText(text,env) &&
       /^\d{9,13}\.\d{1,9}$/.test(String(m.ts||''));
   });
   let count=0;
