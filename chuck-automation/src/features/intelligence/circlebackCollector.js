@@ -28,7 +28,7 @@ export function captureJobFromSlack(payload,env) {
   return {
     schema:SCHEMA,type:'CIRCLEBACK_CAPTURE',
     requestId:String(payload.event_id||'').slice(0,120),
-    job:{workspaceId:String(payload.team_id||'').slice(0,100),channelId:event.channel,rootTs,
+    job:{workspaceId:String(payload.team_id||'').slice(0,100),channelId:event.channel,rootTs,jobId:String(payload.event_id||event.ts||rootTs).slice(0,120),runType:'live',
       deletedRoot:subtype==='message_deleted'&&!Boolean(previous.thread_ts||msg.thread_ts||event.thread_ts)}
   };
 }
@@ -110,7 +110,7 @@ export async function processCapture(job,env,{fetchImpl=fetch}={}) {
   }
   const messages=await fetchCompleteThread(env,job.channelId,job.rootTs,{fetchImpl});
   if(!messages.length)throw new Error('CIRCLEBACK_THREAD_EMPTY');
-  return dataEngine(env,'ingest',{workspaceId:job.workspaceId,channelId:job.channelId,rootTs:job.rootTs,messages,
+  return dataEngine(env,'ingest',{workspaceId:job.workspaceId,channelId:job.channelId,rootTs:job.rootTs,messages,jobId:String(job.jobId||job.workspaceId+':'+job.rootTs),runType:job.runType||'live',
     circlebackBotUserId:String(env.CHUCK_INTEL_BOT_USER_ID||BOT),allowedChannelId:String(env.CHUCK_INTEL_CHANNEL_ID||CHANNEL)});
 }
 export async function beginBackfill(env) {
@@ -140,7 +140,7 @@ export async function processBackfillPage(job,env,{fetchImpl=fetch}={}) {
   let count=0;
   for(const [i,m] of eligible.entries()){
     await queue(env).send({schema:SCHEMA,type:'CIRCLEBACK_CAPTURE',requestId:job.runId+':'+m.ts,
-      job:{workspaceId:job.workspaceId,channelId:String(env.CHUCK_INTEL_CHANNEL_ID||CHANNEL),rootTs:String(m.ts),deletedRoot:false}},
+      job:{workspaceId:job.workspaceId,channelId:String(env.CHUCK_INTEL_CHANNEL_ID||CHANNEL),rootTs:String(m.ts),deletedRoot:false,jobId:job.runId+':'+m.ts,runType:'backfill'}},
       {delaySeconds:Math.min(23*3600,rateLimitDelay(env)*(i+1))});
     count++;
   }
