@@ -70,6 +70,52 @@ async function slackApi(env,method,params,{fetchImpl=fetch}={}) {
   }
   return body;
 }
+// Read-only operator diagnostic. Uses the same token CHUCK would use to fetch
+// Circleback: the existing automation SLACK_BOT_TOKEN unless overridden.
+// It returns capability booleans and IDs only; no message bodies or credentials.
+function diagnosticError(error) {
+  const code=String(error?.message||'');
+  return /^CIRCLEBACK_(?:SLACK_[A-Za-z0-9_]+|READ_TOKEN_NOT_CONFIGURED)$/.test(code)
+    ? code : 'CIRCLEBACK_SLACK_DIAGNOSTIC_FAILED';
+}
+export async function checkCirclebackSlackAccess(env,{fetchImpl=fetch}={}) {
+  const channelId=String(env.CHUCK_INTEL_CHANNEL_ID||CHANNEL);
+  const tokenSource=env.CHUCK_INTEL_SLACK_READ_TOKEN?'scoped_override':'existing_bot_token';
+  const report={ok:false,tokenSource,identity:{ok:false},history:{ok:false},replies:{ok:false}};
+  try {
+    const response=await slackApi(env,'auth.test',{}, {fetchImpl});
+    report.identity={ok:true,workspaceId:String(response.team_id||''),botUserId:String(response.user_id||'')};
+  } catch(error) {
+    report.identity={ok:false,error:diagnosticError(error)};
+    return report;
+  }
+  let parentTs='';
+  try {
+    const response=await slackApi(env,'conversations.history',{channel:channelId,limit:30},{fetchImpl});
+    report.history={ok:true};
+    const parent=(response.messages||[]).find(m=>
+      String(m.user||m.bot_user_id||'')===String(env.CHUCK_INTEL_BOT_USER_ID||BOT) &&
+      /circleback\.ai\/meetings\//i.test(String(m.text||'')) &&
+      /^\d{9,13}\.\d{1,9}$/.test(String(m.ts||'')));
+    if(parent)parentTs=String(parent.ts);
+  } catch(error) {
+    report.history={ok:false,error:diagnosticError(error)};
+    return report;
+  }
+  if(!parentTs) {
+    report.replies={ok:false,error:'NO_RECENT_CIRCLEBACK_PARENT_TO_TEST'};
+    return report;
+  }
+  try {
+    await slackApi(env,'conversations.replies',{channel:channelId,ts:parentTs,limit:1},{fetchImpl});
+    report.replies={ok:true};
+  } catch(error) {
+    report.replies={ok:false,error:diagnosticError(error)};
+  }
+  report.ok=report.identity.ok&&report.history.ok&&report.replies.ok;
+  return report;
+}
+
 export async function fetchCompleteThread(env,channelId,rootTs,{fetchImpl=fetch}={}) {
   const messages=[],seen=new Set();
   let cursor='';
