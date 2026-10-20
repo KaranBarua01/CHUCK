@@ -218,3 +218,29 @@ test('No action item is fabricated from an explicit None',()=>{
   ]});
   assert.equal(x.facts.length,0);
 });
+
+test('reclassified parent removes stale Bremer intelligence automatically',async()=>{
+  const env=mockD1();
+  const first=await saveCirclebackThread(env,source);
+  assert.equal(first.status,'created');
+  assert.equal(env.CHUCK_INTEL_DB.sql.prepare('SELECT count(*) AS n FROM intel_meetings').get().n,1);
+  const changed=await saveCirclebackThread(env,{...source,messages:[
+    {...parent,text:'<https://circleback.ai/meetings/example123|*Corey Associates - Account review*>'},
+    reply
+  ]});
+  assert.equal(changed.status,'source-no-longer-eligible');
+  assert.equal(changed.reason,'not-bremer');
+  assert.equal(env.CHUCK_INTEL_DB.sql.prepare('SELECT count(*) AS n FROM intel_meetings').get().n,0);
+  assert.equal(env.CHUCK_INTEL_DB.sql.prepare('SELECT count(*) AS n FROM intel_facts').get().n,0);
+  assert.equal(env.CHUCK_INTEL_DB.sql.prepare('SELECT count(*) AS n FROM intel_source_messages').get().n,0);
+});
+test('out-of-channel input cannot revoke stored Bremer facts',async()=>{
+  const env=mockD1();
+  await saveCirclebackThread(env,source);
+  const result=await saveCirclebackThread(env,{...source,channelId:'Cwrong',messages:[
+    {...parent,text:'<https://circleback.ai/meetings/example123|*Corey - Account review*>'},
+    reply
+  ]});
+  assert.equal(result.status,'skipped');
+  assert.equal(env.CHUCK_INTEL_DB.sql.prepare('SELECT count(*) AS n FROM intel_meetings').get().n,1);
+});

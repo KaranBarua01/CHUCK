@@ -18,6 +18,11 @@ function isCirclebackSender(message,env) {
   return user===expectedUser || (!user && botId===expectedBot);
 }
 
+function isBremerParentText(text) {
+  const t=String(text||'');
+  return /<https?:\/\/circleback\.ai\/meetings\//i.test(t) && /\bbremer\b/i.test(t);
+}
+
 export function captureJobFromSlack(payload,env) {
   if (!isOn(env)) return null;
   const event=payload?.event;
@@ -29,6 +34,13 @@ export function captureJobFromSlack(payload,env) {
   if (subtype==='message_deleted') {
     if (!isCirclebackSender(previous,env)) return null;
   } else if (!isCirclebackSender(msg,env)) return null;
+  // Skip unrelated meeting parents before enqueueing API work. Replies must
+  // remain eligible because Slack reply events do not carry the parent title.
+  // Edited parents retain eligibility if Bremer was in the previous title so
+  // the Data Engine can revoke stale source evidence after reclassification.
+  const isReply=Boolean(msg.thread_ts||previous.thread_ts||event.thread_ts);
+  if(!isReply && subtype!=='message_deleted' &&
+      !isBremerParentText(msg.text) && !isBremerParentText(previous.text)) return null;
   const rootTs=String(msg.thread_ts||previous.thread_ts||event.thread_ts||
     (subtype==='message_deleted'?(event.deleted_ts||''):(msg.ts||event.ts||'')));
   if (!/^\d{9,13}\.\d{1,9}$/.test(rootTs)) return null;
