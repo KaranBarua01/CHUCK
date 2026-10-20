@@ -16,7 +16,7 @@ import {
 import {
   handleSlackEvent
 } from "./integrations/slack/router.js";
-import { captureJobFromSlack, enqueueCapture, beginBackfill, checkCirclebackSlackAccess } from './features/intelligence/circlebackCollector.js';
+import { captureJobFromSlack, enqueueCapture, beginBackfill, checkCirclebackSlackAccess, checkCirclebackStorageBridge } from './features/intelligence/circlebackCollector.js';
 
 import { handleSlackInteractionPayload } from "./integrations/slack/interactionRouter.js";
 import { handleMappingAdminImmediateInteraction } from "./features/mapping-admin/interactions.js";
@@ -370,6 +370,18 @@ export async function handleRequest(request, env, ctx) {
     } catch {
       return jsonResponse({ok:false,error:'Circleback credential diagnostic unavailable.'},503);
     }
+  }
+
+  // Safe pre-activation check of private Worker bridge and D1 tables.
+  // Authenticated independently of the ingestion flag; no database writes.
+  if (request.method === 'POST' && url.pathname === '/internal/intelligence/check-storage') {
+    const secret=String(env.CHUCK_INTEL_ADMIN_TOKEN||'');
+    const supplied=String(request.headers.get('authorization')||'');
+    if(secret.length<32||supplied!=='Bearer '+secret){
+      return jsonResponse({ok:false,error:'Unauthorized.'},403);
+    }
+    const result=await checkCirclebackStorageBridge(env);
+    return jsonResponse(result,result.ok?200:424);
   }
 
   // Restricted backfill trigger. A repeat call resumes from saved checkpoint.
