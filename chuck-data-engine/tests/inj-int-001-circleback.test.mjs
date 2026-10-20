@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {classifyThread,meetingType,parseParent,redact} from '../src/features/intelligence/circleback.js';
+import {saveCirclebackThread,removeCirclebackMeeting,backfillState,checkpointBackfill,pruneOldMeetings} from '../src/features/intelligence/store.js';
+
+const channelId='C0BMTE5G97D', user='U0B4Q20EP71', workspaceId='T1',rootTs='1792077475.664159';
+const parent={user,ts:rootTs,text:'*<https://circleback.ai/meetings/example123|*Bremer <> Fives Group - Introduction*>*'};
+const reply={user,ts:'1792077475.790929',text:'*Overview*\n• Fives needs cylindrical grinding (ID/OD) and prefers one supplier that can cast and machine complete\n• Fives rarely buys aluminum castings\n• Send test@example.com the updated supplier presentation'};
+const source={workspaceId,channelId,rootTs,messages:[parent,reply]};
+const schema=readFileSync(new URL('../migrations/inj-int-001-circleback-intelligence.sql',import.meta.url),'utf8');
+
+function mockD1() {
+  const sqlite=new DatabaseSync(':memory:');
+  sqlite.exec(schema);
+  const db={
+    prepare(query){
+      return {bind(...params) {
+        const bound=[...params];
+        return {first:async()=>sqlite.prepare(query).get(...bound),
+          run:async()=>sqlite.prepare(query).run(...bound)};
+      }};
+    },
+    async batch(statements) {
+      sqlite.exec('BEGIN');
+      try {for(const s of statements)await s.run();sqlite.exec('COMMIT');}
+      catch(err){sqlite.exec('ROLLBACK');throw err;}
+    },
+    sql:sqlite
+  };
+  return {CHUCK_INTEL_DB:db};
+}
+test('parses literal angle brackets and HTML-encoded meeting titles',()=>{
+  assert.equal(parseParent(parent.text)?.title,'Bremer <> Fives Group - Introduction');
+  assert.equal(parseParent('<https://circleback.ai/meetings/aBc_2|*Bremer &lt;&gt; Fives - Introduction*>')?.circlebackId,'aBc_2');
+  assert.equal(parseParent('bad'),null);
+});
+test('account review distinct from client prospect and unknown reviewable',()=>{
+  assert.equal(meetingType('Bremer - Account review'),'CLIENT_ACCOUNT_REVIEW');
+  assert.equal(meetingType('Bremer <> Fives - Introduction'),'PROSPECT_INTRODUCTION');
+  assert.equal(meetingType('Bremer + INJ weekly'),'UNCLASSIFIED');
+});
+test('source allowlist, Bremer-only scope and sender gating',()=>{
+  assert.equal(classifyThread(source).eligible,true);
+  assert.equal(classifyThread({...source,channelId:'Cbad'}).eligible,false);
+  assert.equal(classifyThread({...source,messages:[{...parent,user:'Ufake'},reply]}).eligible,false);
+  assert.equal(classifyThread({...source,messages:[{...parent,text:'<https://circleback.ai/meetings/X|*Corey - Account review*>'},reply]}).eligible,false);
+});
+test('source-linked facts redact contact data and have capped excerpts',()=>{
+  const x=classifyThread(source);
+  assert.equal(x.facts.length,3);
+  assert.equal(x.facts[0].sourceMessageTs,reply.ts);
+  assert(x.facts.every(f=>f.certainty==='unverified'&&f.excerpt.length<=320));
+  assert.equal(redact('Send test@example.com now'),'Send [EMAIL] now');
+});
+test('D1 initializes and deduplicates identical source threads',async()=>{
+  const env=mockD1();
+  const first=await saveCirclebackThread(env,source);
+  assert.equal(first.status,'created');
+  const second=await saveCirclebackThread(env,source);
+  assert.equal(second.status,'unchanged');
+  assert.equal(env.CHUCK_INTEL_DB.sql.prepare('SELECT count(*) AS n FROM intel_meetings').get().n,1);
+  assert.equal(env.CHUCK_INTEL_DB.sql.prepare('SELECT source_version FROM intel_meetings').get().source_version,1);
+  assert.equal(env.CHUCK_INTEL_DB.sql.prepare("SELECT count(*) AS n FROM intel_facts WHERE state='active'").get().n,3);
+});
+test('late reply and edits reconcile old facts without duplication',async()=>{
+  const env=mockD1();
+  await saveCirclebackThread(env,source);
+  const changedReply={...reply,text:'*Overview*\n• Fives needs precision machining instead'};
+  const updated=await saveCirclebackThread(env,{...source,messages:[parent,changedReply]});
+  assert.equal(updated.status,'updated');
+  assert.equal(env.CHUCK_INTEL_DB.sql.prepare('SELECT source_version FROM intel_meetings').get().source_version,2);
+  assert.equal(env.CHUCK_INTEL_DB.sql.prepare("SELECT count(*) AS n FROM intel_facts WHERE state='active'").get().n,1);
+  assert.equal(env.CHUCK_INTEL_DB.sql.prepare("SELECT count(*) AS n FROM intel_facts WHERE state='superseded'").get().n,3);
+  await saveCirclebackThread(env,{...source,messages:[parent,changedReply,{user,ts:'1792077475.820000',text:'*Next Steps*\n• Schedule follow up with supplier'}]});
+  assert.equal(env.CHUCK_INTEL_DB.sql.prepare("SELECT count(*) AS n FROM intel_facts WHERE state='active'").get().n,2);
+});
+test('deleted reply no longer contributes active facts',async()=>{
+  const env=mockD1();
+  await saveCirclebackThread(env,source);
+  await saveCirclebackThread(env,{...source,messages:[parent]});
+  assert.equal(env.CHUCK_INTEL_DB.sql.prepare("SELECT count(*) AS n FROM intel_facts WHERE state='active'").get().n,0);
+  assert.equal(env.CHUCK_INTEL_DB.sql.prepare("SELECT state FROM intel_source_messages WHERE message_ts=?").get(reply.ts).state,'removed');
+});
+test('parent deletion removes all stored business content',async()=>{
+  const env=mockD1();
+  await saveCirclebackThread(env,source);
+  const res=await removeCirclebackMeeting(env,{workspaceId,channelId,rootTs});
+  assert.equal(res.status,'removed');
+  assert.equal(env.CHUCK_INTEL_DB.sql.prepare('SELECT count(*) AS n FROM intel_meetings').get().n,0);
+  assert.equal(env.CHUCK_INTEL_DB.sql.prepare('SELECT count(*) AS n FROM intel_facts').get().n,0);
+});
+test('resumable backfill checkpoint saves cursor and completion',async()=>{
+  const env=mockD1(),runId='circleback-bremer-2026-10-20',oldest='1790000000';
+  assert.equal((await backfillState(env,{runId})).cursor,'');
+  await checkpointBackfill(env,{runId,oldest,cursor:'NEXT'});
+  assert.equal((await backfillState(env,{runId})).cursor,'NEXT');
+  await checkpointBackfill(env,{runId,oldest,done:true});
+  assert.equal((await backfillState(env,{runId})).done,true);
+});
+test('retention pruning removes old meetings only',async()=>{
+  const env=mockD1();
+  const oldRoot='1700000000.100000';
+  await saveCirclebackThread(env,{...source,rootTs:oldRoot,messages:[{...parent,ts:oldRoot}]});
+  await saveCirclebackThread(env,source);
+  await pruneOldMeetings(env,{retentionDays:90});
+  assert.equal(env.CHUCK_INTEL_DB.sql.prepare('SELECT count(*) AS n FROM intel_meetings').get().n,1);
+  await assert.rejects(()=>pruneOldMeetings(env,{retentionDays:0}),/INVALID_RETENTION/);
+});

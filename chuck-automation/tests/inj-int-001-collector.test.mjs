@@ -1,0 +1,118 @@
+import test from 'node:test';
+import {createHmac} from 'node:crypto';
+import {handleRequest} from '../src/app.js';
+import assert from 'node:assert/strict';
+import {captureJobFromSlack,enqueueCapture,fetchCompleteThread,processCapture,beginBackfill,processBackfillPage} from '../src/features/intelligence/circlebackCollector.js';
+const channel='C0BMTE5G97D',sender='U0B4Q20EP71',root='1792077475.664159';
+const config={CHUCK_INTEL_ENABLED:'true',CHUCK_INTEL_CHANNEL_ID:channel,CHUCK_INTEL_BOT_USER_ID:sender,CHUCK_INTEL_WORKSPACE_ID:'T1',CHUCK_INTEL_BRIDGE_TOKEN:'x'.repeat(40),CHUCK_INTEL_SLACK_READ_TOKEN:'test'};
+const payload={event_id:'Ev1',team_id:'T1',event:{type:'message',channel,user:sender,ts:root,text:'SECRET raw meeting text'}};
+function queueEnvironment() {
+  const queued=[];
+  return {queued,env:{...config,CHUCK_REQUEST_PIPELINE:{send:async(body,options)=>queued.push({body,options})}}};
+}
+function fakeEngine(env,records=[]) {
+  return {...env,DATA_ENGINE:{fetch:async request=>{
+    const body=await request.json();
+    records.push({path:new URL(request.url).pathname,body});
+    const result=new URL(request.url).pathname.endsWith('backfill-state')?{ok:true,oldest:'',cursor:'',done:false}:{ok:true,status:'created'};
+    return Response.json(result);
+  }}};
+}
+test('feature flag and narrow event identity checks',()=>{
+  assert.equal(captureJobFromSlack(payload,{...config,CHUCK_INTEL_ENABLED:'false'}),null);
+  assert.equal(captureJobFromSlack({...payload,event:{...payload.event,channel:'Cbad'}},config),null);
+  assert.equal(captureJobFromSlack({...payload,event:{...payload.event,user:'Uother'}},config),null);
+  const job=captureJobFromSlack(payload,config);
+  assert.equal(job.type,'CIRCLEBACK_CAPTURE');
+  assert.equal(job.job.rootTs,root);
+  assert(!JSON.stringify(job).includes('SECRET'));
+});
+test('deletes and edits identify the correct root thread',()=>{
+  const edit=captureJobFromSlack({event_id:'e2',team_id:'T1',event:{type:'message',subtype:'message_changed',channel,
+    message:{user:sender,ts:'1792077475.790929',thread_ts:root,text:'update'}}},config);
+  assert.equal(edit.job.rootTs,root);
+  const del=captureJobFromSlack({event_id:'e3',team_id:'T1',event:{type:'message',subtype:'message_deleted',channel,deleted_ts:root,previous_message:{user:sender,ts:root}}},config);
+  assert.equal(del.job.deletedRoot,true);
+});
+test('queue persists only safe identifiers and scheduled delay',async()=>{
+  const {queued,env}=queueEnvironment();
+  assert.equal(await enqueueCapture(payload,env),true);
+  assert.equal(queued[0].options.delaySeconds,90);
+  assert(!JSON.stringify(queued[0].body).includes('SECRET'));
+});
+test('paginates complete replies without silently dropping messages',async()=>{
+  const seen=[];
+  const fetchImpl=async url=>{
+    const cursor=new URL(url).searchParams.get('cursor');
+    seen.push(cursor);
+    return Response.json(cursor?{ok:true,messages:[{user:sender,ts:'1792077475.820000',text:'second reply'}],has_more:false,response_metadata:{next_cursor:''}}
+      :{ok:true,messages:[{user:sender,ts:root,text:'parent'},{user:sender,ts:'1792077475.790929',text:'first reply'}],has_more:true,response_metadata:{next_cursor:'next'}});
+  };
+  const msgs=await fetchCompleteThread(config,channel,root,{fetchImpl});
+  assert.equal(msgs.length,3);
+  assert.deepEqual(seen,[null,'next']);
+});
+test('Slack 429 requests use Retry-After',async()=>{
+  const fetchImpl=async()=>new Response('',{status:429,headers:{'retry-after':'120'}});
+  await assert.rejects(()=>fetchCompleteThread(config,channel,root,{fetchImpl}),err=>err.retryAfterSeconds===120);
+});
+test('processCapture forwards complete reply data over private binding',async()=>{
+  const calls=[],env=fakeEngine(config,calls);
+  const fetchImpl=async()=>Response.json({ok:true,messages:[
+    {user:sender,ts:root,text:'<https://circleback.ai/meetings/abcd|*Bremer <> Fives Group - Introduction*>'},
+    {user:sender,ts:'1792077475.790929',text:'*Overview*\n• Fives needs cylindrical grinding'}],
+    has_more:false,response_metadata:{next_cursor:''}});
+  const result=await processCapture({workspaceId:'T1',channelId:channel,rootTs:root},env,{fetchImpl});
+  assert.equal(result.status,'created');
+  assert.equal(calls[0].body.messages.length,2);
+  assert.equal(calls[0].path,'/v1/intelligence/circleback/ingest');
+});
+test('backfill starts at rolling 30-day boundary and can be resumed',async()=>{
+  const {queued,env}=queueEnvironment();
+  const withEngine=fakeEngine(env,[]);
+  const r=await beginBackfill(withEngine);
+  assert.equal(r.status,'queued');
+  assert.equal(queued[0].body.type,'CIRCLEBACK_BACKFILL_PAGE');
+  assert.equal(queued[0].body.job.workspaceId,'T1');
+  assert(Number(queued[0].body.job.oldest)>0);
+});
+test('historical page schedules Bremer only, checkpointing cursor',async()=>{
+  const {queued,env}=queueEnvironment(),sent=[];
+  const withEngine=fakeEngine(env,sent);
+  const fetchImpl=async()=>Response.json({ok:true,messages:[
+    {user:sender,ts:root,text:'<https://circleback.ai/meetings/ab|*Bremer <> Fives*>'},
+    {user:sender,ts:'1792077475.100000',text:'<https://circleback.ai/meetings/cd|*Corey - Review*>'}
+  ],has_more:false,response_metadata:{next_cursor:''}});
+  const result=await processBackfillPage({runId:'circleback-bremer-2026-10-20',workspaceId:'T1',oldest:'1790000000',latest:'1792500000',cursor:''},withEngine,{fetchImpl});
+  assert.equal(result.queuedMeetings,1);
+  assert.equal(queued.length,1);
+  assert.equal(queued[0].body.job.rootTs,root);
+  assert.equal(sent[0].path,'/v1/intelligence/circleback/checkpoint');
+  assert.equal(sent[0].body.done,true);
+});
+
+test('signed Slack webhook enters passive queue without legacy conversation routing',async()=>{
+  const {env,queued}=queueEnvironment();
+  env.SLACK_SIGNING_SECRET='test-slack-signing-secret';
+  const body=JSON.stringify(payload),ts=String(Math.floor(Date.now()/1000));
+  const signature='v0='+createHmac('sha256',env.SLACK_SIGNING_SECRET).update('v0:'+ts+':'+body).digest('hex');
+  const request=new Request('https://chuck.example/slack/events',{method:'POST',
+    headers:{'content-type':'application/json','x-slack-request-timestamp':ts,'x-slack-signature':signature},body});
+  const result=await handleRequest(request,env,{waitUntil(){}});
+  assert.equal(result.status,200);
+  assert.equal(queued.length,1);
+  assert.equal(queued[0].body.type,'CIRCLEBACK_CAPTURE');
+  assert(!JSON.stringify(queued[0].body).includes('SECRET'));
+});
+test('unsigned Slack event is refused before collector',async()=>{
+  const {env,queued}=queueEnvironment();
+  env.SLACK_SIGNING_SECRET='test-slack-signing-secret';
+  const response=await handleRequest(new Request('https://chuck.example/slack/events',{method:'POST',body:JSON.stringify(payload)}),env,{waitUntil(){}});
+  assert.equal(response.status,401);
+  assert.equal(queued.length,0);
+});
+test('backfill operator endpoint is inaccessible without the admin secret',async()=>{
+  const {env}=queueEnvironment();
+  const response=await handleRequest(new Request('https://chuck.example/internal/intelligence/backfill',{method:'POST'}),env,{waitUntil(){}});
+  assert.equal(response.status,403);
+});
