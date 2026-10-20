@@ -1,3 +1,4 @@
+import { matchIntelClient } from './clientScope.js';
 // INJ-INT-001: bounded deterministic extraction from approved Circleback Slack threads.
 // No model calls; every observation is source-reported, not an independently verified fact.
 export const DEFAULT_CHANNEL_ID = 'C0BMTE5G97D';
@@ -46,13 +47,14 @@ export function parseParent(text) {
   return {circlebackId:match[1],title,circlebackUrl:'https://circleback.ai/meetings/'+match[1]};
 }
 
-export function classifyThread({workspaceId,channelId,rootTs,messages,circlebackBotUserId=DEFAULT_CIRCLEBACK_USER_ID,allowedChannelId=DEFAULT_CHANNEL_ID}) {
+export function classifyThread({workspaceId,channelId,rootTs,messages,circlebackBotUserId=DEFAULT_CIRCLEBACK_USER_ID,allowedChannelId=DEFAULT_CHANNEL_ID,clientAllowlist=''}) {
   if (!workspaceId || !rootTs || channelId !== allowedChannelId || !Array.isArray(messages) || !messages.length) return {eligible:false,reason:'invalid-source'};
   const parent=messages.find(m=>String(m.ts)===String(rootTs));
   if(!parent || String(parent.user||'')!==circlebackBotUserId)return {eligible:false,reason:'sender-not-allowlisted'};
   const meta=parseParent(parent.text);
   if(!meta)return {eligible:false,reason:'not-circleback-parent'};
-  if(!BREMER.test(meta.title))return {eligible:false,reason:'not-bremer'};
+  const clientId=matchIntelClient(meta.title,{CHUCK_INTEL_CLIENTS_JSON:clientAllowlist});
+  if(!clientId)return {eligible:false,reason:'not-approved-client'};
   const type=meetingType(meta.title),sorted=[...messages].sort((a,b)=>Number(a.ts)-Number(b.ts));
   if(sorted.length>400)throw new Error('CIRCLEBACK_THREAD_TOO_LARGE');
   const facts=[],seen=new Set();
@@ -120,7 +122,7 @@ export function classifyThread({workspaceId,channelId,rootTs,messages,circleback
   }
   return {
     eligible:true,
-    meeting:{workspaceId:String(workspaceId),channelId,rootTs:String(rootTs),circlebackId:meta.circlebackId,title:meta.title,meetingType:type,clientId:'bremer',sourceUrl:meta.circlebackUrl},
+    meeting:{workspaceId:String(workspaceId),channelId,rootTs:String(rootTs),circlebackId:meta.circlebackId,title:meta.title,meetingType:type,clientId,sourceUrl:meta.circlebackUrl},
     facts,
     messages:sorted.map(m=>({ts:String(m.ts),text:String(m.text||''),deleted:!!m.deleted})),
   };
