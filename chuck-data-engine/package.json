@@ -80,7 +80,7 @@
     "check:3.9.99.5": "node scripts/check-syntax.mjs && node scripts/check-imports.mjs && node scripts/check-bridge-release-config.mjs && node scripts/check-release-3.9.99.5.mjs && npm run test:3.9.99.5",
     "package:3.9.99.5-clean": "node scripts/build-clean-3.9.99.5-release.mjs",
     "test:two-worker": "node tests/two-worker-boundary.mjs && node tests/release-3.9.99.5-bridge-master.mjs && node tests/removal-grid-eligibility.mjs && node tests/removal-grid-mutation.mjs",
-    "check:two-worker": "node scripts/check-syntax.mjs && node scripts/check-imports.mjs && node tests/two-worker-boundary.mjs && node tests/removal-grid-eligibility.mjs && node tests/removal-grid-mutation.mjs"
+    "check:two-worker": "node scripts/check-syntax.mjs && node scripts/check-imports.mjs && node tests/two-worker-boundary.mjs && node tests/removal-grid-eligibility.mjs && node tests/removal-grid-mutation.mjs && node --test tests/inj-int-001-circleback.test.mjs"
   },
   "dependencies": {
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
