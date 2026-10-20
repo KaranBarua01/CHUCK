@@ -119,7 +119,8 @@ export async function confirmationState(env,{meetingId: id}) {
   return {ok:true,messageTs:row?.message_ts||''};
 }
 export async function recordConfirmation(env,{meetingId: id,messageTs}) {
-  if(!/^cb_[a-f0-9]{40}$/.test(String(id||'')) || !String(messageTs||'').match(new RegExp('^[0-9]{9,13}[.][0-9]{1,9}
+  const ts=String(messageTs||'');
+  if(!id.startsWith('cb_') || id.length!==43 || !ts.includes('.') || !Number.isFinite(Number(ts))) throw new Error('INVALID_CONFIRMATION_IDENTITY');
   const db=intelDb(env);
   const existing=await prep(db,'SELECT id FROM intel_meetings WHERE id=?',id).first();
   if(!existing)throw new Error('INTEL_MEETING_NOT_FOUND');
