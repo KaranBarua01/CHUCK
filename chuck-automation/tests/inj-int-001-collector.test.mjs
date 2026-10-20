@@ -2,7 +2,7 @@ import test from 'node:test';
 import {createHmac} from 'node:crypto';
 import {handleRequest} from '../src/app.js';
 import assert from 'node:assert/strict';
-import {captureJobFromSlack,enqueueCapture,fetchCompleteThread,processCapture,beginBackfill,processBackfillPage,checkCirclebackSlackAccess,checkCirclebackStorageBridge} from '../src/features/intelligence/circlebackCollector.js';
+import {captureJobFromSlack,enqueueCapture,fetchCompleteThread,processCapture,beginBackfill,processBackfillPage,checkCirclebackSlackAccess,checkCirclebackStorageBridge,acknowledgeCircleback} from '../src/features/intelligence/circlebackCollector.js';
 const channel='C0BMTE5G97D',sender='U0B4Q20EP71',root='1792077475.664159';
 const config={CHUCK_INTEL_ENABLED:'true',CHUCK_INTEL_CHANNEL_ID:channel,CHUCK_INTEL_BOT_USER_ID:sender,CHUCK_INTEL_WORKSPACE_ID:'T1',CHUCK_INTEL_BRIDGE_TOKEN:'x'.repeat(40),CHUCK_INTEL_SLACK_READ_TOKEN:'test'};
 const payload={event_id:'Ev1',team_id:'T1',event:{type:'message',channel,user:sender,ts:root,text:'SECRET <https://circleback.ai/meetings/aBc|*Bremer <> Fives - Introduction*>'}};
@@ -258,4 +258,30 @@ test('Circleback replies remain eligible without parent title while other bots d
   }};
   assert.equal(captureJobFromSlack(reply,config).job.rootTs,root);
   assert.equal(captureJobFromSlack({...reply,event:{...reply.event,user:'Uother'}},config),null);
+});
+
+test('confirmed intelligence posts once and edits existing confirmation',async()=>{
+  const calls=[],posted=[];
+  let confirmation='';
+  const env={...config,SLACK_BOT_TOKEN:'test-bot',DATA_ENGINE:{fetch:async request=>{
+    const path=new URL(request.url).pathname;
+    calls.push(path);
+    if(path.endsWith('/confirmation-state'))return Response.json({ok:true,messageTs:confirmation});
+    if(path.endsWith('/confirmation-record')){confirmation=(await request.json()).messageTs;return Response.json({ok:true,messageTs:confirmation});}
+    throw Error('Unexpected route');
+  }}};
+  const job={rootTs:root,channelId:channel},result={meetingId:'cb_'+'a'.repeat(40),clientId:'bremer',sourceMessages:3,status:'created'};
+  const post=async (token,ch,text,options)=>{posted.push({token,ch,text,options});return {ok:true,ts:'1792077475.999999'};};
+  const update=async(token,ch,ts,text)=>posted.push({updated:true,ts,text});
+  const first=await acknowledgeCircleback(env,job,result,{post,update});
+  assert.equal(first.status,'created');
+  assert.equal(posted[0].options.threadTs,root);
+  assert.equal(confirmation,'1792077475.999999');
+  const same=await acknowledgeCircleback(env,job,{...result,status:'unchanged'},{post,update});
+  assert.equal(same.status,'unchanged');
+  assert.equal(posted.length,1);
+  const edited=await acknowledgeCircleback(env,job,{...result,status:'updated'},{post,update});
+  assert.equal(edited.status,'updated');
+  assert.equal(posted.length,2);
+  assert.equal(posted[1].updated,true);
 });
