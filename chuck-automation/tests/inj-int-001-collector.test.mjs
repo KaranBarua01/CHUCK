@@ -197,3 +197,29 @@ test('check-storage reports mismatched bridge secrets without enabling ingestion
   assert.equal(result.error,'BRIDGE_SECRET_REJECTED');
   assert.equal(result.bridgeConfigured,true);
 });
+
+test('accepts verified Circleback bot-id-only events, rejects other app bots',()=>{
+  const botOnly={...payload,event:{...payload.event,user:undefined,bot_id:'B0B5ZPWUCBS',subtype:'bot_message'}};
+  const accepted=captureJobFromSlack(botOnly,config);
+  assert.equal(accepted.job.rootTs,root);
+  assert.equal(captureJobFromSlack({...botOnly,event:{...botOnly.event,bot_id:'Bother'}},config),null);
+});
+test('full thread normalizes bot-id-only Circleback replies for downstream classification',async()=>{
+  const fetchImpl=async()=>Response.json({ok:true,messages:[
+    {ts:root,bot_id:'B0B5ZPWUCBS',text:'<https://circleback.ai/meetings/a|*Bremer <> Fives - Introduction*>'},
+    {ts:'1792077475.790929',bot_id:'B0B5ZPWUCBS',text:'*Overview*\n• Fives needs cylindrical grinding'}
+  ],has_more:false,response_metadata:{next_cursor:''}});
+  const result=await fetchCompleteThread(config,channel,root,{fetchImpl});
+  assert.deepEqual(result.map(r=>r.user),[sender,sender]);
+});
+test('historical Bremer page accepts verified bot-id-only parents but excludes other apps',async()=>{
+  const {queued,env}=queueEnvironment();
+  const withEngine=fakeEngine(env);
+  const fetchImpl=async()=>Response.json({ok:true,messages:[
+    {bot_id:'B0B5ZPWUCBS',ts:root,text:'<https://circleback.ai/meetings/a|*Bremer <> Fives - Introduction*>'},
+    {bot_id:'BOTHER',ts:'1792077475.664160',text:'<https://circleback.ai/meetings/b|*Bremer <> Fake - Introduction*>'}
+  ],has_more:false,response_metadata:{next_cursor:''}});
+  const output=await processBackfillPage({runId:'circleback-bremer-2026-10-20',workspaceId:'T1',oldest:'1790000000',latest:'1792500000',cursor:''},withEngine,{fetchImpl});
+  assert.equal(output.queuedMeetings,1);
+  assert.equal(queued.length,1);
+});
