@@ -13,6 +13,12 @@ const schema=readFileSync(new URL('../migrations/inj-int-001-circleback-intellig
 
 function mockD1() {
   const sqlite=new DatabaseSync(':memory:');
+  // Simulate Domain Engine's existing shared-DB data. Its real schema is
+  // intentionally not imported or modified by this CHUCK fixture.
+  sqlite.exec(`CREATE TABLE company_commodity_dictionary (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, company TEXT NOT NULL, commodity TEXT NOT NULL
+  );
+  INSERT INTO company_commodity_dictionary(company,commodity) VALUES ('domain-engine-sentinel','aluminum');`);
   sqlite.exec(schema);
   const db={
     prepare(query){
@@ -107,4 +113,22 @@ test('retention pruning removes old meetings only',async()=>{
   await pruneOldMeetings(env,{retentionDays:90});
   assert.equal(env.CHUCK_INTEL_DB.sql.prepare('SELECT count(*) AS n FROM intel_meetings').get().n,1);
   await assert.rejects(()=>pruneOldMeetings(env,{retentionDays:0}),/INVALID_RETENTION/);
+});
+
+test('shared D1 keeps Domain Engine data and schema intact through all intelligence operations', async()=>{
+  const env=mockD1(), db=env.CHUCK_INTEL_DB.sql;
+  const existingSchema=db.prepare("SELECT sql FROM sqlite_master WHERE name='company_commodity_dictionary'").get().sql;
+  const beforeDomain=db.prepare('SELECT id, company, commodity FROM company_commodity_dictionary').all();
+  assert.equal(beforeDomain.length,1);
+  await saveCirclebackThread(env,source);
+  await saveCirclebackThread(env,{...source,messages:[parent,{...reply,text:'*Overview*\\n• Fives needs precision machining'}]});
+  await removeCirclebackMeeting(env,{workspaceId,channelId,rootTs});
+  await pruneOldMeetings(env,{retentionDays:90});
+  const afterDomain=db.prepare('SELECT id, company, commodity FROM company_commodity_dictionary').all();
+  assert.deepEqual(afterDomain,beforeDomain);
+  assert.equal(db.prepare("SELECT sql FROM sqlite_master WHERE name='company_commodity_dictionary'").get().sql,existingSchema);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM intel_meetings").get().n,0);
+  // Migration can be reapplied safely; it neither replaces nor empties Domain Engine data.
+  db.exec(schema);
+  assert.deepEqual(db.prepare('SELECT id, company, commodity FROM company_commodity_dictionary').all(),beforeDomain);
 });
