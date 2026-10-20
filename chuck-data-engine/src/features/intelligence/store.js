@@ -119,7 +119,45 @@ export async function confirmationState(env,{meetingId: id}) {
   return {ok:true,messageTs:row?.message_ts||''};
 }
 export async function recordConfirmation(env,{meetingId: id,messageTs}) {
-  if(!/^cb_[a-f0-9]{40}$/.test(String(id||'')) || !/^\\d{9,13}\\.\\d{1,9}$/.test(String(messageTs||''))) throw new Error('INVALID_CONFIRMATION_IDENTITY');
+  if(!/^cb_[a-f0-9]{40}$/.test(String(id||'')) || !String(messageTs||'').match(new RegExp('^[0-9]{9,13}[.][0-9]{1,9}
+  const db=intelDb(env);
+  const existing=await prep(db,'SELECT id FROM intel_meetings WHERE id=?',id).first();
+  if(!existing)throw new Error('INTEL_MEETING_NOT_FOUND');
+  await prep(db,'INSERT INTO intel_confirmations (meeting_id,message_ts) VALUES (?,?) ON CONFLICT(meeting_id) DO NOTHING',id,messageTs).run();
+  return confirmationState(env,{meetingId:id});
+}
+
+export async function backfillState(env,{runId}) {
+  const db=intelDb(env);
+  if (!/^circleback-bremer-\d{4}-\d{2}-\d{2}$/.test(String(runId))) throw new Error('INVALID_BACKFILL_RUN');
+  const row=await prep(db,'SELECT cursor,backfill_start,last_success_at FROM intel_sync_cursors WHERE source_id=?',runId).first();
+  return {ok:true,runId,cursor:row?.cursor||'',oldest:row?.backfill_start||'',done:row?.cursor==='__DONE__'};
+}
+
+export async function checkpointBackfill(env,{runId,cursor,oldest,done=false}) {
+  const db=intelDb(env);
+  if (!/^circleback-bremer-\d{4}-\d{2}-\d{2}$/.test(String(runId)) || !/^\d{9,13}$/.test(String(oldest))) throw new Error('INVALID_BACKFILL_CHECKPOINT');
+  const next=done?'__DONE__':String(cursor||'');
+  await prep(db,'INSERT INTO intel_sync_cursors (source_id,cursor,backfill_start,last_success_at,updated_at) VALUES (?,?,?,?,CURRENT_TIMESTAMP) ON CONFLICT(source_id) DO UPDATE SET cursor=excluded.cursor,backfill_start=excluded.backfill_start,last_success_at=excluded.last_success_at,updated_at=CURRENT_TIMESTAMP',
+    runId,next,String(oldest),new Date().toISOString()).run();
+  return {ok:true,status:done?'complete':'checkpointed'};
+}
+
+export async function pruneOldMeetings(env,{retentionDays}) {
+  const db=intelDb(env),days=Number(retentionDays);
+  if(!Number.isInteger(days)||days<30||days>3650)throw new Error('INVALID_RETENTION_POLICY');
+  const cutoff=String(Math.floor(Date.now()/1000)-days*86400);
+  const condition='CAST(root_ts AS REAL) < CAST(? AS REAL)';
+  // A single D1 transaction, no raw content is written to the audit record.
+  await db.batch([
+    prep(db,'DELETE FROM intel_confirmations WHERE meeting_id IN (SELECT id FROM intel_meetings WHERE '+condition+')',cutoff),
+    prep(db,'DELETE FROM intel_facts WHERE meeting_id IN (SELECT id FROM intel_meetings WHERE '+condition+')',cutoff),
+    prep(db,'DELETE FROM intel_source_messages WHERE meeting_id IN (SELECT id FROM intel_meetings WHERE '+condition+')',cutoff),
+    prep(db,'DELETE FROM intel_meetings WHERE '+condition,cutoff),
+    prep(db,"DELETE FROM intel_ingest_jobs WHERE created_at < datetime('now', '-' || ? || ' days')",days),
+  ]);
+  return {ok:true,status:'pruned'};
+}))) throw new Error('INVALID_CONFIRMATION_IDENTITY');
   const db=intelDb(env);
   const existing=await prep(db,'SELECT id FROM intel_meetings WHERE id=?',id).first();
   if(!existing)throw new Error('INTEL_MEETING_NOT_FOUND');
