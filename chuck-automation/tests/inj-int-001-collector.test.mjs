@@ -1,4 +1,6 @@
 import test from 'node:test';
+import {createHmac} from 'node:crypto';
+import {handleRequest} from '../src/app.js';
 import assert from 'node:assert/strict';
 import {captureJobFromSlack,enqueueCapture,fetchCompleteThread,processCapture,beginBackfill,processBackfillPage} from '../src/features/intelligence/circlebackCollector.js';
 const channel='C0BMTE5G97D',sender='U0B4Q20EP71',root='1792077475.664159';
@@ -87,4 +89,30 @@ test('historical page schedules Bremer only, checkpointing cursor',async()=>{
   assert.equal(queued[0].body.job.rootTs,root);
   assert.equal(sent[0].path,'/v1/intelligence/circleback/checkpoint');
   assert.equal(sent[0].body.done,true);
+});
+
+test('signed Slack webhook enters passive queue without legacy conversation routing',async()=>{
+  const {env,queued}=queueEnvironment();
+  env.SLACK_SIGNING_SECRET='test-slack-signing-secret';
+  const body=JSON.stringify(payload),ts=String(Math.floor(Date.now()/1000));
+  const signature='v0='+createHmac('sha256',env.SLACK_SIGNING_SECRET).update('v0:'+ts+':'+body).digest('hex');
+  const request=new Request('https://chuck.example/slack/events',{method:'POST',
+    headers:{'content-type':'application/json','x-slack-request-timestamp':ts,'x-slack-signature':signature},body});
+  const result=await handleRequest(request,env,{waitUntil(){}});
+  assert.equal(result.status,200);
+  assert.equal(queued.length,1);
+  assert.equal(queued[0].body.type,'CIRCLEBACK_CAPTURE');
+  assert(!JSON.stringify(queued[0].body).includes('SECRET'));
+});
+test('unsigned Slack event is refused before collector',async()=>{
+  const {env,queued}=queueEnvironment();
+  env.SLACK_SIGNING_SECRET='test-slack-signing-secret';
+  const response=await handleRequest(new Request('https://chuck.example/slack/events',{method:'POST',body:JSON.stringify(payload)}),env,{waitUntil(){}});
+  assert.equal(response.status,401);
+  assert.equal(queued.length,0);
+});
+test('backfill operator endpoint is inaccessible without the admin secret',async()=>{
+  const {env}=queueEnvironment();
+  const response=await handleRequest(new Request('https://chuck.example/internal/intelligence/backfill',{method:'POST'}),env,{waitUntil(){}});
+  assert.equal(response.status,403);
 });
