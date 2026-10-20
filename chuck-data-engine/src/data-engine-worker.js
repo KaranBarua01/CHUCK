@@ -231,6 +231,12 @@ export default {
 
   async queue(batch, env) {
     await handleCleanerDatabaseQueue(batch, env);
+  },
+
+  async scheduled(_event, env) {
+    // Only approved private D1 data is affected; existing operational stores untouched.
+    if (String(env.CHUCK_INTEL_ENABLED||'').toLowerCase() !== 'true') return;
+    await pruneOldMeetings(env,{retentionDays:Number(env.CHUCK_INTEL_RETENTION_DAYS||0)});
   }
 };
 
