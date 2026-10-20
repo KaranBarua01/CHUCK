@@ -51,7 +51,18 @@ export async function inspectCirclebackStorage(env) {
 export async function saveCirclebackThread(env, payload) {
   const db = intelDb(env);
   const classified = classifyThread(payload);
-  if (!classified.eligible) return {ok:true,status:'skipped',reason:classified.reason};
+  if (!classified.eligible) {
+    // When a previously approved parent is edited or no longer belongs to
+    // Bremer, erase stale extracted intelligence rather than leaving it live.
+    // Only allowlisted-channel, valid-identity input can trigger this cleanup.
+    const revoked=['not-bremer','not-circleback-parent','sender-not-allowlisted'].includes(classified.reason);
+    if (revoked && payload?.channelId==='C0BMTE5G97D' &&
+        payload?.workspaceId && /^\d{9,13}\.\d{1,9}$/.test(String(payload?.rootTs||''))) {
+      const result=await removeCirclebackMeeting(env,payload);
+      if (result.status==='removed') return {ok:true,status:'source-no-longer-eligible',reason:classified.reason,meetingId:result.meetingId};
+    }
+    return {ok:true,status:'skipped',reason:classified.reason};
+  }
   const {meeting,facts,messages} = classified;
   const id = await meetingId(meeting.workspaceId,meeting.channelId,meeting.rootTs);
   const jobId=String(payload.jobId||'').slice(0,180);
