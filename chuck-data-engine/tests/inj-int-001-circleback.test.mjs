@@ -229,7 +229,7 @@ test('reclassified parent removes stale Bremer intelligence automatically',async
     reply
   ]});
   assert.equal(changed.status,'source-no-longer-eligible');
-  assert.equal(changed.reason,'not-bremer');
+  assert.equal(changed.reason,'not-approved-client');
   assert.equal(env.CHUCK_INTEL_DB.sql.prepare('SELECT count(*) AS n FROM intel_meetings').get().n,0);
   assert.equal(env.CHUCK_INTEL_DB.sql.prepare('SELECT count(*) AS n FROM intel_facts').get().n,0);
   assert.equal(env.CHUCK_INTEL_DB.sql.prepare('SELECT count(*) AS n FROM intel_source_messages').get().n,0);
@@ -243,4 +243,28 @@ test('out-of-channel input cannot revoke stored Bremer facts',async()=>{
   ]});
   assert.equal(result.status,'skipped');
   assert.equal(env.CHUCK_INTEL_DB.sql.prepare('SELECT count(*) AS n FROM intel_meetings').get().n,1);
+});
+
+test('explicit multi-client allowlist recognizes one approved client, not an ambiguous name',()=>{
+  const cfg=JSON.stringify({bremer:['Bremer','Brimer'],corey:['Corey Associates']});
+  const source2={...source,clientAllowlist:cfg,messages:[
+    {...parent,text:'<https://circleback.ai/meetings/example123|*Corey Associates - Account review*>'},reply
+  ]};
+  const identified=classifyThread(source2);
+  assert.equal(identified.eligible,true);
+  assert.equal(identified.meeting.clientId,'corey');
+  const ambiguous=classifyThread({...source2,messages:[{
+    ...source2.messages[0],text:'<https://circleback.ai/meetings/example123|*Corey Associates meets Bremer*>'
+  },reply]});
+  assert.equal(ambiguous.eligible,false);
+});
+test('confirmation pointer persists one Slack thread message per meeting',async()=>{
+  const {confirmationState,recordConfirmation}=await import('../src/features/intelligence/store.js');
+  const env=mockD1();
+  const made=await saveCirclebackThread(env,source);
+  assert.equal((await confirmationState(env,{meetingId:made.meetingId})).messageTs,'');
+  const saved=await recordConfirmation(env,{meetingId:made.meetingId,messageTs:'1792077475.999999'});
+  assert.equal(saved.messageTs,'1792077475.999999');
+  await recordConfirmation(env,{meetingId:made.meetingId,messageTs:'1792077475.888888'});
+  assert.equal((await confirmationState(env,{meetingId:made.meetingId})).messageTs,'1792077475.999999');
 });
