@@ -14,8 +14,8 @@
     "CHUCK_INTEL_RETENTION_DAYS": "90"
   },
 
-  // CHUCK_INTEL_DB is intentionally UNBOUND until a dedicated database is created.
-  // chuck-intel-db belongs to Domain Engine. Never migrate or bind that database here.
+  // Shared D1, authorized by project owner: Domain Engine owns its existing tables.
+  // CHUCK may read/write ONLY intel_* tables. No Domain Engine schema mutations.
   "triggers": { "crons": ["0 4 * * *"] },
 
   "observability": {
@@ -34,6 +34,11 @@
       "binding": "CHUCK_DATA_DB",
       "database_name": "injcoedb",
       "database_id": "c1de84d1-1068-44e5-a59a-39a22cba4a84"
+    },
+    {
+      "binding": "CHUCK_INTEL_DB",
+      "database_name": "chuck-intel-db",
+      "database_id": "06d52dc1-a159-4bcc-98c5-12b6900475b1"
     }
   ],
 

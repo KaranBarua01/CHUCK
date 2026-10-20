@@ -1,5 +1,8 @@
--- INJ-INT-001: apply to a NEW, isolated intelligence D1 database only.
--- Do not apply this migration to injcoedb or coecleanerdb.
+-- INJ-INT-001: additive migration for the owner-approved shared chuck-intel-db.
+-- This migration creates only intel_* tables and idx_intel_* indexes.
+-- It DOES NOT rename, update, truncate or drop any Domain Engine objects.
+-- Verify name collisions using the read-only preflight first; preserve Domain Engine data.
+-- Never apply to injcoedb or coecleanerdb.
 CREATE TABLE IF NOT EXISTS intel_meetings (
  id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, channel_id TEXT NOT NULL,
  root_ts TEXT NOT NULL, circleback_id TEXT, client_id TEXT NOT NULL,
