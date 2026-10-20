@@ -223,9 +223,13 @@ export async function processCapture(job,env,{fetchImpl=fetch}={}) {
 export async function acknowledgeCircleback(env,job,result,{post=postSlackMessage,update=updateSlackMessage}={}) {
   if (!result.meetingId || !result.clientId) return {status:'skipped'};
   const saved=await dataEngine(env,'confirmation-state',{meetingId:result.meetingId});
-  const text='CHUCK Market Intelligence: processed and saved to DB\\nClient: '+result.clientId+
-    '\\nIntelligence ID: '+result.meetingId+'\\nSource thread: '+job.rootTs+
-    '\\nMessages processed: '+Number(result.sourceMessages||0);
+  const text=[
+    'CHUCK Market Intelligence: processed and saved to DB',
+    'Client: '+result.clientId,
+    'Intelligence ID: '+result.meetingId,
+    'Source thread: '+job.rootTs,
+    'Messages processed: '+Number(result.sourceMessages||0)
+  ].join(String.fromCharCode(10));
   if(saved.messageTs){
     if(result.status==='unchanged')return {status:'unchanged'};
     await update(env.SLACK_BOT_TOKEN,job.channelId,saved.messageTs,text);
