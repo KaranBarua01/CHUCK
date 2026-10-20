@@ -24,7 +24,7 @@ function prep(db,sql,...args) { return db.prepare(sql).bind(...args); }
 // Non-mutating health check. Available to authenticated service-binding calls
 // even while ingestion is disabled, to verify D1 schema before a live rollout.
 export async function inspectCirclebackStorage(env) {
-  const expected=['intel_meetings','intel_facts','intel_source_messages','intel_ingest_jobs','intel_sync_cursors'];
+  const expected=['intel_meetings','intel_facts','intel_source_messages','intel_ingest_jobs','intel_sync_cursors','intel_confirmations'];
   const retentionDays=Number(env?.CHUCK_INTEL_RETENTION_DAYS||0);
   const report={
     ok:false,
@@ -36,7 +36,7 @@ export async function inspectCirclebackStorage(env) {
   };
   if(!report.databaseBound)return report;
   try {
-    const sql="SELECT name FROM sqlite_master WHERE type='table' AND name IN (?,?,?,?,?)";
+    const sql="SELECT name FROM sqlite_master WHERE type='table' AND name IN (?,?,?,?,?,?)";
     const response=await env.CHUCK_INTEL_DB.prepare(sql).bind(...expected).all();
     const present=new Set((response?.results||[]).map(row=>String(row.name||'')));
     report.missingTables=expected.filter(name=>!present.has(name));
@@ -72,7 +72,7 @@ export async function saveCirclebackThread(env, payload) {
   const existing = await prep(db,'SELECT source_hash FROM intel_meetings WHERE id = ?',id).first();
   if (existing?.source_hash === sourceHash) {
     if (jobId) await prep(db,jobSql,jobId,id,runType).run();
-    return {ok:true,status:'unchanged',meetingId:id};
+    return {ok:true,status:'unchanged',meetingId:id,clientId:meeting.clientId,sourceMessages:messages.length};
   }
   const now = new Date().toISOString();
   const status = meeting.meetingType === 'UNCLASSIFIED' ? 'needs_review' : 'active';
@@ -97,7 +97,7 @@ export async function saveCirclebackThread(env, payload) {
   if (jobId) statements.push(prep(db,jobSql,jobId,id,runType));
   // D1 batch is atomic; source/fact invalidations roll back if an upsert fails.
   await db.batch(statements);
-  return {ok:true,status:existing?'updated':'created',meetingId:id,sourceMessages:messages.length,facts:facts.length};
+  return {ok:true,status:existing?'updated':'created',meetingId:id,clientId:meeting.clientId,sourceMessages:messages.length,facts:facts.length};
 }
 
 export async function removeCirclebackMeeting(env,{workspaceId,channelId,rootTs}) {
@@ -105,11 +105,26 @@ export async function removeCirclebackMeeting(env,{workspaceId,channelId,rootTs}
   const exists=await prep(db,'SELECT id FROM intel_meetings WHERE id=?',id).first();
   if (!exists) return {ok:true,status:'no-record'};
   await db.batch([
+    prep(db,'DELETE FROM intel_confirmations WHERE meeting_id=?',id),
     prep(db,'DELETE FROM intel_facts WHERE meeting_id=?',id),
     prep(db,'DELETE FROM intel_source_messages WHERE meeting_id=?',id),
     prep(db,'DELETE FROM intel_meetings WHERE id=?',id),
   ]);
   return {ok:true,status:'removed',meetingId:id};
+}
+
+export async function confirmationState(env,{meetingId: id}) {
+  if (!/^cb_[a-f0-9]{40}$/.test(String(id||''))) throw new Error('INVALID_INTEL_MEETING_ID');
+  const row=await prep(intelDb(env),'SELECT message_ts FROM intel_confirmations WHERE meeting_id=?',id).first();
+  return {ok:true,messageTs:row?.message_ts||''};
+}
+export async function recordConfirmation(env,{meetingId: id,messageTs}) {
+  if(!/^cb_[a-f0-9]{40}$/.test(String(id||'')) || !/^\\d{9,13}\\.\\d{1,9}$/.test(String(messageTs||''))) throw new Error('INVALID_CONFIRMATION_IDENTITY');
+  const db=intelDb(env);
+  const existing=await prep(db,'SELECT id FROM intel_meetings WHERE id=?',id).first();
+  if(!existing)throw new Error('INTEL_MEETING_NOT_FOUND');
+  await prep(db,'INSERT INTO intel_confirmations (meeting_id,message_ts) VALUES (?,?) ON CONFLICT(meeting_id) DO NOTHING',id,messageTs).run();
+  return confirmationState(env,{meetingId:id});
 }
 
 export async function backfillState(env,{runId}) {
@@ -135,6 +150,7 @@ export async function pruneOldMeetings(env,{retentionDays}) {
   const condition='CAST(root_ts AS REAL) < CAST(? AS REAL)';
   // A single D1 transaction, no raw content is written to the audit record.
   await db.batch([
+    prep(db,'DELETE FROM intel_confirmations WHERE meeting_id IN (SELECT id FROM intel_meetings WHERE '+condition+')',cutoff),
     prep(db,'DELETE FROM intel_facts WHERE meeting_id IN (SELECT id FROM intel_meetings WHERE '+condition+')',cutoff),
     prep(db,'DELETE FROM intel_source_messages WHERE meeting_id IN (SELECT id FROM intel_meetings WHERE '+condition+')',cutoff),
     prep(db,'DELETE FROM intel_meetings WHERE '+condition,cutoff),
