@@ -75,3 +75,13 @@ The backfill run ID is day-based (circleback-bremer-YYYY-MM-DD). Repeat kickoff 
 
 ## Pilot review gates
 The current extraction is deterministic and intentionally limited. All extracted observations are source-reported and unverified, not approved client capability facts or validated buyer RFQs. Verify against original evidence before any commercial decision or later cross-client routing.
+
+## Additive confirmation system (PR #38)
+
+- Both Workers remain disabled by default (`CHUCK_INTEL_ENABLED=false`). Confirmations have an independent kill switch on automation: `CHUCK_INTEL_CONFIRM_ENABLED=false` unless expressly enabled after a safe live pilot.
+- Before deploying the new code to an already migrated intelligence D1, back up the approved `chuck-intel-db` and apply only the additive `chuck-data-engine/migrations/inj-int-002-slack-confirmations.sql` migration to that database. Never apply it to QFR, `injcoedb`, or `coecleanerdb`.
+- Client recognition uses the **explicit** `CHUCK_INTEL_CLIENTS_JSON` JSON allowlist. Missing configuration permits only `bremer` (aliases `Bremer`, `Brimer`). Configure the **same** object on both Workers and approve each new client before activation; this does not automatically expand to every operational QFR account.
+- Once D1 replies with `created`, `updated` or `unchanged` plus a meeting ID, the automation Worker may post or update a single Slack message in the Circleback thread. Confirmation is disabled for historical backfill to avoid mass Slack notifications.
+- In addition to the existing ingestion flag, switch `CHUCK_INTEL_CONFIRM_ENABLED=true` only after verifying live bot access to `chat.postMessage` / `chat.update` and confirmed D1 table readiness. Keep it `false` for diagnostic deployment.
+- Database confirmation pointers are keyed by `intel_meetings.id`; retries can discover the existing Slack message timestamp. If Slack posting succeeds but writing its timestamp fails, a retry could still create an extra message: manually reconcile those rare partial failures. Do not assume exactly-once delivery across Slack and D1.
+- Verify `POST /internal/intelligence/check-slack` and `POST /internal/intelligence/check-storage` first with admin authentication. Do not paste Slack or bridge tokens into tickets or chats.
