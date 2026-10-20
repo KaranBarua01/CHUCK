@@ -1,61 +1,88 @@
-// INJ-INT-001: deterministic, private, source-linked intelligence extraction.
-// No LLM calls, cross-client routing or external writes. Raw text is never persisted.
-const CHANNEL = 'C0BMTE5G97D';
-const CB = /circleback\.ai\/meetings\/([A-Za-z0-9_-]+)/i;
-const REDACT = /\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b|\+?\d[\d\s().-]{8,}\d/g;
-const BREMER = /\bbremer\b|\bbrimer\b/i;
-const FACTS = [
- ['buyer_requirement', /\b(?:needs?|requires?|looking for|interested in|seeking|wants?)\b/i],
- ['manufacturing_process', /\b(?:casting|machining|grinding|sand cast|cnc|fabrication|sheet metal|molding|heat treat)\b/i],
- ['constraint', /\b(?:can't|cannot|doesn't|don't|not set up|no-go|no go|low volume|high volume|tolerances?|limit|minimum|maximum)\b/i],
- ['commercial_signal', /\b(?:rfq|quote|nda|supplier|sourcing|price|lead time|volume|purchase order)\b/i],
- ['action_item', /\b(?:follow up|send|confirm|schedule|prepare|review|introduce|verify)\b/i]
+// INJ-INT-001: bounded deterministic extraction from approved Circleback Slack threads.
+// No model calls; every observation is source-reported, not an independently verified fact.
+export const DEFAULT_CHANNEL_ID = 'C0BMTE5G97D';
+export const DEFAULT_CIRCLEBACK_USER_ID = 'U0B4Q20EP71';
+const BREMER = /\bbremer(?:\s+manufacturing)?\b|\bbrimer\b/i;
+const EMAIL = /\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi;
+const PHONE = /(?:\+?\d[\d\s().-]{8,}\d)/g;
+const SLACK_MENTION = /<@U[A-Z0-9]+(?:\|[^>]+)?>/g;
+const CATEGORIES = [
+  ['buyer_requirement', /\b(?:needs?|requires?|looking for|interested in|seeking|wants?|prefers?)\b/i],
+  ['constraint', /\b(?:cannot|can't|doesn't|don't|not set up|no-go|no go|not looking|high.volume|low.volume|minimum|maximum|tolerances?|limitations?)\b/i],
+  ['manufacturing_process', /\b(?:casting|machining|grinding|sand.cast|cnc|fabrication|sheet.metal|molding|heat.treat|assemblies?|polishing|coating)\b/i],
+  ['commercial_signal', /\b(?:rfqs?|quotes?|nda|suppliers?|sourcing|pricing?|lead.times?|volumes?|purchase.order|order|prospects?)\b/i],
+  ['action_item', /\b(?:follow.up|send|confirm|schedule|prepare|review|introduce|verify|target|retarget|remove|focus)\b/i],
 ];
-export function redact(text) { return String(text || '').replace(REDACT,'[REDACTED]').slice(0,320); }
+const MAX_FACTS = 80;
+const MAX_EXCERPT = 320;
+
+export function redact(text) {
+  return String(text || '').replace(EMAIL, '[EMAIL]').replace(PHONE, '[PHONE]').replace(SLACK_MENTION,'[MENTION]').replace(/\s+/g,' ').trim().slice(0,MAX_EXCERPT);
+}
+
 export function meetingType(title) {
- const t=String(title||'').toLowerCase();
- if(/account review|account-review/i.test(t))return 'CLIENT_ACCOUNT_REVIEW';
- if(/status update|project review|catch.up/i.test(t))return 'CLIENT_STATUS_UPDATE';
- if(/campaign|targeting|strategy/i.test(t))return 'CAMPAIGN_STRATEGY';
- if(/introduction|\bintro\b|<>|&lt;&gt;/i.test(t))return 'PROSPECT_INTRODUCTION';
- return 'UNCLASSIFIED';
+  const t = String(title || '');
+  if (/\baccount[\s-]*review\b/i.test(t)) return 'CLIENT_ACCOUNT_REVIEW';
+  if (/\bstatus[\s-]*update\b|\bproject[\s-]*review\b|\bcatch[\s-]*up\b/i.test(t)) return 'CLIENT_STATUS_UPDATE';
+  if (/\bcampaign\b|\btargeting\b|\bstrategy\b/i.test(t)) return 'CAMPAIGN_STRATEGY';
+  if (/\bintroduction\b|\bintro\b|<>|&lt;&gt;/i.test(t)) return 'PROSPECT_INTRODUCTION';
+  return 'UNCLASSIFIED';
 }
+
 export function parseParent(text) {
- const raw=String(text||'');
- const match=raw.match(/<https?:\/\/circleback\.ai\/meetings\/([A-Za-z0-9_-]+)\|([^>]+)>/i);
- if(!match)return null;
- return {circlebackId:match[1],title:match[2].replace(/\*/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>'),circlebackUrl:'https://circleback.ai/meetings/'+match[1]};
+  // Slack message is typically one rich-text link; titles may contain literal "<>".
+  const firstLine = String(text || '').split('\n')[0];
+  const start = firstLine.search(/<https?:\/\/circleback\.ai\/meetings\/[a-z0-9_-]+\|/i);
+  if (start < 0) return null;
+  const line = firstLine.slice(start);
+  const sep = line.indexOf('|'), close = line.lastIndexOf('>');
+  if (sep < 0 || close <= sep) return null;
+  const target = line.slice(1,sep);
+  const match = /^https:\/\/circleback\.ai\/meetings\/([a-z0-9_-]+)$/i.exec(target);
+  if (!match) return null;
+  const title = line.slice(sep + 1, close).replace(/\*/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&').trim();
+  if (!title || title.length > 300) return null;
+  return {circlebackId:match[1],title,circlebackUrl:'https://circleback.ai/meetings/'+match[1]};
 }
-export function classifyThread({workspaceId, channelId, rootTs, messages, circlebackBotUserId='U0B4Q20EP71'}) {
- if(channelId!==CHANNEL || !Array.isArray(messages)||!messages.length)return {eligible:false,reason:'source-not-allowlisted'};
- const parent=messages.find(m=>String(m.ts)===String(rootTs));
- const meta=parseParent(parent?.text);
- if(!meta)return {eligible:false,reason:'not-circleback-parent'};
- if(String(parent.user||'')!==circlebackBotUserId)return {eligible:false,reason:'sender-not-allowlisted'};
- // The Bremer-only pilot does NOT mine other clients' meetings.
- if(!BREMER.test(meta.title))return {eligible:false,reason:'not-bremer'};
- const type=meetingType(meta.title);
- if(type==='UNCLASSIFIED')return {eligible:false,reason:'needs-meeting-review'};
- const sorted=messages.slice().sort((a,b)=>Number(a.ts)-Number(b.ts));
- const facts=[];const seen=new Set();
- for(const msg of sorted) {
-   if(String(msg.user||'')!==circlebackBotUserId || String(msg.ts)===String(rootTs))continue;
-   const body=String(msg.text||'');
-   let section='';
-   for(const line of body.split(/\n/)) {
-     const v=line.replace(/^[\s•*-]+/,'').replace(/\*/g,'').trim();
-     if(!v)continue;
-     if(/^(overview|action items|background|capabilities|manufacturing|supplier vetting|sourcing|technical|next steps)\s*$/i.test(v)){section=v;continue;}
-     if(!/^[•*\-\s]/.test(line)&&v.length<65&&!/[.!?]$/.test(v)){section=v;continue;}
-     const kinds=FACTS.filter(([_,rx])=>rx.test(v)).map(([k])=>k);
-     if(!kinds.length)continue;
-     const excerpt=redact(v);
-     if(excerpt.length<12)continue;
-     const kind=kinds[0];
-     const key=String(msg.ts)+'|'+kind+'|'+excerpt.toLowerCase();
-     if(seen.has(key))continue;seen.add(key);
-     facts.push({sourceMessageTs:String(msg.ts),kind,value:excerpt,excerpt,section,certainty:'unverified'});
-   }
- }
- return {eligible:true,meeting:{workspaceId:String(workspaceId),channelId,rootTs:String(rootTs),circlebackId:meta.circlebackId,title:meta.title,meetingType:type,clientId:'bremer',sourceUrl:meta.circlebackUrl},facts,messages:sorted.map(m=>({ts:String(m.ts),deleted:!!m.deleted}))};
+
+export function classifyThread({workspaceId,channelId,rootTs,messages,circlebackBotUserId=DEFAULT_CIRCLEBACK_USER_ID,allowedChannelId=DEFAULT_CHANNEL_ID}) {
+  if (!workspaceId || !rootTs || channelId !== allowedChannelId || !Array.isArray(messages) || !messages.length) return {eligible:false,reason:'invalid-source'};
+  const parent = messages.find(m => String(m.ts) === String(rootTs));
+  if (!parent || String(parent.user || '') !== circlebackBotUserId) return {eligible:false,reason:'sender-not-allowlisted'};
+  const meta = parseParent(parent.text);
+  if (!meta) return {eligible:false,reason:'not-circleback-parent'};
+  if (!BREMER.test(meta.title)) return {eligible:false,reason:'not-bremer'};
+  const type = meetingType(meta.title);
+  const sorted = [...messages].sort((a,b)=>Number(a.ts)-Number(b.ts));
+  if (sorted.length > 400) throw new Error('CIRCLEBACK_THREAD_TOO_LARGE');
+  const facts = [], seen = new Set();
+  for (const msg of sorted) {
+    if (String(msg.ts) === String(rootTs) || String(msg.user || '') !== circlebackBotUserId || msg.deleted) continue;
+    let section = '';
+    for (const line of String(msg.text || '').split(/\r?\n/)) {
+      const original = line.trim();
+      if (!original) continue;
+      const bullet = /^[•*-]\s+/.test(original);
+      const value = original.replace(/^[•*-]\s+/,'').replace(/\*/g,'').trim();
+      if (!value) continue;
+      if (!bullet && value.length < 95 && !/[.!?]$/.test(value)) {section = value;continue;}
+      if (!bullet && !/^(?:action items|overview)/i.test(section)) continue;
+      const category = CATEGORIES.find(([,pattern])=>pattern.test(value))?.[0];
+      if (!category) continue;
+      const excerpt = redact(value);
+      if (excerpt.length < 14) continue;
+      const identity = String(msg.ts) + ':' + category + ':' + excerpt.toLowerCase();
+      if (seen.has(identity)) continue;
+      seen.add(identity);
+      facts.push({sourceMessageTs:String(msg.ts),kind:category,value:excerpt,excerpt,certainty:'unverified',section:section.slice(0,80)});
+      if (facts.length >= MAX_FACTS) break;
+    }
+    if (facts.length >= MAX_FACTS) break;
+  }
+  return {
+    eligible:true,
+    meeting:{workspaceId:String(workspaceId),channelId,rootTs:String(rootTs),circlebackId:meta.circlebackId,title:meta.title,meetingType:type,clientId:'bremer',sourceUrl:meta.circlebackUrl},
+    facts,
+    messages:sorted.map(m=>({ts:String(m.ts),text:String(m.text||''),deleted:!!m.deleted})),
+  };
 }
