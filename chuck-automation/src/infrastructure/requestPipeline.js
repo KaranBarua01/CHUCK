@@ -72,7 +72,9 @@ export async function handleRequestPipelineQueue(batch, env, ctx, hooks = {}) {
         continue;
       }
       if (typeof message?.retry === "function") {
-        message.retry({ delaySeconds: Math.min(30, Math.max(1, 2 ** Math.min(Number(message?.attempts || 1), 4))) });
+        message.retry({ delaySeconds: String(body?.type||'').startsWith('CIRCLEBACK_') && Number(error?.retryAfterSeconds)>0
+          ? Math.min(3600,Math.max(60,Math.ceil(Number(error.retryAfterSeconds))))
+          : Math.min(30,Math.max(1,2 ** Math.min(Number(message?.attempts||1),4))) });
         continue;
       }
       throw error;
@@ -88,6 +90,15 @@ export async function handleRequestPipelineMessage(body, env, ctx, hooks = {}, r
 
   let failed = false;
   try {
+    if (type === 'CIRCLEBACK_CAPTURE') {
+      const handler=hooks.processCirclebackCapture || (await import('../features/intelligence/circlebackCollector.js')).processCapture;
+      return await handler(body.job||{},env);
+    }
+    if (type === 'CIRCLEBACK_BACKFILL_PAGE') {
+      const handler=hooks.processCirclebackBackfill || (await import('../features/intelligence/circlebackCollector.js')).processBackfillPage;
+      return await handler(body.job||{},env);
+    }
+
     if (type === "SLACK_EVENT_ROUTE") {
       const handler = hooks.handleSlackEvent || (await import("../integrations/slack/router.js")).handleSlackEvent;
       // The Slack event is already executing inside the request-pipeline queue.
