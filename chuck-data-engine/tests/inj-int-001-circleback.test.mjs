@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {classifyThread,meetingType,parseParent,redact} from '../src/features/intelligence/circleback.js';
-import {saveCirclebackThread,removeCirclebackMeeting,backfillState,checkpointBackfill,pruneOldMeetings} from '../src/features/intelligence/store.js';
+import {saveCirclebackThread,removeCirclebackMeeting,backfillState,checkpointBackfill,pruneOldMeetings,inspectCirclebackStorage} from '../src/features/intelligence/store.js';
+import worker from '../src/data-engine-worker.js';
 
 const channelId='C0BMTE5G97D', user='U0B4Q20EP71', workspaceId='T1',rootTs='1792077475.664159';
 const parent={user,ts:rootTs,text:'*<https://circleback.ai/meetings/example123|*Bremer <> Fives Group - Introduction*>*'};
@@ -25,6 +26,7 @@ function mockD1() {
       return {bind(...params) {
         const bound=[...params];
         return {first:async()=>sqlite.prepare(query).get(...bound),
+          all:async()=>({results:sqlite.prepare(query).all(...bound)}),
           run:async()=>sqlite.prepare(query).run(...bound)};
       }};
     },
@@ -142,4 +144,43 @@ test('shared D1 migration is additive and strictly limited to intel_-prefixed ob
     assert.doesNotMatch(stmt,/\b(?:DROP|UPDATE|DELETE|ALTER|REPLACE|TRUNCATE)\b/i);
     if(/^CREATE\s+INDEX/i.test(stmt)) assert.match(stmt,/\bON\s+intel_[A-Za-z0-9_]+/i);
   }
+});
+
+
+test('authenticated preflight validates D1 tables while ingestion stays disabled',async()=>{
+  const env={...mockD1(),CHUCK_INTEL_ENABLED:'false',
+    CHUCK_INTEL_RETENTION_DAYS:'90',CHUCK_INTEL_BRIDGE_TOKEN:'S'.repeat(48)};
+  const data=await inspectCirclebackStorage(env);
+  assert.equal(data.ok,true);
+  assert.equal(data.databaseBound,true);
+  assert.equal(data.schemaReady,true);
+  assert.equal(data.retentionConfigured,true);
+  assert.equal(data.ingestionEnabled,false);
+  assert.deepEqual(data.missingTables,[]);
+  const endpoint='https://chuck-data-engine/v1/intelligence/circleback/check-storage';
+  const unauthorized=await worker.fetch(new Request(endpoint,{method:'POST',body:'{}'}),env);
+  assert.equal(unauthorized.status,403);
+  const authorized=await worker.fetch(new Request(endpoint,{
+    method:'POST',body:'{}',headers:{'x-chuck-intel-secret':'S'.repeat(48)}
+  }),env);
+  assert.equal(authorized.status,200);
+  const result=await authorized.json();
+  assert.equal(result.ingestionEnabled,false);
+  assert.equal(result.ok,true);
+  // Preflight access must never activate mutations on an otherwise disabled worker.
+  const write=await worker.fetch(new Request('https://chuck-data-engine/v1/intelligence/circleback/ingest',{
+    method:'POST',body:'{}',headers:{'x-chuck-intel-secret':'S'.repeat(48)}
+  }),env);
+  assert.equal(write.status,503);
+  assert.equal(env.CHUCK_INTEL_DB.sql.prepare('SELECT count(*) AS n FROM intel_meetings').get().n,0);
+});
+test('preflight fails closed if D1 is unbound or retention invalid',async()=>{
+  const missing=await inspectCirclebackStorage({CHUCK_INTEL_RETENTION_DAYS:'90'});
+  assert.equal(missing.ok,false);
+  assert.equal(missing.databaseBound,false);
+  const env={...mockD1(),CHUCK_INTEL_RETENTION_DAYS:'0',CHUCK_INTEL_ENABLED:'false'};
+  const value=await inspectCirclebackStorage(env);
+  assert.equal(value.schemaReady,true);
+  assert.equal(value.retentionConfigured,false);
+  assert.equal(value.ok,false);
 });
