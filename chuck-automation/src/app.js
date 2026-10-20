@@ -16,7 +16,7 @@ import {
 import {
   handleSlackEvent
 } from "./integrations/slack/router.js";
-import { captureJobFromSlack, enqueueCapture, beginBackfill } from './features/intelligence/circlebackCollector.js';
+import { captureJobFromSlack, enqueueCapture, beginBackfill, checkCirclebackSlackAccess } from './features/intelligence/circlebackCollector.js';
 
 import { handleSlackInteractionPayload } from "./integrations/slack/interactionRouter.js";
 import { handleMappingAdminImmediateInteraction } from "./features/mapping-admin/interactions.js";
@@ -354,6 +354,22 @@ export async function handleRequest(request, env, ctx) {
     }
 
     return jsonResponse({ ok: true });
+  }
+
+  // Safe pre-activation Slack credential probe: no data persistence, no Slack writes.
+  // Restricted by the same operator token required for the backfill kickoff.
+  if (request.method === 'POST' && url.pathname === '/internal/intelligence/check-slack') {
+    const secret=String(env.CHUCK_INTEL_ADMIN_TOKEN||'');
+    const supplied=String(request.headers.get('authorization')||'');
+    if (secret.length < 32 || supplied !== 'Bearer ' + secret) {
+      return jsonResponse({ok:false,error:'Unauthorized.'},403);
+    }
+    try {
+      const result=await checkCirclebackSlackAccess(env);
+      return jsonResponse(result,result.ok?200:424);
+    } catch {
+      return jsonResponse({ok:false,error:'Circleback credential diagnostic unavailable.'},503);
+    }
   }
 
   // Restricted backfill trigger. A repeat call resumes from saved checkpoint.
