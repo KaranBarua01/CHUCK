@@ -200,9 +200,15 @@ export async function processCapture(job,env,{fetchImpl=fetch}={}) {
   return dataEngine(env,'ingest',{workspaceId:job.workspaceId,channelId:job.channelId,rootTs:job.rootTs,messages,jobId:String(job.jobId||job.workspaceId+':'+job.rootTs),runType:job.runType||'live',
     circlebackBotUserId:String(env.CHUCK_INTEL_BOT_USER_ID||BOT),allowedChannelId:String(env.CHUCK_INTEL_CHANNEL_ID||CHANNEL)});
 }
-export async function beginBackfill(env) {
+export async function beginBackfill(env,{fetchImpl=fetch}={}) {
   if(!isOn(env))throw new Error('CIRCLEBACK_DISABLED');
-  const workspaceId=String(env.CHUCK_INTEL_WORKSPACE_ID||'');
+  // Use a configured team ID when available; otherwise discover it from the
+  // existing authorized Slack read token to avoid additional user setup.
+  let workspaceId=String(env.CHUCK_INTEL_WORKSPACE_ID||'');
+  if(!workspaceId){
+    const auth=await slackApi(env,'auth.test',{}, {fetchImpl});
+    workspaceId=String(auth.team_id||'');
+  }
   if (!/^T[A-Z0-9]+$/.test(workspaceId)) throw new Error('CIRCLEBACK_WORKSPACE_NOT_CONFIGURED');
   const now=Math.floor(Date.now()/1000),today=new Date().toISOString().slice(0,10);
   const runId='circleback-bremer-'+today;
