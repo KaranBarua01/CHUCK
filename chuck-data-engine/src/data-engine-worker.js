@@ -11,6 +11,7 @@ import { queueCleanerTransform } from './features/coe/cleaner/remoteTransform.js
 import { readReusableData, buildReuseOutput } from './features/coe/reuse/workbook.js';
 import { applyCleanerRemovalGate } from './features/coe/cleaner/removalGate.js';
 import { sendFile } from './actions/slack/sendFile.js';
+import { saveCirclebackThread, removeCirclebackMeeting, backfillState, checkpointBackfill, pruneOldMeetings } from './features/intelligence/store.js';
 
 export default {
   async fetch(request, env) {
@@ -19,6 +20,27 @@ export default {
       if (request.method === 'GET' && url.pathname === '/') {
         return json({ ok: true, service: 'chuck-data-engine', version: '3.9.99.8-two-worker' });
       }
+      // Private service-binding route family. Unavailable until both feature
+      // flags and an internal bridge secret are configured on BOTH Workers.
+      if (url.pathname.startsWith('/v1/intelligence/circleback/')) {
+        if (request.method !== 'POST') return json({ok:false,error:'Method not allowed.'},405);
+        if (String(env.CHUCK_INTEL_ENABLED || '').toLowerCase() !== 'true') return json({ok:false,error:'Intelligence ingestion disabled.'},503);
+        const expected=String(env.CHUCK_INTEL_BRIDGE_TOKEN || '');
+        const provided=String(request.headers.get('x-chuck-intel-secret') || '');
+        if (expected.length < 32 || provided !== expected) return json({ok:false,error:'Unauthorized.'},403);
+        const retentionDays=Number(env.CHUCK_INTEL_RETENTION_DAYS || 0);
+        if (!Number.isInteger(retentionDays) || retentionDays < 30 || retentionDays > 3650) return json({ok:false,error:'Retention policy not configured.'},503);
+        const input=await readJson(request);
+        let result;
+        if (url.pathname === '/v1/intelligence/circleback/ingest') result=await saveCirclebackThread(env,input);
+        else if (url.pathname === '/v1/intelligence/circleback/remove') result=await removeCirclebackMeeting(env,input);
+        else if (url.pathname === '/v1/intelligence/circleback/backfill-state') result=await backfillState(env,input);
+        else if (url.pathname === '/v1/intelligence/circleback/checkpoint') result=await checkpointBackfill(env,input);
+        else if (url.pathname === '/v1/intelligence/circleback/prune') result=await pruneOldMeetings(env,{retentionDays});
+        else return json({ok:false,error:'Not found.'},404);
+        return json(result);
+      }
+
       if (request.method !== 'POST') return json({ ok: false, error: 'Method not allowed.' }, 405);
       const body = await readJson(request);
 
