@@ -223,3 +223,15 @@ test('historical Bremer page accepts verified bot-id-only parents but excludes o
   assert.equal(output.queuedMeetings,1);
   assert.equal(queued.length,1);
 });
+
+test('historical backfill discovers workspace ID from existing Slack credentials',async()=>{
+  const {queued,env}=queueEnvironment();
+  const withEngine=fakeEngine({...env,CHUCK_INTEL_WORKSPACE_ID:undefined});
+  const fetchImpl=async url=>{
+    assert.equal(new URL(url).pathname,'/api/auth.test');
+    return Response.json({ok:true,team_id:'T0AGTJJ2562'});
+  };
+  const result=await beginBackfill(withEngine,{fetchImpl});
+  assert.equal(result.status,'queued');
+  assert.equal(queued[0].body.job.workspaceId,'T0AGTJJ2562');
+});
