@@ -233,7 +233,7 @@ export async function acknowledgeCircleback(env,job,result,{post=postSlackMessag
   }
   if(!env.SLACK_BOT_TOKEN)throw new Error('CIRCLEBACK_CONFIRM_BOT_TOKEN_MISSING');
   const posted=await post(env.SLACK_BOT_TOKEN,job.channelId,text,{threadTs:job.rootTs});
-  if(!/^\\d{9,13}\\.\\d{1,9}$/.test(String(posted.ts||'')))throw new Error('CIRCLEBACK_CONFIRM_POST_ID_MISSING');
+  if(!String(posted.ts||'').match(new RegExp('^[0-9]{9,13}[.][0-9]{1,9}$')))throw new Error('CIRCLEBACK_CONFIRM_POST_ID_MISSING');
   await dataEngine(env,'confirmation-record',{meetingId:result.meetingId,messageTs:posted.ts});
   return {status:'created',ts:posted.ts};
 }
