@@ -9,6 +9,15 @@
   // Keep manually-added SLACK_BOT_TOKEN and any optional engine overrides.
   "keep_vars": true,
 
+  "vars": {
+    "CHUCK_INTEL_ENABLED": "false",
+    "CHUCK_INTEL_RETENTION_DAYS": "90"
+  },
+
+  // Requires CHUCK_INTEL_DB binding after creating chuck-intelligence-db;
+  // see intelligence/DEPLOYMENT.md. Never bind injcoedb or coecleanerdb.
+  "triggers": { "crons": ["0 4 * * *"] },
+
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
