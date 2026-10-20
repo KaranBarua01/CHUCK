@@ -132,3 +132,14 @@ test('shared D1 keeps Domain Engine data and schema intact through all intellige
   db.exec(schema);
   assert.deepEqual(db.prepare('SELECT id, company, commodity FROM company_commodity_dictionary').all(),beforeDomain);
 });
+
+
+test('shared D1 migration is additive and strictly limited to intel_-prefixed objects',()=>{
+  const statements=schema.replace(/^--.*$/gm,'').split(';').map(s=>s.trim()).filter(Boolean);
+  assert(statements.length>=5);
+  for(const stmt of statements){
+    assert.match(stmt,/^CREATE\s+(?:TABLE|INDEX)\s+IF\s+NOT\s+EXISTS\s+(?:intel_[A-Za-z0-9_]+|idx_intel_[A-Za-z0-9_]+)/i);
+    assert.doesNotMatch(stmt,/\b(?:DROP|UPDATE|DELETE|ALTER|REPLACE|TRUNCATE)\b/i);
+    if(/^CREATE\s+INDEX/i.test(stmt)) assert.match(stmt,/\bON\s+intel_[A-Za-z0-9_]+/i);
+  }
+});
