@@ -2,7 +2,7 @@ import test from 'node:test';
 import {createHmac} from 'node:crypto';
 import {handleRequest} from '../src/app.js';
 import assert from 'node:assert/strict';
-import {captureJobFromSlack,enqueueCapture,fetchCompleteThread,processCapture,beginBackfill,processBackfillPage,checkCirclebackSlackAccess} from '../src/features/intelligence/circlebackCollector.js';
+import {captureJobFromSlack,enqueueCapture,fetchCompleteThread,processCapture,beginBackfill,processBackfillPage,checkCirclebackSlackAccess,checkCirclebackStorageBridge} from '../src/features/intelligence/circlebackCollector.js';
 const channel='C0BMTE5G97D',sender='U0B4Q20EP71',root='1792077475.664159';
 const config={CHUCK_INTEL_ENABLED:'true',CHUCK_INTEL_CHANNEL_ID:channel,CHUCK_INTEL_BOT_USER_ID:sender,CHUCK_INTEL_WORKSPACE_ID:'T1',CHUCK_INTEL_BRIDGE_TOKEN:'x'.repeat(40),CHUCK_INTEL_SLACK_READ_TOKEN:'test'};
 const payload={event_id:'Ev1',team_id:'T1',event:{type:'message',channel,user:sender,ts:root,text:'SECRET raw meeting text'}};
@@ -158,4 +158,42 @@ test('diagnostic endpoint refuses calls without separate admin secret',async()=>
   assert.equal(response.status,403);
   const data=await response.json();
   assert.equal(data.error,'Unauthorized.');
+});
+
+
+test('check-storage is operator-protected and checks the disabled Data Engine safely',async()=>{
+  const secret='b'.repeat(48),admin='a'.repeat(48);
+  let invocations=0;
+  const env={...config,CHUCK_INTEL_ENABLED:'false',CHUCK_INTEL_ADMIN_TOKEN:admin,
+    CHUCK_INTEL_BRIDGE_TOKEN:secret,DATA_ENGINE:{
+      fetch:async request=>{
+        invocations++;
+        assert.equal(new URL(request.url).pathname,'/v1/intelligence/circleback/check-storage');
+        assert.equal(request.headers.get('x-chuck-intel-secret'),secret);
+        return Response.json({ok:true,databaseBound:true,schemaReady:true,retentionConfigured:true,
+          missingTables:[],ingestionEnabled:false});
+      }
+    }};
+  const url='https://chuck.example/internal/intelligence/check-storage';
+  assert.equal((await handleRequest(new Request(url,{method:'POST'}),env,{waitUntil(){}})).status,403);
+  assert.equal(invocations,0);
+  const result=await handleRequest(new Request(url,{method:'POST',headers:{
+    authorization:'Bearer '+admin
+  }}),env,{waitUntil(){}});
+  assert.equal(result.status,200);
+  const body=await result.json();
+  assert.equal(body.ok,true);
+  assert.equal(body.ingestionEnabled,false);
+  assert.equal(body.schemaReady,true);
+  assert.equal(invocations,1);
+  assert(!JSON.stringify(body).includes(secret));
+  assert(!JSON.stringify(body).includes(admin));
+});
+test('check-storage reports mismatched bridge secrets without enabling ingestion',async()=>{
+  const env={...config,CHUCK_INTEL_ENABLED:'false',CHUCK_INTEL_BRIDGE_TOKEN:'c'.repeat(48),
+    DATA_ENGINE:{fetch:async()=>new Response('Forbidden',{status:403})}};
+  const result=await checkCirclebackStorageBridge(env);
+  assert.equal(result.ok,false);
+  assert.equal(result.error,'BRIDGE_SECRET_REJECTED');
+  assert.equal(result.bridgeConfigured,true);
 });
