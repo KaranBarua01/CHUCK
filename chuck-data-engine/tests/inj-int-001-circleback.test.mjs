@@ -7,7 +7,7 @@ import {saveCirclebackThread,removeCirclebackMeeting,backfillState,checkpointBac
 
 const channelId='C0BMTE5G97D', user='U0B4Q20EP71', workspaceId='T1',rootTs='1792077475.664159';
 const parent={user,ts:rootTs,text:'*<https://circleback.ai/meetings/example123|*Bremer <> Fives Group - Introduction*>*'};
-const reply={user,ts:'1792077475.790929',text:'*Overview*\n• Fives needs cylindrical grinding (ID/OD) and prefers one supplier that can cast and machine complete\n• Fives rarely buys aluminum castings\n• Contact test@example.com to discuss parts'};
+const reply={user,ts:'1792077475.790929',text:'*Overview*\n• Fives needs cylindrical grinding (ID/OD) and prefers one supplier that can cast and machine complete\n• Fives rarely buys aluminum castings\n• Send test@example.com the updated supplier presentation'};
 const source={workspaceId,channelId,rootTs,messages:[parent,reply]};
 const schema=readFileSync(new URL('../migrations/inj-int-001-circleback-intelligence.sql',import.meta.url),'utf8');
 
