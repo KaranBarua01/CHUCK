@@ -12,7 +12,7 @@
 
 ## Prerequisites: outside GitHub
 1. Verify the deployed CHUCK Slack app is installed in #circleback-rec and subscribed to message.channels, including bot messages, message_changed, and message_deleted events.
-2. Verify the actual Slack token can read both conversations.history and conversations.replies in this channel. Slack restrictions can require a read-authorized user token for channel threads. Use CHUCK_INTEL_SLACK_READ_TOKEN on chuck-automation when necessary; never commit tokens.
+2. Reuse the existing `SLACK_BOT_TOKEN` on `chuck-automation` for Circleback; **do not create another Slack integration by default**. The `CHUCK_INTEL_SLACK_READ_TOKEN` override is optional only if the existing bot token cannot read replies. The CHUCK and Circleback bots were both confirmed as members of `#circleback-rec` via the connected Slack tool (this does not establish token read scopes).
 3. Identify Slack workspace/team ID using auth.test. Set CHUCK_INTEL_WORKSPACE_ID in chuck-automation environment.
 4. **Approved shared D1**: reuse Domain Engine's `chuck-intel-db` (UUID `06d52dc1-a159-4bcc-98c5-12b6900475b1`) for CHUCK intelligence **only** through the `CHUCK_INTEL_DB` binding in `chuck-data-engine/wrangler.jsonc`.
    - Domain Engine still owns `company_commodity_dictionary` and all its existing tables. Do **not** edit, drop, rename, truncate, overwrite, or replace any of its objects.
@@ -25,7 +25,7 @@
      `npx wrangler d1 execute chuck-intel-db --remote --file=./migrations/inj-int-001-circleback-intelligence.sql`
    - Verify that the original Domain Engine table and row counts still exist, and only expected intelligence objects were added.
    - Never run this migration on `injcoedb` or `coecleanerdb`. Keep both intelligence flags OFF until secrets, Slack access, bindings and D1 are verified.
-5. Set the SAME long randomly generated CHUCK_INTEL_BRIDGE_TOKEN (>=32 chars) as a secret on BOTH Workers. Set a different long CHUCK_INTEL_ADMIN_TOKEN only on chuck-automation. Provide a read token secret only if needed.
+5. Keep the user-created `CHUCK_INTEL_BRIDGE_TOKEN` (>=32 characters) on `chuck-data-engine`. Configure the **identical value** as a secret on `chuck-automation`. Do not delete or expose it. Set a **different** long `CHUCK_INTEL_ADMIN_TOKEN` only on `chuck-automation` for restricted diagnostics and backfill operations. If the bridge token was not saved, rotate it on BOTH Workers to one newly generated secret; do not attempt to read an encrypted Cloudflare secret.
 6. Confirm the restricted internal access policy and Bremer-source usage. The admin backfill kickoff endpoint must never be exposed without its authorization token.
 7. Run CI, full two-worker checks, Wrangler dry-runs and Cloudflare configuration review. Inspect the live Worker configuration parity with source before deploying; source snapshots may lag deployed Cloudflare Workers.
 8. Enable CHUCK_INTEL_ENABLED=true on both Workers only after above steps. Deploy chuck-data-engine first; then chuck-automation using the existing manual gated Deploy Chuck workflow (target=both, confirmation=DEPLOY) or equivalent approved Wrangler deployment.
@@ -33,6 +33,15 @@
 10. Backfill exactly one rolling 30-day window by issuing an authenticated POST to the deployed automation Worker at /internal/intelligence/backfill with Authorization: Bearer <CHUCK_INTEL_ADMIN_TOKEN>. The handler returns run_id and queues a resumable process. Do NOT send the token in chat or logs.
 11. Validate a Bremer prospect introduction and account review, deduplication, a non-Bremer rejection, later reply edits/deletes, D1 versioning and daily retention purging.
 12. To pause immediately set the feature flag OFF on both Workers and redeploy. Keep Phase 1 and all operational databases untouched.
+
+### Read-only Slack bot permission diagnostic
+
+After the `CHUCK_INTEL_ADMIN_TOKEN` is configured and the latest automation Worker source is deployed, a restricted endpoint can verify the existing bot's actual scopes **while CHUCK_INTEL_ENABLED remains false**:
+
+- Send an authenticated `POST /internal/intelligence/check-slack` to `chuck-automation` with header `Authorization: Bearer <CHUCK_INTEL_ADMIN_TOKEN>` (do not put tokens in URLs or logs).
+- The response reports success/failure of Slack `auth.test`, `conversations.history`, and `conversations.replies`, plus the workspace/user IDs needed for configuration. It never returns Slack message bodies or credentials.
+- If the response says `CIRCLEBACK_SLACK_missing_scope`, review the deployed bot OAuth scopes and Slack plan before considering `CHUCK_INTEL_SLACK_READ_TOKEN` as an alternative.
+- The diagnostic runs only after operator authentication; no database writes, Slack writes, queueing or intelligence ingestion are performed.
 
 ## D1 tables and release verification
 The database contains intel_meetings, intel_source_messages (hashes and source links only), intel_facts (redacted short excerpts), intel_ingest_jobs, and intel_sync_cursors.
