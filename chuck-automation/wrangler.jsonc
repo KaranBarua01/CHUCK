@@ -42,6 +42,10 @@
   "vars": {
     "GOOGLE_DRIVE_FOLDER_ID": "14WJg8syQCy5dCZaj-MMTsFwDnr1ncClT",
     "CHUCK_DEFAULT_TIMEZONE": "America/Chicago",
+    "CHUCK_INTEL_ENABLED": "false",
+    "CHUCK_INTEL_CHANNEL_ID": "C0BMTE5G97D",
+    "CHUCK_INTEL_BOT_USER_ID": "U0B4Q20EP71",
+    "CHUCK_INTEL_SLACK_DELAY_SECONDS": "75",
     "CHUCK_AI_ENABLED": "true",
     "CHUCK_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     "CHUCK_CONVERSATION_TTL_SECONDS": "21600",
