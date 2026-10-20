@@ -11,7 +11,7 @@ import { queueCleanerTransform } from './features/coe/cleaner/remoteTransform.js
 import { readReusableData, buildReuseOutput } from './features/coe/reuse/workbook.js';
 import { applyCleanerRemovalGate } from './features/coe/cleaner/removalGate.js';
 import { sendFile } from './actions/slack/sendFile.js';
-import { saveCirclebackThread, removeCirclebackMeeting, backfillState, checkpointBackfill, pruneOldMeetings, inspectCirclebackStorage } from './features/intelligence/store.js';
+import { saveCirclebackThread, removeCirclebackMeeting, backfillState, checkpointBackfill, pruneOldMeetings, inspectCirclebackStorage, claimCirclebackConfirmation, completeCirclebackConfirmation } from './features/intelligence/store.js';
 
 export default {
   async fetch(request, env) {
@@ -40,6 +40,8 @@ export default {
         let result;
         if (url.pathname === '/v1/intelligence/circleback/ingest') result=await saveCirclebackThread(env,input);
         else if (url.pathname === '/v1/intelligence/circleback/remove') result=await removeCirclebackMeeting(env,input);
+        else if (url.pathname === '/v1/intelligence/circleback/confirmation-claim') result=await claimCirclebackConfirmation(env,input);
+        else if (url.pathname === '/v1/intelligence/circleback/confirmation-complete') result=await completeCirclebackConfirmation(env,input);
         else if (url.pathname === '/v1/intelligence/circleback/backfill-state') result=await backfillState(env,input);
         else if (url.pathname === '/v1/intelligence/circleback/checkpoint') result=await checkpointBackfill(env,input);
         else if (url.pathname === '/v1/intelligence/circleback/prune') result=await pruneOldMeetings(env,{retentionDays});
