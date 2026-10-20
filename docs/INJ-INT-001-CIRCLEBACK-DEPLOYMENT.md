@@ -34,6 +34,17 @@
 11. Validate a Bremer prospect introduction and account review, deduplication, a non-Bremer rejection, later reply edits/deletes, D1 versioning and daily retention purging.
 12. To pause immediately set the feature flag OFF on both Workers and redeploy. Keep Phase 1 and all operational databases untouched.
 
+### Read-only Worker bridge and D1 schema preflight
+
+Before enabling either Worker, deploy the diagnostic code while keeping both `CHUCK_INTEL_ENABLED=false`:
+
+1. Add the **same** `CHUCK_INTEL_BRIDGE_TOKEN` (32+ characters) as a Cloudflare Secret to **both** Workers. Retain the existing `chuck-data-engine` secret; do not delete it.
+2. Add a **different** `CHUCK_INTEL_ADMIN_TOKEN` (32+ characters) as a Cloudflare Secret to `chuck-automation` only. This is an operator token, not a Slack token.
+3. From a private operator machine, send an authenticated `POST /internal/intelligence/check-storage` to the deployed automation Worker with header `Authorization: Bearer <CHUCK_INTEL_ADMIN_TOKEN>`. Never put credentials in chats or URLs.
+4. A response with `ok=true`, `schemaReady=true`, `retentionConfigured=true`, `ingestionEnabled=false` confirms the private service binding, bridge secret, D1 binding, five intelligence tables and retention configuration, while collection stays disabled.
+5. If `BRIDGE_SECRET_REJECTED`, verify the same bridge secret on both Workers; do not change unrelated Slack or Domain Engine secrets.
+6. This endpoint does **not** read meeting rows, mutate D1, start backfill or enable ingestion. Unauthorized access returns 403.
+
 ### Read-only Slack bot permission diagnostic
 
 After the `CHUCK_INTEL_ADMIN_TOKEN` is configured and the latest automation Worker source is deployed, a restricted endpoint can verify the existing bot's actual scopes **while CHUCK_INTEL_ENABLED remains false**:
