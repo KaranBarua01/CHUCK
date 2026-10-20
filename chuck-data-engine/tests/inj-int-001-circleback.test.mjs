@@ -184,3 +184,37 @@ test('preflight fails closed if D1 is unbound or retention invalid',async()=>{
   assert.equal(value.retentionConfigured,false);
   assert.equal(value.ok,false);
 });
+
+
+test('Circleback account review keeps unbulleted action assignments and details',()=>{
+  const reviewRoot='1792400000.100000';
+  const parent={ts:reviewRoot,user,text:'<https://circleback.ai/meetings/account001|*Bremer - Account review*>'};
+  const notes={ts:'1792400000.200000',user,text:[
+    '*Overview*',
+    '• The client prefers complex low-volume aluminum casting work',
+    '*Action Items*',
+    '<@U0B07Q1JREX|Manager>: *Send the updated casting capability presentation*',
+    'Confirm lead time and email review@example.com by next Tuesday.',
+    '<mailto:other@example.com|other@example.com>: *Schedule the next supplier qualification meeting*',
+    'The meeting should cover updated equipment capabilities.',
+  ].join('\n')};
+  const x=classifyThread({workspaceId,channelId,rootTs:reviewRoot,messages:[parent,notes]});
+  assert.equal(x.eligible,true);
+  assert.equal(x.meeting.meetingType,'CLIENT_ACCOUNT_REVIEW');
+  const tasks=x.facts.filter(y=>y.kind==='action_item');
+  assert.equal(tasks.length,2);
+  assert(tasks[0].excerpt.includes('Send the updated casting capability presentation'));
+  assert(tasks[0].excerpt.includes('Confirm lead time'));
+  assert(!tasks[0].excerpt.includes('review@example.com'));
+  assert(tasks[0].excerpt.includes('[EMAIL]'));
+  assert.equal(tasks[0].sourceMessageTs,notes.ts);
+  assert(tasks.every(f=>f.certainty==='unverified'));
+});
+test('No action item is fabricated from an explicit None',()=>{
+  const root='1792400001.000001';
+  const x=classifyThread({workspaceId,channelId,rootTs:root,messages:[
+    {ts:root,user,text:'<https://circleback.ai/meetings/example|*Bremer <> Buyer - Introduction*>'},
+    {ts:'1792400001.000002',user,text:'*Action Items*\nNone'}
+  ]});
+  assert.equal(x.facts.length,0);
+});

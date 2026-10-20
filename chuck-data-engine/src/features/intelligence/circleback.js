@@ -6,6 +6,7 @@ const BREMER = /\bbremer(?:\s+manufacturing)?\b|\bbrimer\b/i;
 const EMAIL = /\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi;
 const PHONE = /(?:\+?\d[\d\s().-]{8,}\d)/g;
 const SLACK_MENTION = /<@U[A-Z0-9]+(?:\|[^>]+)?>/g;
+const SLACK_MAILTO = /<mailto:[^>|]+\|[^>]+>/gi;
 const CATEGORIES = [
   ['buyer_requirement', /\b(?:needs?|requires?|looking for|interested in|seeking|wants?|prefers?)\b/i],
   ['constraint', /\b(?:cannot|can't|doesn't|don't|not set up|no-go|no go|not looking|high.volume|low.volume|minimum|maximum|tolerances?|limitations?)\b/i],
@@ -17,7 +18,7 @@ const MAX_FACTS = 80;
 const MAX_EXCERPT = 320;
 
 export function redact(text) {
-  return String(text || '').replace(EMAIL, '[EMAIL]').replace(PHONE, '[PHONE]').replace(SLACK_MENTION,'[MENTION]').replace(/\s+/g,' ').trim().slice(0,MAX_EXCERPT);
+  return String(text || '').replace(SLACK_MAILTO, '[EMAIL]').replace(SLACK_MENTION,'[MENTION]').replace(EMAIL, '[EMAIL]').replace(PHONE, '[PHONE]').replace(/\s+/g,' ').trim().slice(0,MAX_EXCERPT);
 }
 
 export function meetingType(title) {
@@ -47,37 +48,75 @@ export function parseParent(text) {
 
 export function classifyThread({workspaceId,channelId,rootTs,messages,circlebackBotUserId=DEFAULT_CIRCLEBACK_USER_ID,allowedChannelId=DEFAULT_CHANNEL_ID}) {
   if (!workspaceId || !rootTs || channelId !== allowedChannelId || !Array.isArray(messages) || !messages.length) return {eligible:false,reason:'invalid-source'};
-  const parent = messages.find(m => String(m.ts) === String(rootTs));
-  if (!parent || String(parent.user || '') !== circlebackBotUserId) return {eligible:false,reason:'sender-not-allowlisted'};
-  const meta = parseParent(parent.text);
-  if (!meta) return {eligible:false,reason:'not-circleback-parent'};
-  if (!BREMER.test(meta.title)) return {eligible:false,reason:'not-bremer'};
-  const type = meetingType(meta.title);
-  const sorted = [...messages].sort((a,b)=>Number(a.ts)-Number(b.ts));
-  if (sorted.length > 400) throw new Error('CIRCLEBACK_THREAD_TOO_LARGE');
-  const facts = [], seen = new Set();
-  for (const msg of sorted) {
-    if (String(msg.ts) === String(rootTs) || String(msg.user || '') !== circlebackBotUserId || msg.deleted) continue;
-    let section = '';
-    for (const line of String(msg.text || '').split(/\r?\n/)) {
-      const original = line.trim();
-      if (!original) continue;
-      const bullet = /^[•*-]\s+/.test(original);
-      const value = original.replace(/^[•*-]\s+/,'').replace(/\*/g,'').trim();
-      if (!value) continue;
-      if (!bullet && value.length < 95 && !/[.!?]$/.test(value)) {section = value;continue;}
-      if (!bullet && !/^(?:action items|overview)/i.test(section)) continue;
-      const category = CATEGORIES.find(([,pattern])=>pattern.test(value))?.[0];
-      if (!category) continue;
-      const excerpt = redact(value);
-      if (excerpt.length < 14) continue;
-      const identity = String(msg.ts) + ':' + category + ':' + excerpt.toLowerCase();
-      if (seen.has(identity)) continue;
-      seen.add(identity);
-      facts.push({sourceMessageTs:String(msg.ts),kind:category,value:excerpt,excerpt,certainty:'unverified',section:section.slice(0,80)});
-      if (facts.length >= MAX_FACTS) break;
+  const parent=messages.find(m=>String(m.ts)===String(rootTs));
+  if(!parent || String(parent.user||'')!==circlebackBotUserId)return {eligible:false,reason:'sender-not-allowlisted'};
+  const meta=parseParent(parent.text);
+  if(!meta)return {eligible:false,reason:'not-circleback-parent'};
+  if(!BREMER.test(meta.title))return {eligible:false,reason:'not-bremer'};
+  const type=meetingType(meta.title),sorted=[...messages].sort((a,b)=>Number(a.ts)-Number(b.ts));
+  if(sorted.length>400)throw new Error('CIRCLEBACK_THREAD_TOO_LARGE');
+  const facts=[],seen=new Set();
+  // Circleback supplies bullet facts AND unbulleted Action Item assignments.
+  // Keep both while retaining the source reply link and review-required status.
+  function addFact(msg,kind,rawValue,section) {
+    const excerpt=redact(rawValue);
+    if(excerpt.length<14)return;
+    const key=String(msg.ts)+':'+kind+':'+excerpt.toLowerCase();
+    if(seen.has(key))return;
+    seen.add(key);
+    facts.push({sourceMessageTs:String(msg.ts),kind,value:excerpt,excerpt,certainty:'unverified',section:section.slice(0,80)});
+  }
+  for(const msg of sorted) {
+    if(String(msg.ts)===String(rootTs)||String(msg.user||'')!==circlebackBotUserId||msg.deleted)continue;
+    let section='',pendingAction='';
+    function finishAction() {
+      if(pendingAction) {
+        addFact(msg,'action_item',pendingAction,'Action Items');
+        pendingAction='';
+      }
     }
-    if (facts.length >= MAX_FACTS) break;
+    for(const line of String(msg.text||'').split(/\r?\n/)) {
+      const original=line.trim();
+      if(!original)continue;
+      const bullet=/^[•*-]\s+/.test(original);
+      const value=original.replace(/^[•*-]\s+/,'').replace(/\*/g,'').trim();
+      if(!value)continue;
+      if(!bullet && /^\*[^*]{2,90}\*$/.test(original)) {
+        finishAction();
+        section=value;
+        continue;
+      }
+      // Assignment lines follow the form "<@person>: *Task*", with the next
+      // unbulleted line often providing relevant deadline/qualification context.
+      const task=!bullet && /^Action Items$/i.test(section)
+        ? original.match(/^.{1,110}:\s+\*([^*\r\n]{4,250})\*\s*$/)
+        : null;
+      if(task) {
+        finishAction();
+        pendingAction=task[1].trim();
+        continue;
+      }
+      if(pendingAction && !bullet && /^Action Items$/i.test(section)) {
+        addFact(msg,'action_item',pendingAction+' — '+value,section);
+        pendingAction='';
+        continue;
+      }
+      if(bullet) {
+        const category=CATEGORIES.find(([,pattern])=>pattern.test(value))?.[0];
+        if(category)addFact(msg,category,value,section);
+        if(facts.length>=MAX_FACTS)break;
+        continue;
+      }
+      // Do not infer that generic narrative paragraphs are standalone facts.
+      // Action Items with no preceding assignee are still preserved for review.
+      if(/^Action Items$/i.test(section) && value!=='None' &&
+          /^(?:follow up|send|schedule|confirm|review|prepare|verify)\b/i.test(value)) {
+        addFact(msg,'action_item',value,section);
+      }
+      if(facts.length>=MAX_FACTS)break;
+    }
+    finishAction();
+    if(facts.length>=MAX_FACTS)break;
   }
   return {
     eligible:true,
