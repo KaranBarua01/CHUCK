@@ -115,13 +115,15 @@ export async function processCapture(job,env,{fetchImpl=fetch}={}) {
 }
 export async function beginBackfill(env) {
   if(!isOn(env))throw new Error('CIRCLEBACK_DISABLED');
+  const workspaceId=String(env.CHUCK_INTEL_WORKSPACE_ID||'');
+  if (!/^T[A-Z0-9]+$/.test(workspaceId)) throw new Error('CIRCLEBACK_WORKSPACE_NOT_CONFIGURED');
   const now=Math.floor(Date.now()/1000),today=new Date().toISOString().slice(0,10);
   const runId='circleback-bremer-'+today;
   const saved=await dataEngine(env,'backfill-state',{runId});
   if(saved.done)return {ok:true,status:'already-complete',runId};
   const oldest=saved.oldest||String(now-30*HOURS_24);
   await queue(env).send({schema:SCHEMA,type:'CIRCLEBACK_BACKFILL_PAGE',requestId:runId,
-    job:{runId,oldest,latest:String(now),cursor:saved.cursor||'',workspaceId:String(env.CHUCK_INTEL_WORKSPACE_ID||'')}});
+    job:{runId,oldest,latest:String(now),cursor:saved.cursor||'',workspaceId}});
   return {ok:true,status:'queued',runId,oldest};
 }
 export async function processBackfillPage(job,env,{fetchImpl=fetch}={}) {
