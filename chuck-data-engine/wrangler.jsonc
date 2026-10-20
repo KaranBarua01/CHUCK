@@ -14,8 +14,8 @@
     "CHUCK_INTEL_RETENTION_DAYS": "90"
   },
 
-  // Requires CHUCK_INTEL_DB binding after creating chuck-intelligence-db;
-  // see intelligence/DEPLOYMENT.md. Never bind injcoedb or coecleanerdb.
+  // Intelligence D1 is isolated from injcoedb and coecleanerdb.
+  // Existing tables in chuck-intel-db must be preserved; apply only new intel_* migrations.
   "triggers": { "crons": ["0 4 * * *"] },
 
   "observability": {
@@ -34,6 +34,11 @@
       "binding": "CHUCK_DATA_DB",
       "database_name": "injcoedb",
       "database_id": "c1de84d1-1068-44e5-a59a-39a22cba4a84"
+    },
+    {
+      "binding": "CHUCK_INTEL_DB",
+      "database_name": "chuck-intel-db",
+      "database_id": "06d52dc1-a159-4bcc-98c5-12b6900475b1"
     }
   ],
 

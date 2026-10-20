@@ -13,10 +13,10 @@
 1. Verify the deployed CHUCK Slack app is installed in #circleback-rec and subscribed to message.channels, including bot messages, message_changed, and message_deleted events.
 2. Verify the actual Slack token can read both conversations.history and conversations.replies in this channel. Slack restrictions can require a read-authorized user token for channel threads. Use CHUCK_INTEL_SLACK_READ_TOKEN on chuck-automation when necessary; never commit tokens.
 3. Identify Slack workspace/team ID using auth.test. Set CHUCK_INTEL_WORKSPACE_ID in chuck-automation environment.
-4. Create the **new** D1 database named chuck-intelligence-db. DO NOT run this migration against injcoedb or coecleanerdb:
-   - from chuck-data-engine/: npx wrangler d1 create chuck-intelligence-db
-   - Add { "binding": "CHUCK_INTEL_DB", "database_name": "chuck-intelligence-db", "database_id": "<new database UUID>" } to chuck-data-engine/wrangler.jsonc.d1_databases.
-   - npx wrangler d1 execute chuck-intelligence-db --remote --file=./migrations/inj-int-001-circleback-intelligence.sql
+4. Provisioned D1: `chuck-intel-db` (UUID `06d52dc1-a159-4bcc-98c5-12b6900475b1`). The `CHUCK_INTEL_DB` source binding is configured in `chuck-data-engine/wrangler.jsonc`, but will not reach Cloudflare until the Data Engine Worker is deployed.
+   - This database already has a `company_commodity_dictionary` table. DO NOT drop or overwrite it, and verify with the database owner whether this is an intentionally shared CHUCK intelligence database.
+   - ONLY after owner confirmation, from `chuck-data-engine/`: `npx wrangler d1 execute chuck-intel-db --remote --file=./migrations/inj-int-001-circleback-intelligence.sql`
+   - DO NOT run the migration against `injcoedb` or `coecleanerdb`.
 5. Set the SAME long randomly generated CHUCK_INTEL_BRIDGE_TOKEN (>=32 chars) as a secret on BOTH Workers. Set a different long CHUCK_INTEL_ADMIN_TOKEN only on chuck-automation. Provide a read token secret only if needed.
 6. Confirm the restricted internal access policy and Bremer-source usage. The admin backfill kickoff endpoint must never be exposed without its authorization token.
 7. Run CI, full two-worker checks, Wrangler dry-runs and Cloudflare configuration review. Inspect the live Worker configuration parity with source before deploying; source snapshots may lag deployed Cloudflare Workers.
