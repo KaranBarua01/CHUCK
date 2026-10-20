@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {captureJobFromSlack,enqueueCapture,fetchCompleteThread,processCapture,beginBackfill,processBackfillPage,checkCirclebackSlackAccess,checkCirclebackStorageBridge} from '../src/features/intelligence/circlebackCollector.js';
 const channel='C0BMTE5G97D',sender='U0B4Q20EP71',root='1792077475.664159';
 const config={CHUCK_INTEL_ENABLED:'true',CHUCK_INTEL_CHANNEL_ID:channel,CHUCK_INTEL_BOT_USER_ID:sender,CHUCK_INTEL_WORKSPACE_ID:'T1',CHUCK_INTEL_BRIDGE_TOKEN:'x'.repeat(40),CHUCK_INTEL_SLACK_READ_TOKEN:'test'};
-const payload={event_id:'Ev1',team_id:'T1',event:{type:'message',channel,user:sender,ts:root,text:'SECRET raw meeting text'}};
+const payload={event_id:'Ev1',team_id:'T1',event:{type:'message',channel,user:sender,ts:root,text:'SECRET <https://circleback.ai/meetings/aBc|*Bremer <> Fives - Introduction*>'}};
 function queueEnvironment() {
   const queued=[];
   return {queued,env:{...config,CHUCK_REQUEST_PIPELINE:{send:async(body,options)=>queued.push({body,options})}}};
@@ -234,4 +234,28 @@ test('historical backfill discovers workspace ID from existing Slack credentials
   const result=await beginBackfill(withEngine,{fetchImpl});
   assert.equal(result.status,'queued');
   assert.equal(queued[0].body.job.workspaceId,'T0AGTJJ2562');
+});
+
+test('unrelated Circleback parent does not trigger backfill or live queue work',()=>{
+  const unrelated={...payload,event:{...payload.event,text:'<https://circleback.ai/meetings/nope|*Corey - Account review*>'}};
+  assert.equal(captureJobFromSlack(unrelated,config),null);
+  const ordinary={...payload,event:{...payload.event,text:'Unrelated bot announcement'}};
+  assert.equal(captureJobFromSlack(ordinary,config),null);
+});
+test('reclassified parent edit still enqueues revocation of old Bremer intelligence',()=>{
+  const changed={event_id:'Ev-edit',team_id:'T1',event:{
+    type:'message',subtype:'message_changed',channel,
+    message:{user:sender,ts:root,text:'<https://circleback.ai/meetings/aBc|*Corey - Account review*>'},
+    previous_message:{user:sender,ts:root,text:'<https://circleback.ai/meetings/aBc|*Bremer - Account review*>'}
+  }};
+  const result=captureJobFromSlack(changed,config);
+  assert.equal(result.type,'CIRCLEBACK_CAPTURE');
+  assert.equal(result.job.rootTs,root);
+});
+test('Circleback replies remain eligible without parent title while other bots do not',()=>{
+  const reply={event_id:'Ev-reply',team_id:'T1',event:{
+    type:'message',channel,ts:'1792077475.790929',thread_ts:root,user:sender,text:'• Buyer needs precision machining'
+  }};
+  assert.equal(captureJobFromSlack(reply,config).job.rootTs,root);
+  assert.equal(captureJobFromSlack({...reply,event:{...reply.event,user:'Uother'}},config),null);
 });
