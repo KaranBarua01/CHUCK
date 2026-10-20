@@ -1,0 +1,159 @@
+// INJ-INT-001: passive, opt-in Circleback collector. This never posts into Slack.
+// All queue messages contain identifiers/cursors ONLY, never meeting text.
+const CHANNEL='C0BMTE5G97D';
+const BOT='U0B4Q20EP71';
+const SCHEMA='chuck-request-pipeline-v1';
+const HOURS_24=86400;
+const MAX_PAGES=30;
+const MAX_MESSAGES=400;
+const DELAY=90;
+const isOn=env=>String(env?.CHUCK_INTEL_ENABLED||'').toLowerCase()==='true';
+
+export function captureJobFromSlack(payload,env) {
+  if (!isOn(env)) return null;
+  const event=payload?.event;
+  if (event?.type!=='message'||event?.channel!==String(env.CHUCK_INTEL_CHANNEL_ID||CHANNEL)) return null;
+  const subtype=String(event.subtype||'');
+  if (subtype && !['bot_message','message_changed','message_deleted','thread_broadcast','reply_broadcast'].includes(subtype)) return null;
+  const msg=event.message||event;
+  const previous=event.previous_message||{};
+  const expected=String(env.CHUCK_INTEL_BOT_USER_ID||BOT);
+  if (subtype==='message_deleted') {
+    const who=String(previous.user||previous.bot_user_id||'');
+    if (who && who!==expected) return null;
+  } else if (String(msg.user||msg.bot_user_id||'')!==expected) return null;
+  const rootTs=String(msg.thread_ts||previous.thread_ts||event.thread_ts||
+    (subtype==='message_deleted'?(event.deleted_ts||''):(msg.ts||event.ts||'')));
+  if (!/^\d{9,13}\.\d{1,9}$/.test(rootTs)) return null;
+  return {
+    schema:SCHEMA,type:'CIRCLEBACK_CAPTURE',
+    requestId:String(payload.event_id||'').slice(0,120),
+    job:{workspaceId:String(payload.team_id||'').slice(0,100),channelId:event.channel,rootTs,
+      deletedRoot:subtype==='message_deleted'&&!Boolean(previous.thread_ts||msg.thread_ts||event.thread_ts)}
+  };
+}
+
+function queue(env) {
+  if (!env.CHUCK_REQUEST_PIPELINE?.send) throw new Error('CIRCLEBACK_QUEUE_NOT_CONFIGURED');
+  return env.CHUCK_REQUEST_PIPELINE;
+}
+export async function enqueueCapture(payload,env) {
+  const job=captureJobFromSlack(payload,env);
+  if (!job) return false;
+  if(!job.job.workspaceId)throw new Error('CIRCLEBACK_WORKSPACE_MISSING');
+  await queue(env).send(job,{delaySeconds:job.job.deletedRoot?0:DELAY});
+  return true;
+}
+function rateLimitDelay(env) {
+  const n=Number(env.CHUCK_INTEL_SLACK_DELAY_SECONDS||75);
+  return Number.isFinite(n)?Math.min(600,Math.max(65,Math.floor(n))):75;
+}
+function configuredToken(env) {
+  const token=String(env.CHUCK_INTEL_SLACK_READ_TOKEN||env.SLACK_BOT_TOKEN||'');
+  if(!token)throw new Error('CIRCLEBACK_READ_TOKEN_NOT_CONFIGURED');
+  return token;
+}
+async function slackApi(env,method,params,{fetchImpl=fetch}={}) {
+  const url=new URL('https://slack.com/api/'+method);
+  for(const [key,value] of Object.entries(params))if(value!==''&&value!==null&&value!==undefined)url.searchParams.set(key,String(value));
+  const response=await fetchImpl(url.toString(),{method:'GET',headers:{Authorization:'Bearer '+configuredToken(env)}});
+  if(response.status===429){
+    const error=new Error('CIRCLEBACK_SLACK_RATE_LIMIT');
+    error.retryAfterSeconds=Math.max(60,Number(response.headers.get('retry-after')||60));
+    throw error;
+  }
+  if(!response.ok)throw new Error('CIRCLEBACK_SLACK_HTTP_'+response.status);
+  const body=await response.json();
+  if(!body.ok){
+    const code=String(body.error||'unknown_error').replace(/[^a-z0-9_]/gi,'').slice(0,70);
+    throw new Error('CIRCLEBACK_SLACK_'+code);
+  }
+  return body;
+}
+export async function fetchCompleteThread(env,channelId,rootTs,{fetchImpl=fetch}={}) {
+  const messages=[],seen=new Set();
+  let cursor='';
+  for(let page=0;page<MAX_PAGES;page++){
+    const body=await slackApi(env,'conversations.replies',{channel:channelId,ts:rootTs,limit:15,cursor},{fetchImpl});
+    for(const msg of body.messages||[]){
+      if(!msg.ts||seen.has(String(msg.ts)))continue;
+      seen.add(String(msg.ts));
+      messages.push({ts:String(msg.ts),thread_ts:String(msg.thread_ts||''),user:String(msg.user||msg.bot_user_id||''),text:String(msg.text||'').slice(0,60000),deleted:!!msg.deleted});
+      if(messages.length>MAX_MESSAGES)throw new Error('CIRCLEBACK_THREAD_TOO_LARGE');
+    }
+    const next=String(body.response_metadata?.next_cursor||'');
+    if(!body.has_more&&!next)return messages;
+    if(!next)throw new Error('CIRCLEBACK_THREAD_CURSOR_MISSING');
+    if(next===cursor)throw new Error('CIRCLEBACK_THREAD_CURSOR_STALLED');
+    cursor=next;
+  }
+  throw new Error('CIRCLEBACK_THREAD_PAGE_LIMIT');
+}
+async function dataEngine(env,path,body,{fetchImpl}={}) {
+  if (!isOn(env)) throw new Error('CIRCLEBACK_DISABLED');
+  if (!env.DATA_ENGINE?.fetch) throw new Error('CIRCLEBACK_DATA_ENGINE_UNAVAILABLE');
+  const secret=String(env.CHUCK_INTEL_BRIDGE_TOKEN||'');
+  if(secret.length<32)throw new Error('CIRCLEBACK_BRIDGE_TOKEN_NOT_CONFIGURED');
+  // This URL is resolved by a Cloudflare service binding, not public internet.
+  const response=await env.DATA_ENGINE.fetch(new Request('https://chuck-data-engine/v1/intelligence/circleback/'+path,{
+    method:'POST',headers:{'content-type':'application/json','x-chuck-intel-secret':secret},body:JSON.stringify(body)}));
+  if(!response.ok)throw new Error('CIRCLEBACK_DATA_ENGINE_HTTP_'+response.status);
+  const result=await response.json();
+  if(!result?.ok)throw new Error('CIRCLEBACK_DATA_ENGINE_ERROR');
+  return result;
+}
+export async function processCapture(job,env,{fetchImpl=fetch}={}) {
+  if(!isOn(env))return {ok:true,status:'disabled'};
+  if(!job?.workspaceId||job.channelId!==String(env.CHUCK_INTEL_CHANNEL_ID||CHANNEL))throw new Error('CIRCLEBACK_CAPTURE_IDENTITY_INVALID');
+  if(job.deletedRoot){
+    return dataEngine(env,'remove',{workspaceId:job.workspaceId,channelId:job.channelId,rootTs:job.rootTs});
+  }
+  const messages=await fetchCompleteThread(env,job.channelId,job.rootTs,{fetchImpl});
+  if(!messages.length)throw new Error('CIRCLEBACK_THREAD_EMPTY');
+  return dataEngine(env,'ingest',{workspaceId:job.workspaceId,channelId:job.channelId,rootTs:job.rootTs,messages,
+    circlebackBotUserId:String(env.CHUCK_INTEL_BOT_USER_ID||BOT),allowedChannelId:String(env.CHUCK_INTEL_CHANNEL_ID||CHANNEL)});
+}
+export async function beginBackfill(env) {
+  if(!isOn(env))throw new Error('CIRCLEBACK_DISABLED');
+  const now=Math.floor(Date.now()/1000),today=new Date().toISOString().slice(0,10);
+  const runId='circleback-bremer-'+today;
+  const saved=await dataEngine(env,'backfill-state',{runId});
+  if(saved.done)return {ok:true,status:'already-complete',runId};
+  const oldest=saved.oldest||String(now-30*HOURS_24);
+  await queue(env).send({schema:SCHEMA,type:'CIRCLEBACK_BACKFILL_PAGE',requestId:runId,
+    job:{runId,oldest,latest:String(now),cursor:saved.cursor||'',workspaceId:String(env.CHUCK_INTEL_WORKSPACE_ID||'')}});
+  return {ok:true,status:'queued',runId,oldest};
+}
+export async function processBackfillPage(job,env,{fetchImpl=fetch}={}) {
+  if(!isOn(env))return {ok:true,status:'disabled'};
+  if(!job?.runId||!job?.workspaceId||!/^\d{9,13}$/.test(String(job.oldest)))throw new Error('INVALID_BACKFILL_JOB');
+  const body=await slackApi(env,'conversations.history',{
+    channel:String(env.CHUCK_INTEL_CHANNEL_ID||CHANNEL),oldest:job.oldest,latest:job.latest,
+    limit:15,cursor:job.cursor||''
+  },{fetchImpl});
+  const eligible=(body.messages||[]).filter(m=>{
+    const text=String(m.text||'');
+    return String(m.user||m.bot_user_id||'')===String(env.CHUCK_INTEL_BOT_USER_ID||BOT) &&
+      /circleback\.ai\/meetings\//i.test(text) && /\bbremer\b|\bbrimer\b/i.test(text) &&
+      /^\d{9,13}\.\d{1,9}$/.test(String(m.ts||''));
+  });
+  let count=0;
+  for(const [i,m] of eligible.entries()){
+    await queue(env).send({schema:SCHEMA,type:'CIRCLEBACK_CAPTURE',requestId:job.runId+':'+m.ts,
+      job:{workspaceId:job.workspaceId,channelId:String(env.CHUCK_INTEL_CHANNEL_ID||CHANNEL),rootTs:String(m.ts),deletedRoot:false}},
+      {delaySeconds:Math.min(23*3600,rateLimitDelay(env)*(i+1))});
+    count++;
+  }
+  const next=String(body.response_metadata?.next_cursor||'');
+  if(body.has_more&&!next)throw new Error('CIRCLEBACK_BACKFILL_CURSOR_MISSING');
+  if(next&&next===job.cursor)throw new Error('CIRCLEBACK_BACKFILL_CURSOR_STALLED');
+  const done=!next;
+  // If continuation enqueue fails, operator can resume using the last checkpoint.
+  await dataEngine(env,'checkpoint',{runId:job.runId,cursor:next,oldest:job.oldest,done});
+  if(!done)await queue(env).send({schema:SCHEMA,type:'CIRCLEBACK_BACKFILL_PAGE',requestId:job.runId,
+    job:{...job,cursor:next}},{delaySeconds:rateLimitDelay(env)});
+  return {ok:true,status:done?'complete':'continuing',queuedMeetings:count};
+}
+export async function pruneCircleback(env) {
+  return dataEngine(env,'prune',{});
+}
