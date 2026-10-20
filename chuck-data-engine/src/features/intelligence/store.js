@@ -27,9 +27,15 @@ export async function saveCirclebackThread(env, payload) {
   if (!classified.eligible) return {ok:true,status:'skipped',reason:classified.reason};
   const {meeting,facts,messages} = classified;
   const id = await meetingId(meeting.workspaceId,meeting.channelId,meeting.rootTs);
+  const jobId=String(payload.jobId||'').slice(0,180);
+  const runType=payload.runType==='backfill'?'backfill':'live';
+  const jobSql="INSERT INTO intel_ingest_jobs (job_id,meeting_id,run_type,status,attempts,updated_at) VALUES (?,?,?,'complete',1,CURRENT_TIMESTAMP) ON CONFLICT(job_id) DO UPDATE SET status='complete',attempts=intel_ingest_jobs.attempts+1,updated_at=CURRENT_TIMESTAMP";
   const sourceHash = await sha256(JSON.stringify(messages.map(m=>[m.ts,m.text,m.deleted])));
   const existing = await prep(db,'SELECT source_hash FROM intel_meetings WHERE id = ?',id).first();
-  if (existing?.source_hash === sourceHash) return {ok:true,status:'unchanged',meetingId:id};
+  if (existing?.source_hash === sourceHash) {
+    if (jobId) await prep(db,jobSql,jobId,id,runType).run();
+    return {ok:true,status:'unchanged',meetingId:id};
+  }
   const now = new Date().toISOString();
   const status = meeting.meetingType === 'UNCLASSIFIED' ? 'needs_review' : 'active';
   const statements = [
@@ -50,6 +56,7 @@ export async function saveCirclebackThread(env, payload) {
       "INSERT INTO intel_facts (id,meeting_id,source_message_ts,kind,value,excerpt,source_url,certainty,state,first_seen_at,last_seen_at) VALUES (?,?,?,?,?,?,?,?,'active',?,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value,excerpt=excluded.excerpt,source_url=excluded.source_url,certainty=excluded.certainty,state='active',last_seen_at=excluded.last_seen_at",
       key,id,fact.sourceMessageTs,fact.kind,fact.value,fact.excerpt,messageUrl(meeting.channelId,fact.sourceMessageTs,meeting.rootTs),fact.certainty,now,now));
   }
+  if (jobId) statements.push(prep(db,jobSql,jobId,id,runType));
   // D1 batch is atomic; source/fact invalidations roll back if an upsert fails.
   await db.batch(statements);
   return {ok:true,status:existing?'updated':'created',meetingId:id,sourceMessages:messages.length,facts:facts.length};
