@@ -1,0 +1,11 @@
+{
+  "name": "@chuck/client-intelligence-engine",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "No-AI rule-based Circleback intelligence extraction; Step 2 pure module",
+  "scripts": {
+    "test": "node --test tests/engine.test.mjs",
+    "check": "node --check src/intelligence/parser.mjs && node --check src/intelligence/registry.mjs && node --check src/intelligence/extractors.mjs && node --check src/intelligence/engine.mjs && npm test"
+  }
+}
