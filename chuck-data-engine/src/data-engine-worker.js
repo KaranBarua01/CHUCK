@@ -13,6 +13,7 @@ import { applyCleanerRemovalGate } from './features/coe/cleaner/removalGate.js';
 import { sendFile } from './actions/slack/sendFile.js';
 import { collectBremerEvidence, removeBremerArchive, inspectBremerArchive, previewBremerPilot, diagnoseBremerPilotFingerprint } from './features/intelligence/evidenceArchive.js';
 import { saveCirclebackThread, removeCirclebackMeeting, backfillState, checkpointBackfill, pruneOldMeetings, inspectCirclebackStorage, confirmationState, recordConfirmation } from './features/intelligence/store.js';
+import {processArchivedBremerIntelligence,checkIntelligenceProcessor} from './features/intelligence/processedIntelligence.js';
 
 export default {
   async fetch(request, env) {
@@ -37,6 +38,23 @@ export default {
         if (url.pathname === '/v1/intelligence/circleback/check-archive') {
           const result=await inspectBremerArchive(env);
           return json(result,result.ok?200:424);
+        }
+        // Readiness only; never reads or returns source content.
+        if (url.pathname === '/v1/intelligence/circleback/check-processor') {
+          const result=checkIntelligenceProcessor(env);
+          return json(result,result.ok?200:424);
+        }
+        // Single archived Bremer meeting; globally OFF and hash-pinned
+        // to the source the operator explicitly approved via pilot preview.
+        if (url.pathname === '/v1/intelligence/circleback/pilot-process') {
+          if (String(env.CHUCK_INTEL_ENABLED||'').toLowerCase()==='true' ||
+              String(env.CHUCK_CB_EVIDENCE_ENABLED||'').toLowerCase()==='true')
+            return json({ok:false,error:'Pilot requires global ingestion disabled.'},409);
+          const input=await readJson(request);
+          if(!/^[a-f0-9]{64}$/.test(String(input.expectedHash||'')))
+            return json({ok:false,error:'A preview sourceHash is required.'},400);
+          const result=await processArchivedBremerIntelligence(env,input);
+          return json(result);
         }
         // Explicit, isolated, bridge-authenticated single-thread pilot.
         // The public Automation operator route is its only intended caller.
@@ -63,6 +81,18 @@ export default {
           const result=url.pathname.endsWith('evidence-remove')
             ? await removeBremerArchive(env,input)
             : await collectBremerEvidence(env,input);
+          // Only after explicitly enabling BOTH collection flags AND the
+          // independent processing flag. Archive commit happens first.
+          // On failure, source archive remains, and the existing queue can
+          // retry the unchanged archive safely.
+          if(url.pathname.endsWith('evidence-collect') &&
+              ['created','updated','unchanged'].includes(result.status) &&
+              String(env.CHUCK_INTEL_PROCESS_ENABLED||'').toLowerCase()==='true') {
+            const processed=await processArchivedBremerIntelligence(env,input);
+            return json({...result,intelligence:{
+              status:processed.status,rulesetVersion:processed.rulesetVersion,
+              processedKey:processed.processedKey}});
+          }
           return json(result);
         }
         if (String(env.CHUCK_INTEL_ENABLED || '').toLowerCase() !== 'true') return json({ok:false,error:'Intelligence ingestion disabled.'},503);

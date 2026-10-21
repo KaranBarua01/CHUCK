@@ -16,7 +16,7 @@ import {
 import {
   handleSlackEvent
 } from "./integrations/slack/router.js";
-import { captureJobFromSlack, enqueueCapture, beginBackfill, checkCirclebackSlackAccess, checkCirclebackStorageBridge, checkCirclebackArchiveBridge, runSingleBremerPilot } from './features/intelligence/circlebackCollector.js';
+import { captureJobFromSlack, enqueueCapture, beginBackfill, checkCirclebackSlackAccess, checkCirclebackStorageBridge, checkCirclebackArchiveBridge, checkCirclebackProcessorBridge, runSingleBremerPilot } from './features/intelligence/circlebackCollector.js';
 
 import { handleSlackInteractionPayload } from "./integrations/slack/interactionRouter.js";
 import { handleMappingAdminImmediateInteraction } from "./features/mapping-admin/interactions.js";
@@ -393,12 +393,22 @@ export async function handleRequest(request, env, ctx) {
     return jsonResponse(report,report.ok?200:424);
   }
 
+  // Read-only private processor check; never returns raw meeting contents.
+  if (request.method === 'POST' && url.pathname === '/internal/intelligence/check-processor') {
+    const secret=String(env.CHUCK_INTEL_ADMIN_TOKEN||'');
+    if(secret.length<32||request.headers.get('authorization')!=='Bearer '+secret)
+      return jsonResponse({ok:false,error:'Unauthorized.'},403);
+    const report=await checkCirclebackProcessorBridge(env);
+    return jsonResponse(report,report.ok?200:424);
+  }
+
   // Single-thread Bremer pilot. Requires an explicit operator POST for EACH
   // preview/collection and keeps both global ingestion flags disabled.
   if (request.method === 'POST' &&
       (url.pathname === '/internal/intelligence/pilot-preview' ||
        url.pathname === '/internal/intelligence/pilot-diagnose' ||
-       url.pathname === '/internal/intelligence/pilot-collect')) {
+       url.pathname === '/internal/intelligence/pilot-collect' ||
+       url.pathname === '/internal/intelligence/pilot-process')) {
     const admin=String(env.CHUCK_INTEL_ADMIN_TOKEN||'');
     if (admin.length<32 || request.headers.get('authorization')!=='Bearer '+admin)
       return jsonResponse({ok:false,error:'Unauthorized.'},403);
@@ -409,9 +419,10 @@ export async function handleRequest(request, env, ctx) {
     const rootTs=String(input?.rootTs||'');
     const expectedHash=String(input?.expectedHash||'');
     const mode=url.pathname.endsWith('pilot-preview')?'preview':
-      url.pathname.endsWith('pilot-diagnose')?'diagnose':'collect';
+      url.pathname.endsWith('pilot-diagnose')?'diagnose':
+      url.pathname.endsWith('pilot-process')?'process':'collect';
     if (!/^\d{9,13}\.\d{1,9}$/.test(rootTs) ||
-        (mode==='collect' && !/^[a-f0-9]{64}$/.test(expectedHash)))
+        (['collect','process'].includes(mode) && !/^[a-f0-9]{64}$/.test(expectedHash)))
       return jsonResponse({ok:false,error:'Invalid rootTs or missing preview sourceHash.'},400);
     try {
       const result=await runSingleBremerPilot(env,{rootTs,expectedHash,mode});

@@ -215,6 +215,31 @@ export async function checkCirclebackArchiveBridge(env) {
   return response.json();
 }
 
+// Read-only processor readiness through the existing private bridge.
+export async function checkCirclebackProcessorBridge(env) {
+  const secret=String(env?.CHUCK_INTEL_BRIDGE_TOKEN||'');
+  if(!env?.DATA_ENGINE?.fetch||secret.length<32)
+    return {ok:false,error:'CIRCLEBACK_BRIDGE_NOT_CONFIGURED'};
+  try {
+    const response=await env.DATA_ENGINE.fetch(new Request(
+      'https://chuck-data-engine/v1/intelligence/circleback/check-processor',{
+        method:'POST',headers:{'x-chuck-intel-secret':secret}
+      }));
+    if(response.status!==200&&response.status!==424)
+      return {ok:false,error:'PROCESSOR_BRIDGE_UNAVAILABLE',httpStatus:response.status};
+    const report=await response.json();
+    return {ok:response.ok&&report.ok===true,
+      engineBound:report.engineBound===true,
+      archiveBound:report.archiveBound===true,
+      databaseBound:report.databaseBound===true,
+      autoProcessingEnabled:report.autoProcessingEnabled===true,
+      globalCollectionEnabled:report.globalCollectionEnabled===true,
+      rulesetVersion:String(report.rulesetVersion||'')};
+  } catch {
+    return {ok:false,error:'PROCESSOR_BRIDGE_UNAVAILABLE'};
+  }
+}
+
 // Admin-only manual pilot bridge. No queue, cron, Slack writeback or
 // automatic background activity. Each request addresses one thread root.
 export async function runSingleBremerPilot(env,{rootTs,expectedHash='',mode='preview'}={},{
@@ -222,9 +247,9 @@ export async function runSingleBremerPilot(env,{rootTs,expectedHash='',mode='pre
 }={}) {
   const ts=String(rootTs||'');
   if (!/^\d{9,13}\.\d{1,9}$/.test(ts) ||
-      !['preview','diagnose','collect'].includes(mode))
+      !['preview','diagnose','collect','process'].includes(mode))
     throw new Error('CIRCLEBACK_PILOT_INPUT_INVALID');
-  if (mode==='collect' && !/^[a-f0-9]{64}$/.test(String(expectedHash||'')))
+  if (['collect','process'].includes(mode) && !/^[a-f0-9]{64}$/.test(String(expectedHash||'')))
     throw new Error('CIRCLEBACK_PILOT_SOURCE_HASH_REQUIRED');
   if (isOn(env) || String(env?.CHUCK_CB_EVIDENCE_ENABLED||'').toLowerCase()==='true')
     throw new Error('CIRCLEBACK_PILOT_REQUIRES_GLOBAL_INGESTION_OFF');
@@ -240,7 +265,7 @@ export async function runSingleBremerPilot(env,{rootTs,expectedHash='',mode='pre
     'https://chuck-data-engine/v1/intelligence/circleback/pilot-'+mode,{
       method:'POST',headers:{'content-type':'application/json','x-chuck-intel-secret':secret},
       body:JSON.stringify({workspaceId,channelId:CHANNEL,rootTs:ts,
-        ...(mode==='collect'?{expectedHash:String(expectedHash)}:{})})
+        ...(['collect','process'].includes(mode)?{expectedHash:String(expectedHash)}:{})})
     }));
   const body=await response.json().catch(()=>({ok:false,error:'PILOT_DATA_ENGINE_RESPONSE_INVALID'}));
   return {httpStatus:response.status,body};

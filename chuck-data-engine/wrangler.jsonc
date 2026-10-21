@@ -13,7 +13,8 @@
     "CHUCK_INTEL_ENABLED": "false",
     "CHUCK_INTEL_RETENTION_DAYS": "90",
     "CHUCK_INTEL_AUTO_PRUNE_ENABLED": "false",
-    "CHUCK_CB_EVIDENCE_ENABLED": "false"
+    "CHUCK_CB_EVIDENCE_ENABLED": "false",
+    "CHUCK_INTEL_PROCESS_ENABLED": "false"
   },
 
   // Shared D1, authorized by project owner: Domain Engine owns its existing tables.
@@ -25,6 +26,13 @@
     "head_sampling_rate": 1,
     "logs": { "enabled": true, "head_sampling_rate": 1, "persist": true, "invocation_logs": true }
   },
+
+  // This is a service binding to the EXISTING named client Worker, not a new
+  // Worker or a public HTTP endpoint. The client Worker must be deployed
+  // privately and reconciled with its existing dashboard deployment first.
+  "services": [
+    { "binding": "CHUCK_CLIENT_INTELLIGENCE", "service": "chuck-client-intelligence" }
+  ],
 
   "r2_buckets": [
     { "binding": "CHUCK_CB_ARCHIVE", "bucket_name": "chuck-intel-archive" }
