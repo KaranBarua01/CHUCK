@@ -11,7 +11,7 @@ import { queueCleanerTransform } from './features/coe/cleaner/remoteTransform.js
 import { readReusableData, buildReuseOutput } from './features/coe/reuse/workbook.js';
 import { applyCleanerRemovalGate } from './features/coe/cleaner/removalGate.js';
 import { sendFile } from './actions/slack/sendFile.js';
-import { collectBremerEvidence, removeBremerArchive, inspectBremerArchive, previewBremerPilot } from './features/intelligence/evidenceArchive.js';
+import { collectBremerEvidence, removeBremerArchive, inspectBremerArchive, previewBremerPilot, diagnoseBremerPilotFingerprint } from './features/intelligence/evidenceArchive.js';
 import { saveCirclebackThread, removeCirclebackMeeting, backfillState, checkpointBackfill, pruneOldMeetings, inspectCirclebackStorage, confirmationState, recordConfirmation } from './features/intelligence/store.js';
 
 export default {
@@ -42,6 +42,7 @@ export default {
         // The public Automation operator route is its only intended caller.
         // Unlike automatic collection, the pilot MUST have both flags OFF.
         if (url.pathname === '/v1/intelligence/circleback/pilot-preview' ||
+            url.pathname === '/v1/intelligence/circleback/pilot-diagnose' ||
             url.pathname === '/v1/intelligence/circleback/pilot-collect') {
           if (String(env.CHUCK_INTEL_ENABLED||'').toLowerCase()==='true' ||
               String(env.CHUCK_CB_EVIDENCE_ENABLED||'').toLowerCase()==='true')
@@ -49,6 +50,8 @@ export default {
           const input=await readJson(request);
           const result=url.pathname.endsWith('pilot-preview')
             ? await previewBremerPilot(env,input)
+            : url.pathname.endsWith('pilot-diagnose')
+            ? await diagnoseBremerPilotFingerprint(env,input)
             : await collectBremerEvidence(env,{...input,runType:'pilot',jobId:'pilot:'+String(input.rootTs||'')},{manualPilot:true});
           return json(result);
         }
