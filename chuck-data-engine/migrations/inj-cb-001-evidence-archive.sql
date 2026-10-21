@@ -1,5 +1,8 @@
 -- DATA_COLLECTION_CB: additive evidence-first Circleback archive in shared chuck-intel-db.
 -- Bremer only, internal meetings excluded. No Domain Engine table touched.
+-- The pre-existing expires_at NOT NULL column is retained for compatibility.
+-- DATA_COLLECTION_CB stores expires_at=0 (no automatic expiration).
+-- The existing expiry index is inert unless deletion is explicitly authorized.
 CREATE TABLE IF NOT EXISTS intel_cb_meetings (
  id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, channel_id TEXT NOT NULL,
  root_ts TEXT NOT NULL, circleback_id TEXT NOT NULL, title TEXT NOT NULL,
