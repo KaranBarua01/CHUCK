@@ -1,0 +1,358 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://chuck.insidejob.ai/contracts/connected/v1/identity.schema.json",
+  "title": "CHUCK Connected Identity v1 - Reviewed Canonical Resolution",
+  "description": "Pure, deterministic identity-resolution output for approved CHUCK_INTELLIGENCE/v1 meeting documents. Provisional records never implicitly merge across meetings.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "contract_version",
+    "scope",
+    "registry",
+    "sources",
+    "entities",
+    "reviews",
+    "processing"
+  ],
+  "properties": {
+    "schema": {
+      "const": "CHUCK_CONNECTED_IDENTITIES/v1"
+    },
+    "contract_version": {
+      "const": "1.0.0"
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "client_id",
+        "visibility",
+        "policy_version"
+      ],
+      "properties": {
+        "client_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,63}$"
+        },
+        "visibility": {
+          "const": "client_private"
+        },
+        "policy_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      }
+    },
+    "registry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "content_hash"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "content_hash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "record_id",
+          "source_hash",
+          "source_version",
+          "system",
+          "extraction_version",
+          "unclassified_segments"
+        ],
+        "properties": {
+          "record_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "source_hash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "source_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "system": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "extraction_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "unclassified_segments": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "maxItems": 50,
+      "minItems": 1
+    },
+    "entities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "resolution",
+          "basis",
+          "canonical_key",
+          "roles",
+          "aliases",
+          "references"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^(cid|pid|rev)_[a-f0-9]{40}$"
+          },
+          "kind": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,63}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "resolution": {
+            "enum": [
+              "resolved",
+              "provisional"
+            ]
+          },
+          "basis": {
+            "enum": [
+              "reviewed_registry",
+              "source_scoped"
+            ]
+          },
+          "canonical_key": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{1,63}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{1,63}$"
+            },
+            "maxItems": 100
+          },
+          "aliases": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "maxItems": 100
+          },
+          "references": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "record_id",
+                "source_hash",
+                "source_version",
+                "local_entity_id",
+                "origin_paths",
+                "observation_ids",
+                "evidence_ids"
+              ],
+              "properties": {
+                "record_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160
+                },
+                "source_hash": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "source_version": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "local_entity_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "origin_paths": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 180
+                  },
+                  "maxItems": 50
+                },
+                "observation_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "maxItems": 2000
+                },
+                "evidence_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "maxItems": 2000
+                }
+              }
+            },
+            "maxItems": 5000,
+            "minItems": 1
+          }
+        }
+      },
+      "maxItems": 5000
+    },
+    "reviews": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "reason",
+          "entity_ids",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^(cid|pid|rev)_[a-f0-9]{40}$"
+          },
+          "kind": {
+            "const": "possible_duplicate"
+          },
+          "reason": {
+            "const": "same_normalized_unreviewed_name"
+          },
+          "entity_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^(cid|pid|rev)_[a-f0-9]{40}$"
+            },
+            "maxItems": 200,
+            "minItems": 2
+          },
+          "status": {
+            "const": "pending"
+          }
+        }
+      },
+      "maxItems": 1000
+    },
+    "processing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "ruleset_version",
+        "status",
+        "coverage"
+      ],
+      "properties": {
+        "method": {
+          "const": "deterministic"
+        },
+        "ruleset_version": {
+          "const": "1.0.0"
+        },
+        "status": {
+          "enum": [
+            "validated",
+            "review_required"
+          ]
+        },
+        "coverage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source_documents",
+            "source_entities",
+            "linked_references",
+            "resolved_entities",
+            "provisional_entities",
+            "review_candidates",
+            "unclassified_segments"
+          ],
+          "properties": {
+            "source_documents": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "source_entities": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "linked_references": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "resolved_entities": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "provisional_entities": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "review_candidates": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unclassified_segments": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      }
+    }
+  }
+}

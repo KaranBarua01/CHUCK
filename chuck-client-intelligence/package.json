@@ -5,7 +5,7 @@
   "type": "module",
   "description": "No-AI rule-based Circleback intelligence extraction; Step 2 pure module",
   "scripts": {
-    "test": "node --test tests/engine.test.mjs",
-    "check": "node --check src/intelligence/parser.mjs && node --check src/intelligence/registry.mjs && node --check src/intelligence/extractors.mjs && node --check src/intelligence/engine.mjs && node --check src/worker.mjs && npm test"
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check src/intelligence/parser.mjs && node --check src/intelligence/registry.mjs && node --check src/intelligence/extractors.mjs && node --check src/intelligence/engine.mjs && node --check src/worker.mjs && node --check src/connected/identity.mjs && node --check src/connected/registry.mjs && node --check ../shared/connected-contract/v1/validator.mjs && npm test"
   }
 }
