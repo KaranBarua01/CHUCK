@@ -16,7 +16,7 @@ import {
 import {
   handleSlackEvent
 } from "./integrations/slack/router.js";
-import { captureJobFromSlack, enqueueCapture, beginBackfill, checkCirclebackSlackAccess, checkCirclebackStorageBridge } from './features/intelligence/circlebackCollector.js';
+import { captureJobFromSlack, enqueueCapture, beginBackfill, checkCirclebackSlackAccess, checkCirclebackStorageBridge, checkCirclebackArchiveBridge } from './features/intelligence/circlebackCollector.js';
 
 import { handleSlackInteractionPayload } from "./integrations/slack/interactionRouter.js";
 import { handleMappingAdminImmediateInteraction } from "./features/mapping-admin/interactions.js";
@@ -382,6 +382,15 @@ export async function handleRequest(request, env, ctx) {
     }
     const result=await checkCirclebackStorageBridge(env);
     return jsonResponse(result,result.ok?200:424);
+  }
+
+  // Read-only archive preflight; does not activate collection or mutate data.
+  if (request.method === 'POST' && url.pathname === '/internal/intelligence/check-archive') {
+    const secret=String(env.CHUCK_INTEL_ADMIN_TOKEN||'');
+    if (secret.length<32 || request.headers.get('authorization')!=='Bearer '+secret)
+      return jsonResponse({ok:false,error:'Unauthorized.'},403);
+    const report=await checkCirclebackArchiveBridge(env);
+    return jsonResponse(report,report.ok?200:424);
   }
 
   // Restricted backfill trigger. A repeat call resumes from saved checkpoint.
