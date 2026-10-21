@@ -90,3 +90,48 @@ Only after all tests succeed and the owner approves enabling:
 - The old 30-day backfill route is not enabled for archive rollout and must
   not be used as a substitute for the first single-thread check.
 - Audit workspace permissions, data processing agreements, privacy erasure requirements, and storage costs before expanding clients. Indefinite retention is a technical default, not an override of legal obligations.
+
+
+## Isolated operator single-thread pilot (Step 16)
+
+Only use after the existing read-only check-storage and check-archive return
+\`ok:true\`, with \`CHUCK_INTEL_ENABLED=false\` and
+\`CHUCK_CB_EVIDENCE_ENABLED=false\` on BOTH Workers. A manual single-thread
+pilot does **not** activate queue- or Slack-event-based ingestion.
+
+The Automation Worker exposes two admin-token-authenticated POST routes:
+
+1. \`/internal/intelligence/pilot-preview\` — input:
+   \`{"rootTs":"<approved Bremer parent Slack timestamp>"}\`. This validates
+   the source sender, title and exclusion policy. It reads a COMPLETE thread,
+   returns counts, approximate bytes, meeting type and a SHA-256 sourceHash.
+   It does **not** write to R2 or D1.
+2. \`/internal/intelligence/pilot-collect\` — input:
+   \`{"rootTs":"<the exact same timestamp>","expectedHash":"<preview sourceHash>"}\`.
+   It independently fetches the full Slack source again and refuses to write
+   if its content hash changed. On a matching preview, it archives that one
+   allowlisted Bremer thread in private R2 and the additive D1 source indexes.
+   It never posts a Slack confirmation, starts a backfill or changes global
+   feature flags. A second identical request should return \`status:unchanged\`.
+
+**Required controls:**
+- Every POST requires \`Authorization: Bearer <CHUCK_INTEL_ADMIN_TOKEN>\`
+  on Automation. The private Data Engine route independently requires the
+  existing \`CHUCK_INTEL_BRIDGE_TOKEN\`.
+- Workspace ID is derived using the deployed Automation bot's
+  \`auth.test\`, not accepted from user input; channel ID is fixed.
+- Both Workers reject pilot requests if either global ingestion flag is true.
+- Out-of-scope and internal meeting parents cannot be ingested.
+- Never paste credentials or source content into chat or GitHub.
+- Pilot preview is read-only; pilot collect **is a deliberate private write**.
+- Confirm legal/contractual authorization before archiving this client material.
+
+After an authorized one-thread collect, verify:
+\`intel_cb_meetings\` contains exactly the expected approved client record,
+\`intel_cb_message_versions\` includes each parent and reply,
+\`intel_cb_blocks\` points into full R2 source objects, and the R2 objects
+exist. Verify no other meeting IDs were created during the test.
+
+Do not switch on global ingestion to perform this test. No automatic R2
+lifecycle rule is used, and \`expires_at=0\` means manual-no-expiry
+subject to required explicit access-control, erasure and compliance actions.
