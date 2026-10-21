@@ -12,8 +12,9 @@ export const CB_ARCHIVE_PREFIX = 'circleback/meetings/messages/';
 const CHANNEL = 'C0BMTE5G97D';
 const SENDER = 'U0B4Q20EP71';
 const SENDER_BOT = 'B0B5ZPWUCBS';
-const RETENTION_DAYS = 90;
-const SECONDS_PER_DAY = 86400;
+// Database schema was deployed with expires_at NOT NULL. A zero sentinel
+// means archival preservation until an explicit, authorized removal.
+const NO_AUTOMATIC_EXPIRY = 0;
 const MAX_PAGES = 200;
 const MAX_MESSAGES = 10000;
 const TS = /^\d{9,13}\.\d{1,9}$/;
@@ -30,8 +31,6 @@ function archiveBucket(env) {
 }
 function requirePilot(env) {
   if (!enabled(env)) throw new Error('CIRCLEBACK_EVIDENCE_DISABLED');
-  if (Number(env.CHUCK_INTEL_RETENTION_DAYS) !== RETENTION_DAYS)
-    throw new Error('CIRCLEBACK_RETENTION_MUST_BE_90_DAYS');
   archiveBucket(env);
   intelDb(env);
 }
@@ -140,7 +139,7 @@ export async function inspectBremerArchive(env) {
   const report = {
     ok:false,archiveBound:!!env?.CHUCK_CB_ARCHIVE,archiveReadable:false,
     databaseBound:!!env?.CHUCK_INTEL_DB,schemaReady:false,
-    pilotRetentionDays:Number(env?.CHUCK_INTEL_RETENTION_DAYS || 0),
+    archiveRetentionPolicy:'manual-no-expiry',
     ingestionEnabled:enabled(env),missingTables:expected
   };
   if (!report.archiveBound || !report.databaseBound) return report;
@@ -155,8 +154,7 @@ export async function inspectBremerArchive(env) {
     const found = new Set((rows.results || []).map(r=>r.name));
     report.missingTables = expected.filter(name=>!found.has(name));
     report.schemaReady = report.missingTables.length === 0;
-    report.ok = report.archiveReadable && report.schemaReady &&
-      report.pilotRetentionDays === RETENTION_DAYS;
+    report.ok = report.archiveReadable && report.schemaReady;
   } catch {
     report.error='CIRCLEBACK_ARCHIVE_READINESS_FAILED';
   }
@@ -195,9 +193,9 @@ export async function removeBremerArchive(env,input) {
 export async function collectBremerEvidence(env,input,{fetchImpl=fetch}={}) {
   requirePilot(env);
   const identity = validIdentity(input);
-  const expiresAt = Math.floor(Number(identity.rootTs)) + RETENTION_DAYS * SECONDS_PER_DAY;
-  if (expiresAt <= Math.floor(Date.now()/1000))
-    return {ok:true,status:'skipped',reason:'outside-90-day-retention'};
+  // Preserve historical sources too; the existing D1 expires_at field is
+  // a schema-compatibility sentinel, never a scheduled delete trigger.
+  const expiresAt = NO_AUTOMATIC_EXPIRY;
   const messages = await fetchBremerSourceThread(env,identity,{fetchImpl});
   const parent = messages.find(m=>String(m.ts)===identity.rootTs);
   const decision = eligibilityForBremerPilot(parent,identity.rootTs);
@@ -240,7 +238,8 @@ export async function collectBremerEvidence(env,input,{fetchImpl=fetch}={}) {
     const messageVersion = Number(old?.version || 0) + 1;
     const key = CB_ARCHIVE_PREFIX + id + '/' + ts + '/' + contentHash + '.json';
     // Retry overwrites a content-addressed R2 object before atomic D1 commit.
-    // A 90-day R2 lifecycle is required to clean up any pre-commit orphans.
+    // No R2 lifecycle must be configured for this prefix. A separate,
+    // read-only orphan audit is needed for failed D1 commits.
     await bucket.put(key,JSON.stringify({
       schema:'DATA_COLLECTION_CB/v1',collectedAt:now,
       source:{...identity,sourceUrl:slackUrl(identity.channelId,ts,identity.rootTs)},
@@ -283,20 +282,3 @@ export async function collectBremerEvidence(env,input,{fetchImpl=fetch}={}) {
     sourceMessages:messages.length,newIndexedLines:blockCount,sourceVersion:version};
 }
 
-export async function pruneBremerArchive(env) {
-  requirePilot(env);
-  const db = intelDb(env),bucket=archiveBucket(env);
-  const now = Math.floor(Date.now()/1000);
-  const rows = await prep(db,
-    'SELECT id FROM intel_cb_meetings WHERE expires_at <= ? ORDER BY expires_at LIMIT 50',now).all();
-  for (const row of rows.results || []) {
-    await deleteR2Meeting(bucket,row.id);
-    await db.batch([
-      prep(db,'DELETE FROM intel_cb_blocks WHERE meeting_id=?',row.id),
-      prep(db,'DELETE FROM intel_cb_message_versions WHERE meeting_id=?',row.id),
-      prep(db,'DELETE FROM intel_cb_runs WHERE meeting_id=?',row.id),
-      prep(db,'DELETE FROM intel_cb_meetings WHERE id=?',row.id)
-    ]);
-  }
-  return {ok:true,status:'pruned',meetingsRemoved:(rows.results||[]).length};
-}
