@@ -11,7 +11,7 @@ import { queueCleanerTransform } from './features/coe/cleaner/remoteTransform.js
 import { readReusableData, buildReuseOutput } from './features/coe/reuse/workbook.js';
 import { applyCleanerRemovalGate } from './features/coe/cleaner/removalGate.js';
 import { sendFile } from './actions/slack/sendFile.js';
-import { collectBremerEvidence, removeBremerArchive, inspectBremerArchive, pruneBremerArchive } from './features/intelligence/evidenceArchive.js';
+import { collectBremerEvidence, removeBremerArchive, inspectBremerArchive } from './features/intelligence/evidenceArchive.js';
 import { saveCirclebackThread, removeCirclebackMeeting, backfillState, checkpointBackfill, pruneOldMeetings, inspectCirclebackStorage, confirmationState, recordConfirmation } from './features/intelligence/store.js';
 
 export default {
@@ -257,10 +257,11 @@ export default {
   },
 
   async scheduled(_event, env) {
-    // Only approved private D1 data is affected; existing operational stores untouched.
+    // Never automatically expire Circleback source evidence. The legacy D1
+    // extracted-facts cleanup is disabled unless explicitly opted in.
+    if (String(env.CHUCK_INTEL_AUTO_PRUNE_ENABLED||'') !== 'true') return;
     if (String(env.CHUCK_INTEL_ENABLED||'').toLowerCase() !== 'true') return;
     await pruneOldMeetings(env,{retentionDays:Number(env.CHUCK_INTEL_RETENTION_DAYS||0)});
-    if (String(env.CHUCK_CB_EVIDENCE_ENABLED||'')==='true') await pruneBremerArchive(env);
   }
 };
 
