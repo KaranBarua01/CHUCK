@@ -115,6 +115,42 @@ async function slackApi(env, params, fetchImpl) {
   return body;
 }
 
+// Fingerprint v2: Slack rotates `blocks[].block_id` across otherwise identical
+// conversations.replies reads. Remove ONLY that transient top-level block
+// identifier from a deep cloned, sorted hash input. Preserve the original
+// unmodified Slack object (including every block_id) when writing to R2.
+export const CB_FINGERPRINT_VERSION = 'cb-source-v2-stable-block-ids';
+
+function stableJsonCopy(value) {
+  if (Array.isArray(value)) return value.map(stableJsonCopy);
+  if (value!==null && typeof value==='object')
+    return Object.fromEntries(Object.keys(value).sort()
+      .map(key=>[key,stableJsonCopy(value[key])]));
+  return value;
+}
+
+export function canonicalSlackMessageForHash(raw) {
+  const normalized=stableJsonCopy(raw);
+  if (Array.isArray(normalized?.blocks)) {
+    for (const block of normalized.blocks) {
+      if (block && typeof block==='object' && !Array.isArray(block))
+        delete block.block_id;
+    }
+  }
+  return normalized;
+}
+
+export function canonicalSlackThreadForHash(messages) {
+  return JSON.stringify(messages.map(canonicalSlackMessageForHash));
+}
+
+async function sourceThreadFingerprint(messages) {
+  return sha256(CB_FINGERPRINT_VERSION+'\\n'+canonicalSlackThreadForHash(messages));
+}
+async function sourceMessageFingerprint(raw) {
+  return sha256(CB_FINGERPRINT_VERSION+'\\n'+JSON.stringify(canonicalSlackMessageForHash(raw)));
+}
+
 export async function fetchBremerSourceThread(env, identity, {fetchImpl = fetch} = {}) {
   const messages = new Map();
   let cursor = '';
@@ -127,7 +163,7 @@ export async function fetchBremerSourceThread(env, identity, {fetchImpl = fetch}
       const ts = String(raw?.ts || '');
       if (!TS.test(ts)) throw new Error('CIRCLEBACK_MESSAGE_ID_MISSING');
       const previous = messages.get(ts);
-      if (previous && JSON.stringify(previous) !== JSON.stringify(raw))
+      if (previous && JSON.stringify(canonicalSlackMessageForHash(previous)) !== JSON.stringify(canonicalSlackMessageForHash(raw)))
         throw new Error('CIRCLEBACK_CONFLICTING_DUPLICATE_MESSAGE');
       messages.set(ts,raw);
       if (messages.size > MAX_MESSAGES) throw new Error('CIRCLEBACK_THREAD_LIMIT_REQUIRES_REVIEW');
@@ -263,6 +299,9 @@ export async function diagnoseBremerPilotFingerprint(env,input,{fetchImpl=fetch}
   if(before.length>100 || after.length>100 || firstBytes>1000000 || secondBytes>1000000)
     throw new Error('CIRCLEBACK_PILOT_DIAGNOSTIC_LIMIT_REQUIRES_REVIEW');
   const [firstHash,secondHash]=await Promise.all([sha256(firstRaw),sha256(secondRaw)]);
+  const [firstContentHash,secondContentHash]=await Promise.all([
+    sourceThreadFingerprint(before),sourceThreadFingerprint(after)
+  ]);
   const diff=compareSlackSnapshotFields(before,after);
   const bodyTextMatches=before.length===after.length&&before.every((m,i)=>
     m.ts===after[i]?.ts && m.text===after[i]?.text);
@@ -270,6 +309,9 @@ export async function diagnoseBremerPilotFingerprint(env,input,{fetchImpl=fetch}
     sourceMessages:before.length,
     firstBytes,secondBytes,firstHash,secondHash,
     rawHashesMatch:firstHash===secondHash,
+    contentHashesMatch:firstContentHash===secondContentHash,
+    firstContentHash,secondContentHash,
+    fingerprintVersion:CB_FINGERPRINT_VERSION,
     bodyTextMatches,
     ...diff
   };
@@ -284,11 +326,11 @@ export async function previewBremerPilot(env,input,{fetchImpl=fetch}={}) {
   const decision=eligibilityForBremerPilot(messages.find(m=>String(m.ts)===identity.rootTs),identity.rootTs);
   if (!decision.eligible)
     return {ok:true,status:'skipped',reason:decision.reason,sourceMessages:messages.length};
-  const sourceHash=await sha256(JSON.stringify(messages));
+  const sourceHash=await sourceThreadFingerprint(messages);
   const sourceBytes=new TextEncoder().encode(JSON.stringify(messages)).byteLength;
   return {ok:true,status:'eligible',clientId:'bremer',
     meetingType:meetingType(decision.meta.title),sourceMessages:messages.length,
-    sourceBytes,sourceHash};
+    sourceBytes,sourceHash,fingerprintVersion:CB_FINGERPRINT_VERSION};
 }
 
 export async function collectBremerEvidence(env,input,{fetchImpl=fetch,manualPilot=false}={}) {
@@ -312,7 +354,7 @@ export async function collectBremerEvidence(env,input,{fetchImpl=fetch,manualPil
   const {meta} = decision;
   const db = intelDb(env), bucket = archiveBucket(env);
   const id = await meetingId(identity.workspaceId,identity.channelId,identity.rootTs);
-  const snapshotHash = await sha256(JSON.stringify(messages));
+  const snapshotHash = await sourceThreadFingerprint(messages);
   if (manualPilot && (String(input?.expectedHash||'')!==snapshotHash ||
       !/^[a-f0-9]{64}$/.test(String(input?.expectedHash||''))))
     throw new Error('CIRCLEBACK_PILOT_SOURCE_CHANGED_OR_NOT_PREVIEWED');
@@ -336,7 +378,7 @@ export async function collectBremerEvidence(env,input,{fetchImpl=fetch,manualPil
   for (const raw of messages) {
     const ts = String(raw.ts);
     present.add(ts);
-    const contentHash = await sha256(JSON.stringify(raw));
+    const contentHash = await sourceMessageFingerprint(raw);
     const old = latest.get(ts);
     if (old?.state==='present' && old.content_hash===contentHash) {
       if (!await bucket.head(old.r2_key)) throw new Error('CIRCLEBACK_ARCHIVE_OBJECT_MISSING');
