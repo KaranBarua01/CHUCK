@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
-import {collectBremerEvidence, eligibilityForBremerPilot, fetchBremerSourceThread, indexMessageLines, inspectBremerArchive, removeBremerArchive, pruneBremerArchive} from '../src/features/intelligence/evidenceArchive.js';
+import {collectBremerEvidence, eligibilityForBremerPilot, fetchBremerSourceThread, indexMessageLines, inspectBremerArchive, removeBremerArchive} from '../src/features/intelligence/evidenceArchive.js';
 import engine from '../src/data-engine-worker.js';
 
 const root='1792077475.664159',channelId='C0BMTE5G97D',workspaceId='T0AGTJJ2562', sender='U0B4Q20EP71';
@@ -85,6 +85,7 @@ test('archive is inaccessible when disabled, and health probe remains safe',asyn
   const report=await inspectBremerArchive(env);
   assert.equal(report.ok,true);
   assert.equal(report.ingestionEnabled,false);
+  assert.equal(report.archiveRetentionPolicy,'manual-no-expiry');
   await assert.rejects(()=>collectBremerEvidence(env,{workspaceId,channelId,rootTs:root}),/DISABLED/);
   const url='https://chuck-data-engine/v1/intelligence/circleback/evidence-collect';
   const result=await engine.fetch(new Request(url,{method:'POST',headers:{'x-chuck-intel-secret':'a'.repeat(36)},body:'{}'}),{
@@ -94,13 +95,39 @@ test('archive is inaccessible when disabled, and health probe remains safe',asyn
   assert.equal(db.prepare('SELECT count(*) AS n FROM intel_cb_meetings').get().n,0);
 });
 
-test('90-day cleanup removes R2 objects, indexes and leaves Domain Engine untouched',async()=>{
+test('explicit source removal deletes R2 objects, indexes and leaves Domain Engine untouched',async()=>{
   const {env,db,objects,fetchImpl}=mockEnvironment();
   await collectBremerEvidence(env,{workspaceId,channelId,rootTs:root},{fetchImpl});
   assert.equal((await removeBremerArchive(env,{workspaceId,channelId,rootTs:root})).status,'removed');
   assert.equal(objects.size,0);
   assert.equal(db.prepare('SELECT count(*) AS n FROM intel_cb_meetings').get().n,0);
   assert.equal(db.prepare('SELECT value FROM company_commodity_dictionary').get().value,'preserve-this');
+});
+
+
+test('historical Bremer threads remain eligible regardless of age',async()=>{
+  const historicalRoot='1700000000.000001';
+  const oldParent={...parent,ts:historicalRoot};
+  const oldReply={...reply,ts:'1700000000.000002',thread_ts:historicalRoot};
+  const {env,db,objects}=mockEnvironment();
+  const result=await collectBremerEvidence(env,{
+    workspaceId,channelId,rootTs:historicalRoot,jobId:'historical-pilot'
+  },{fetchImpl:async()=>Response.json({
+    ok:true,messages:[oldParent,oldReply],has_more:false,response_metadata:{next_cursor:''}
+  })});
+  assert.equal(result.status,'created');
+  assert.equal(result.sourceMessages,2);
+  assert.equal(db.prepare('SELECT expires_at FROM intel_cb_meetings').get().expires_at,0);
+  assert.equal(objects.size,2);
+});
+
+test('scheduled cleanup is disabled by default even when collection flags are enabled',async()=>{
+  const {env,db,objects,fetchImpl}=mockEnvironment();
+  const input={workspaceId,channelId,rootTs:root,jobId:'no-auto-delete'};
+  await collectBremerEvidence(env,input,{fetchImpl});
+  await engine.scheduled({},env);
+  assert.equal(objects.size,2);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM intel_cb_meetings').get().n,1);
 });
 
 test('migration only creates additive intelligence-prefixed objects',()=>{
