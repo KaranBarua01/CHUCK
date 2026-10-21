@@ -11,7 +11,8 @@
 
   "vars": {
     "CHUCK_INTEL_ENABLED": "false",
-    "CHUCK_INTEL_RETENTION_DAYS": "90"
+    "CHUCK_INTEL_RETENTION_DAYS": "90",
+    "CHUCK_CB_EVIDENCE_ENABLED": "false"
   },
 
   // Shared D1, authorized by project owner: Domain Engine owns its existing tables.
@@ -23,6 +24,10 @@
     "head_sampling_rate": 1,
     "logs": { "enabled": true, "head_sampling_rate": 1, "persist": true, "invocation_logs": true }
   },
+
+  "r2_buckets": [
+    { "binding": "CHUCK_CB_ARCHIVE", "bucket_name": "chuck-intel-archive" }
+  ],
 
   "d1_databases": [
     {
