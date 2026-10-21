@@ -91,7 +91,8 @@ No automatic collection or historical backfill is enabled by this code.
    Engine Wrangler dry-run, with no migration.
 3. Deploy/reconcile client Worker PRIVATELY first, with workers_dev=false.
 4. Deploy Data Engine service binding; then Automation admin pilot route.
-5. Check private Data Engine /check-processor response via bridge:
+5. Check Automation admin POST /internal/intelligence/check-processor (which calls
+   private Data Engine /check-processor) response:
    ok=true, engineBound=true, archiveBound=true, databaseBound=true.
 6. Use fresh preview source hash to process one approved archived Bremer meeting.
 7. Privately inspect R2 derivative JSON for source scope, full line accounting,

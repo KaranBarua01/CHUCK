@@ -16,7 +16,7 @@ import {
 import {
   handleSlackEvent
 } from "./integrations/slack/router.js";
-import { captureJobFromSlack, enqueueCapture, beginBackfill, checkCirclebackSlackAccess, checkCirclebackStorageBridge, checkCirclebackArchiveBridge, runSingleBremerPilot } from './features/intelligence/circlebackCollector.js';
+import { captureJobFromSlack, enqueueCapture, beginBackfill, checkCirclebackSlackAccess, checkCirclebackStorageBridge, checkCirclebackArchiveBridge, checkCirclebackProcessorBridge, runSingleBremerPilot } from './features/intelligence/circlebackCollector.js';
 
 import { handleSlackInteractionPayload } from "./integrations/slack/interactionRouter.js";
 import { handleMappingAdminImmediateInteraction } from "./features/mapping-admin/interactions.js";
@@ -390,6 +390,15 @@ export async function handleRequest(request, env, ctx) {
     if (secret.length<32 || request.headers.get('authorization')!=='Bearer '+secret)
       return jsonResponse({ok:false,error:'Unauthorized.'},403);
     const report=await checkCirclebackArchiveBridge(env);
+    return jsonResponse(report,report.ok?200:424);
+  }
+
+  // Read-only private processor check; never returns raw meeting contents.
+  if (request.method === 'POST' && url.pathname === '/internal/intelligence/check-processor') {
+    const secret=String(env.CHUCK_INTEL_ADMIN_TOKEN||'');
+    if(secret.length<32||request.headers.get('authorization')!=='Bearer '+secret)
+      return jsonResponse({ok:false,error:'Unauthorized.'},403);
+    const report=await checkCirclebackProcessorBridge(env);
     return jsonResponse(report,report.ok?200:424);
   }
 

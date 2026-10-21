@@ -11,6 +11,7 @@ import {
   checkIntelligenceProcessor,CB_INTELLIGENCE_PREFIX
 } from '../src/features/intelligence/processedIntelligence.js';
 import dataWorker from '../src/data-engine-worker.js';
+import {checkCirclebackProcessorBridge} from '../../chuck-automation/src/features/intelligence/circlebackCollector.js';
 
 const schema=readFileSync(new URL('../migrations/inj-cb-001-evidence-archive.sql',import.meta.url),'utf8');
 const workspaceId='T0AGTJJ2562',channelId='C0BMTE5G97D';
@@ -226,4 +227,21 @@ test('CI-306: no AI, no additional database and manual processing remains OFF by
     await process(s);
   } finally {globalThis.fetch=old;}
   assert(!s.env.AI);
+});
+
+test('CI-306: read-only authenticated processor readiness through Automation private bridge',async()=>{
+  const s=makeEnv();
+  const operatorEnv={
+    DATA_ENGINE:{fetch:request=>dataWorker.fetch(request,s.env)},
+    CHUCK_INTEL_BRIDGE_TOKEN:bridgeToken
+  };
+  const before=s.objects.size;
+  const ready=await checkCirclebackProcessorBridge(operatorEnv);
+  assert.equal(ready.ok,true);
+  assert.equal(ready.engineBound,true);
+  assert.equal(ready.archiveBound,true);
+  assert.equal(ready.autoProcessingEnabled,false);
+  assert.equal(s.objects.size,before);
+  const bad=await checkCirclebackProcessorBridge({...operatorEnv,CHUCK_INTEL_BRIDGE_TOKEN:'bad'});
+  assert.equal(bad.ok,false);
 });

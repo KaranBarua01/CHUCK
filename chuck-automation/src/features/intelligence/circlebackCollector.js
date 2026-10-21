@@ -215,6 +215,31 @@ export async function checkCirclebackArchiveBridge(env) {
   return response.json();
 }
 
+// Read-only processor readiness through the existing private bridge.
+export async function checkCirclebackProcessorBridge(env) {
+  const secret=String(env?.CHUCK_INTEL_BRIDGE_TOKEN||'');
+  if(!env?.DATA_ENGINE?.fetch||secret.length<32)
+    return {ok:false,error:'CIRCLEBACK_BRIDGE_NOT_CONFIGURED'};
+  try {
+    const response=await env.DATA_ENGINE.fetch(new Request(
+      'https://chuck-data-engine/v1/intelligence/circleback/check-processor',{
+        method:'POST',headers:{'x-chuck-intel-secret':secret}
+      }));
+    if(response.status!==200&&response.status!==424)
+      return {ok:false,error:'PROCESSOR_BRIDGE_UNAVAILABLE',httpStatus:response.status};
+    const report=await response.json();
+    return {ok:response.ok&&report.ok===true,
+      engineBound:report.engineBound===true,
+      archiveBound:report.archiveBound===true,
+      databaseBound:report.databaseBound===true,
+      autoProcessingEnabled:report.autoProcessingEnabled===true,
+      globalCollectionEnabled:report.globalCollectionEnabled===true,
+      rulesetVersion:String(report.rulesetVersion||'')};
+  } catch {
+    return {ok:false,error:'PROCESSOR_BRIDGE_UNAVAILABLE'};
+  }
+}
+
 // Admin-only manual pilot bridge. No queue, cron, Slack writeback or
 // automatic background activity. Each request addresses one thread root.
 export async function runSingleBremerPilot(env,{rootTs,expectedHash='',mode='preview'}={},{
