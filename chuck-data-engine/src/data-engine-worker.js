@@ -11,6 +11,7 @@ import { queueCleanerTransform } from './features/coe/cleaner/remoteTransform.js
 import { readReusableData, buildReuseOutput } from './features/coe/reuse/workbook.js';
 import { applyCleanerRemovalGate } from './features/coe/cleaner/removalGate.js';
 import { sendFile } from './actions/slack/sendFile.js';
+import { collectBremerEvidence, removeBremerArchive, inspectBremerArchive } from './features/intelligence/evidenceArchive.js';
 import { saveCirclebackThread, removeCirclebackMeeting, backfillState, checkpointBackfill, pruneOldMeetings, inspectCirclebackStorage, confirmationState, recordConfirmation } from './features/intelligence/store.js';
 
 export default {
@@ -32,6 +33,20 @@ export default {
         if (url.pathname === '/v1/intelligence/circleback/check-storage') {
           const result=await inspectCirclebackStorage(env);
           return json(result,result.ok?200:424);
+        }
+        if (url.pathname === '/v1/intelligence/circleback/check-archive') {
+          const result=await inspectBremerArchive(env);
+          return json(result,result.ok?200:424);
+        }
+        if (url.pathname === '/v1/intelligence/circleback/evidence-collect' ||
+            url.pathname === '/v1/intelligence/circleback/evidence-remove') {
+          if (String(env.CHUCK_CB_EVIDENCE_ENABLED||'') !== 'true')
+            return json({ok:false,error:'Evidence archive disabled.'},503);
+          const input=await readJson(request);
+          const result=url.pathname.endsWith('evidence-remove')
+            ? await removeBremerArchive(env,input)
+            : await collectBremerEvidence(env,input);
+          return json(result);
         }
         if (String(env.CHUCK_INTEL_ENABLED || '').toLowerCase() !== 'true') return json({ok:false,error:'Intelligence ingestion disabled.'},503);
         const retentionDays=Number(env.CHUCK_INTEL_RETENTION_DAYS || 0);
@@ -242,7 +257,9 @@ export default {
   },
 
   async scheduled(_event, env) {
-    // Only approved private D1 data is affected; existing operational stores untouched.
+    // Never automatically expire Circleback source evidence. The legacy D1
+    // extracted-facts cleanup is disabled unless explicitly opted in.
+    if (String(env.CHUCK_INTEL_AUTO_PRUNE_ENABLED||'') !== 'true') return;
     if (String(env.CHUCK_INTEL_ENABLED||'').toLowerCase() !== 'true') return;
     await pruneOldMeetings(env,{retentionDays:Number(env.CHUCK_INTEL_RETENTION_DAYS||0)});
   }

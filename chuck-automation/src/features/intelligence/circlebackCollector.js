@@ -204,9 +204,29 @@ export async function checkCirclebackStorageBridge(env) {
   }
 }
 
+export async function checkCirclebackArchiveBridge(env) {
+  const secret=String(env?.CHUCK_INTEL_BRIDGE_TOKEN||'');
+  if (!env?.DATA_ENGINE?.fetch || secret.length<32)
+    return {ok:false,error:'CIRCLEBACK_BRIDGE_NOT_CONFIGURED'};
+  const response=await env.DATA_ENGINE.fetch(new Request(
+    'https://chuck-data-engine/v1/intelligence/circleback/check-archive',{
+      method:'POST',headers:{'x-chuck-intel-secret':secret},
+    }));
+  return response.json();
+}
+
 export async function processCapture(job,env,{fetchImpl=fetch}={}) {
   if(!isOn(env))return {ok:true,status:'disabled'};
   if(!job?.workspaceId||job.channelId!==String(env.CHUCK_INTEL_CHANNEL_ID||CHANNEL))throw new Error('CIRCLEBACK_CAPTURE_IDENTITY_INVALID');
+  if (String(env.CHUCK_CB_EVIDENCE_ENABLED||'')==='true') {
+    // Routing layer sends identifiers only; Data Engine retrieves full Slack
+    // message objects directly and writes R2/D1. No meeting bodies traverse it.
+    return dataEngine(env,job.deletedRoot?'evidence-remove':'evidence-collect',{
+      workspaceId:job.workspaceId,channelId:job.channelId,rootTs:job.rootTs,
+      jobId:String(job.jobId||job.workspaceId+':'+job.rootTs),
+      runType:job.runType||'live'
+    });
+  }
   if(job.deletedRoot){
     return dataEngine(env,'remove',{workspaceId:job.workspaceId,channelId:job.channelId,rootTs:job.rootTs});
   }
