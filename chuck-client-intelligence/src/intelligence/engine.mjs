@@ -120,7 +120,8 @@ function makeEngineState(prepared) {
       const seg={
         id:alloc('seg'),unit_id:unit.unitId,line_number:line.lineNumber,kind,
         start_offset:line.startOffset,end_offset:line.endOffset,
-        disposition:'structural'
+        disposition:'structural',observation_ids:[],relationship_ids:[],
+        action_ids:[],signal_ids:[]
       };
       segments.push(seg);
       if(kind==='blank'||kind==='metadata')continue;
