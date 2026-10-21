@@ -11,7 +11,7 @@ import { queueCleanerTransform } from './features/coe/cleaner/remoteTransform.js
 import { readReusableData, buildReuseOutput } from './features/coe/reuse/workbook.js';
 import { applyCleanerRemovalGate } from './features/coe/cleaner/removalGate.js';
 import { sendFile } from './actions/slack/sendFile.js';
-import { collectBremerEvidence, removeBremerArchive, inspectBremerArchive } from './features/intelligence/evidenceArchive.js';
+import { collectBremerEvidence, removeBremerArchive, inspectBremerArchive, previewBremerPilot } from './features/intelligence/evidenceArchive.js';
 import { saveCirclebackThread, removeCirclebackMeeting, backfillState, checkpointBackfill, pruneOldMeetings, inspectCirclebackStorage, confirmationState, recordConfirmation } from './features/intelligence/store.js';
 
 export default {
@@ -37,6 +37,20 @@ export default {
         if (url.pathname === '/v1/intelligence/circleback/check-archive') {
           const result=await inspectBremerArchive(env);
           return json(result,result.ok?200:424);
+        }
+        // Explicit, isolated, bridge-authenticated single-thread pilot.
+        // The public Automation operator route is its only intended caller.
+        // Unlike automatic collection, the pilot MUST have both flags OFF.
+        if (url.pathname === '/v1/intelligence/circleback/pilot-preview' ||
+            url.pathname === '/v1/intelligence/circleback/pilot-collect') {
+          if (String(env.CHUCK_INTEL_ENABLED||'').toLowerCase()==='true' ||
+              String(env.CHUCK_CB_EVIDENCE_ENABLED||'').toLowerCase()==='true')
+            return json({ok:false,error:'Pilot requires global ingestion disabled.'},409);
+          const input=await readJson(request);
+          const result=url.pathname.endsWith('pilot-preview')
+            ? await previewBremerPilot(env,input)
+            : await collectBremerEvidence(env,{...input,runType:'pilot',jobId:'pilot:'+String(input.rootTs||'')},{manualPilot:true});
+          return json(result);
         }
         if (url.pathname === '/v1/intelligence/circleback/evidence-collect' ||
             url.pathname === '/v1/intelligence/circleback/evidence-remove') {

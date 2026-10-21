@@ -215,6 +215,37 @@ export async function checkCirclebackArchiveBridge(env) {
   return response.json();
 }
 
+// Admin-only manual pilot bridge. No queue, cron, Slack writeback or
+// automatic background activity. Each request addresses one thread root.
+export async function runSingleBremerPilot(env,{rootTs,expectedHash='',mode='preview'}={},{
+  fetchImpl=fetch
+}={}) {
+  const ts=String(rootTs||'');
+  if (!/^\d{9,13}\.\d{1,9}$/.test(ts) ||
+      !['preview','collect'].includes(mode))
+    throw new Error('CIRCLEBACK_PILOT_INPUT_INVALID');
+  if (mode==='collect' && !/^[a-f0-9]{64}$/.test(String(expectedHash||'')))
+    throw new Error('CIRCLEBACK_PILOT_SOURCE_HASH_REQUIRED');
+  if (isOn(env) || String(env?.CHUCK_CB_EVIDENCE_ENABLED||'').toLowerCase()==='true')
+    throw new Error('CIRCLEBACK_PILOT_REQUIRES_GLOBAL_INGESTION_OFF');
+  if (!env?.DATA_ENGINE?.fetch)throw new Error('CIRCLEBACK_DATA_ENGINE_UNAVAILABLE');
+  const secret=String(env.CHUCK_INTEL_BRIDGE_TOKEN||'');
+  if(secret.length<32)throw new Error('CIRCLEBACK_BRIDGE_TOKEN_NOT_CONFIGURED');
+  // Derive the workspace from the deployed bot rather than trusting an
+  // operator-supplied workspace ID.
+  const auth=await slackApi(env,'auth.test',{}, {fetchImpl});
+  const workspaceId=String(auth.team_id||'');
+  if(!/^T[A-Z0-9]+$/.test(workspaceId)) throw new Error('CIRCLEBACK_WORKSPACE_INVALID');
+  const response=await env.DATA_ENGINE.fetch(new Request(
+    'https://chuck-data-engine/v1/intelligence/circleback/pilot-'+mode,{
+      method:'POST',headers:{'content-type':'application/json','x-chuck-intel-secret':secret},
+      body:JSON.stringify({workspaceId,channelId:CHANNEL,rootTs:ts,
+        ...(mode==='collect'?{expectedHash:String(expectedHash)}:{})})
+    }));
+  const body=await response.json().catch(()=>({ok:false,error:'PILOT_DATA_ENGINE_RESPONSE_INVALID'}));
+  return {httpStatus:response.status,body};
+}
+
 export async function processCapture(job,env,{fetchImpl=fetch}={}) {
   if(!isOn(env))return {ok:true,status:'disabled'};
   if(!job?.workspaceId||job.channelId!==String(env.CHUCK_INTEL_CHANNEL_ID||CHANNEL))throw new Error('CIRCLEBACK_CAPTURE_IDENTITY_INVALID');

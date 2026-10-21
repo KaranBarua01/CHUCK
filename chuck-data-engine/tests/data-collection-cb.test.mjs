@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
-import {collectBremerEvidence, eligibilityForBremerPilot, fetchBremerSourceThread, indexMessageLines, inspectBremerArchive, removeBremerArchive} from '../src/features/intelligence/evidenceArchive.js';
+import {collectBremerEvidence, previewBremerPilot, eligibilityForBremerPilot, fetchBremerSourceThread, indexMessageLines, inspectBremerArchive, removeBremerArchive} from '../src/features/intelligence/evidenceArchive.js';
 import engine from '../src/data-engine-worker.js';
 
 const root='1792077475.664159',channelId='C0BMTE5G97D',workspaceId='T0AGTJJ2562', sender='U0B4Q20EP71';
@@ -128,6 +128,85 @@ test('scheduled cleanup is disabled by default even when collection flags are en
   await engine.scheduled({},env);
   assert.equal(objects.size,2);
   assert.equal(db.prepare('SELECT count(*) AS n FROM intel_cb_meetings').get().n,1);
+});
+
+
+test('manual single-thread preview is read-only with global collection disabled',async()=>{
+  const {env,db,objects,fetchImpl}=mockEnvironment();
+  env.CHUCK_INTEL_ENABLED='false';
+  env.CHUCK_CB_EVIDENCE_ENABLED='false';
+  const preview=await previewBremerPilot(env,{workspaceId,channelId,rootTs:root},{fetchImpl});
+  assert.equal(preview.status,'eligible');
+  assert.equal(preview.clientId,'bremer');
+  assert.equal(preview.sourceMessages,2);
+  assert.match(preview.sourceHash,/^[a-f0-9]{64}$/);
+  assert(preview.sourceBytes>text.length);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM intel_cb_meetings').get().n,0);
+  assert.equal(objects.size,0);
+});
+
+test('manual pilot writes only a snapshot approved by preview, with global ingestion OFF',async()=>{
+  const {env,db,objects,fetchImpl}=mockEnvironment();
+  env.CHUCK_INTEL_ENABLED='false';
+  env.CHUCK_CB_EVIDENCE_ENABLED='false';
+  const identity={workspaceId,channelId,rootTs:root};
+  const preview=await previewBremerPilot(env,identity,{fetchImpl});
+  await assert.rejects(
+    ()=>collectBremerEvidence(env,{...identity,expectedHash:'f'.repeat(64)},{fetchImpl,manualPilot:true}),
+    /CIRCLEBACK_PILOT_SOURCE_CHANGED_OR_NOT_PREVIEWED/
+  );
+  assert.equal(objects.size,0);
+  const saved=await collectBremerEvidence(env,{...identity,expectedHash:preview.sourceHash,jobId:'pilot-test'},
+    {fetchImpl,manualPilot:true});
+  assert.equal(saved.status,'created');
+  assert.equal(objects.size,2);
+  assert.equal(db.prepare('SELECT run_type FROM intel_cb_runs').get().run_type,'pilot');
+  assert.equal(db.prepare('SELECT expires_at FROM intel_cb_meetings').get().expires_at,0);
+  const repeat=await collectBremerEvidence(env,{...identity,expectedHash:preview.sourceHash,jobId:'pilot-test'},
+    {fetchImpl,manualPilot:true});
+  assert.equal(repeat.status,'unchanged');
+  assert.equal(objects.size,2);
+});
+
+test('manual pilot refuses collection when either global ingestion flag is on',async()=>{
+  const {env,db,objects,fetchImpl}=mockEnvironment();
+  const identity={workspaceId,channelId,rootTs:root};
+  for (const flag of ['CHUCK_INTEL_ENABLED','CHUCK_CB_EVIDENCE_ENABLED']) {
+    const pilotEnv={...env,CHUCK_INTEL_ENABLED:'false',CHUCK_CB_EVIDENCE_ENABLED:'false',[flag]:'true'};
+    await assert.rejects(()=>previewBremerPilot(pilotEnv,identity,{fetchImpl}),
+      /CIRCLEBACK_PILOT_REQUIRES_GLOBAL_INGESTION_OFF/);
+  }
+  assert.equal(db.prepare('SELECT count(*) AS n FROM intel_cb_meetings').get().n,0);
+  assert.equal(objects.size,0);
+});
+
+test('manual pilot skips unrelated and internal meeting titles without writing or deleting',async()=>{
+  const {env,db,objects}=mockEnvironment();
+  env.CHUCK_INTEL_ENABLED='false';
+  env.CHUCK_CB_EVIDENCE_ENABLED='false';
+  for (const title of ['Corey - Account Review','Bremer Internal Leadership Review']) {
+    const payload=[{...parent,text:'<https://circleback.ai/meetings/test|*'+title+'*>'},reply];
+    const fetchImpl=async()=>Response.json({ok:true,messages:payload,has_more:false,response_metadata:{next_cursor:''}});
+    const preview=await previewBremerPilot(env,{workspaceId,channelId,rootTs:root},{fetchImpl});
+    assert.equal(preview.status,'skipped');
+    assert.equal(objects.size,0);
+  }
+  assert.equal(db.prepare('SELECT count(*) AS n FROM intel_cb_meetings').get().n,0);
+});
+
+test('private manual pilot routes reject wrong bridge credentials and active flags',async()=>{
+  const {env,db}=mockEnvironment();
+  env.CHUCK_INTEL_ENABLED='false';
+  env.CHUCK_CB_EVIDENCE_ENABLED='false';
+  env.CHUCK_INTEL_BRIDGE_TOKEN='x'.repeat(40);
+  const url='https://chuck-data-engine/v1/intelligence/circleback/pilot-preview';
+  const wrong=await engine.fetch(new Request(url,{method:'POST',body:'{}'}),env);
+  assert.equal(wrong.status,403);
+  const active=await engine.fetch(new Request(url,{method:'POST',headers:{'x-chuck-intel-secret':'x'.repeat(40)},body:'{}'}),{
+    ...env,CHUCK_INTEL_ENABLED:'true'
+  });
+  assert.equal(active.status,409);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM intel_cb_meetings').get().n,0);
 });
 
 test('migration only creates additive intelligence-prefixed objects',()=>{

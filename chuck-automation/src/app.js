@@ -16,7 +16,7 @@ import {
 import {
   handleSlackEvent
 } from "./integrations/slack/router.js";
-import { captureJobFromSlack, enqueueCapture, beginBackfill, checkCirclebackSlackAccess, checkCirclebackStorageBridge, checkCirclebackArchiveBridge } from './features/intelligence/circlebackCollector.js';
+import { captureJobFromSlack, enqueueCapture, beginBackfill, checkCirclebackSlackAccess, checkCirclebackStorageBridge, checkCirclebackArchiveBridge, runSingleBremerPilot } from './features/intelligence/circlebackCollector.js';
 
 import { handleSlackInteractionPayload } from "./integrations/slack/interactionRouter.js";
 import { handleMappingAdminImmediateInteraction } from "./features/mapping-admin/interactions.js";
@@ -391,6 +391,33 @@ export async function handleRequest(request, env, ctx) {
       return jsonResponse({ok:false,error:'Unauthorized.'},403);
     const report=await checkCirclebackArchiveBridge(env);
     return jsonResponse(report,report.ok?200:424);
+  }
+
+  // Single-thread Bremer pilot. Requires an explicit operator POST for EACH
+  // preview/collection and keeps both global ingestion flags disabled.
+  if (request.method === 'POST' &&
+      (url.pathname === '/internal/intelligence/pilot-preview' ||
+       url.pathname === '/internal/intelligence/pilot-collect')) {
+    const admin=String(env.CHUCK_INTEL_ADMIN_TOKEN||'');
+    if (admin.length<32 || request.headers.get('authorization')!=='Bearer '+admin)
+      return jsonResponse({ok:false,error:'Unauthorized.'},403);
+    if (String(env.CHUCK_INTEL_ENABLED||'').toLowerCase()==='true' ||
+        String(env.CHUCK_CB_EVIDENCE_ENABLED||'').toLowerCase()==='true')
+      return jsonResponse({ok:false,error:'Manual pilot requires global collection OFF.'},409);
+    const input=await request.json().catch(()=>null);
+    const rootTs=String(input?.rootTs||'');
+    const expectedHash=String(input?.expectedHash||'');
+    const mode=url.pathname.endsWith('pilot-preview')?'preview':'collect';
+    if (!/^\d{9,13}\.\d{1,9}$/.test(rootTs) ||
+        (mode==='collect' && !/^[a-f0-9]{64}$/.test(expectedHash)))
+      return jsonResponse({ok:false,error:'Invalid rootTs or missing preview sourceHash.'},400);
+    try {
+      const result=await runSingleBremerPilot(env,{rootTs,expectedHash,mode});
+      return jsonResponse(result.body,result.httpStatus);
+    } catch (error) {
+      console.error('Circleback manual pilot failed:',String(error?.message||'unavailable').slice(0,120));
+      return jsonResponse({ok:false,error:'Manual Circleback pilot unavailable.'},503);
+    }
   }
 
   // Restricted backfill trigger. A repeat call resumes from saved checkpoint.

@@ -29,8 +29,17 @@ function archiveBucket(env) {
     throw new Error('CIRCLEBACK_R2_ARCHIVE_UNAVAILABLE');
   return env.CHUCK_CB_ARCHIVE;
 }
-function requirePilot(env) {
-  if (!enabled(env)) throw new Error('CIRCLEBACK_EVIDENCE_DISABLED');
+function requirePilot(env,{manualPilot=false}={}) {
+  // The manual pilot is the only sanctioned exception to global ingestion flags.
+  // It is reachable only via the bridge-authenticated Data Engine route called
+  // by Automation's separate operator-bearer route.
+  if (manualPilot) {
+    if (String(env?.CHUCK_INTEL_ENABLED||'').toLowerCase()==='true' ||
+        String(env?.CHUCK_CB_EVIDENCE_ENABLED||'').toLowerCase()==='true')
+      throw new Error('CIRCLEBACK_PILOT_REQUIRES_GLOBAL_INGESTION_OFF');
+  } else if (!enabled(env)) {
+    throw new Error('CIRCLEBACK_EVIDENCE_DISABLED');
+  }
   archiveBucket(env);
   intelDb(env);
 }
@@ -190,8 +199,24 @@ export async function removeBremerArchive(env,input) {
   return {ok:true,status:'removed',meetingId:id};
 }
 
-export async function collectBremerEvidence(env,input,{fetchImpl=fetch}={}) {
-  requirePilot(env);
+// Operator preview fetches the *entire* source thread but stores nothing.
+// Hash binds the subsequent explicit collection to precisely this snapshot.
+export async function previewBremerPilot(env,input,{fetchImpl=fetch}={}) {
+  requirePilot(env,{manualPilot:true});
+  const identity=validIdentity(input);
+  const messages=await fetchBremerSourceThread(env,identity,{fetchImpl});
+  const decision=eligibilityForBremerPilot(messages.find(m=>String(m.ts)===identity.rootTs),identity.rootTs);
+  if (!decision.eligible)
+    return {ok:true,status:'skipped',reason:decision.reason,sourceMessages:messages.length};
+  const sourceHash=await sha256(JSON.stringify(messages));
+  const sourceBytes=new TextEncoder().encode(JSON.stringify(messages)).byteLength;
+  return {ok:true,status:'eligible',clientId:'bremer',
+    meetingType:meetingType(decision.meta.title),sourceMessages:messages.length,
+    sourceBytes,sourceHash};
+}
+
+export async function collectBremerEvidence(env,input,{fetchImpl=fetch,manualPilot=false}={}) {
+  requirePilot(env,{manualPilot});
   const identity = validIdentity(input);
   // Preserve historical sources too; the existing D1 expires_at field is
   // a schema-compatibility sentinel, never a scheduled delete trigger.
@@ -200,6 +225,9 @@ export async function collectBremerEvidence(env,input,{fetchImpl=fetch}={}) {
   const parent = messages.find(m=>String(m.ts)===identity.rootTs);
   const decision = eligibilityForBremerPilot(parent,identity.rootTs);
   if (!decision.eligible) {
+    // A manual pilot is never authorized to remove existing evidence. It only
+    // previews or archives a positively allowlisted thread.
+    if (manualPilot) return {ok:true,status:'skipped',reason:decision.reason};
     const removed = await removeBremerArchive(env,identity);
     return {ok:true,status:removed.status==='removed'?'source-no-longer-eligible':'skipped',
       reason:decision.reason};
@@ -209,6 +237,9 @@ export async function collectBremerEvidence(env,input,{fetchImpl=fetch}={}) {
   const db = intelDb(env), bucket = archiveBucket(env);
   const id = await meetingId(identity.workspaceId,identity.channelId,identity.rootTs);
   const snapshotHash = await sha256(JSON.stringify(messages));
+  if (manualPilot && (String(input?.expectedHash||'')!==snapshotHash ||
+      !/^[a-f0-9]{64}$/.test(String(input?.expectedHash||''))))
+    throw new Error('CIRCLEBACK_PILOT_SOURCE_CHANGED_OR_NOT_PREVIEWED');
   const previous = await prep(db,'SELECT thread_hash,source_version FROM intel_cb_meetings WHERE id=?',id).first();
   const history = await prep(db,
     'SELECT message_ts,version,content_hash,state,r2_key FROM intel_cb_message_versions WHERE meeting_id=? ORDER BY message_ts,version DESC',
@@ -276,7 +307,7 @@ export async function collectBremerEvidence(env,input,{fetchImpl=fetch}={}) {
   const jobId = String(input?.jobId || '').slice(0,180);
   if (jobId) statements.push(prep(db,
     'INSERT INTO intel_cb_runs (job_id,meeting_id,run_type,status,message_count,collected_at) VALUES (?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET status=excluded.status,message_count=excluded.message_count,collected_at=excluded.collected_at',
-    jobId,id,input.runType==='backfill'?'backfill':'live','complete',messages.length,now));
+    jobId,id,manualPilot?'pilot':input.runType==='backfill'?'backfill':'live','complete',messages.length,now));
   await db.batch(statements);
   return {ok:true,status:previous?'updated':'created',meetingId:id,clientId:'bremer',
     sourceMessages:messages.length,newIndexedLines:blockCount,sourceVersion:version};
