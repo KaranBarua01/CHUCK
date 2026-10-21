@@ -2,7 +2,7 @@ import test from 'node:test';
 import {createHmac} from 'node:crypto';
 import {handleRequest} from '../src/app.js';
 import assert from 'node:assert/strict';
-import {captureJobFromSlack,enqueueCapture,fetchCompleteThread,processCapture,beginBackfill,processBackfillPage,checkCirclebackSlackAccess,checkCirclebackStorageBridge,acknowledgeCircleback} from '../src/features/intelligence/circlebackCollector.js';
+import {captureJobFromSlack,enqueueCapture,fetchCompleteThread,processCapture,beginBackfill,processBackfillPage,checkCirclebackSlackAccess,checkCirclebackStorageBridge,acknowledgeCircleback,runSingleBremerPilot} from '../src/features/intelligence/circlebackCollector.js';
 const channel='C0BMTE5G97D',sender='U0B4Q20EP71',root='1792077475.664159';
 const config={CHUCK_INTEL_ENABLED:'true',CHUCK_INTEL_CHANNEL_ID:channel,CHUCK_INTEL_BOT_USER_ID:sender,CHUCK_INTEL_WORKSPACE_ID:'T1',CHUCK_INTEL_BRIDGE_TOKEN:'x'.repeat(40),CHUCK_INTEL_SLACK_READ_TOKEN:'test'};
 const payload={event_id:'Ev1',team_id:'T1',event:{type:'message',channel,user:sender,ts:root,text:'SECRET <https://circleback.ai/meetings/aBc|*Bremer <> Fives - Introduction*>'}};
@@ -284,4 +284,63 @@ test('confirmed intelligence posts once and edits existing confirmation',async()
   assert.equal(edited.status,'updated');
   assert.equal(posted.length,2);
   assert.equal(posted[1].updated,true);
+});
+
+test('single-thread pilot bridge forwards only channel/root and derives workspace from deployed Slack bot',async()=>{
+  const admin='a'.repeat(48),bridge='b'.repeat(48),calls=[];
+  const env={...config,CHUCK_INTEL_ENABLED:'false',CHUCK_CB_EVIDENCE_ENABLED:'false',
+    CHUCK_INTEL_ADMIN_TOKEN:admin,CHUCK_INTEL_BRIDGE_TOKEN:bridge,
+    CHUCK_INTEL_SLACK_READ_TOKEN:undefined,SLACK_BOT_TOKEN:'xoxb-test',
+    DATA_ENGINE:{fetch:async request=>{
+      const body=await request.json();
+      calls.push({path:new URL(request.url).pathname,body,
+        secret:request.headers.get('x-chuck-intel-secret')});
+      return Response.json({ok:true,status:calls.length===1?'eligible':'created',sourceMessages:2,
+        sourceHash:'a'.repeat(64)});
+    }}
+  };
+  const fetchImpl=async (url,opts)=>{
+    assert.equal(new URL(url).pathname,'/api/auth.test');
+    assert.equal(opts.headers.Authorization,'Bearer xoxb-test');
+    return Response.json({ok:true,team_id:'T0AGTJJ2562'});
+  };
+  const preview=await runSingleBremerPilot(env,{rootTs:root,mode:'preview'},{fetchImpl});
+  assert.equal(preview.httpStatus,200);
+  assert.equal(preview.body.status,'eligible');
+  const saved=await runSingleBremerPilot(env,{rootTs:root,expectedHash:'a'.repeat(64),mode:'collect'},{fetchImpl});
+  assert.equal(saved.body.status,'created');
+  assert.deepEqual(calls.map(v=>v.path),[
+    '/v1/intelligence/circleback/pilot-preview',
+    '/v1/intelligence/circleback/pilot-collect'
+  ]);
+  assert.deepEqual(calls[0].body,{workspaceId:'T0AGTJJ2562',channelId:channel,rootTs:root});
+  assert.deepEqual(calls[1].body,{workspaceId:'T0AGTJJ2562',channelId:channel,rootTs:root,expectedHash:'a'.repeat(64)});
+  assert(calls.every(v=>v.secret===bridge));
+  assert(!JSON.stringify(calls).includes(admin));
+});
+
+test('manual pilot operator endpoints require admin authentication and validated inputs',async()=>{
+  const admin='a'.repeat(48),env={...config,CHUCK_INTEL_ENABLED:'false',
+    CHUCK_CB_EVIDENCE_ENABLED:'false',CHUCK_INTEL_ADMIN_TOKEN:admin};
+  for (const endpoint of ['pilot-preview','pilot-collect']) {
+    const uri='https://chuck.example/internal/intelligence/'+endpoint;
+    const unsigned=await handleRequest(new Request(uri,{method:'POST',
+      body:JSON.stringify({rootTs:root})}),env,{waitUntil(){}});
+    assert.equal(unsigned.status,403);
+    const invalid=await handleRequest(new Request(uri,{method:'POST',
+      headers:{authorization:'Bearer '+admin},body:'{}'}),env,{waitUntil(){}});
+    assert.equal(invalid.status,400);
+  }
+  const denied=await handleRequest(new Request('https://chuck.example/internal/intelligence/pilot-preview',{
+    method:'POST',headers:{authorization:'Bearer '+admin},body:JSON.stringify({rootTs:root})
+  }),{...env,CHUCK_INTEL_ENABLED:'true'},{waitUntil(){}});
+  assert.equal(denied.status,409);
+});
+
+test('manual pilot rejects missing snapshot hash and never falls through to automatic collection',async()=>{
+  const env={...config,CHUCK_INTEL_ENABLED:'false',CHUCK_CB_EVIDENCE_ENABLED:'false'};
+  await assert.rejects(()=>runSingleBremerPilot(env,{rootTs:root,mode:'collect'}),
+    /CIRCLEBACK_PILOT_SOURCE_HASH_REQUIRED/);
+  await assert.rejects(()=>runSingleBremerPilot({...env,CHUCK_INTEL_ENABLED:'true'},
+    {rootTs:root,mode:'preview'}),/CIRCLEBACK_PILOT_REQUIRES_GLOBAL_INGESTION_OFF/);
 });
