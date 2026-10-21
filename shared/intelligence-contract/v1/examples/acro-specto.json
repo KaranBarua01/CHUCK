@@ -1,0 +1,636 @@
+{
+  "schema": "CHUCK_INTELLIGENCE/v1",
+  "contract_version": "1.0.0",
+  "scope": {
+    "client_id": "acro",
+    "visibility": "client_private",
+    "policy_version": "pilot-v1"
+  },
+  "source": {
+    "system": "circleback_slack_summary",
+    "record_id": "fixture_acro_specto",
+    "locator": {
+      "workspace_id": "TTESTFIXTURE",
+      "channel_id": "C0BMTE5G97D",
+      "root_ts": "1792512640.000001"
+    },
+    "source_hash": "544b99665ac772e2d242de71583c28bb1aa8c991ad2eb96ad6e4331a5c3eee5e",
+    "source_version": 1,
+    "units": [
+      {
+        "unit_id": "1792512640.000001",
+        "version": 1,
+        "content_hash": "fddf05ae6baffa1baec87173755ddac53952b9ccf8effc73058b1ae91e5cd748",
+        "text_length": 51,
+        "line_count": 1
+      },
+      {
+        "unit_id": "1792512640.000002",
+        "version": 1,
+        "content_hash": "aa7475817c0c3cc7fdfc4ef17500d0fdf3f1a9aecb9729278d27c993e0663943",
+        "text_length": 540,
+        "line_count": 8
+      }
+    ]
+  },
+  "context": {
+    "kind": "meeting",
+    "title": "Acro Industries <> Specto Technology - Introduction",
+    "client_entity_id": "ent_client",
+    "related_entity_ids": [
+      "ent_buyer"
+    ],
+    "meeting_details": {
+      "scheduled_type": "prospect_introduction",
+      "outcome": "occurred",
+      "outcome_evidence_ids": [
+        "ev_reply_1"
+      ]
+    }
+  },
+  "entities": [
+    {
+      "id": "ent_client",
+      "kind": "organization",
+      "name": "Acro Industries",
+      "aliases": [],
+      "roles": [
+        "represented_client"
+      ],
+      "attributes": {}
+    },
+    {
+      "id": "ent_buyer",
+      "kind": "organization",
+      "name": "Specto Technology",
+      "aliases": [],
+      "roles": [
+        "counterparty"
+      ],
+      "attributes": {}
+    },
+    {
+      "id": "ent_bracket",
+      "kind": "component",
+      "name": "Aluminum solar mounting bracket",
+      "aliases": [],
+      "roles": [],
+      "attributes": {}
+    },
+    {
+      "id": "ent_tube",
+      "kind": "component",
+      "name": "Round steel mounting tube",
+      "aliases": [],
+      "roles": [],
+      "attributes": {}
+    }
+  ],
+  "evidence": [
+    {
+      "id": "ev_reply_1",
+      "unit_id": "1792512640.000002",
+      "unit_version": 1,
+      "line_number": 1,
+      "start_offset": 9,
+      "end_offset": 73,
+      "section": "Overview"
+    },
+    {
+      "id": "ev_reply_2",
+      "unit_id": "1792512640.000002",
+      "unit_version": 1,
+      "line_number": 2,
+      "start_offset": 74,
+      "end_offset": 176,
+      "section": "Overview"
+    },
+    {
+      "id": "ev_reply_3",
+      "unit_id": "1792512640.000002",
+      "unit_version": 1,
+      "line_number": 3,
+      "start_offset": 177,
+      "end_offset": 245,
+      "section": "Overview"
+    },
+    {
+      "id": "ev_reply_4",
+      "unit_id": "1792512640.000002",
+      "unit_version": 1,
+      "line_number": 4,
+      "start_offset": 246,
+      "end_offset": 299,
+      "section": "Overview"
+    },
+    {
+      "id": "ev_reply_5",
+      "unit_id": "1792512640.000002",
+      "unit_version": 1,
+      "line_number": 5,
+      "start_offset": 300,
+      "end_offset": 391,
+      "section": "Overview"
+    },
+    {
+      "id": "ev_reply_6",
+      "unit_id": "1792512640.000002",
+      "unit_version": 1,
+      "line_number": 6,
+      "start_offset": 392,
+      "end_offset": 467,
+      "section": "Overview"
+    },
+    {
+      "id": "ev_reply_7",
+      "unit_id": "1792512640.000002",
+      "unit_version": 1,
+      "line_number": 7,
+      "start_offset": 468,
+      "end_offset": 540,
+      "section": "Overview"
+    }
+  ],
+  "segments": [
+    {
+      "id": "seg_parent",
+      "unit_id": "1792512640.000001",
+      "line_number": 0,
+      "kind": "metadata",
+      "start_offset": 0,
+      "end_offset": 51,
+      "disposition": "structural"
+    },
+    {
+      "id": "seg_reply_0",
+      "unit_id": "1792512640.000002",
+      "line_number": 0,
+      "kind": "heading",
+      "start_offset": 0,
+      "end_offset": 8,
+      "disposition": "structural"
+    },
+    {
+      "id": "seg_reply_1",
+      "unit_id": "1792512640.000002",
+      "line_number": 1,
+      "kind": "bullet",
+      "start_offset": 9,
+      "end_offset": 73,
+      "disposition": "classified",
+      "observation_ids": [
+        "obs_bracket_need"
+      ]
+    },
+    {
+      "id": "seg_reply_2",
+      "unit_id": "1792512640.000002",
+      "line_number": 2,
+      "kind": "bullet",
+      "start_offset": 74,
+      "end_offset": 176,
+      "disposition": "classified",
+      "observation_ids": [
+        "obs_bracket_volume",
+        "obs_batch_qty",
+        "obs_warehouse"
+      ],
+      "relationship_ids": [
+        "rel_storage"
+      ]
+    },
+    {
+      "id": "seg_reply_3",
+      "unit_id": "1792512640.000002",
+      "line_number": 3,
+      "kind": "bullet",
+      "start_offset": 177,
+      "end_offset": 245,
+      "disposition": "classified",
+      "observation_ids": [
+        "obs_supplier_problem"
+      ]
+    },
+    {
+      "id": "seg_reply_4",
+      "unit_id": "1792512640.000002",
+      "line_number": 4,
+      "kind": "bullet",
+      "start_offset": 246,
+      "end_offset": 299,
+      "disposition": "classified",
+      "observation_ids": [
+        "obs_bracket_capability"
+      ],
+      "signal_ids": [
+        "sig_brackets"
+      ]
+    },
+    {
+      "id": "seg_reply_5",
+      "unit_id": "1792512640.000002",
+      "line_number": 5,
+      "kind": "bullet",
+      "start_offset": 300,
+      "end_offset": 391,
+      "disposition": "classified",
+      "observation_ids": [
+        "obs_pipe_limitation",
+        "obs_pipe_cost"
+      ],
+      "relationship_ids": [
+        "rel_pipe_fit"
+      ],
+      "signal_ids": [
+        "sig_tubes"
+      ]
+    },
+    {
+      "id": "seg_reply_6",
+      "unit_id": "1792512640.000002",
+      "line_number": 6,
+      "kind": "bullet",
+      "start_offset": 392,
+      "end_offset": 467,
+      "disposition": "classified",
+      "observation_ids": [
+        "obs_quote_pending"
+      ],
+      "action_ids": [
+        "act_specs"
+      ]
+    },
+    {
+      "id": "seg_reply_7",
+      "unit_id": "1792512640.000002",
+      "line_number": 7,
+      "kind": "bullet",
+      "start_offset": 468,
+      "end_offset": 540,
+      "disposition": "unclassified"
+    }
+  ],
+  "observations": [
+    {
+      "id": "obs_bracket_need",
+      "subject": {
+        "kind": "entity",
+        "id": "ent_buyer"
+      },
+      "predicate": "requires_component",
+      "value": {
+        "kind": "text",
+        "value": "Aluminum solar bracket"
+      },
+      "attributes": {},
+      "assertion_kind": "source_reported",
+      "modality": "explicit",
+      "polarity": "neutral",
+      "verification": "source_reported",
+      "lifecycle": "current",
+      "review_status": "pending",
+      "evidence_ids": [
+        "ev_reply_1"
+      ]
+    },
+    {
+      "id": "obs_bracket_volume",
+      "subject": {
+        "kind": "entity",
+        "id": "ent_buyer"
+      },
+      "predicate": "estimated_annual_demand",
+      "value": {
+        "kind": "number",
+        "value": 400,
+        "qualifier": "approximately",
+        "unit": "brackets/year"
+      },
+      "attributes": {},
+      "assertion_kind": "source_reported",
+      "modality": "approximate",
+      "polarity": "neutral",
+      "verification": "source_reported",
+      "lifecycle": "current",
+      "review_status": "pending",
+      "evidence_ids": [
+        "ev_reply_2"
+      ]
+    },
+    {
+      "id": "obs_batch_qty",
+      "subject": {
+        "kind": "entity",
+        "id": "ent_buyer"
+      },
+      "predicate": "typical_order_quantity",
+      "value": {
+        "kind": "number",
+        "value": 100,
+        "unit": "brackets/order"
+      },
+      "attributes": {},
+      "assertion_kind": "source_reported",
+      "modality": "explicit",
+      "polarity": "neutral",
+      "verification": "source_reported",
+      "lifecycle": "current",
+      "review_status": "pending",
+      "evidence_ids": [
+        "ev_reply_2"
+      ]
+    },
+    {
+      "id": "obs_warehouse",
+      "subject": {
+        "kind": "entity",
+        "id": "ent_buyer"
+      },
+      "predicate": "warehouse_capacity_constraint",
+      "value": {
+        "kind": "text",
+        "value": "limited"
+      },
+      "attributes": {},
+      "assertion_kind": "source_reported",
+      "modality": "explicit",
+      "polarity": "neutral",
+      "verification": "source_reported",
+      "lifecycle": "current",
+      "review_status": "pending",
+      "evidence_ids": [
+        "ev_reply_2"
+      ]
+    },
+    {
+      "id": "obs_supplier_problem",
+      "subject": {
+        "kind": "entity",
+        "id": "ent_buyer"
+      },
+      "predicate": "reported_supplier_problem",
+      "value": {
+        "kind": "text",
+        "value": "Brackets misalign; cause not established"
+      },
+      "attributes": {},
+      "assertion_kind": "source_reported",
+      "modality": "uncertain",
+      "polarity": "neutral",
+      "verification": "source_reported",
+      "lifecycle": "current",
+      "review_status": "pending",
+      "evidence_ids": [
+        "ev_reply_3"
+      ]
+    },
+    {
+      "id": "obs_bracket_capability",
+      "subject": {
+        "kind": "entity",
+        "id": "ent_client"
+      },
+      "predicate": "can_manufacture_brackets",
+      "value": {
+        "kind": "boolean",
+        "value": true
+      },
+      "attributes": {},
+      "assertion_kind": "source_reported",
+      "modality": "explicit",
+      "polarity": "neutral",
+      "verification": "source_reported",
+      "lifecycle": "current",
+      "review_status": "pending",
+      "evidence_ids": [
+        "ev_reply_4"
+      ]
+    },
+    {
+      "id": "obs_pipe_limitation",
+      "subject": {
+        "kind": "entity",
+        "id": "ent_client"
+      },
+      "predicate": "can_manufacture_round_tubing_in_house",
+      "value": {
+        "kind": "boolean",
+        "value": false
+      },
+      "attributes": {},
+      "assertion_kind": "source_reported",
+      "modality": "explicit",
+      "polarity": "negative",
+      "verification": "source_reported",
+      "lifecycle": "current",
+      "review_status": "pending",
+      "evidence_ids": [
+        "ev_reply_5"
+      ]
+    },
+    {
+      "id": "obs_pipe_cost",
+      "subject": {
+        "kind": "entity",
+        "id": "ent_client"
+      },
+      "predicate": "outsourcing_markup_competitive",
+      "value": {
+        "kind": "boolean",
+        "value": false
+      },
+      "attributes": {},
+      "assertion_kind": "source_reported",
+      "modality": "explicit",
+      "polarity": "negative",
+      "verification": "source_reported",
+      "lifecycle": "current",
+      "review_status": "pending",
+      "evidence_ids": [
+        "ev_reply_5"
+      ]
+    },
+    {
+      "id": "obs_quote_pending",
+      "subject": {
+        "kind": "entity",
+        "id": "ent_buyer"
+      },
+      "predicate": "design_specifications_pending",
+      "value": {
+        "kind": "boolean",
+        "value": true
+      },
+      "attributes": {},
+      "assertion_kind": "source_reported",
+      "modality": "conditional",
+      "polarity": "neutral",
+      "verification": "source_reported",
+      "lifecycle": "current",
+      "review_status": "pending",
+      "evidence_ids": [
+        "ev_reply_6"
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "id": "rel_storage",
+      "from": {
+        "kind": "observation",
+        "id": "obs_warehouse"
+      },
+      "to": {
+        "kind": "observation",
+        "id": "obs_batch_qty"
+      },
+      "predicate": "limits_order_size",
+      "assertion_kind": "source_reported",
+      "modality": "explicit",
+      "evidence_ids": [
+        "ev_reply_2"
+      ],
+      "basis_observation_ids": [
+        "obs_warehouse",
+        "obs_batch_qty"
+      ]
+    },
+    {
+      "id": "rel_pipe_fit",
+      "from": {
+        "kind": "observation",
+        "id": "obs_pipe_limitation"
+      },
+      "to": {
+        "kind": "observation",
+        "id": "obs_pipe_cost"
+      },
+      "predicate": "causes_uncompetitive_cost",
+      "assertion_kind": "source_reported",
+      "modality": "explicit",
+      "evidence_ids": [
+        "ev_reply_5"
+      ],
+      "basis_observation_ids": [
+        "obs_pipe_limitation",
+        "obs_pipe_cost"
+      ]
+    }
+  ],
+  "business_cases": [
+    {
+      "id": "case_brackets",
+      "title": "Aluminum mounting brackets",
+      "buyer_entity_id": "ent_buyer",
+      "supplier_entity_id": "ent_client",
+      "product_entity_ids": [
+        "ent_bracket"
+      ],
+      "observation_ids": [
+        "obs_bracket_need",
+        "obs_bracket_volume",
+        "obs_batch_qty",
+        "obs_warehouse",
+        "obs_supplier_problem",
+        "obs_bracket_capability",
+        "obs_quote_pending"
+      ],
+      "evidence_ids": [],
+      "fit": {
+        "status": "potential",
+        "basis_observation_ids": [
+          "obs_bracket_capability"
+        ],
+        "assessment_kind": "source_reported"
+      }
+    },
+    {
+      "id": "case_tubes",
+      "title": "Round steel mounting tubes",
+      "buyer_entity_id": "ent_buyer",
+      "supplier_entity_id": "ent_client",
+      "product_entity_ids": [
+        "ent_tube"
+      ],
+      "observation_ids": [
+        "obs_pipe_limitation",
+        "obs_pipe_cost"
+      ],
+      "evidence_ids": [],
+      "fit": {
+        "status": "negative",
+        "basis_observation_ids": [
+          "obs_pipe_limitation",
+          "obs_pipe_cost"
+        ],
+        "assessment_kind": "source_reported"
+      }
+    }
+  ],
+  "actions": [
+    {
+      "id": "act_specs",
+      "description": "Request bracket specifications and changes before quoting",
+      "status": "planned",
+      "owner_entity_id": null,
+      "business_case_id": "case_brackets",
+      "depends_on_action_ids": [],
+      "evidence_ids": [
+        "ev_reply_6"
+      ]
+    }
+  ],
+  "signals": [
+    {
+      "id": "sig_brackets",
+      "kind": "potential_demand",
+      "label": "Potential bracket opportunity",
+      "business_case_id": "case_brackets",
+      "assertion_kind": "interpretation",
+      "basis_observation_ids": [
+        "obs_bracket_need",
+        "obs_bracket_capability"
+      ],
+      "evidence_ids": [
+        "ev_reply_4"
+      ]
+    },
+    {
+      "id": "sig_tubes",
+      "kind": "negative_fit",
+      "label": "Steel mounting tube negative fit",
+      "business_case_id": "case_tubes",
+      "assertion_kind": "interpretation",
+      "basis_observation_ids": [
+        "obs_pipe_limitation",
+        "obs_pipe_cost"
+      ],
+      "evidence_ids": [
+        "ev_reply_5"
+      ]
+    }
+  ],
+  "unclassified": [
+    {
+      "id": "unclass_seg_reply_7",
+      "segment_ids": [
+        "seg_reply_7"
+      ],
+      "reason": "unrecognized"
+    }
+  ],
+  "processing": {
+    "method": "deterministic",
+    "ruleset_version": "1.0.0",
+    "status": "validated",
+    "processed_at": "2026-10-21T00:00:00Z",
+    "source_fingerprint_version": "cb-source-v2-stable-block-ids",
+    "coverage": {
+      "source_line_count": 9,
+      "accounted_line_count": 9,
+      "classified_line_count": 6,
+      "unclassified_line_count": 1,
+      "structural_line_count": 2
+    }
+  }
+}

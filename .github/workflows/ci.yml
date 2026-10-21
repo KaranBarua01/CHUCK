@@ -45,3 +45,17 @@ jobs:
       - name: Wrangler dry-run
         working-directory: ${{ matrix.worker }}
         run: npm run dry-run
+
+  intelligence-contract:
+    name: Validate intelligence contract v1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate JSON contract and semantic invariants (no dependencies)
+        run: node --test shared/intelligence-contract/v1/tests/contract.test.mjs

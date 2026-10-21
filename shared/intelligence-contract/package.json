@@ -1,0 +1,11 @@
+{
+  "name": "@chuck/intelligence-contract",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "CHUCK no-AI source-grounded intelligence v1 JSON contract",
+  "scripts": {
+    "test": "node --test v1/tests/contract.test.mjs",
+    "check": "node --check v1/validator.mjs && npm test"
+  }
+}
