@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
-import {collectBremerEvidence, previewBremerPilot, eligibilityForBremerPilot, fetchBremerSourceThread, indexMessageLines, inspectBremerArchive, removeBremerArchive} from '../src/features/intelligence/evidenceArchive.js';
+import {collectBremerEvidence, previewBremerPilot, diagnoseBremerPilotFingerprint, compareSlackSnapshotFields, eligibilityForBremerPilot, fetchBremerSourceThread, indexMessageLines, inspectBremerArchive, removeBremerArchive} from '../src/features/intelligence/evidenceArchive.js';
 import engine from '../src/data-engine-worker.js';
 
 const root='1792077475.664159',channelId='C0BMTE5G97D',workspaceId='T0AGTJJ2562', sender='U0B4Q20EP71';
@@ -206,6 +206,66 @@ test('private manual pilot routes reject wrong bridge credentials and active fla
     ...env,CHUCK_INTEL_ENABLED:'true'
   });
   assert.equal(active.status,409);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM intel_cb_meetings').get().n,0);
+});
+
+
+test('diagnostic identifies changing Slack metadata without returning source values or writing storage',async()=>{
+  const {env,db,objects}=mockEnvironment();
+  env.CHUCK_INTEL_ENABLED='false';
+  env.CHUCK_CB_EVIDENCE_ENABLED='false';
+  const privateValue='never-return-this-source-value';
+  const before=[parent,{...reply,bot_profile:{updated:101,display_name:privateValue}}];
+  const after=[parent,{...reply,bot_profile:{updated:102,display_name:privateValue}}];
+  let calls=0;
+  const fetchImpl=async()=>Response.json({
+    ok:true,messages:calls++===0?before:after,
+    has_more:false,response_metadata:{next_cursor:''}
+  });
+  const result=await diagnoseBremerPilotFingerprint(env,{workspaceId,channelId,rootTs:root},{fetchImpl});
+  assert.equal(calls,2);
+  assert.equal(result.ok,true);
+  assert.equal(result.status,'diagnostic');
+  assert.equal(result.sourceMessages,2);
+  assert.equal(result.rawHashesMatch,false);
+  assert.equal(result.bodyTextMatches,true);
+  assert.deepEqual(result.changedFieldPaths,['messages[1].bot_profile.updated']);
+  assert.equal(result.changedFieldCount,1);
+  assert(!JSON.stringify(result).includes(privateValue));
+  assert.equal(db.prepare('SELECT count(*) AS n FROM intel_cb_meetings').get().n,0);
+  assert.equal(objects.size,0);
+});
+
+test('diagnostic detects actual source-body changes and does not write',async()=>{
+  const {env,db,objects}=mockEnvironment();
+  env.CHUCK_INTEL_ENABLED='false';
+  env.CHUCK_CB_EVIDENCE_ENABLED='false';
+  let calls=0;
+  const fetchImpl=async()=>Response.json({
+    ok:true,messages:calls++===0?source:[parent,{...reply,text:text+' real meeting edit'}],
+    has_more:false,response_metadata:{next_cursor:''}
+  });
+  const result=await diagnoseBremerPilotFingerprint(env,{workspaceId,channelId,rootTs:root},{fetchImpl});
+  assert.equal(result.bodyTextMatches,false);
+  assert.deepEqual(result.changedFieldPaths,['messages[1].text']);
+  assert.equal(objects.size,0);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM intel_cb_meetings').get().n,0);
+});
+
+test('diagnostic recognizes JSON object-key order differences without reporting field edits',async()=>{
+  const a=[{ts:root,user:sender,text:'same source'}];
+  const b=[{text:'same source',user:sender,ts:root}];
+  assert.notEqual(JSON.stringify(a),JSON.stringify(b));
+  assert.deepEqual(compareSlackSnapshotFields(a,b).changedFieldPaths,[]);
+});
+
+test('diagnostic rejects use while global ingestion is enabled',async()=>{
+  const {env,objects,db,fetchImpl}=mockEnvironment();
+  await assert.rejects(
+    ()=>diagnoseBremerPilotFingerprint(env,{workspaceId,channelId,rootTs:root},{fetchImpl}),
+    /CIRCLEBACK_PILOT_REQUIRES_GLOBAL_INGESTION_OFF/
+  );
+  assert.equal(objects.size,0);
   assert.equal(db.prepare('SELECT count(*) AS n FROM intel_cb_meetings').get().n,0);
 });
 
