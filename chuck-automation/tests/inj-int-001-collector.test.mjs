@@ -287,7 +287,7 @@ test('confirmed intelligence posts once and edits existing confirmation',async()
 });
 
 test('single-thread pilot bridge forwards only channel/root and derives workspace from deployed Slack bot',async()=>{
-  const admin='a'.repeat(48),bridge='b'.repeat(48),calls=[];
+  const admin='z'.repeat(48),bridge='b'.repeat(48),calls=[];
   const env={...config,CHUCK_INTEL_ENABLED:'false',CHUCK_CB_EVIDENCE_ENABLED:'false',
     CHUCK_INTEL_ADMIN_TOKEN:admin,CHUCK_INTEL_BRIDGE_TOKEN:bridge,
     CHUCK_INTEL_SLACK_READ_TOKEN:undefined,SLACK_BOT_TOKEN:'xoxb-test',
