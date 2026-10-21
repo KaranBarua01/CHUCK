@@ -135,3 +135,39 @@ exist. Verify no other meeting IDs were created during the test.
 Do not switch on global ingestion to perform this test. No automatic R2
 lifecycle rule is used, and \`expires_at=0\` means manual-no-expiry
 subject to required explicit access-control, erasure and compliance actions.
+
+
+## Investigating unstable raw Slack source hashes (Step 18A)
+
+If a manual pilot returns \`CIRCLEBACK_PILOT_SOURCE_CHANGED_OR_NOT_PREVIEWED\`
+and repeated previews have different SHA-256 fingerprints, DO NOT retry
+collection with changing hashes or bypass the hash gate.
+
+An additional read-only, admin-authorized route exists:
+
+\`POST /internal/intelligence/pilot-diagnose\` with JSON input
+\`{"rootTs":"<same validated Bremer parent timestamp>"}\`.
+
+This operator route uses the existing admin bearer token and private
+Worker bridge. Data Engine retrieves the same approved Slack thread
+twice within a single request, then returns:
+- \`rawHashesMatch\`, \`firstHash\`, \`secondHash\`, \`firstBytes\`, \`secondBytes\`.
+- \`bodyTextMatches\` (message timestamps and text identical).
+- \`changedFieldCount\`, \`changedFieldPaths\` (at most 40 paths),
+  \`changedFieldPathsTruncated\`, \`comparisonLimitReached\`.
+- Only field paths (never raw source values, meeting text, Slack credentials,
+  or object contents) are returned.
+
+The diagnostic does NOT write to R2, D1, Slack or the request queue. Global
+\`CHUCK_INTEL_ENABLED\` and \`CHUCK_CB_EVIDENCE_ENABLED\` must stay OFF.
+
+**Interpretation:** If \`bodyTextMatches=false\`, investigate genuine source
+edits before processing. If it is true and changes are exclusively volatile
+metadata, implement a reviewed canonical content fingerprint that removes
+ONLY verified response-specific metadata from the digest, while archiving
+all original source fields intact. Do not treat \`bodyTextMatches=true\` alone
+as sufficient authorization to ignore changes in attachments, blocks or
+other substantive source fields. If \`rawHashesMatch=false\` but no field
+paths differ, investigate JSON object property-order nondeterminism.
+
+**Do not collect until fingerprint stability is verified and tested.**

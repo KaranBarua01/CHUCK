@@ -397,6 +397,7 @@ export async function handleRequest(request, env, ctx) {
   // preview/collection and keeps both global ingestion flags disabled.
   if (request.method === 'POST' &&
       (url.pathname === '/internal/intelligence/pilot-preview' ||
+       url.pathname === '/internal/intelligence/pilot-diagnose' ||
        url.pathname === '/internal/intelligence/pilot-collect')) {
     const admin=String(env.CHUCK_INTEL_ADMIN_TOKEN||'');
     if (admin.length<32 || request.headers.get('authorization')!=='Bearer '+admin)
@@ -407,7 +408,8 @@ export async function handleRequest(request, env, ctx) {
     const input=await request.json().catch(()=>null);
     const rootTs=String(input?.rootTs||'');
     const expectedHash=String(input?.expectedHash||'');
-    const mode=url.pathname.endsWith('pilot-preview')?'preview':'collect';
+    const mode=url.pathname.endsWith('pilot-preview')?'preview':
+      url.pathname.endsWith('pilot-diagnose')?'diagnose':'collect';
     if (!/^\d{9,13}\.\d{1,9}$/.test(rootTs) ||
         (mode==='collect' && !/^[a-f0-9]{64}$/.test(expectedHash)))
       return jsonResponse({ok:false,error:'Invalid rootTs or missing preview sourceHash.'},400);

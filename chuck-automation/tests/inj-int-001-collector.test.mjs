@@ -319,10 +319,39 @@ test('single-thread pilot bridge forwards only channel/root and derives workspac
   assert(!JSON.stringify(calls).includes(admin));
 });
 
+
+test('read-only diagnostic bridge sends only fixed thread identifiers and requires global flags OFF',async()=>{
+  const bridge='b'.repeat(48),calls=[];
+  const env={...config,CHUCK_INTEL_ENABLED:'false',CHUCK_CB_EVIDENCE_ENABLED:'false',
+    CHUCK_INTEL_BRIDGE_TOKEN:bridge,
+    SLACK_BOT_TOKEN:'test-bot',
+    CHUCK_INTEL_SLACK_READ_TOKEN:undefined,
+    DATA_ENGINE:{fetch:async request=>{
+      calls.push({url:new URL(request.url).pathname,body:await request.json(),
+        auth:request.headers.get('x-chuck-intel-secret')});
+      return Response.json({ok:true,status:'diagnostic',rawHashesMatch:false,bodyTextMatches:true,
+        changedFieldPaths:['messages[1].bot_profile.updated'],sourceMessages:2});
+    }}
+  };
+  const fetchImpl=async(url)=> {
+    assert.equal(new URL(url).pathname,'/api/auth.test');
+    return Response.json({ok:true,team_id:'T0AGTJJ2562'});
+  };
+  const r=await runSingleBremerPilot(env,{rootTs:root,mode:'diagnose'},{fetchImpl});
+  assert.equal(r.httpStatus,200);
+  assert.equal(r.body.status,'diagnostic');
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].url,'/v1/intelligence/circleback/pilot-diagnose');
+  assert.deepEqual(calls[0].body,{workspaceId:'T0AGTJJ2562',channelId:channel,rootTs:root});
+  assert.equal(calls[0].auth,bridge);
+  await assert.rejects(()=>runSingleBremerPilot({...env,CHUCK_INTEL_ENABLED:'true'},
+    {rootTs:root,mode:'diagnose'},{fetchImpl}),/GLOBAL_INGESTION_OFF/);
+});
+
 test('manual pilot operator endpoints require admin authentication and validated inputs',async()=>{
   const admin='a'.repeat(48),env={...config,CHUCK_INTEL_ENABLED:'false',
     CHUCK_CB_EVIDENCE_ENABLED:'false',CHUCK_INTEL_ADMIN_TOKEN:admin};
-  for (const endpoint of ['pilot-preview','pilot-collect']) {
+  for (const endpoint of ['pilot-preview','pilot-diagnose','pilot-collect']) {
     const uri='https://chuck.example/internal/intelligence/'+endpoint;
     const unsigned=await handleRequest(new Request(uri,{method:'POST',
       body:JSON.stringify({rootTs:root})}),env,{waitUntil(){}});
