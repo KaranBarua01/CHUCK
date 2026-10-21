@@ -6,9 +6,9 @@ Status: code proposed on a feature branch only. Collection is OFF by default.
 - Only Circleback source announcements in Slack channel `C0BMTE5G97D`, exact Circleback sender, and titled Bremer/Brimer client meetings.
 - Exclude explicit internal/leadership/HR/finance meetings and other-client parents, even if discussed in a reply.
 - Keep original parent and every reply, including non-Circleback participants, with source metadata. Do not use human or other-bot replies as verified facts.
-- Ninety-day retention **from the Slack parent timestamp**, not the ingestion timestamp.
+- No scheduled expiration of collected Circleback evidence. Historical eligible Bremer meetings remain collectable. Explicit source removal or loss of approved scope still purges records to prevent unauthorized retention.
 - No summarization, model calls or automatic recommendations.
-- No live collection until operator approval, schema migration, bucket lifecycle and tests.
+- No live collection until operator approval, schema migration, storage access review and tests.
 
 ## Architecture
 `chuck-automation` verifies signed Slack events and queues identifiers. With both
@@ -24,11 +24,11 @@ Then an atomic D1 batch records source hashes, versions, Slack links, all line
 positions and section hints under new `intel_cb_*` tables. Repeated fetches
 with the same hashes are idempotent. An edited message becomes a new source
 version. Missing messages receive tombstone revisions, while prior content
-remains until retention expiration. Message bodies are never forwarded through
+remains unless an explicitly authorized source removal / compliance purge is required. Message bodies are never forwarded through
 Automation or stored in D1. A complete index never depends on keyword matches.
 
 The archival code refuses incomplete pagination, uncertain source identities,
-unconfigured storage, expired meetings, or unsupported source volume. It does
+unconfigured storage or unsupported source volume. Historical meetings are not age-filtered. It does
 not silently cut source text.
 
 ## GitHub configuration
@@ -38,7 +38,9 @@ not silently cut source text.
 - Existing private bridge token must match on both Workers.
 - Existing Data Engine `SLACK_BOT_TOKEN` is used for thread retrieval;
   do not create `CHUCK_INTEL_SLACK_READ_TOKEN`.
-- Existing `CHUCK_INTEL_RETENTION_DAYS=90` is enforced for this pilot.
+- The existing `CHUCK_INTEL_RETENTION_DAYS=90` is only a legacy extracted-intelligence setting; it does **not** expire `intel_cb_*` or R2 source evidence.
+- `CHUCK_INTEL_AUTO_PRUNE_ENABLED=false` ensures the legacy D1 scheduled prune is opt-in and remains disabled by default.
+- The already-applied D1 schema retains `expires_at NOT NULL`; archived meeting rows store `expires_at=0` as a permanent **no automatic expiration** sentinel.
 
 ## Checks before deployment
 1. Run `npm ci` and `npm run check:two-worker` in **both** Worker directories.
@@ -47,23 +49,25 @@ not silently cut source text.
    the target database UUID `06d52dc1-a159-4bcc-98c5-12b6900475b1`.
    Migration only adds `intel_cb_*` and `idx_intel_cb_*`; it must not
    touch Domain Engine tables.
-3. Cloudflare R2 bucket must remain **private**. Configure a lifecycle rule
-   scoped to prefix `circleback/meetings/messages/` to expire archive objects
-   within 90 days after object creation, and review exact retained-data policy.
-   **Important:** R2 lifecycle is based on object age; the scheduled D1/R2
-   prune uses the meeting's Slack timestamp. Lifecycle is required for orphaned
-   objects where R2 PUT succeeds but D1 indexing fails.
+3. Keep Cloudflare R2 bucket **private** and do NOT create any age-based
+   expiration rule for `circleback/meetings/messages/` or the entire bucket.
+   Existing broader bucket rules must be checked to ensure they do not delete
+   this archive. Because R2 PUT can succeed before a D1 transaction fails,
+   an administrator must audit unindexed R2 objects separately; do not remove
+   evidence automatically based on a blind lifecycle timer.
 4. Deploy both Workers with **both flags OFF**. Do not enable either flag by
    accident during a configuration sync.
 5. From a trusted operator machine, send an authenticated POST to
    `/internal/intelligence/check-archive` on Automation, using the
    `CHUCK_INTEL_ADMIN_TOKEN` bearer credential. Expect `ok:true`,
    `archiveBound:true`, `archiveReadable:true`, `schemaReady:true`,
-   `pilotRetentionDays:90`, `ingestionEnabled:false` before activation.
+   `archiveRetentionPolicy:'manual-no-expiry'`, `ingestionEnabled:false`
+   before activation.
    Never paste the credential into chat.
 6. Recheck Slack `check-slack`, D1 `check-storage`, R2 `check-archive`,
    a full Bremer thread, non-Bremer exclusion, edit/replay, deletion,
-   cleanup, worker queue, and D1 indexes in staging.
+   explicit source-removal safeguards, retention of historical meetings,
+   disabled scheduled cleanup, worker queue, and D1 indexes in staging.
 
 ## Activation (separate explicit approval)
 Only after all tests succeed and the owner approves enabling:
@@ -80,8 +84,9 @@ Only after all tests succeed and the owner approves enabling:
   nested threads can fail safely rather than be partially indexed. Add
   message-level checkpointing before large-scale history import.
 - D1 and R2 cannot participate in one atomic transaction. Replays use stable
-  object keys, and lifecycle cleans stray objects after failed transactions.
+  object keys. Orphaned R2 objects are intentionally preserved for
+  administrative audit instead of being blindly removed on a lifecycle timer.
 - The existing older `intel_*` fact collector is not migrated by this PR.
 - The old 30-day backfill route is not enabled for archive rollout and must
   not be used as a substitute for the first single-thread check.
-- Audit workspace permissions and restrictions before expanding clients.
+- Audit workspace permissions, data processing agreements, privacy erasure requirements, and storage costs before expanding clients. Indefinite retention is a technical default, not an override of legal obligations.
