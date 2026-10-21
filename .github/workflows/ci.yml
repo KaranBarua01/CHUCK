@@ -77,3 +77,11 @@ jobs:
       - name: Verify deterministic engine
         working-directory: chuck-client-intelligence
         run: npm run check
+
+      - name: Install Wrangler for private Worker dry-run
+        working-directory: chuck-data-engine
+        run: npm ci
+
+      - name: Dry-run private intelligence Worker (no deploy)
+        working-directory: chuck-data-engine
+        run: ./node_modules/.bin/wrangler deploy --dry-run --config ../chuck-client-intelligence/wrangler.jsonc --outdir ../chuck-client-intelligence/dist

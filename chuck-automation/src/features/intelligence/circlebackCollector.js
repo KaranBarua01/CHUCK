@@ -222,9 +222,9 @@ export async function runSingleBremerPilot(env,{rootTs,expectedHash='',mode='pre
 }={}) {
   const ts=String(rootTs||'');
   if (!/^\d{9,13}\.\d{1,9}$/.test(ts) ||
-      !['preview','diagnose','collect'].includes(mode))
+      !['preview','diagnose','collect','process'].includes(mode))
     throw new Error('CIRCLEBACK_PILOT_INPUT_INVALID');
-  if (mode==='collect' && !/^[a-f0-9]{64}$/.test(String(expectedHash||'')))
+  if (['collect','process'].includes(mode) && !/^[a-f0-9]{64}$/.test(String(expectedHash||'')))
     throw new Error('CIRCLEBACK_PILOT_SOURCE_HASH_REQUIRED');
   if (isOn(env) || String(env?.CHUCK_CB_EVIDENCE_ENABLED||'').toLowerCase()==='true')
     throw new Error('CIRCLEBACK_PILOT_REQUIRES_GLOBAL_INGESTION_OFF');
@@ -240,7 +240,7 @@ export async function runSingleBremerPilot(env,{rootTs,expectedHash='',mode='pre
     'https://chuck-data-engine/v1/intelligence/circleback/pilot-'+mode,{
       method:'POST',headers:{'content-type':'application/json','x-chuck-intel-secret':secret},
       body:JSON.stringify({workspaceId,channelId:CHANNEL,rootTs:ts,
-        ...(mode==='collect'?{expectedHash:String(expectedHash)}:{})})
+        ...(['collect','process'].includes(mode)?{expectedHash:String(expectedHash)}:{})})
     }));
   const body=await response.json().catch(()=>({ok:false,error:'PILOT_DATA_ENGINE_RESPONSE_INVALID'}));
   return {httpStatus:response.status,body};

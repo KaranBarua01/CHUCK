@@ -144,10 +144,10 @@ export function canonicalSlackThreadForHash(messages) {
   return JSON.stringify(messages.map(canonicalSlackMessageForHash));
 }
 
-async function sourceThreadFingerprint(messages) {
+export async function sourceThreadFingerprint(messages) {
   return sha256(CB_FINGERPRINT_VERSION+'\\n'+canonicalSlackThreadForHash(messages));
 }
-async function sourceMessageFingerprint(raw) {
+export async function sourceMessageFingerprint(raw) {
   return sha256(CB_FINGERPRINT_VERSION+'\\n'+JSON.stringify(canonicalSlackMessageForHash(raw)));
 }
 
@@ -206,8 +206,7 @@ export async function inspectBremerArchive(env) {
   return report;
 }
 
-async function deleteR2Meeting(bucket, id) {
-  const prefix = CB_ARCHIVE_PREFIX + id + '/';
+async function deleteR2Prefix(bucket, prefix) {
   // Restart at first page after each delete, so deletion cannot skip keys.
   for (let page = 0; page < 200; page++) {
     const listing = await bucket.list({prefix,limit:1000});
@@ -217,6 +216,11 @@ async function deleteR2Meeting(bucket, id) {
   }
   throw new Error('CIRCLEBACK_ARCHIVE_PURGE_INCOMPLETE');
 }
+async function deleteR2Meeting(bucket,id) {
+  // Source removal is also authorization revocation for derivatives.
+  await deleteR2Prefix(bucket,CB_ARCHIVE_PREFIX+id+'/');
+  await deleteR2Prefix(bucket,'intelligence/v1/bremer/'+id+'/');
+}
 
 export async function removeBremerArchive(env,input) {
   requirePilot(env);
@@ -224,7 +228,11 @@ export async function removeBremerArchive(env,input) {
   const db = intelDb(env);
   const id = await meetingId(workspaceId,channelId,rootTs);
   const existing = await prep(db,'SELECT id FROM intel_cb_meetings WHERE id=?',id).first();
-  if (!existing) return {ok:true,status:'no-record'};
+  if (!existing) {
+    // A failed D1 transaction can leave derived objects behind.
+    await deleteR2Prefix(archiveBucket(env),'intelligence/v1/bremer/'+id+'/');
+    return {ok:true,status:'no-record'};
+  }
   await deleteR2Meeting(archiveBucket(env),id);
   await db.batch([
     prep(db,'DELETE FROM intel_cb_blocks WHERE meeting_id=?',id),
