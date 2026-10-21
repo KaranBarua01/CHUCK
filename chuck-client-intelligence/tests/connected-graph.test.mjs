@@ -80,6 +80,8 @@ test('CI-402: unreviewed duplicate names never create cross-meeting canonical li
  assert(buyerReq.every(x=>x.support.length===1));
  assert(g.nodes.filter(x=>x.kind==='entity'&&x.label==='Fives').every(x=>x.resolution==='provisional'));
  assert.equal(g.processing.status,'review_required');
+ assert(g.identity_reviews.length>0);
+ assert(g.identity_reviews.every(r=>r.status==='pending'));
 });
 
 test('CI-402: castings capability is never inferred for steel pipes',async()=>{
@@ -155,6 +157,8 @@ test('CI-402: unlinked source assertions stay excluded and cause review',async()
  // The Layer 2 contract permits a derived claim with no direct evidence;
  // graph must refuse to turn it into a source-grounded fact.
  o.evidence_ids=[];
+ o.assertion_kind='interpretation';
+ o.verification='unverified';
  const g=await build([d]);
  assert(g.processing.coverage.omitted_unproven_claims>=1);
  assert.equal(g.processing.status,'review_required');

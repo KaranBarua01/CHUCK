@@ -105,6 +105,15 @@ export function validateConnectedGraph(graph){
    seen.add(key);
   }
  }
+ const canonicalEntities=new Set(graph.nodes.filter(n=>n.kind==='entity'&&n.resolution==='provisional').map(n=>n.id));
+ const identityReviewIds=new Set();
+ for(const r of graph.identity_reviews){
+  if(identityReviewIds.has(r.id)||refs.has(r.id))err('identity_reviews','duplicate identity review ID');
+  identityReviewIds.add(r.id);
+  if(new Set(r.entity_ids).size!==r.entity_ids.length||
+     r.entity_ids.some(id=>!canonicalEntities.has(id)))
+   err('identity_reviews.'+r.id,'nonprovisional or unknown identity candidate');
+ }
  for(const c of graph.claims){
   const subject=refs.get(c.subject_id);
   if(!subject||!['node','claim'].includes(subject.type))
@@ -146,11 +155,12 @@ export function validateConnectedGraph(graph){
   action_nodes:graph.nodes.filter(n=>n.kind==='action').length,
   claims:graph.claims.length,edges:graph.edges.length,
   review_candidates:graph.reviews.length,
+  identity_review_candidates:graph.identity_reviews.length,
   unclassified_segments:graph.sources.reduce((s,x)=>s+x.unclassified_segments,0)
  };
  for(const [k,n] of Object.entries(counts))if(p[k]!==n)
   err('processing.coverage.'+k,'wrong count');
- const expected=(p.unclassified_segments||p.omitted_unproven_claims||p.review_candidates)
+ const expected=(p.unclassified_segments||p.omitted_unproven_claims||p.review_candidates||p.identity_review_candidates)
   ?'review_required':'validated';
  if(graph.processing.status!==expected)err('processing.status','invalid review status');
  return {ok:errors.length===0,errors};

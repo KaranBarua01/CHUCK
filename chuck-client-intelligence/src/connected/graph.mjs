@@ -79,9 +79,10 @@ export async function buildConnectedGraph(documents,options={}){
    snapshot_hash:await sha256(JSON.stringify(identity))
   },
   sources:clone(identity.sources),nodes,claims,edges,reviews,
+  identity_reviews:clone(identity.reviews),
   processing:{
    method:'deterministic',ruleset_version:GRAPH_VERSION,
-   status:reviews.length||unclassified||omitted?'review_required':'validated',
+   status:reviews.length||identity.reviews.length||unclassified||omitted?'review_required':'validated',
    coverage:{
     source_documents:orderedDocs.length,
     entity_nodes:identity.entities.length,
@@ -89,6 +90,7 @@ export async function buildConnectedGraph(documents,options={}){
     action_nodes:nodes.filter(n=>n.kind==='action').length,
     claims:claims.length,edges:edges.length,
     review_candidates:reviews.length,
+    identity_review_candidates:identity.reviews.length,
     unclassified_segments:unclassified,
     omitted_unproven_claims:omitted
    }
