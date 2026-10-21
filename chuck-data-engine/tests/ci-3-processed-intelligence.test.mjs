@@ -50,7 +50,7 @@ function makeEnv(messages=[parent,reply]){
   };
   const env={CHUCK_INTEL_DB:d1,CHUCK_CB_ARCHIVE:bucket,
     CHUCK_CLIENT_INTELLIGENCE:{fetch:req=>clientWorker.fetch(req)},
-    CHUCK_INTEL_BRIDGE_TOKEN:bridgeToken,
+    CHUCK_INTEL_BRIDGE_TOKEN:bridgeToken,SLACK_BOT_TOKEN:'test-bot',
     CHUCK_INTEL_ENABLED:'true',CHUCK_CB_EVIDENCE_ENABLED:'true',
     CHUCK_INTEL_PROCESS_ENABLED:'false'};
   const fetchImpl=async()=>Response.json({ok:true,messages,has_more:false,response_metadata:{next_cursor:''}});
