@@ -408,7 +408,7 @@ export async function handleRequest(request, env, ctx) {
     const rootTs=String(input?.rootTs||'');
     const expectedHash=String(input?.expectedHash||'');
     const mode=url.pathname.endsWith('pilot-preview')?'preview':'collect';
-    if (!/^\\d{9,13}\\.\\d{1,9}$/.test(rootTs) ||
+    if (!/^\d{9,13}\.\d{1,9}$/.test(rootTs) ||
         (mode==='collect' && !/^[a-f0-9]{64}$/.test(expectedHash)))
       return jsonResponse({ok:false,error:'Invalid rootTs or missing preview sourceHash.'},400);
     try {
