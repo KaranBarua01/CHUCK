@@ -34,11 +34,15 @@ function makeEnv(messages=[parent,reply]){
     async delete(keys){for(const key of Array.isArray(keys)?keys:[keys])objects.delete(key);}
   };
   const d1={
-    prepare(query){return {bind(...args){return {
-      first:async()=>db.prepare(query).get(...args),
-      all:async()=>({results:db.prepare(query).all(...args)}),
-      run:async()=>db.prepare(query).run(...args)
-    }};}},
+    prepare(query){
+      return {bind(...args){
+        return {
+          first:async()=>db.prepare(query).get(...args),
+          all:async()=>({results:db.prepare(query).all(...args)}),
+          run:async()=>db.prepare(query).run(...args)
+        };
+      }};
+    },
     async batch(stmts){
       db.exec('BEGIN');try{for(const stmt of stmts)await stmt.run();db.exec('COMMIT');}
       catch(error){db.exec('ROLLBACK');throw error;}
