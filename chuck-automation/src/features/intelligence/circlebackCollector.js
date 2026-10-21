@@ -222,7 +222,7 @@ export async function runSingleBremerPilot(env,{rootTs,expectedHash='',mode='pre
 }={}) {
   const ts=String(rootTs||'');
   if (!/^\d{9,13}\.\d{1,9}$/.test(ts) ||
-      !['preview','collect'].includes(mode))
+      !['preview','diagnose','collect'].includes(mode))
     throw new Error('CIRCLEBACK_PILOT_INPUT_INVALID');
   if (mode==='collect' && !/^[a-f0-9]{64}$/.test(String(expectedHash||'')))
     throw new Error('CIRCLEBACK_PILOT_SOURCE_HASH_REQUIRED');
