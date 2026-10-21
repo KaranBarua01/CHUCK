@@ -10,7 +10,7 @@ function check(spec,value,path,errors){
  if(spec.enum&&!spec.enum.includes(value))errors.push(path+': unsupported value');
  if(spec.type){
   const ok=spec.type==='object'?obj(value):spec.type==='array'?Array.isArray(value):
-   spec.type==='integer'?Number.isSafeInteger(value):typeof value===spec.type;
+   spec.type==='integer'?Number.isSafeInteger(value):spec.type==='null'?value===null:typeof value===spec.type;
   if(!ok){errors.push(path+': invalid type');return;}
  }
  if(typeof value==='string'){
