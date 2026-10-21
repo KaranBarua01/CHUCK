@@ -197,7 +197,7 @@ test('CI-207: same evidence and ruleset produce identical JSON',()=>{
 });
 
 test('CI-206: human Slack replies are accounted, CHUCK confirmations are structural',()=>{
-  const f=fixture('Bremer <> Fives - Introduction','*Overview*\n• Fives requires grinding');
+  const f=fixture('Bremer <> Fives - Introduction','*Overview*\n• Fives requires cylindrical grinding');
   f.source.units.push({
     unitId:'1792512643.000004',version:1,contentHash:hex('d'),
     threadTs:root,userId:'U0BQ8FXEX0E',
@@ -226,4 +226,30 @@ test('CI-207: engine uses no remote inference service or model calls',()=>{
     const d=processMeeting(f,now);valid(d);
     assert(d.processing.method==='deterministic');
   }finally{globalThis.fetch=old;}
+});
+
+test('CI-202/203: recognized materials and processes become source-linked entities and typed attributes',()=>{
+  const f=fixture('Bremer <> Fives - Introduction',
+    '*Manufacturing Needs*\n• Fives requires cast iron castings with CNC machining');
+  const d=processMeeting(f,now);valid(d);
+  assert(d.entities.some(e=>e.kind==='material'&&e.name==='cast iron'));
+  assert(d.entities.some(e=>e.kind==='manufacturing_process'&&e.name==='CNC machining'));
+  const need=d.observations.find(o=>o.predicate==='buyer_requirement');
+  assert(need);
+  assert.deepEqual(need.attributes.material,{kind:'text',value:'cast iron'});
+  assert(need.attributes.manufacturing_process.value.includes('CNC machining'));
+  const line=d.segments.find(seg=>seg.observation_ids?.includes(need.id));
+  assert(line.entity_ids?.length>=2);
+});
+
+test('CI-203: a hypothetical requirement is not silently promoted into confirmed demand',()=>{
+  const f=fixture('Bremer <> Fives - Introduction',
+    '*Planning*\n• Fives may need aluminum castings for a future prototype');
+  const d=processMeeting(f,now);valid(d);
+  const need=d.observations.find(o=>o.predicate==='buyer_requirement');
+  assert(need);
+  assert.equal(need.modality,'hypothetical');
+  assert.equal(need.verification,'source_reported');
+  assert(!d.signals.some(x=>x.kind==='potential_demand'));
+  assert.equal(d.context.meeting_details.outcome,'unknown');
 });

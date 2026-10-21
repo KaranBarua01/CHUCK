@@ -53,10 +53,13 @@ export function classifyExplicitLine(text,header,registry,context={}) {
   const named=statementSubject(text,header);
   const owner=named|| (singleProduct?'case':null);
   const q=qualifier(text);
+  const modality=/\b(?:might|may|possibly|perhaps|potentially|considering)\b/i.test(text)
+    ? 'hypothetical':/\b(?:if|subject to|depending on)\b/i.test(text)
+    ? 'conditional':q?'approximate':'explicit';
   const productSubject=owner||null;
   const has=x=>x.test(text);
   if(has(/\b(?:did(?:n't| not)\s+(?:join|attend|show up)|no[\s-]show|did(?:n't| not)\s+happen\s+because.+(?:didn't join|did not join|absent)|failed to join)\b/i)){
-    emit(claims,'meeting_no_show',truth,'buyer',{polarity:'negative'});
+    emit(claims,'meeting_no_show',truth,'buyer',{polarity:'negative',modality});
   }
   if(has(/\b(?:meeting|call|introduction)\s+(?:was\s+)?cancelled\b|\bcancelled\s+(?:the\s+)?(?:meeting|call)\b/i)){
     emit(claims,'meeting_cancelled',truth,'buyer',{polarity:'negative'});
@@ -75,9 +78,9 @@ export function classifyExplicitLine(text,header,registry,context={}) {
   if(singleProduct){
     const name=singleProduct.name;
     if(named==='buyer' && has(/\b(?:needs?|requires?|is looking for|seeking|wants?|requested)\b/i)){
-      emit(claims,'buyer_requirement',textval(name),'buyer');
+      emit(claims,'buyer_requirement',textval(name),'buyer',{modality});
     } else if(named==='client' && has(/\b(?:needs?|requires?|is looking for|seeking|wants?)\b/i)){
-      emit(claims,'client_requirement',textval(name),'client');
+      emit(claims,'client_requirement',textval(name),'client',{modality});
     }
     if(named==='buyer'&&has(/\b(?:rarely buys?|does(?:n't| not) buy|isn't buying|not buying)\b/i)){
       emit(claims,'low_or_no_demand',textval(name),'buyer',{polarity:'negative'});
@@ -116,7 +119,7 @@ export function classifyExplicitLine(text,header,registry,context={}) {
   if(owner){
     m=text.match(/\b(\d[\d,]{0,9}(?:\.\d+)?)\s*(?:units?|brackets?|pieces?|cables?)?\s*(?:per year|annually|\/year|a year)\b/i)
       ||text.match(/\b(?:annual(?:ly)?|yearly)\s*(?:demand|volume|quantity|need|requirement)?\s*(?:of|is|:)?\s*(?:about|around|roughly|approximately|~)?\s*(\d[\d,]{0,9}(?:\.\d+)?)\b/i);
-    if(m && (singleProduct||named))emit(claims,'annual_quantity',quantityValue(m[1],singleProduct?singleProduct.name+'s/year':'units/year',q),owner,{modality:q?'approximate':'explicit'});
+    if(m && (singleProduct||named))emit(claims,'annual_quantity',quantityValue(m[1],'units/year',q),owner,{modality});
     m=text.match(/\b(\d[\d,]{0,9})\s*(?:units?|brackets?|cables?|pieces?)\s*(?:per order|at a time|each order)\b/i)
       ||text.match(/\b(?:normally|usually|typically)?\s*(?:orders?|purchases?)\s*(?:of|around|about|approximately|~)?\s*(\d[\d,]{0,9})\s*(?:units?|brackets?|cables?|pieces?)\b/i);
     if(m && singleProduct)emit(claims,'typical_order_quantity',quantityValue(m[1],'units/order',q),owner,{modality:q?'approximate':'explicit'});
@@ -127,11 +130,11 @@ export function classifyExplicitLine(text,header,registry,context={}) {
     m=text.match(/\b(\d{1,4})\s*[-–]\s*(\d{1,4})\s*(?:feet|ft)\b/i);
     if(m && singleProduct)emit(claims,'cable_length_range',rangeValue(m[1],m[2],'feet',q),owner,{modality:q?'approximate':'explicit'});
     m=text.match(/\b(\d{1,5})\s*[- ]?\s*(?:watt|watts)\b/i);
-    if(m && singleProduct)emit(claims,'panel_power',quantityValue(m[1],'watts',q),owner);
+    if(m && singleProduct)emit(claims,'panel_power',quantityValue(m[1],'watts',q),owner,{modality});
     m=text.match(/\b(\d{1,4})\s*[-–]\s*(\d{1,4})\s*(?:inches|inch|in\.)\b/i);
     if(m && singleProduct)emit(claims,'diameter_range',rangeValue(m[1],m[2],'inches',q),owner,{modality:q?'approximate':'explicit'});
     m=text.match(/\b(?:minimum|moq)\s*(?:purchase|order|material|quantity|requirement)?\s*(?:of|is|:)?\s*(\d[\d,]{0,9})\s*(?:feet|ft)\b/i);
-    if(m && singleProduct)emit(claims,'minimum_order_quantity',quantityValue(m[1],'feet',q),owner);
+    if(m && singleProduct)emit(claims,'minimum_order_quantity',quantityValue(m[1],'feet',q),owner,{modality});
     const material=registry.materials.find(x=>x.aliases.some(p=>near(text,p)));
     if(material && singleProduct && has(/\b(?:needs?|requires?|made of|material|aluminum|steel|cast iron)\b/i)){
       emit(claims,'material_specification',textval(material.name),owner);

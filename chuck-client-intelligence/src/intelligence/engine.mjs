@@ -73,7 +73,7 @@ function makeEngineState(prepared) {
     else return null;
     const o={
       id:alloc('obs'),subject:subjectId,predicate:spec.predicate,value:spec.value,
-      attributes:{},assertion_kind:'source_reported',modality:spec.modality,
+      attributes:spec.attributes||{},assertion_kind:'source_reported',modality:spec.modality,
       polarity:spec.polarity,verification:'source_reported',lifecycle:'current',
       review_status:'pending',evidence_ids:[ev.id]
     };
@@ -120,7 +120,7 @@ function makeEngineState(prepared) {
       const seg={
         id:alloc('seg'),unit_id:unit.unitId,line_number:line.lineNumber,kind,
         start_offset:line.startOffset,end_offset:line.endOffset,
-        disposition:'structural',observation_ids:[],relationship_ids:[],
+        disposition:'structural',entity_ids:[],observation_ids:[],relationship_ids:[],
         action_ids:[],signal_ids:[]
       };
       segments.push(seg);
@@ -134,6 +134,8 @@ function makeEngineState(prepared) {
       const text=normalizeLine(line.raw);
       if(!text)continue;
       const info=classifyExplicitLine(text,header,registry,{sectionProduct});
+      const materials=matchedItems(text,registry.materials);
+      const processes=matchedItems(text,registry.processes);
       let effectiveProduct=info.product;
       // Section headings can provide product context only when unambiguous.
       if(!effectiveProduct&&info.productCount===0)effectiveProduct=sectionProduct;
@@ -142,10 +144,23 @@ function makeEngineState(prepared) {
       const ev=getEvidence(seg,section,unit.version);
       const byPredicate=new Map();
       for(const spec of info.claims){
+        // Attribute tags are literal matches on the same source line. They
+        // describe the explicit requirement/capability only, not every other
+        // observation that happened to appear on the same line.
+        if(['buyer_requirement','client_requirement','manufacturing_capability',
+            'manufacturing_limitation','material_specification'].includes(spec.predicate)){
+          const attrs={};
+          if(materials.length===1)attrs.material={kind:'text',value:materials[0].item.name};
+          else if(materials.length>1)attrs.material={kind:'list',value:materials.map(x=>x.item.name)};
+          if(processes.length)attrs.manufacturing_process=
+            {kind:'list',value:processes.map(x=>x.item.name)};
+          spec.attributes=attrs;
+        }
         const obs=addObservation(spec,seg,ev,c);
         if(!obs)continue;
         byPredicate.set(spec.predicate,obs);
-        if(spec.predicate==='buyer_requirement'&&c)
+        if(spec.predicate==='buyer_requirement'&&c&&
+           (obs.modality==='explicit'||obs.modality==='approximate'))
           addSignal('potential_demand','Explicitly reported buyer need',obs,seg,ev,c);
         if(spec.predicate==='commercial_negative_fit'&&c){
           addSignal('negative_fit','Reported commercial incompatibility',obs,seg,ev,c);
@@ -153,7 +168,7 @@ function makeEngineState(prepared) {
         }
         if(spec.predicate==='manufacturing_capability'&&c&&c.fit.status==='unknown')
           c.fit={status:'potential',basis_observation_ids:[obs.id],assessment_kind:'source_reported'};
-        if(spec.predicate==='meeting_no_show')noShowEvidence.push(ev.id);
+        if(spec.predicate==='meeting_no_show'&&obs.modality==='explicit')noShowEvidence.push(ev.id);
         if(spec.predicate==='meeting_occurred')occurredEvidence.push(ev.id);
         if(spec.predicate==='meeting_cancelled')cancelledEvidence.push(ev.id);
       }
@@ -174,6 +189,17 @@ function makeEngineState(prepared) {
       }
       if(seg.observation_ids?.length||seg.relationship_ids?.length||
          seg.action_ids?.length||seg.signal_ids?.length){
+        // Register matched materials/processes only when the source line has
+        // an actual extracted observation or action; loose mentions do not
+        // silently turn unknown lines into interpreted knowledge.
+        for(const item of materials){
+          const e=entity('material',item.item.name);
+          if(e)appendUnique(seg.entity_ids,e.id);
+        }
+        for(const item of processes){
+          const e=entity('manufacturing_process',item.item.name);
+          if(e)appendUnique(seg.entity_ids,e.id);
+        }
         seg.disposition='classified';
       }else{
         seg.disposition='unclassified';
