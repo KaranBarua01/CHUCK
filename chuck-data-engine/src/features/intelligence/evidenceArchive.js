@@ -199,6 +199,82 @@ export async function removeBremerArchive(env,input) {
   return {ok:true,status:'removed',meetingId:id};
 }
 
+// Structural, value-free diagnostic. Compare raw Slack JSON without returning
+// source message bodies or any field values. A raw hash can change even when
+// semantic JSON is identical (e.g., object key ordering).
+export function compareSlackSnapshotFields(first,second) {
+  const changedFieldPaths=[];
+  let changedFieldCount=0;
+  const maxReported=40, maxDiffs=400;
+  const hasOwn=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
+  const field=key=>/^[A-Za-z_][A-Za-z0-9_]{0,45}$/.test(key)
+    ? '.'+key : '.[dynamic-key]';
+  const record=path=>{
+    changedFieldCount++;
+    if(changedFieldPaths.length<maxReported) changedFieldPaths.push(path);
+  };
+  const walk=(a,b,path,depth)=>{
+    if (Object.is(a,b) || changedFieldCount>=maxDiffs) return;
+    if (depth>32){record(path);return;}
+    if(Array.isArray(a)&&Array.isArray(b)){
+      if(a.length!==b.length) record(path+'.length');
+      for(let i=0;i<Math.min(a.length,b.length);i++)
+        walk(a[i],b[i],path+'['+i+']',depth+1);
+      return;
+    }
+    if(a!==null && b!==null && typeof a==='object' && typeof b==='object' &&
+       !Array.isArray(a) && !Array.isArray(b)){
+      const keys=[...new Set([...Object.keys(a),...Object.keys(b)])].sort();
+      for(const key of keys){
+        if(changedFieldCount>=maxDiffs) break;
+        if(!hasOwn(a,key)||!hasOwn(b,key))record(path+field(key));
+        else walk(a[key],b[key],path+field(key),depth+1);
+      }
+      return;
+    }
+    record(path);
+  };
+  walk(first,second,'messages',0);
+  return {
+    changedFieldCount,
+    changedFieldPaths,
+    changedFieldPathsTruncated:changedFieldCount>=maxReported,
+    comparisonLimitReached:changedFieldCount>=maxDiffs
+  };
+}
+
+// Requires global ingestion OFF, reads the same approved thread twice.
+// Nothing is written to D1, R2, Slack or logs; values are never returned.
+export async function diagnoseBremerPilotFingerprint(env,input,{fetchImpl=fetch}={}) {
+  requirePilot(env,{manualPilot:true});
+  const identity=validIdentity(input);
+  const before=await fetchBremerSourceThread(env,identity,{fetchImpl});
+  const after=await fetchBremerSourceThread(env,identity,{fetchImpl});
+  for(const messages of [before,after]){
+    const decision=eligibilityForBremerPilot(messages.find(m=>String(m.ts)===identity.rootTs),identity.rootTs);
+    if(!decision.eligible)
+      return {ok:true,status:'skipped',reason:decision.reason};
+  }
+  const firstRaw=JSON.stringify(before),secondRaw=JSON.stringify(after);
+  const firstBytes=new TextEncoder().encode(firstRaw).byteLength;
+  const secondBytes=new TextEncoder().encode(secondRaw).byteLength;
+  // Keep diagnostics bounded, even if the original archival paths support
+  // much larger histories. Never return raw payloads, titles or text.
+  if(before.length>100 || after.length>100 || firstBytes>1000000 || secondBytes>1000000)
+    throw new Error('CIRCLEBACK_PILOT_DIAGNOSTIC_LIMIT_REQUIRES_REVIEW');
+  const [firstHash,secondHash]=await Promise.all([sha256(firstRaw),sha256(secondRaw)]);
+  const diff=compareSlackSnapshotFields(before,after);
+  const bodyTextMatches=before.length===after.length&&before.every((m,i)=>
+    m.ts===after[i]?.ts && m.text===after[i]?.text);
+  return {ok:true,status:'diagnostic',clientId:'bremer',
+    sourceMessages:before.length,
+    firstBytes,secondBytes,firstHash,secondHash,
+    rawHashesMatch:firstHash===secondHash,
+    bodyTextMatches,
+    ...diff
+  };
+}
+
 // Operator preview fetches the *entire* source thread but stores nothing.
 // Hash binds the subsequent explicit collection to precisely this snapshot.
 export async function previewBremerPilot(env,input,{fetchImpl=fetch}={}) {
