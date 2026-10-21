@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
-import {collectBremerEvidence, previewBremerPilot, diagnoseBremerPilotFingerprint, compareSlackSnapshotFields, eligibilityForBremerPilot, fetchBremerSourceThread, indexMessageLines, inspectBremerArchive, removeBremerArchive} from '../src/features/intelligence/evidenceArchive.js';
+import {collectBremerEvidence, previewBremerPilot, diagnoseBremerPilotFingerprint, compareSlackSnapshotFields, canonicalSlackMessageForHash, canonicalSlackThreadForHash, CB_FINGERPRINT_VERSION, eligibilityForBremerPilot, fetchBremerSourceThread, indexMessageLines, inspectBremerArchive, removeBremerArchive} from '../src/features/intelligence/evidenceArchive.js';
 import engine from '../src/data-engine-worker.js';
 
 const root='1792077475.664159',channelId='C0BMTE5G97D',workspaceId='T0AGTJJ2562', sender='U0B4Q20EP71';
@@ -228,6 +228,7 @@ test('diagnostic identifies changing Slack metadata without returning source val
   assert.equal(result.status,'diagnostic');
   assert.equal(result.sourceMessages,2);
   assert.equal(result.rawHashesMatch,false);
+  assert.equal(result.contentHashesMatch,false);
   assert.equal(result.bodyTextMatches,true);
   assert.deepEqual(result.changedFieldPaths,['messages[1].bot_profile.updated']);
   assert.equal(result.changedFieldCount,1);
@@ -265,6 +266,137 @@ test('diagnostic rejects use while global ingestion is enabled',async()=>{
     ()=>diagnoseBremerPilotFingerprint(env,{workspaceId,channelId,rootTs:root},{fetchImpl}),
     /CIRCLEBACK_PILOT_REQUIRES_GLOBAL_INGESTION_OFF/
   );
+  assert.equal(objects.size,0);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM intel_cb_meetings').get().n,0);
+});
+
+
+test('canonical fingerprint omits ONLY direct Slack blocks[].block_id; never mutates raw source',()=>{
+  const msg={...reply,blocks:[
+    {type:'rich_text',block_id:'volatile-original',
+      elements:[{type:'rich_text_section',elements:[{type:'text',text:'Bremer manufacturing details'}]}]}
+  ],attachments:[{fallback:'original NDA mentioned',id:'attachment-1'}]};
+  const original=JSON.stringify(msg);
+  const variant={
+    attachments:[{id:'attachment-1',fallback:'original NDA mentioned'}],
+    blocks:[{elements:[{elements:[{text:'Bremer manufacturing details',type:'text'}],
+      type:'rich_text_section'}],block_id:'volatile-new',type:'rich_text'}],
+    text:msg.text,bot_id:msg.bot_id,user:msg.user,thread_ts:msg.thread_ts,ts:msg.ts
+  };
+  const canonical=canonicalSlackMessageForHash(msg);
+  assert.equal(canonical.blocks[0].block_id,undefined);
+  assert.equal(canonicalSlackThreadForHash([msg]),canonicalSlackThreadForHash([variant]));
+  assert.notEqual(JSON.stringify(msg),JSON.stringify(variant));
+  assert.equal(JSON.stringify(msg),original);
+  assert.equal(msg.blocks[0].block_id,'volatile-original');
+  assert.match(CB_FINGERPRINT_VERSION,/v2/);
+  const editNestedBlock={...msg,blocks:[{
+    ...msg.blocks[0],block_id:'volatile-new',
+    elements:[{type:'rich_text_section',elements:[{type:'text',text:'EDITED substantive block'}]}]
+  }]};
+  assert.notEqual(canonicalSlackThreadForHash([msg]),canonicalSlackThreadForHash([editNestedBlock]));
+  const editAttachment={...msg,attachments:[{id:'attachment-1',fallback:'changed NDA'}]};
+  assert.notEqual(canonicalSlackThreadForHash([msg]),canonicalSlackThreadForHash([editAttachment]));
+  const editMessage={...msg,text:msg.text+' changed'};
+  assert.notEqual(canonicalSlackThreadForHash([msg]),canonicalSlackThreadForHash([editMessage]));
+  const editOtherMetadata={...msg,bot_profile:{updated:101}};
+  assert.notEqual(canonicalSlackThreadForHash([msg]),canonicalSlackThreadForHash([editOtherMetadata]));
+  const editNestedIdentifier={...msg,blocks:[{
+    ...msg.blocks[0],elements:[{...msg.blocks[0].elements[0],block_id:'substantive-nested-ID'}]
+  }]};
+  assert.notEqual(canonicalSlackThreadForHash([msg]),canonicalSlackThreadForHash([editNestedIdentifier]));
+});
+
+test('preview-to-collect accepts rotated block_ids and R2 keeps complete original Slack JSON',async()=>{
+  const [p,r]=source;
+  const content=[{type:'rich_text_section',elements:[{type:'text',text:'full actionable meeting content'}]}];
+  const withBlockIds=id=>[
+    {...p,blocks:[{type:'rich_text',block_id:'parent-'+id,elements:content}]},
+    {...r,blocks:[{type:'rich_text',block_id:'reply-'+id,elements:content}]}
+  ];
+  const {env,db,objects}=mockEnvironment();
+  env.CHUCK_INTEL_ENABLED='false';
+  env.CHUCK_CB_EVIDENCE_ENABLED='false';
+  let reads=0;
+  const fetchImpl=async()=>Response.json({
+    ok:true,messages:withBlockIds(++reads===2?'different':'first'),
+    has_more:false,response_metadata:{next_cursor:''}
+  });
+  const identity={workspaceId,channelId,rootTs:root};
+  const preview=await previewBremerPilot(env,identity,{fetchImpl});
+  assert.equal(preview.status,'eligible');
+  assert.equal(objects.size,0);
+  const collected=await collectBremerEvidence(env,{
+    ...identity,jobId:'pilot-rotating-block',expectedHash:preview.sourceHash
+  },{fetchImpl,manualPilot:true});
+  assert.equal(reads,2);
+  assert.equal(collected.status,'created');
+  assert.equal(objects.size,2);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM intel_cb_message_versions').get().n,2);
+  const persisted=[...objects.values()].map(x=>JSON.parse(x));
+  assert.equal(persisted.length,2);
+  assert(persisted.some(obj=>obj.message.ts===p.ts && obj.message.blocks[0].block_id==='parent-different'));
+  assert(persisted.some(obj=>obj.message.ts===r.ts && obj.message.blocks[0].block_id==='reply-different'));
+  assert(persisted.some(obj=>obj.message.ts===r.ts && obj.message.text===text));
+  const repeated=await collectBremerEvidence(env,{
+    ...identity,jobId:'pilot-rotating-block',expectedHash:preview.sourceHash
+  },{fetchImpl,manualPilot:true});
+  assert.equal(repeated.status,'unchanged');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM intel_cb_message_versions').get().n,2);
+  assert.equal(db.prepare('SELECT source_version FROM intel_cb_meetings').get().source_version,1);
+  assert.equal(objects.size,2);
+});
+
+test('preview-to-collect rejects substantive block or metadata changes despite block_id rotation',async()=>{
+  const rich={type:'rich_text',block_id:'first',
+    elements:[{type:'rich_text_section',elements:[{type:'text',text:'Meeting terms original'}]}]};
+  const baseline=[parent,{...reply,blocks:[rich],attachments:[{fallback:'file A'}]}];
+  const edits=[
+    {...baseline[1],blocks:[{...rich,block_id:'second',elements:[{type:'rich_text_section',elements:[{type:'text',text:'Meeting terms changed'}]}]}]},
+    {...baseline[1],blocks:[{...rich,block_id:'second'}],attachments:[{fallback:'file B'}]},
+    {...baseline[1],blocks:[{...rich,block_id:'second'}],text:'Genuine source text changed'},
+    {...baseline[1],blocks:[{...rich,block_id:'second'}],bot_profile:{updated:200}}
+  ];
+  for(const edited of edits){
+    const {env,db,objects}=mockEnvironment();
+    env.CHUCK_INTEL_ENABLED='false';
+    env.CHUCK_CB_EVIDENCE_ENABLED='false';
+    let call=0;
+    const fetchImpl=async()=>Response.json({
+      ok:true,messages:++call===1?baseline:[parent,edited],
+      has_more:false,response_metadata:{next_cursor:''}
+    });
+    const identity={workspaceId,channelId,rootTs:root};
+    const preview=await previewBremerPilot(env,identity,{fetchImpl});
+    await assert.rejects(()=>collectBremerEvidence(env,{
+      ...identity,jobId:'pilot-substantive-change',expectedHash:preview.sourceHash
+    },{fetchImpl,manualPilot:true}),/CIRCLEBACK_PILOT_SOURCE_CHANGED_OR_NOT_PREVIEWED/);
+    assert.equal(objects.size,0);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM intel_cb_meetings').get().n,0);
+  }
+});
+
+test('fingerprint diagnostic distinguishes volatile block identifiers from source content',async()=>{
+  const originals=[{...parent,blocks:[{type:'rich_text',block_id:'a',elements:[]}]},
+    {...reply,blocks:[{type:'rich_text',block_id:'b',elements:[]}]}];
+  const rotated=[{...originals[0],blocks:[{type:'rich_text',block_id:'a-rotated',elements:[]}]},
+    {...originals[1],blocks:[{type:'rich_text',block_id:'b-rotated',elements:[]}]}];
+  const {env,db,objects}=mockEnvironment();
+  env.CHUCK_INTEL_ENABLED='false';
+  env.CHUCK_CB_EVIDENCE_ENABLED='false';
+  let call=0;
+  const fetchImpl=async()=>Response.json({
+    ok:true,messages:++call===1?originals:rotated,
+    has_more:false,response_metadata:{next_cursor:''}
+  });
+  const r=await diagnoseBremerPilotFingerprint(env,{workspaceId,channelId,rootTs:root},{fetchImpl});
+  assert.equal(r.rawHashesMatch,false);
+  assert.equal(r.contentHashesMatch,true);
+  assert.equal(r.firstContentHash,r.secondContentHash);
+  assert.equal(r.bodyTextMatches,true);
+  assert.equal(r.fingerprintVersion,CB_FINGERPRINT_VERSION);
+  assert.deepEqual(r.changedFieldPaths,['messages[0].blocks[0].block_id','messages[1].blocks[0].block_id']);
+  assert.equal(r.changedFieldCount,2);
   assert.equal(objects.size,0);
   assert.equal(db.prepare('SELECT count(*) AS n FROM intel_cb_meetings').get().n,0);
 });

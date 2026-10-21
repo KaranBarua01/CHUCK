@@ -170,4 +170,39 @@ as sufficient authorization to ignore changes in attachments, blocks or
 other substantive source fields. If \`rawHashesMatch=false\` but no field
 paths differ, investigate JSON object property-order nondeterminism.
 
-**Do not collect until fingerprint stability is verified and tested.**
+## Stable source fingerprint v2 (Step 19 correction)
+
+Production pilot diagnostic confirmed only two changing paths:
+`messages[0].blocks[0].block_id` and `messages[1].blocks[0].block_id`,
+with `bodyTextMatches=true` and exactly two messages.
+
+The corrected fingerprint version is `cb-source-v2-stable-block-ids`:
+- Hash a deep, recursively key-sorted copy of each Slack message.
+- Ignore **only** each direct `blocks[].block_id` while computing a hash.
+- Preserve other fields, including `text`, `blocks[].elements`, nested
+  blocks, attachments, sender, timestamps, and all other metadata.
+- Hash the same canonical data for preview, collection source comparison,
+  D1 `thread_hash`, D1 per-message `content_hash`, R2 object keys and
+  message version deduplication. Two fetches with only rotating `block_id`
+  values count as one unchanged source revision.
+- Never mutate raw fetched Slack objects. Store the **entire original raw
+  message**, including its actual `block_id`, inside each R2 JSON object.
+- Diagnostic `firstHash`/`secondHash` remain **raw-response** hashes; new
+  `firstContentHash`, `secondContentHash`, and `contentHashesMatch`
+  show normalized source stability without hiding raw changes.
+- Do not strip `block_id` from R2, disable equality checks, or exclude
+  changes to substantive block/attachment contents.
+
+**Deployment gate:** Run both Worker test suites/CI, deploy both Workers with
+global flags still OFF, then re-run `pilot-diagnose`. If
+`contentHashesMatch=true`, run a **fresh** pilot-preview. The preview hash
+from the old raw-hash implementation is obsolete. Use only that fresh
+`sourceHash` in one explicit `pilot-collect` request.
+
+No D1 migration is required. Prior R2 objects (if any) remain unmodified;
+one canonical-hash transition may appear as a new source revision for
+historically archived messages. Check that all prior objects remain linked.
+The current controlled pilot's archive write was rejected before storage.
+
+**Pause collection until this correction is deployed and the normalized
+fingerprint proves stable on live Slack.**
