@@ -15,6 +15,7 @@
     "CHUCK_INTEL_AUTO_PRUNE_ENABLED": "false",
     "CHUCK_CB_EVIDENCE_ENABLED": "false",
     "CHUCK_STRATEGY_PILOT_ENABLED": "false",
+    "CHUCK_LYNX_READ_ENABLED": "false",
     "CHUCK_INTEL_PROCESS_ENABLED": "false"
   },
 

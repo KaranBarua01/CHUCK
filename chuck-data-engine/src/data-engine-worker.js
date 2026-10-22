@@ -16,6 +16,7 @@ import { saveCirclebackThread, removeCirclebackMeeting, backfillState, checkpoin
 import {processArchivedBremerIntelligence,checkIntelligenceProcessor} from './features/intelligence/processedIntelligence.js';
 import {startConnectedJob,advanceConnectedJob,connectedJobStatus,readConnectedIntelligence} from './features/intelligence/connectedIntelligence.js';
 import {startStrategyJob,advanceStrategyJob,strategyJobStatus,readStrategyMemory,strategyHistory,readReviewLedger,recordReviewDecision} from './features/intelligence/strategyMemory.js';
+import {serveLynxBremerRead} from './features/intelligence/lynxRead.js';
 
 export default {
   async fetch(request, env) {
@@ -24,6 +25,10 @@ export default {
       if (request.method === 'GET' && url.pathname === '/') {
         return json({ ok: true, service: 'chuck-data-engine', version: '3.9.99.8-two-worker' });
       }
+      // LYNX_MI_01: separate read-only service-binding capability.
+      // No admin/ingestion permissions. Its token never reaches the browser.
+      if(url.pathname.startsWith('/v1/lynx/bremer/'))
+        return serveLynxBremerRead(request,env);
       // Private service-binding route family. Unavailable until both feature
       // flags and an internal bridge secret are configured on BOTH Workers.
       if (url.pathname.startsWith('/v1/intelligence/circleback/')) {
