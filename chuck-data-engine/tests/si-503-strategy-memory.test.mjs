@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import clientWorker from '../../chuck-client-intelligence/src/worker.mjs';
 import dataWorker from '../src/data-engine-worker.js';
 import {runStrategicPilot} from '../../chuck-automation/src/features/intelligence/circlebackCollector.js';
+import {listBremerStrategicAssessments,readBremerStrategicAssessment} from '../src/features/intelligence/lynxRead.js';
 import {collectBremerEvidence,removeBremerArchive} from '../src/features/intelligence/evidenceArchive.js';
 import {startConnectedJob,advanceConnectedJob,CONNECTED_PREFIX} from '../src/features/intelligence/connectedIntelligence.js';
 import {startStrategyJob,advanceStrategyJob,strategyJobStatus,readStrategyMemory,
@@ -375,4 +376,48 @@ test('SI-503: deterministic no-LLM processing does not invoke public fetch',asyn
   assert.equal(result.status,'published');
  }finally{globalThis.fetch=old;}
  assert.equal(s.env.CHUCK_INTEL_PROCESS_ENABLED,'false');
+});
+
+// MI-03: opening LYNX must not require re-enabling the strategic processing pilot.
+// The CHUCK LYNX read gate and original source hash checks still apply.
+test('MI-03: LYNX reads already-published strategy after manual processing is switched OFF',async()=>{
+ const s=await ready(1);await finish(s);
+ const published=await readStrategyMemory(s.env);
+ assert.equal(published.status,'current');
+ assert(published.assessmentCount>0);
+ s.env.CHUCK_STRATEGY_PILOT_ENABLED='false';
+ await assert.rejects(()=>readStrategyMemory(s.env),/MANUAL_PILOT_DISABLED/);
+ s.env.CHUCK_LYNX_READ_ENABLED='true';s.env.CHUCK_LYNX_READ_TOKEN='R'.repeat(50);
+ const list=await listBremerStrategicAssessments(s.env);
+ assert.equal(list.status,'current');
+ assert.equal(list.reportHash,published.reportHash);
+ assert.equal(list.assessmentCount,published.assessmentCount);
+ const detail=await readBremerStrategicAssessment(s.env,{assessmentId:published.items[0].id});
+ assert.equal(detail.status,'current');
+ assert.equal(detail.reportHash,published.reportHash);
+ assert.equal(detail.assessment.id,published.items[0].id);
+ // A viewer still needs the separate enabled read capability and correct token.
+ const url='https://chuck-data-engine/v1/lynx/bremer/assessments';
+ const fetch=(secret)=>dataWorker.fetch(new Request(url,{method:'POST',
+  headers:{'content-type':'application/json','x-chuck-lynx-read-token':secret},body:'{}'
+ }),s.env);
+ assert.equal((await fetch('wrong')).status,404);
+ assert.equal((await fetch('R'.repeat(50))).status,200);
+ s.env.CHUCK_LYNX_READ_ENABLED='false';
+ assert.equal((await fetch('R'.repeat(50))).status,404);
+});
+
+test('MI-03: source revocation still blocks LYNX strategic readers with manual pilot OFF',async()=>{
+ const s=await ready(1);await finish(s);
+ s.env.CHUCK_STRATEGY_PILOT_ENABLED='false';
+ s.env.CHUCK_LYNX_READ_ENABLED='true';s.env.CHUCK_LYNX_READ_TOKEN='R'.repeat(50);
+ const source=s.db.prepare('SELECT id FROM intel_cb_meetings').get();
+ s.db.prepare('UPDATE intel_cb_meetings SET completeness=? WHERE id=?')
+  .run('incomplete',source.id);
+ const url='https://chuck-data-engine/v1/lynx/bremer/assessments';
+ const response=await dataWorker.fetch(new Request(url,{method:'POST',headers:{
+  'content-type':'application/json','x-chuck-lynx-read-token':'R'.repeat(50)
+ },body:'{}'}),s.env);
+ assert.equal(response.status,503);
+ assert(!JSON.stringify(await response.json()).includes('Fives'));
 });

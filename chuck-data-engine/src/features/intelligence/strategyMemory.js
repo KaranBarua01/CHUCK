@@ -260,8 +260,10 @@ export async function advanceStrategyJob(env,input={}){
   graphHash:job.graphHash,reportHash:part.ref.hash,
   assessmentCount:part.report.assessments.length};
 }
-async function currentReport(env){
- requirePilot(env);
+async function currentReport(env,{publishedRead=false}={}){
+ // A previously published snapshot may be read by the separate, token-gated
+ // LYNX handler without enabling new manual strategy processing.
+ if(!publishedRead)requirePilot(env);
  const b=bkt(env),pointer=await getJson(b,currentKey);
  if(!pointer)return null;
  if(pointer.schema!=='CHUCK_STRATEGIC_CURRENT/v1'||
@@ -279,16 +281,17 @@ async function currentReport(env){
  await authorizedGraph(env).then(x=>assertJobCurrent(job,x));
  return {pointer,report};
 }
-export async function readStrategyMemory(env,input={}){
- requirePilot(env);assertKeys(input,['assessmentId']);
- const result=await currentReport(env);
+export async function readStrategyMemory(env,input={}, {publishedRead=false}={}){
+ if(!publishedRead)requirePilot(env);
+ assertKeys(input,['assessmentId']);
+ const result=await currentReport(env,{publishedRead});
  if(!result)return {ok:true,status:'missing'};
  const {report,pointer}=result;
  if(input.assessmentId!==undefined){
   if(!validAssessment(input.assessmentId))fail('INVALID_ASSESSMENT_ID');
   const assessment=report.assessments.find(x=>x.id===input.assessmentId);
   if(!assessment)return {ok:true,status:'not_found',assessmentId:input.assessmentId};
-  const review=await readReviewLedger(env,{assessmentId:assessment.id});
+  const review=await readReviewLedger(env,{assessmentId:assessment.id},{publishedRead});
   return {ok:true,status:'current',reportHash:pointer.reportHash,
    graphHash:pointer.graphHash,assessment,review:review.review};
  }
@@ -378,10 +381,11 @@ async function ledger(b,hash,assessmentId){
   a.eventHash.localeCompare(b.eventHash));
  return events;
 }
-export async function readReviewLedger(env,input={}){
- requirePilot(env);assertKeys(input,['assessmentId']);
+export async function readReviewLedger(env,input={}, {publishedRead=false}={}){
+ if(!publishedRead)requirePilot(env);
+ assertKeys(input,['assessmentId']);
  if(!validAssessment(input.assessmentId))fail('INVALID_ASSESSMENT_ID');
- const active=await currentReport(env);
+ const active=await currentReport(env,{publishedRead});
  if(!active)return {ok:true,status:'missing'};
  if(!active.report.assessments.some(a=>a.id===input.assessmentId))
   return {ok:true,status:'not_found',assessmentId:input.assessmentId};
