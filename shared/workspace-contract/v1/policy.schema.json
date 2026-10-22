@@ -1,0 +1,315 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.chuck.internal/workspace/v1/workspace_policy-v1",
+  "title": "CHUCK_WORKSPACE_POLICY/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "CHUCK_WORKSPACE_POLICY/v1"
+    },
+    "policyVersion": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "defaultEffect": {
+      "const": "deny"
+    },
+    "rolePermissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "viewer": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "case.read",
+              "evidence.read",
+              "assessment.read",
+              "case.write",
+              "event.record",
+              "review.record",
+              "pilot.run"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "contributor": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "case.read",
+              "evidence.read",
+              "assessment.read",
+              "case.write",
+              "event.record",
+              "review.record",
+              "pilot.run"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "reviewer": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "case.read",
+              "evidence.read",
+              "assessment.read",
+              "case.write",
+              "event.record",
+              "review.record",
+              "pilot.run"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 16,
+          "uniqueItems": true
+        },
+        "operator": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "case.read",
+              "evidence.read",
+              "assessment.read",
+              "case.write",
+              "event.record",
+              "review.record",
+              "pilot.run"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 16,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "viewer",
+        "contributor",
+        "reviewer",
+        "operator"
+      ]
+    },
+    "grants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "subjectId": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 180,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{2,179}$"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "viewer",
+                "contributor",
+                "reviewer",
+                "operator"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 4,
+            "uniqueItems": true
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/scope"
+            },
+            "minItems": 1,
+            "maxItems": 100
+          }
+        },
+        "required": [
+          "subjectId",
+          "roles",
+          "scopes"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 500
+    }
+  },
+  "required": [
+    "schema",
+    "policyVersion",
+    "defaultEffect",
+    "rolePermissions",
+    "grants"
+  ],
+  "$defs": {
+    "scope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "visibility": {
+              "const": "company_internal"
+            }
+          },
+          "required": [
+            "visibility"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "visibility": {
+              "const": "client_private"
+            },
+            "clientId": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_-]{1,63}$"
+            }
+          },
+          "required": [
+            "visibility",
+            "clientId"
+          ]
+        }
+      ]
+    },
+    "recordRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "domain": {
+          "type": "string",
+          "enum": [
+            "internal",
+            "external",
+            "workspace"
+          ]
+        },
+        "recordId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 180,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{2,179}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "contentHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "domain",
+        "recordId",
+        "revision",
+        "contentHash"
+      ]
+    },
+    "evidenceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "recordRef": {
+          "$ref": "#/$defs/recordRef"
+        },
+        "unitId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "unitVersion": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "evidenceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "startOffset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "endOffset": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "origin": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refKind": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "refId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 180
+            }
+          },
+          "required": [
+            "refKind",
+            "refId"
+          ]
+        }
+      },
+      "required": [
+        "recordRef",
+        "unitId",
+        "unitVersion",
+        "evidenceId",
+        "startOffset",
+        "endOffset"
+      ]
+    },
+    "dimension": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "unknown",
+            "supported",
+            "contradicted",
+            "mixed"
+          ]
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidenceRef"
+          },
+          "minItems": 0,
+          "maxItems": 200
+        }
+      },
+      "required": [
+        "state",
+        "evidenceRefs"
+      ]
+    }
+  }
+}
