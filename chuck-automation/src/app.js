@@ -16,7 +16,7 @@ import {
 import {
   handleSlackEvent
 } from "./integrations/slack/router.js";
-import { captureJobFromSlack, enqueueCapture, beginBackfill, checkCirclebackSlackAccess, checkCirclebackStorageBridge, checkCirclebackArchiveBridge, checkCirclebackProcessorBridge, runSingleBremerPilot } from './features/intelligence/circlebackCollector.js';
+import { captureJobFromSlack, enqueueCapture, beginBackfill, checkCirclebackSlackAccess, checkCirclebackStorageBridge, checkCirclebackArchiveBridge, checkCirclebackProcessorBridge, runSingleBremerPilot,runConnectedPilot } from './features/intelligence/circlebackCollector.js';
 
 import { handleSlackInteractionPayload } from "./integrations/slack/interactionRouter.js";
 import { handleMappingAdminImmediateInteraction } from "./features/mapping-admin/interactions.js";
@@ -430,6 +430,29 @@ export async function handleRequest(request, env, ctx) {
     } catch (error) {
       console.error('Circleback manual pilot failed:',String(error?.message||'unavailable').slice(0,120));
       return jsonResponse({ok:false,error:'Manual Circleback pilot unavailable.'},503);
+    }
+  }
+
+  // CI-403 private operator graph routes, separately bearer-authenticated.
+  // No public R2 URLs, no raw Slack body, and no background graph jobs.
+  if(request.method==='POST' &&
+     /^\/internal\/intelligence\/connected-(?:start|advance|status|read)$/.test(url.pathname)){
+    const admin=String(env.CHUCK_INTEL_ADMIN_TOKEN||'');
+    if(admin.length<32||request.headers.get('authorization')!=='Bearer '+admin)
+      return jsonResponse({ok:false,error:'Unauthorized.'},403);
+    const mode=url.pathname.slice('/internal/intelligence/connected-'.length);
+    if(['start','advance'].includes(mode)&&
+       (String(env.CHUCK_INTEL_ENABLED||'').toLowerCase()==='true'||
+        String(env.CHUCK_CB_EVIDENCE_ENABLED||'').toLowerCase()==='true'))
+      return jsonResponse({ok:false,error:'Graph pilot requires global ingestion OFF.'},409);
+    const body=await request.json().catch(()=>null);
+    if(!body||typeof body!=='object'||Array.isArray(body))
+      return jsonResponse({ok:false,error:'Invalid JSON body.'},400);
+    try{
+      const result=await runConnectedPilot(env,mode,body);
+      return jsonResponse(result.body,result.httpStatus);
+    }catch{
+      return jsonResponse({ok:false,error:'Connected graph pilot unavailable.'},503);
     }
   }
 

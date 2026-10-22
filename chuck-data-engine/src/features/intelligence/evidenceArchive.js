@@ -220,6 +220,8 @@ async function deleteR2Meeting(bucket,id) {
   // Source removal is also authorization revocation for derivatives.
   await deleteR2Prefix(bucket,CB_ARCHIVE_PREFIX+id+'/');
   await deleteR2Prefix(bucket,'intelligence/v1/bremer/'+id+'/');
+  // A revoked source invalidates ALL Bremer connected snapshots and history.
+  await deleteR2Prefix(bucket,'intelligence/connected/v1/bremer/');
 }
 
 export async function removeBremerArchive(env,input) {
@@ -231,6 +233,7 @@ export async function removeBremerArchive(env,input) {
   if (!existing) {
     // A failed D1 transaction can leave derived objects behind.
     await deleteR2Prefix(archiveBucket(env),'intelligence/v1/bremer/'+id+'/');
+    await deleteR2Prefix(archiveBucket(env),'intelligence/connected/v1/bremer/');
     return {ok:true,status:'no-record'};
   }
   await deleteR2Meeting(archiveBucket(env),id);
@@ -435,6 +438,12 @@ export async function collectBremerEvidence(env,input,{fetchImpl=fetch,manualPil
     'INSERT INTO intel_cb_runs (job_id,meeting_id,run_type,status,message_count,collected_at) VALUES (?,?,?,?,?,?) ON CONFLICT(job_id) DO UPDATE SET status=excluded.status,message_count=excluded.message_count,collected_at=excluded.collected_at',
     jobId,id,manualPilot?'pilot':input.runType==='backfill'?'backfill':'live','complete',messages.length,now));
   await db.batch(statements);
+  // On an edit, preserve authorized immutable run history but invalidate
+  // all current pointers and uncommitted jobs. A stale job can no longer
+  // publish a graph built from a prior source version.
+  const connectedPrefix='intelligence/connected/v1/bremer/';
+  await deleteR2Prefix(bucket,connectedPrefix+'jobs/');
+  await bucket.delete([connectedPrefix+'current.json',connectedPrefix+'manifest.json']);
   return {ok:true,status:previous?'updated':'created',meetingId:id,clientId:'bremer',
     sourceMessages:messages.length,newIndexedLines:blockCount,sourceVersion:version};
 }
