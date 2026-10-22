@@ -260,6 +260,31 @@ export async function runConnectedPilot(env,mode,input={}){
   body:await response.json().catch(()=>({ok:false,error:'CONNECTED_BRIDGE_BAD_RESPONSE'}))};
 }
 
+// SI-503: operator-authenticated manual strategy flow. This proxy never
+// holds intelligence in Automation or forwards credentials to external URLs.
+export async function runStrategicPilot(env,mode,input={}){
+ const accepted=new Set(['start','advance','status','read','history',
+  'review-read','review-record']);
+ if(!accepted.has(mode))throw Error('STRATEGY_BRIDGE_INVALID_MODE');
+ if(String(env?.CHUCK_STRATEGY_PILOT_ENABLED||'').toLowerCase()!=='true')
+  throw Error('STRATEGY_BRIDGE_PILOT_DISABLED');
+ if(['start','advance','review-record'].includes(mode)&&
+    ['CHUCK_INTEL_ENABLED','CHUCK_CB_EVIDENCE_ENABLED',
+     'CHUCK_INTEL_PROCESS_ENABLED'].some(x=>
+      String(env?.[x]||'').toLowerCase()==='true'))
+  throw Error('STRATEGY_BRIDGE_REQUIRES_INGESTION_OFF');
+ const secret=String(env?.CHUCK_INTEL_BRIDGE_TOKEN||'');
+ if(!env?.DATA_ENGINE?.fetch||secret.length<32)
+  throw Error('STRATEGY_BRIDGE_NOT_CONFIGURED');
+ const response=await env.DATA_ENGINE.fetch(new Request(
+  'https://chuck-data-engine/v1/intelligence/circleback/strategy-'+mode,{
+   method:'POST',headers:{'content-type':'application/json',
+    'x-chuck-intel-secret':secret},body:JSON.stringify(input)
+  }));
+ return {httpStatus:response.status,
+  body:await response.json().catch(()=>({ok:false,error:'STRATEGY_BRIDGE_BAD_RESPONSE'}))};
+}
+
 // Admin-only manual pilot bridge. No queue, cron, Slack writeback or
 // automatic background activity. Each request addresses one thread root.
 export async function runSingleBremerPilot(env,{rootTs,expectedHash='',mode='preview'}={},{

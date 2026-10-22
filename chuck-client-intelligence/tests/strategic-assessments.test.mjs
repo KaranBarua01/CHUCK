@@ -6,6 +6,7 @@ import {DEFAULT_IDENTITY_REGISTRY} from '../src/connected/registry.mjs';
 import {DEFAULT_STRATEGIC_RULEBOOK} from '../src/strategy/rulebook.mjs';
 import {SI502_STRATEGIC_RULEBOOK} from '../src/strategy/decision-rules.mjs';
 import {buildStrategicAssessments} from '../src/strategy/assessments.mjs';
+import clientWorker from '../src/worker.mjs';
 import {calculatePriority} from '../src/strategy/priorities.mjs';
 import {validateStrategicRulebook} from '../../shared/strategy-contract/v1/rulebook-validator.mjs';
 import {validateStrategicAssessments} from '../../shared/strategy-contract/v1/assessment-validator.mjs';
@@ -291,4 +292,33 @@ test('SI-502: pure execution makes no external network call or LLM request',asyn
   const report=await buildStrategicAssessments(g);
   assertContract(report);
  }finally{globalThis.fetch=old;}
+});
+
+
+test('SI-503: private Client Worker assessment endpoint ignores external policy JSON',async()=>{
+ const g=await graph(base);
+ const response=await clientWorker.fetch(new Request(
+  'https://chuck-client-intelligence/internal/v1/strategy/assess',{
+   method:'POST',headers:{'content-type':'application/json'},
+   body:JSON.stringify({graph:g,rulebook:{schema:'EVIL',rules:[]},
+    clientId:'other',processing:{method:'ai'}})
+  }));
+ assert.equal(response.status,200);
+ const body=await response.json();
+ assert.equal(body.ok,true);
+ assert.equal(body.assessments.scope.client_id,'bremer');
+ assert.equal(body.assessments.rulebook.version,'1.1.0');
+ assert.equal(validateStrategicAssessments(body.assessments).ok,true);
+});
+test('SI-503: private Client Worker fails closed for invalid graph and public routes',async()=>{
+ const response=await clientWorker.fetch(new Request(
+  'https://chuck-client-intelligence/internal/v1/strategy/assess',{
+   method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({graph:{}})
+  }));
+ assert.equal(response.status,422);
+ const publicRoute=await clientWorker.fetch(new Request(
+  'https://chuck-client-intelligence/strategy/assess',{
+   method:'POST',headers:{'content-type':'application/json'},body:'{}'
+  }));
+ assert.equal(publicRoute.status,404);
 });

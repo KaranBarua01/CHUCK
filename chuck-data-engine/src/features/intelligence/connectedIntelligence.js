@@ -273,6 +273,20 @@ export async function advanceConnectedJob(env,input){
  await putJson(b,policyKey,pointer);
  await assertCurrentSources(env,job.sources);
  // Last write is current pointer. Readers ALWAYS recheck current D1 sources.
+ // New canonical graph supersedes any previous strategy assessment.
+ // Clear live pointers before committing the new graph; historical records
+ // remain private audit artifacts subject to later source revocation.
+ if(current?.graphHash!==final.ref.hash){
+  const strategy='intelligence/strategy/v1/bremer/';
+  await b.delete([strategy+'current.json',strategy+'manifest.json']);
+  for(let page=0;page<30;page++){
+   const found=await b.list({prefix:strategy+'jobs/',limit:1000});
+   const keys=(found.objects||[]).map(x=>x.key);
+   if(!keys.length)break;
+   await b.delete(keys);
+   if(page===29)fail('STRATEGY_JOB_INVALIDATION_INCOMPLETE');
+  }
+ }
  await putJson(b,currentKey,pointer);
  return {ok:true,status:'published',jobId:job.jobId,graphHash:final.ref.hash,
   sourceCount:job.sources.length,coverage:final.graph.processing.coverage};
@@ -300,6 +314,11 @@ async function readCurrent(env){
  const graph=await verifiedGraph(b,{key:pointer.graphKey,hash:pointer.graphHash},job.sources);
  await assertCurrentSources(env,job.sources);
  return {pointer,graph};
+}
+// SI-503: expose VERIFIED, current graph only to trusted Data Engine code.
+ // No raw graph is added to the operator HTTP read endpoint.
+export async function loadAuthorizedConnectedGraph(env){
+ return readCurrent(env);
 }
 export async function readConnectedIntelligence(env,input={}){
  const selected=await readCurrent(env);
