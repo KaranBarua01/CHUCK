@@ -1,0 +1,311 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.chuck.internal/workspace/v1/case_event-v1",
+  "title": "CHUCK_CASE_EVENT/v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": "CHUCK_CASE_EVENT/v1"
+    },
+    "eventId": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 180,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{2,179}$"
+    },
+    "idempotencyKey": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 180
+    },
+    "caseRef": {
+      "$ref": "#/$defs/recordRef"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "decision",
+        "action",
+        "outcome"
+      ]
+    },
+    "code": {
+      "type": "string",
+      "enum": [
+        "advance",
+        "disqualify",
+        "defer",
+        "close",
+        "reopen",
+        "contacted",
+        "research_requested",
+        "followup_scheduled",
+        "quotation_sent",
+        "reply_received",
+        "no_response",
+        "requirements_confirmed",
+        "qualified",
+        "order_placed",
+        "lost"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "actor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "subjectId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 180,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{2,179}$"
+        },
+        "identityProvider": {
+          "type": "string",
+          "enum": [
+            "cloudflare_access",
+            "trusted_server"
+          ]
+        }
+      },
+      "required": [
+        "subjectId",
+        "identityProvider"
+      ]
+    },
+    "occurredAt": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 35,
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "recordedAt": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 35,
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "verificationStatus": {
+      "type": "string",
+      "enum": [
+        "unverified",
+        "verified",
+        "disputed"
+      ]
+    },
+    "reviewStatus": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "in_review",
+        "approved",
+        "rejected"
+      ]
+    },
+    "sourceRefs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/recordRef"
+      },
+      "minItems": 0,
+      "maxItems": 100
+    },
+    "assessmentRefs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/recordRef"
+      },
+      "minItems": 0,
+      "maxItems": 100
+    },
+    "evidenceRefs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/evidenceRef"
+      },
+      "minItems": 0,
+      "maxItems": 100
+    }
+  },
+  "required": [
+    "schema",
+    "eventId",
+    "idempotencyKey",
+    "caseRef",
+    "category",
+    "code",
+    "reason",
+    "actor",
+    "occurredAt",
+    "recordedAt",
+    "verificationStatus",
+    "reviewStatus",
+    "sourceRefs",
+    "assessmentRefs",
+    "evidenceRefs"
+  ],
+  "$defs": {
+    "scope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "visibility": {
+              "const": "company_internal"
+            }
+          },
+          "required": [
+            "visibility"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "visibility": {
+              "const": "client_private"
+            },
+            "clientId": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_-]{1,63}$"
+            }
+          },
+          "required": [
+            "visibility",
+            "clientId"
+          ]
+        }
+      ]
+    },
+    "recordRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "domain": {
+          "type": "string",
+          "enum": [
+            "internal",
+            "external",
+            "workspace"
+          ]
+        },
+        "recordId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 180,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{2,179}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "contentHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "domain",
+        "recordId",
+        "revision",
+        "contentHash"
+      ]
+    },
+    "evidenceRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "recordRef": {
+          "$ref": "#/$defs/recordRef"
+        },
+        "unitId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "unitVersion": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "evidenceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "startOffset": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "endOffset": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "origin": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "refKind": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "refId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 180
+            }
+          },
+          "required": [
+            "refKind",
+            "refId"
+          ]
+        }
+      },
+      "required": [
+        "recordRef",
+        "unitId",
+        "unitVersion",
+        "evidenceId",
+        "startOffset",
+        "endOffset"
+      ]
+    },
+    "dimension": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "unknown",
+            "supported",
+            "contradicted",
+            "mixed"
+          ]
+        },
+        "evidenceRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidenceRef"
+          },
+          "minItems": 0,
+          "maxItems": 200
+        }
+      },
+      "required": [
+        "state",
+        "evidenceRefs"
+      ]
+    }
+  }
+}
