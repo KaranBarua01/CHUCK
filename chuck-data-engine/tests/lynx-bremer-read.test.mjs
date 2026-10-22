@@ -139,14 +139,14 @@ test('LYNX_MI_01: old detailed record cannot be shown after source hash changes'
   .run('f'.repeat(64),source.id);
  await assert.rejects(()=>readBremerMeeting(h.env,{meetingId:source.id}),/ARCHIVED_THREAD_HASH_MISMATCH/);
 });
-test('LYNX_MI_01: strategy metadata fail closed when manual pilot is off',async()=>{
+test('LYNX_MI_03: an unpublished strategy returns missing while processing pilot is off',async()=>{
  const h=harness();await h.archive();
- assert.equal((await listBremerStrategicAssessments(h.env)).status,'pilot_disabled');
+ assert.equal((await listBremerStrategicAssessments(h.env)).status,'missing');
  assert.equal((await readBremerConnected(h.env)).status,'missing');
  assert.equal((await h.api('assessments',{},token)).status,404);
  h.env.CHUCK_LYNX_READ_ENABLED='true';
  const result=await (await h.api('assessments')).json();
- assert.equal(result.status,'pilot_disabled');
+ assert.equal(result.status,'missing');
  assert.deepEqual(result.items,[]);
 });
 test('LYNX_MI_01: malformed, unknown, foreign or unallowlisted selectors are denied',async()=>{
