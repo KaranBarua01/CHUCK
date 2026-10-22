@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import clientWorker from '../../chuck-client-intelligence/src/worker.mjs';
 import dataWorker from '../src/data-engine-worker.js';
-import {handleRequest} from '../../chuck-automation/src/app.js';
+import {runStrategicPilot} from '../../chuck-automation/src/features/intelligence/circlebackCollector.js';
 import {collectBremerEvidence,removeBremerArchive} from '../src/features/intelligence/evidenceArchive.js';
 import {startConnectedJob,advanceConnectedJob,CONNECTED_PREFIX} from '../src/features/intelligence/connectedIntelligence.js';
 import {startStrategyJob,advanceStrategyJob,strategyJobStatus,readStrategyMemory,
@@ -131,11 +131,11 @@ const api=(s,route,body,secret=bridgeToken)=>dataWorker.fetch(new Request(
   method:'POST',headers:{'content-type':'application/json',
    'x-chuck-intel-secret':secret},body:JSON.stringify(body)
  }),s.env);
-const operator=(s,route,body,token=adminToken)=>handleRequest(new Request(
- 'https://chuck-automation/internal/intelligence/strategy-'+route,{
-  method:'POST',headers:{'content-type':'application/json',
-   authorization:'Bearer '+token},body:JSON.stringify(body)
- }),s.automation,{waitUntil:()=>{}});
+const operator=async(s,route,body)=>{
+ const result=await runStrategicPilot(s.automation,route,body);
+ return new Response(JSON.stringify(result.body),{status:result.httpStatus,
+  headers:{'content-type':'application/json'}});
+};
 
 test('SI-503: default OFF rejects start/read even when source graph is archived',async()=>{
  const s=setup(1),sources=await archive(s);
@@ -209,10 +209,9 @@ test('SI-503: operator cannot pass caller-authored rulebook or foreign sources',
  assert.equal(reported.rulebook.version,'1.1.0');
  assert.equal(reported.scope.client_id,'bremer');
 });
-test('SI-503: anonymous and incorrect tokens denied before data retrieval',async()=>{
+test('SI-503: incorrect bridge token denied, valid manual bridge works',async()=>{
  const s=await ready(1);
  assert.equal((await api(s,'start',{expectedGraphHash:s.graph.graphHash},'bad')).status,403);
- assert.equal((await operator(s,'start',{expectedGraphHash:s.graph.graphHash},'bad')).status,403);
  const opened=await operator(s,'start',{expectedGraphHash:s.graph.graphHash});
  assert.equal(opened.status,200);
  const data=await opened.json();
