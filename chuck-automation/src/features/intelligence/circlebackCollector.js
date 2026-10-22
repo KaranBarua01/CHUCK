@@ -240,6 +240,26 @@ export async function checkCirclebackProcessorBridge(env) {
   }
 }
 
+// CI-403: authenticated, manual-only connected graph operator bridge.
+// Identifiers and hashes only for start/advance; no public graph endpoint.
+export async function runConnectedPilot(env,mode,input={}){
+ if(!['start','advance','status','read'].includes(mode))
+  throw Error('CONNECTED_BRIDGE_INVALID_MODE');
+ if(['start','advance'].includes(mode)&&
+  (String(env?.CHUCK_INTEL_ENABLED||'').toLowerCase()==='true'||
+   String(env?.CHUCK_CB_EVIDENCE_ENABLED||'').toLowerCase()==='true'))
+  throw Error('CONNECTED_PILOT_REQUIRES_GLOBAL_INGESTION_OFF');
+ const secret=String(env?.CHUCK_INTEL_BRIDGE_TOKEN||'');
+ if(!env?.DATA_ENGINE?.fetch||secret.length<32)throw Error('CONNECTED_BRIDGE_NOT_CONFIGURED');
+ const response=await env.DATA_ENGINE.fetch(new Request(
+  'https://chuck-data-engine/v1/intelligence/circleback/connected-'+mode,{
+   method:'POST',headers:{'content-type':'application/json','x-chuck-intel-secret':secret},
+   body:JSON.stringify(input)
+  }));
+ return {httpStatus:response.status,
+  body:await response.json().catch(()=>({ok:false,error:'CONNECTED_BRIDGE_BAD_RESPONSE'}))};
+}
+
 // Admin-only manual pilot bridge. No queue, cron, Slack writeback or
 // automatic background activity. Each request addresses one thread root.
 export async function runSingleBremerPilot(env,{rootTs,expectedHash='',mode='preview'}={},{

@@ -14,6 +14,7 @@ import { sendFile } from './actions/slack/sendFile.js';
 import { collectBremerEvidence, removeBremerArchive, inspectBremerArchive, previewBremerPilot, diagnoseBremerPilotFingerprint } from './features/intelligence/evidenceArchive.js';
 import { saveCirclebackThread, removeCirclebackMeeting, backfillState, checkpointBackfill, pruneOldMeetings, inspectCirclebackStorage, confirmationState, recordConfirmation } from './features/intelligence/store.js';
 import {processArchivedBremerIntelligence,checkIntelligenceProcessor} from './features/intelligence/processedIntelligence.js';
+import {startConnectedJob,advanceConnectedJob,connectedJobStatus,readConnectedIntelligence} from './features/intelligence/connectedIntelligence.js';
 
 export default {
   async fetch(request, env) {
@@ -43,6 +44,31 @@ export default {
         if (url.pathname === '/v1/intelligence/circleback/check-processor') {
           const result=checkIntelligenceProcessor(env);
           return json(result,result.ok?200:424);
+        }
+        // CI-403: bridge-authenticated graph pilot. Only explicit hash-pinned
+        // archived Bremer sources. Read-only retrieval remains available after
+        // activation, while start/advance require global ingestion disabled.
+        if ([
+          '/v1/intelligence/circleback/connected-start',
+          '/v1/intelligence/circleback/connected-advance',
+          '/v1/intelligence/circleback/connected-status',
+          '/v1/intelligence/circleback/connected-read'
+        ].includes(url.pathname)) {
+          const input=await readJson(request);
+          if(url.pathname.endsWith('connected-start')||
+             url.pathname.endsWith('connected-advance')){
+            if(String(env.CHUCK_INTEL_ENABLED||'').toLowerCase()==='true'||
+               String(env.CHUCK_CB_EVIDENCE_ENABLED||'').toLowerCase()==='true')
+              return json({ok:false,error:'Graph pilot requires global ingestion disabled.'},409);
+          }
+          const result=url.pathname.endsWith('connected-start')
+            ?await startConnectedJob(env,input)
+            :url.pathname.endsWith('connected-advance')
+            ?await advanceConnectedJob(env,input)
+            :url.pathname.endsWith('connected-status')
+            ?await connectedJobStatus(env,input)
+            :await readConnectedIntelligence(env,input);
+          return json(result);
         }
         // Single archived Bremer meeting; globally OFF and hash-pinned
         // to the source the operator explicitly approved via pilot preview.

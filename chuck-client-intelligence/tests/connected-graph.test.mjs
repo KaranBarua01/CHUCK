@@ -4,6 +4,8 @@ import {processMeeting} from '../src/intelligence/engine.mjs';
 import {resolveMeetingIdentities} from '../src/connected/identity.mjs';
 import {DEFAULT_IDENTITY_REGISTRY} from '../src/connected/registry.mjs';
 import {buildConnectedGraph} from '../src/connected/graph.mjs';
+import {mergeConnectedGraphs} from '../src/connected/merge.mjs';
+import clientWorker from '../src/worker.mjs';
 import {validateConnectedGraph} from '../../shared/connected-contract/v1/graph-validator.mjs';
 
 const hex=x=>x.repeat(64);
@@ -214,4 +216,59 @@ test('CI-402: engine is deterministic and does not call outbound HTTP or an LLM'
   const g=await build([meeting(1,requirement(400))]);
   assert.equal(g.schema,'CHUCK_CONNECTED_GRAPH/v1');
  }finally{globalThis.fetch=previous;}
+});
+
+
+test('CI-403: independent shards fold into one graph preserving source evidence',async()=>{
+ const a=await build([meeting(1,requirement(400))]);
+ const b=await build([meeting(2,requirement(400))]);
+ const merged=await mergeConnectedGraphs([a,b]);
+ assert.equal(validateConnectedGraph(merged).ok,true);
+ assert.equal(merged.sources.length,2);
+ assert.equal(edge(merged,'reported_buyer_requirement').length,1);
+ assert.equal(edge(merged,'reported_buyer_requirement')[0].support.length,2);
+ assert.equal(merged.processing.coverage.source_documents,2);
+ assert.deepEqual(merged,await mergeConnectedGraphs([b,a]));
+});
+
+test('CI-403: cross-shard conflicts and identity review are recomputed',async()=>{
+ const a=await build([meeting(1,requirement(400))]);
+ const b=await build([meeting(2,requirement(500))]);
+ const merged=await mergeConnectedGraphs([a,b]);
+ assert.equal(merged.reviews.length,1);
+ assert.equal(merged.reviews[0].reason,'different_explicit_values');
+ const c=await buildConnectedGraph([meeting(1,requirement(400))]);
+ const d=await buildConnectedGraph([meeting(2,requirement(500))]);
+ const unreviewed=await mergeConnectedGraphs([c,d]);
+ assert.equal(unreviewed.reviews.length,0);
+ assert.equal(unreviewed.identity_reviews.length,1);
+ assert.equal(unreviewed.processing.status,'review_required');
+});
+
+test('CI-403: duplicate sources, mismatched registry and tampered input fail closed',async()=>{
+ const a=await build([meeting(1,requirement(400))]);
+ const b=await build([meeting(2,requirement(500))]);
+ await assert.rejects(()=>mergeConnectedGraphs([a,a]),/OVERLAPPING_SOURCE/);
+ const modified=structuredClone(b);modified.identity.registry_hash='f'.repeat(64);
+ await assert.rejects(()=>mergeConnectedGraphs([a,modified]),/INCOMPATIBLE_SCOPE_OR_RULESET/);
+ const bad=structuredClone(b);bad.edges[0].to='cid_'+'a'.repeat(40);
+ await assert.rejects(()=>mergeConnectedGraphs([a,bad]),/CONNECTED_GRAPH_INVALID/);
+});
+
+test('CI-403: private Worker accepts validated graph and merge, rejects public paths',async()=>{
+ const a=meeting(1,requirement(400)),b=meeting(2,requirement(500));
+ const post=(path,body)=>clientWorker.fetch(new Request('https://chuck-client-intelligence'+path,{
+  method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)
+ }));
+ const first=await post('/internal/v1/connected/graph',{documents:[a]});
+ assert.equal(first.status,200);
+ const second=await post('/internal/v1/connected/graph',{documents:[b]});
+ assert.equal(second.status,200);
+ const merged=await post('/internal/v1/connected/merge',{
+  graphs:[(await first.json()).graph,(await second.json()).graph]
+ });
+ assert.equal(merged.status,200);
+ assert.equal((await merged.json()).graph.sources.length,2);
+ assert.equal((await post('/internal/v1/connected/graph',{documents:[]})).status,422);
+ assert.equal((await clientWorker.fetch(new Request('https://chuck-client-intelligence/public/graph'))).status,404);
 });
