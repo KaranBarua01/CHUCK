@@ -154,3 +154,11 @@ test('MI-01 fails when published strategic report and read-back hash differ',asy
  await assert.rejects(runBremerPilot({mode:'full',rootTs,token,fetchImpl:s.fetch}),
   /STRATEGY_REPORT_HASH_MISMATCH/);
 });
+
+test('MI-01 archive-full must not process a different meeting than the archive result',async()=>{
+ const s=fakeService({'pilot-collect':{ok:true,status:'created',
+  meetingId:'cb_'+'0'.repeat(40),clientId:'bremer',sourceMessages:2}});
+ await assert.rejects(runBremerPilot({mode:'archive-full',rootTs,token,fetchImpl:s.fetch}),
+  /ARCHIVED_MEETING_ID_MISMATCH/);
+ assert(!s.calls.some(x=>x.route==='connected-start'));
+});
