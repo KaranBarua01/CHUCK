@@ -97,6 +97,8 @@ function inspectEvidence(evidenceRefs,errors,where){
  evidenceRefs.forEach((e,i)=>{
   const p=where+'['+i+']';
   if(e.startOffset>=e.endOffset)pathErr(errors,p,'invalid evidence span');
+  if(!['internal','external'].includes(e.recordRef.domain))
+   pathErr(errors,p,'evidence source must be internal or external');
   const key=evidenceKey(e);
   if(seen.has(key))pathErr(errors,p,'duplicate evidence span');
   seen.add(key);
@@ -120,8 +122,21 @@ function validateCaseSemantics(c,errors){
  inspectEvidence(evidence,errors,'evidenceRefs');
  if(new Set(c.observationRefs.map(x=>keyRef(x.recordRef))).size!==c.observationRefs.length)
   pathErr(errors,'observationRefs','duplicate observation in case');
- for(const [name,dimension] of [['demand',c.demand],['fit',c.fit],['accessibility',c.accessibility]])
+ const caseEvidence=new Map(c.evidenceRefs.map(x=>[evidenceKey(x.evidence),x.stance]));
+ for(const [name,dimension] of [['demand',c.demand],['fit',c.fit],['accessibility',c.accessibility]]){
   inspectDimension(dimension,errors,name);
+  const stances=dimension.evidenceRefs.map(e=>{
+   const k=evidenceKey(e);
+   if(!caseEvidence.has(k))pathErr(errors,name,'dimension evidence not linked to case');
+   return caseEvidence.get(k);
+  });
+  if(dimension.state==='supported'&&stances.some(s=>s!=='supports'))
+   pathErr(errors,name,'positive dimension requires supporting evidence');
+  if(dimension.state==='contradicted'&&stances.some(s=>s!=='contradicts'))
+   pathErr(errors,name,'negative dimension requires contradictory evidence');
+  if(dimension.state==='mixed'&&(!stances.includes('supports')||!stances.includes('contradicts')))
+   pathErr(errors,name,'mixed dimension requires both stances');
+ }
  c.blockers.forEach((b,i)=>inspectEvidence(b.evidenceRefs,errors,'blockers['+i+'].evidenceRefs'));
  const history=c.history.map(x=>x.revision);
  if(history[0]!==1||history.at(-1)!==c.revision||
@@ -145,6 +160,13 @@ function validateEventSemantics(e,errors){
  if(e.assessmentRefs.some(r=>r.domain!=='workspace'))
   pathErr(errors,'assessmentRefs','assessment must be a workspace reference');
  inspectEvidence(e.evidenceRefs,errors,'evidenceRefs');
+ const sourceManifest=new Map(e.sourceRefs.map(r=>[r.recordId,r]));
+ if(e.sourceRefs.some(r=>r.domain==='workspace')||sourceManifest.size!==e.sourceRefs.length)
+  pathErr(errors,'sourceRefs','source references must be original and unique');
+ e.evidenceRefs.forEach((ev,i)=>{
+  if(!equal(sourceManifest.get(ev.recordRef.recordId),ev.recordRef))
+   pathErr(errors,'evidenceRefs['+i+']','not pinned to event source revision/hash');
+ });
  if(e.verificationStatus==='verified'&&e.evidenceRefs.length===0)
   pathErr(errors,'verificationStatus','verified event requires evidence');
  if(new Date(e.occurredAt).getTime()>new Date(e.recordedAt).getTime())
@@ -196,6 +218,8 @@ function validateAssessmentSemantics(a,errors){
  }
  if(a.caseRefs.some(r=>r.domain!=='workspace')||a.capabilityRefs.some(r=>r.domain!=='workspace'))
   pathErr(errors,'recordRefs','workspace case/capability reference required');
+ if(a.sourceRefs.some(r=>r.domain==='workspace'))
+  pathErr(errors,'sourceRefs','original sources must be internal or external');
  const sources=new Map(a.sourceRefs.map(r=>[r.recordId,r]));
  if(sources.size!==a.sourceRefs.length)pathErr(errors,'sourceRefs','source ID duplicated at different revision');
  const spans=[...a.evidence.supports,...a.evidence.contradicts];
@@ -205,9 +229,25 @@ function validateAssessmentSemantics(a,errors){
   if(!source||!equal(source,e.recordRef))
    pathErr(errors,'evidence['+i+']','not pinned to source revision/hash');
  }
+ const positives=new Set(a.evidence.supports.map(evidenceKey));
+ const negatives=new Set(a.evidence.contradicts.map(evidenceKey));
  for(const name of ['demand','fit','accessibility']){
   const dimension=a.dimensions[name];
   inspectDimension(dimension,errors,'dimensions.'+name);
+  const labels=dimension.evidenceRefs.map(e=>{
+   const k=evidenceKey(e);
+   if(!positives.has(k)&&!negatives.has(k))
+    pathErr(errors,'dimensions.'+name,'dimension evidence not in assessment');
+   if(positives.has(k))return 'supports';
+   if(negatives.has(k))return 'contradicts';
+   return 'unknown';
+  });
+  if(dimension.state==='supported'&&labels.some(x=>x!=='supports'))
+   pathErr(errors,'dimensions.'+name,'positive dimension requires supporting evidence');
+  if(dimension.state==='contradicted'&&labels.some(x=>x!=='contradicts'))
+   pathErr(errors,'dimensions.'+name,'negative dimension requires contradictory evidence');
+  if(dimension.state==='mixed'&&(!labels.includes('supports')||!labels.includes('contradicts')))
+   pathErr(errors,'dimensions.'+name,'mixed dimension requires both stances');
   if(dimension.state==='mixed'&&(a.evidence.supports.length===0||a.evidence.contradicts.length===0))
    pathErr(errors,'dimensions.'+name,'mixed requires both supporting and contradictory evidence');
  }
