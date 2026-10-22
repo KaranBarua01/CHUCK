@@ -16,7 +16,7 @@ import {
 import {
   handleSlackEvent
 } from "./integrations/slack/router.js";
-import { captureJobFromSlack, enqueueCapture, beginBackfill, checkCirclebackSlackAccess, checkCirclebackStorageBridge, checkCirclebackArchiveBridge, checkCirclebackProcessorBridge, runSingleBremerPilot,runConnectedPilot } from './features/intelligence/circlebackCollector.js';
+import { captureJobFromSlack, enqueueCapture, beginBackfill, checkCirclebackSlackAccess, checkCirclebackStorageBridge, checkCirclebackArchiveBridge, checkCirclebackProcessorBridge, runSingleBremerPilot,runConnectedPilot,runStrategicPilot } from './features/intelligence/circlebackCollector.js';
 
 import { handleSlackInteractionPayload } from "./integrations/slack/interactionRouter.js";
 import { handleMappingAdminImmediateInteraction } from "./features/mapping-admin/interactions.js";
@@ -453,6 +453,32 @@ export async function handleRequest(request, env, ctx) {
       return jsonResponse(result.body,result.httpStatus);
     }catch{
       return jsonResponse({ok:false,error:'Connected graph pilot unavailable.'},503);
+    }
+  }
+
+  // SI-503: seven explicit strategy operator endpoints, no Slack writeback,
+  // no unsigned requests, no arbitrary external URLs or policy JSON accepted.
+  if(request.method==='POST' &&
+     /^\/internal\/intelligence\/strategy-(?:start|advance|status|read|history|review-read|review-record)$/.test(url.pathname)){
+    const admin=String(env.CHUCK_INTEL_ADMIN_TOKEN||'');
+    if(admin.length<32||request.headers.get('authorization')!=='Bearer '+admin)
+      return jsonResponse({ok:false,error:'Unauthorized.'},403);
+    if(String(env.CHUCK_STRATEGY_PILOT_ENABLED||'').toLowerCase()!=='true')
+      return jsonResponse({ok:false,error:'Strategic pilot disabled.'},503);
+    const mode=url.pathname.slice('/internal/intelligence/strategy-'.length);
+    if(['start','advance','review-record'].includes(mode)&&
+       ['CHUCK_INTEL_ENABLED','CHUCK_CB_EVIDENCE_ENABLED',
+        'CHUCK_INTEL_PROCESS_ENABLED'].some(x=>
+         String(env[x]||'').toLowerCase()==='true'))
+      return jsonResponse({ok:false,error:'Manual strategic pilot requires ingestion OFF.'},409);
+    const body=await request.json().catch(()=>null);
+    if(!body||typeof body!=='object'||Array.isArray(body))
+      return jsonResponse({ok:false,error:'Invalid JSON body.'},400);
+    try{
+      const result=await runStrategicPilot(env,mode,body);
+      return jsonResponse(result.body,result.httpStatus);
+    }catch{
+      return jsonResponse({ok:false,error:'Strategic pilot unavailable.'},503);
     }
   }
 

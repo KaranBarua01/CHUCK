@@ -6,6 +6,7 @@
 import {processMeeting} from './intelligence/index.mjs';
 import {buildConnectedGraph} from './connected/graph.mjs';
 import {mergeConnectedGraphs} from './connected/merge.mjs';
+import {buildStrategicAssessments} from './strategy/assessments.mjs';
 const MAX_BODY=2_500_000;
 function json(body,status=200){return new Response(JSON.stringify(body),{
   status,headers:{'content-type':'application/json; charset=utf-8',
@@ -15,7 +16,8 @@ export default {
   async fetch(request){
     const url=new URL(request.url);
     const paths=new Set(['/internal/v1/intelligence/process',
- '/internal/v1/connected/graph','/internal/v1/connected/merge']);
+ '/internal/v1/connected/graph','/internal/v1/connected/merge',
+ '/internal/v1/strategy/assess']);
     if(!paths.has(url.pathname))return json({ok:false,error:'NOT_FOUND'},404);
     if(request.method!=='POST')return json({ok:false,error:'METHOD_NOT_ALLOWED'},405);
     const length=Number(request.headers.get('content-length')||0);
@@ -38,6 +40,11 @@ export default {
       }
       if(url.pathname==='/internal/v1/connected/merge')
         return json({ok:true,graph:await mergeConnectedGraphs(body?.graphs)});
+      if(url.pathname==='/internal/v1/strategy/assess'){
+        // SI-503: the caller cannot override the rulebook, identity policy,
+        // review state, timestamps, or source authorization.
+        return json({ok:true,assessments:await buildStrategicAssessments(body?.graph)});
+      }
       return json({ok:true,intelligence:processMeeting(body?.input)});
     }catch{
       // Do not put meeting data or arbitrary errors into logs/HTTP errors.

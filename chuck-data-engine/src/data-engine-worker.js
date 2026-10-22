@@ -15,6 +15,7 @@ import { collectBremerEvidence, removeBremerArchive, inspectBremerArchive, previ
 import { saveCirclebackThread, removeCirclebackMeeting, backfillState, checkpointBackfill, pruneOldMeetings, inspectCirclebackStorage, confirmationState, recordConfirmation } from './features/intelligence/store.js';
 import {processArchivedBremerIntelligence,checkIntelligenceProcessor} from './features/intelligence/processedIntelligence.js';
 import {startConnectedJob,advanceConnectedJob,connectedJobStatus,readConnectedIntelligence} from './features/intelligence/connectedIntelligence.js';
+import {startStrategyJob,advanceStrategyJob,strategyJobStatus,readStrategyMemory,strategyHistory,readReviewLedger,recordReviewDecision} from './features/intelligence/strategyMemory.js';
 
 export default {
   async fetch(request, env) {
@@ -69,6 +70,31 @@ export default {
             ?await connectedJobStatus(env,input)
             :await readConnectedIntelligence(env,input);
           return json(result);
+        }
+        // SI-503: manual-only, bridge-authenticated strategic memory routes.
+        // No strategy data is exposed by public HTTP access. The dedicated
+        // enabled flag defaults OFF, independent of the old collection flags.
+        const strategyRoutes={
+          '/v1/intelligence/circleback/strategy-start':startStrategyJob,
+          '/v1/intelligence/circleback/strategy-advance':advanceStrategyJob,
+          '/v1/intelligence/circleback/strategy-status':strategyJobStatus,
+          '/v1/intelligence/circleback/strategy-read':readStrategyMemory,
+          '/v1/intelligence/circleback/strategy-history':strategyHistory,
+          '/v1/intelligence/circleback/strategy-review-read':readReviewLedger,
+          '/v1/intelligence/circleback/strategy-review-record':recordReviewDecision
+        };
+        if(Object.prototype.hasOwnProperty.call(strategyRoutes,url.pathname)){
+          if(String(env.CHUCK_STRATEGY_PILOT_ENABLED||'').toLowerCase()!=='true')
+            return json({ok:false,error:'Strategic pilot disabled.'},503);
+          if(['/v1/intelligence/circleback/strategy-start',
+              '/v1/intelligence/circleback/strategy-advance',
+              '/v1/intelligence/circleback/strategy-review-record'].includes(url.pathname) &&
+             ['CHUCK_INTEL_ENABLED','CHUCK_CB_EVIDENCE_ENABLED',
+              'CHUCK_INTEL_PROCESS_ENABLED'].some(flag=>
+               String(env[flag]||'').toLowerCase()==='true'))
+            return json({ok:false,error:'Manual strategic pilot requires ingestion OFF.'},409);
+          const input=await readJson(request);
+          return json(await strategyRoutes[url.pathname](env,input));
         }
         // Single archived Bremer meeting; globally OFF and hash-pinned
         // to the source the operator explicitly approved via pilot preview.

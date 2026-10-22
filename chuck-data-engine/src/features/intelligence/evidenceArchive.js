@@ -222,6 +222,7 @@ async function deleteR2Meeting(bucket,id) {
   await deleteR2Prefix(bucket,'intelligence/v1/bremer/'+id+'/');
   // A revoked source invalidates ALL Bremer connected snapshots and history.
   await deleteR2Prefix(bucket,'intelligence/connected/v1/bremer/');
+  await deleteR2Prefix(bucket,'intelligence/strategy/v1/bremer/');
 }
 
 export async function removeBremerArchive(env,input) {
@@ -234,6 +235,7 @@ export async function removeBremerArchive(env,input) {
     // A failed D1 transaction can leave derived objects behind.
     await deleteR2Prefix(archiveBucket(env),'intelligence/v1/bremer/'+id+'/');
     await deleteR2Prefix(archiveBucket(env),'intelligence/connected/v1/bremer/');
+    await deleteR2Prefix(archiveBucket(env),'intelligence/strategy/v1/bremer/');
     return {ok:true,status:'no-record'};
   }
   await deleteR2Meeting(archiveBucket(env),id);
@@ -444,6 +446,12 @@ export async function collectBremerEvidence(env,input,{fetchImpl=fetch,manualPil
   const connectedPrefix='intelligence/connected/v1/bremer/';
   await deleteR2Prefix(bucket,connectedPrefix+'jobs/');
   await bucket.delete([connectedPrefix+'current.json',connectedPrefix+'manifest.json']);
+  // Edited evidence means prior strategy assessments are NO LONGER current.
+  // Keep private immutable history for audit, but never serve/promote it
+  // against a changed source hash; new pilot must explicitly start again.
+  const strategyPrefix='intelligence/strategy/v1/bremer/';
+  await deleteR2Prefix(bucket,strategyPrefix+'jobs/');
+  await bucket.delete([strategyPrefix+'current.json',strategyPrefix+'manifest.json']);
   return {ok:true,status:previous?'updated':'created',meetingId:id,clientId:'bremer',
     sourceMessages:messages.length,newIndexedLines:blockCount,sourceVersion:version};
 }
