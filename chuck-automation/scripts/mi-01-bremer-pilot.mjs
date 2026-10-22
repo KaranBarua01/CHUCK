@@ -96,7 +96,7 @@ export async function runBremerPilot({
  if(mode==='preflight')return {mode,status:'eligible',
   sourceHash:preview.sourceHash,sourceMessages:preview.sourceMessages??null,
   rulesetVersion:ready.rulesetVersion||null};
- let archiveStatus=null;
+ let archiveStatus=null,archivedMeetingId=null;
  if(mode==='archive-full'){
   const saved=await post('pilot-collect',{
    rootTs,expectedHash:preview.sourceHash
@@ -105,6 +105,7 @@ export async function runBremerPilot({
     !['created','updated','unchanged'].includes(saved.status))
    fail('ARCHIVE_RESPONSE_INVALID');
   archiveStatus=saved.status;
+  archivedMeetingId=saved.meetingId;
  }
  // Existing archive is a required prerequisite unless archive-full was
  // explicitly selected. A preview alone does not imply archived evidence.
@@ -116,6 +117,8 @@ export async function runBremerPilot({
     processed.sourceHash!==preview.sourceHash||
     !['processed','unchanged'].includes(processed.status))
   fail('PROCESSING_RESPONSE_INVALID');
+ if(archivedMeetingId!==null&&processed.meetingId!==archivedMeetingId)
+  fail('ARCHIVED_MEETING_ID_MISMATCH');
  const coverage=processed.coverage;
  if(!coverage||!Number.isSafeInteger(coverage.source_line_count)||
     coverage.source_line_count<1||
