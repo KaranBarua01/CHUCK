@@ -1,0 +1,410 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://chuck.insidejob.ai/contracts/strategy/v1/rulebook.schema.json",
+  "title": "CHUCK Strategic Rulebook v1",
+  "description": "Trusted-only, declarative rulebook; no expressions, scripts or generated executable code. Missing evidence is UNKNOWN.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "version",
+    "client_id",
+    "status",
+    "rules"
+  ],
+  "properties": {
+    "schema": {
+      "const": "CHUCK_STRATEGIC_RULEBOOK/v1"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "maxLength": 32
+    },
+    "client_id": {
+      "const": "bremer"
+    },
+    "status": {
+      "const": "reviewed"
+    },
+    "rules": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version",
+          "category",
+          "scope",
+          "purpose",
+          "result_code",
+          "when",
+          "blockers",
+          "indicators",
+          "unresolved"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,63}$",
+            "maxLength": 64
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+            "maxLength": 32
+          },
+          "category": {
+            "enum": [
+              "opportunity",
+              "risk",
+              "dependency",
+              "qualification"
+            ]
+          },
+          "scope": {
+            "const": "business_case"
+          },
+          "purpose": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600
+          },
+          "result_code": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,63}$",
+            "maxLength": 64
+          },
+          "when": {
+            "$ref": "#/$defs/condition"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "when"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{1,63}$",
+                  "maxLength": 64
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                }
+              }
+            },
+            "maxItems": 16
+          },
+          "indicators": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "when"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{1,63}$",
+                  "maxLength": 64
+                },
+                "when": {
+                  "$ref": "#/$defs/condition"
+                }
+              }
+            },
+            "maxItems": 16
+          },
+          "unresolved": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "description"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{1,63}$",
+                  "maxLength": 64
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 600
+                }
+              }
+            },
+            "maxItems": 24
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "condition": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "all"
+          ],
+          "properties": {
+            "all": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/condition"
+              },
+              "minItems": 1,
+              "maxItems": 12
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "any"
+          ],
+          "properties": {
+            "any": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/condition"
+              },
+              "minItems": 1,
+              "maxItems": 12
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "not"
+          ],
+          "properties": {
+            "not": {
+              "$ref": "#/$defs/condition"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "claim"
+          ],
+          "properties": {
+            "claim": {
+              "$ref": "#/$defs/claim"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "edge"
+          ],
+          "properties": {
+            "edge": {
+              "$ref": "#/$defs/edge"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "identity"
+          ],
+          "properties": {
+            "identity": {
+              "$ref": "#/$defs/identity"
+            }
+          }
+        }
+      ]
+    },
+    "claim": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "predicate",
+        "subject",
+        "operator"
+      ],
+      "properties": {
+        "predicate": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,63}$",
+          "maxLength": 64
+        },
+        "subject": {
+          "enum": [
+            "case",
+            "buyer",
+            "supplier",
+            "product"
+          ]
+        },
+        "polarity": {
+          "enum": [
+            "positive",
+            "negative",
+            "neutral"
+          ]
+        },
+        "operator": {
+          "enum": [
+            "exists",
+            "eq",
+            "ne",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "in",
+            "between"
+          ]
+        },
+        "expected": {
+          "oneOf": [
+            {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "maxLength": 600
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 600
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              },
+              "minItems": 1,
+              "maxItems": 32
+            },
+            {
+              "type": "object",
+              "required": [
+                "min",
+                "max"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                }
+              }
+            }
+          ]
+        },
+        "attribute": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,63}$",
+          "maxLength": 64
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "predicate",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "predicate": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,63}$",
+          "maxLength": 64
+        },
+        "from": {
+          "enum": [
+            "case",
+            "buyer",
+            "supplier",
+            "product"
+          ]
+        },
+        "to": {
+          "enum": [
+            "case",
+            "buyer",
+            "supplier",
+            "product"
+          ]
+        },
+        "polarity": {
+          "enum": [
+            "positive",
+            "negative",
+            "neutral"
+          ]
+        }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "resolution"
+      ],
+      "properties": {
+        "role": {
+          "enum": [
+            "buyer",
+            "supplier",
+            "product"
+          ]
+        },
+        "resolution": {
+          "const": "resolved"
+        }
+      }
+    }
+  }
+}
