@@ -7,6 +7,9 @@ import {intelDb,sha256} from './store.js';
 import {assembleArchivedBremerInput,processArchivedBremerIntelligence} from './processedIntelligence.js';
 import {validateIntelligence} from '../../../../shared/intelligence-contract/v1/index.mjs';
 import {validateConnectedGraph} from '../../../../shared/connected-contract/v1/graph-validator.mjs';
+import {GRAPH_VERSION} from '../../../../chuck-client-intelligence/src/connected/linker.mjs';
+import {DEFAULT_IDENTITY_REGISTRY} from '../../../../chuck-client-intelligence/src/connected/registry.mjs';
+import {DEFAULT_REGISTRY} from '../../../../chuck-client-intelligence/src/intelligence/registry.mjs';
 
 export const CONNECTED_PREFIX='intelligence/connected/v1/bremer/';
 const HEX=/^[0-9a-f]{64}$/;
@@ -17,6 +20,12 @@ const SHARD_SIZE=4;
 const MAX_REQUEST_BYTES=2_400_000;
 const SOURCE_TABLE='intel_cb_meetings';
 const fail=reason=>{throw Error('CONNECTED_PERSIST_'+reason);};
+const rulebook=async()=>({
+ graphVersion:GRAPH_VERSION,
+ identityVersion:DEFAULT_IDENTITY_REGISTRY.version,
+ identityHash:await sha256(JSON.stringify(DEFAULT_IDENTITY_REGISTRY)),
+ detailedVersion:DEFAULT_REGISTRY.version
+});
 const bucket=env=>{
  const b=env?.CHUCK_CB_ARCHIVE;
  if(!b?.get||!b?.put||!b?.head||!b?.list||!b?.delete)fail('R2_UNAVAILABLE');
@@ -80,7 +89,9 @@ async function verifyJob(b,jobId){
  const keys=manifest.sources.map(s=>s.meetingId);
  if(new Set(keys).size!==keys.length||keys.some((k,i)=>i&&k<keys[i-1]))
   fail('JOB_MANIFEST_ORDER_INVALID');
- const digest=await sha256(JSON.stringify({sources:manifest.sources,version:'1.0.0'}));
+ if(JSON.stringify(manifest.rulebook)!==JSON.stringify(await rulebook()))
+  fail('RULESET_CHANGED_RESTART_REQUIRED');
+ const digest=await sha256(JSON.stringify({sources:manifest.sources,rulebook:manifest.rulebook}));
  if(jobId!=='cg_'+digest.slice(0,40))fail('JOB_MANIFEST_TAMPERED');
  return manifest;
 }
@@ -126,7 +137,8 @@ async function invokeClient(env,path,data,sources){
  const service=env?.CHUCK_CLIENT_INTELLIGENCE;
  if(!service?.fetch)fail('PRIVATE_ENGINE_MISSING');
  const body=JSON.stringify(data);
- if(body.length>MAX_REQUEST_BYTES)fail('PRIVATE_ENGINE_INPUT_TOO_LARGE_SPLIT_SELECTION');
+ if(new TextEncoder().encode(body).length>MAX_REQUEST_BYTES)
+  fail('PRIVATE_ENGINE_INPUT_TOO_LARGE_SPLIT_SELECTION');
  const result=await service.fetch(new Request(
   'https://chuck-client-intelligence/internal/v1/connected/'+path,
   {method:'POST',headers:{'content-type':'application/json'},body}));
@@ -189,7 +201,8 @@ export async function startConnectedJob(env,input){
   sources.push({...s,sourceVersion:row.source_version});
  }
  // No authorization of a broader source inventory: ONLY selected meetings.
- const digest=await sha256(JSON.stringify({sources,version:'1.0.0'}));
+ const selectedRulebook=await rulebook();
+ const digest=await sha256(JSON.stringify({sources,rulebook:selectedRulebook}));
  const jobId='cg_'+digest.slice(0,40),b=bucket(env),key=manifestKey(jobId);
  const existing=await getJson(b,key);
  if(existing){
@@ -200,7 +213,7 @@ export async function startConnectedJob(env,input){
  }
  await assertCurrentSources(env,sources);
  await putJson(b,key,{schema:'CHUCK_CONNECTED_JOB/v1',jobId,clientId:'bremer',
-  sources,contractVersion:'1.0.0'});
+  sources,rulebook:selectedRulebook,contractVersion:'1.0.0'});
  return {ok:true,status:'created',jobId,sourceCount:sources.length,
   partCount:planParts(sources).length};
 }

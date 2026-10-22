@@ -35,13 +35,18 @@ function envFactory(n=2){
   async delete(keys){for(const key of Array.isArray(keys)?keys:[keys])objects.delete(key);}
  };
  const d1={
-  prepare(query){return {bind(...params){return {
-   first:async()=>db.prepare(query).get(...params),
-   all:async()=>({results:db.prepare(query).all(...params)}),
-   run:async()=>db.prepare(query).run(...params)
-  }};}},
-  async batch(stmts){db.exec('BEGIN');
-   try{for(const s of stmts)await s.run();db.exec('COMMIT');}
+  prepare(query){
+   return {bind(...params){
+    return {
+     first:async()=>db.prepare(query).get(...params),
+     all:async()=>({results:db.prepare(query).all(...params)}),
+     run:async()=>db.prepare(query).run(...params)
+    };
+   }};
+  },
+  async batch(stmts){
+   db.exec('BEGIN');
+   try{for(const statement of stmts)await statement.run();db.exec('COMMIT');}
    catch(error){db.exec('ROLLBACK');throw error;}
   }
  };
