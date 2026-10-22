@@ -18,9 +18,10 @@ function fakeService(overrides={}){
  const values={
   'check-processor':ready,
   'pilot-preview':preview,
-  'pilot-process':{ok:true,status:'created',meetingId,clientId:'bremer',
+  'pilot-process':{ok:true,status:'processed',meetingId,clientId:'bremer',
     sourceHash:hash,sourceVersion:1,rulesetVersion:'1.0.0',
     coverage:{source_line_count:20,accounted_line_count:20}},
+  'pilot-collect':{ok:true,status:'created',meetingId,clientId:'bremer',sourceMessages:2},
   'connected-start':{ok:true,status:'created',jobId:graphJob},
   'connected-advance':[{ok:true,status:'part_saved'},{ok:true,status:'published',
     jobId:graphJob,graphHash}],
@@ -99,4 +100,57 @@ test('MI-01 never proceeds after invalid root or short token',async()=>{
  await assert.rejects(runBremerPilot({mode:'preflight',rootTs,token:'bad',fetchImpl:s.fetch}),
   /ADMIN_TOKEN_NOT_CONFIGURED/);
  assert.equal(s.calls.length,0);
+});
+
+test('MI-01 accepts the actual processed status from production',async()=>{
+ const s=fakeService();
+ const result=await runBremerPilot({mode:'process',rootTs,token,fetchImpl:s.fetch});
+ assert.equal(result.processingStatus,'processed');
+ assert.equal(result.status,'current');
+});
+test('MI-01 full mode processes one archived meeting, then its own verified graph',async()=>{
+ const s=fakeService();
+ const result=await runBremerPilot({mode:'full',rootTs,token,fetchImpl:s.fetch});
+ assert.equal(result.graphHash,graphHash);
+ assert.equal(result.reportHash,reportHash);
+ assert.equal(result.assessmentCount,2);
+ assert.deepEqual(s.calls.map(x=>x.route),[
+  'check-processor','pilot-preview','pilot-process','connected-start',
+  'connected-advance','connected-advance','connected-read',
+  'connected-read','strategy-start','strategy-advance','strategy-advance','strategy-read'
+ ]);
+ assert.deepEqual(s.calls.find(x=>x.route==='strategy-start').body,
+  {expectedGraphHash:graphHash});
+ assert(!s.calls.some(x=>x.route==='pilot-collect'));
+});
+test('MI-01 explicitly selected archive-full pins and collects only the selected source',async()=>{
+ const s=fakeService();
+ const result=await runBremerPilot({mode:'archive-full',rootTs,token,fetchImpl:s.fetch});
+ assert.equal(result.archiveStatus,'created');
+ assert.equal(result.reportHash,reportHash);
+ assert.deepEqual(s.calls.slice(0,4).map(x=>x.route),[
+  'check-processor','pilot-preview','pilot-collect','pilot-process'
+ ]);
+ assert.deepEqual(s.calls.find(x=>x.route==='pilot-collect').body,{
+  rootTs,expectedHash:hash
+ });
+ assert(s.calls.every(x=>x.body?.rootTs===undefined||x.body.rootTs===rootTs));
+});
+test('MI-01 archive-full does not write when source is not approved Bremer evidence',async()=>{
+ const s=fakeService({'pilot-preview':{...preview,clientId:'other'}});
+ await assert.rejects(runBremerPilot({mode:'archive-full',rootTs,token,fetchImpl:s.fetch}),
+  /NOT_APPROVED_BREMER_SOURCE/);
+ assert.deepEqual(s.calls.map(x=>x.route),['check-processor','pilot-preview']);
+});
+test('MI-01 strategy refuses a graph different from the processed selection',async()=>{
+ const s=fakeService();
+ await assert.rejects(runBremerPilot({mode:'strategy',expectedGraphHash:'0'.repeat(64),token,fetchImpl:s.fetch}),
+  /GRAPH_CHANGED_BEFORE_STRATEGY/);
+ assert.deepEqual(s.calls.map(x=>x.route),['check-processor','connected-read']);
+});
+test('MI-01 fails when published strategic report and read-back hash differ',async()=>{
+ const s=fakeService({'strategy-read':{ok:true,status:'current',
+  graphHash,reportHash:'0'.repeat(64),assessmentCount:2}});
+ await assert.rejects(runBremerPilot({mode:'full',rootTs,token,fetchImpl:s.fetch}),
+  /STRATEGY_REPORT_HASH_MISMATCH/);
 });
