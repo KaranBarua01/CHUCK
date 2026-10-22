@@ -258,3 +258,45 @@ test('MI-02 rejects impossible audit timestamps even when the ISO shape matches'
  const c=sampleCase();c.history[0].recordedAt='2026-19-22T10:30:00Z';
  invalid(validateCase,c,'invalid date-time');
 });
+test('MI-02 a case dimension may cite only evidence linked to that case',()=>{
+ const c=sampleCase();c.fit=dimension('supported',[evidence(ref('external','unrelated_source',1,B))]);
+ invalid(validateCase,c,'dimension evidence not linked to case');
+});
+test('MI-02 an assessment dimension may cite only pinned assessment evidence',()=>{
+ const a=sampleAssessment();a.dimensions.fit=dimension('supported',[evidence(ref('external','unrelated_source',1,B))]);
+ invalid(validateAssessment,a,'dimension evidence not in assessment');
+});
+test('MI-02 an assessment source manifest cannot claim a workspace record is original evidence',()=>{
+ const a=sampleAssessment();a.sourceRefs=[ref('workspace','ext_fives',1,H)];
+ invalid(validateAssessment,a,'original sources must be internal or external');
+});
+test('MI-02 a verified case event requires source-pinned evidence, not an unattached span',()=>{
+ const e=sampleEvent('outcome','requirements_confirmed');
+ e.verificationStatus='verified';e.evidenceRefs=[evidence(ref('internal','cb_approved',1,B))];
+ invalid(validateEvent,e,'not pinned to event source');
+ e.sourceRefs=[ref('internal','cb_approved',1,B)];
+ valid(validateEvent,e);
+});
+test('MI-02 evidence spans cannot pretend a mutable workspace case is an original source',()=>{
+ const c=sampleCase();c.evidenceRefs=[{evidence:evidence(ref('workspace','case_fives_001')),stance:'supports'}];
+ invalid(validateCase,c,'evidence source must be internal or external');
+ const p=sampleCapability();p.claims[0].state='supported';
+ p.claims[0].evidenceRefs=[evidence(ref('workspace','case_fives_001'))];
+ invalid(validateCapability,p,'evidence source must be internal or external');
+});
+test('MI-02 negative evidence cannot be used to justify positive demand or fit',()=>{
+ const a=sampleAssessment();a.evidence.contradicts=[evidence(ref('external','ext_negative',1,B))];
+ a.sourceRefs.push(ref('external','ext_negative',1,B));
+ a.dimensions.fit=dimension('supported',[a.evidence.contradicts[0]]);
+ invalid(validateAssessment,a,'positive dimension requires supporting evidence');
+ a.dimensions.fit=dimension('contradicted',[a.evidence.supports[0]]);
+ invalid(validateAssessment,a,'negative dimension requires contradictory evidence');
+});
+test('MI-02 mixed case fit needs both supporting and contradicting evidence',()=>{
+ const c=sampleCase();const ev=c.evidenceRefs[0].evidence;
+ c.fit=dimension('mixed',[ev,evidence(ref('external','ext_other',1,B))]);
+ c.evidenceRefs.push({evidence:c.fit.evidenceRefs[1],stance:'supports'});
+ invalid(validateCase,c,'mixed dimension requires both stances');
+ c.evidenceRefs[1].stance='contradicts';
+ valid(validateCase,c);
+});
