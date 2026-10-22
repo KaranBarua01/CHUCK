@@ -20,7 +20,7 @@ const rulebook={
    purpose:'Identify source-reported buyer requirements and same-case supplier capability without claiming a verified supplier fit.',
    result_code:'supplier_qualification_review',
    when:{all:[
-    {claim:{predicate:'buyer_requirement',subject:'buyer',operator:'exists',polarity:'positive'}},
+    {claim:{predicate:'buyer_requirement',subject:'buyer',operator:'exists'}},
     {claim:{predicate:'manufacturing_capability',subject:'supplier',operator:'exists',polarity:'positive'}},
     {edge:{predicate:'case_includes_product',from:'case',to:'product'}}
    ]},

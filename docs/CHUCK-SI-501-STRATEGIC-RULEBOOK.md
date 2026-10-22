@@ -54,7 +54,7 @@ rulebook's own \`status: reviewed\` field.
     "when": {
       "all": [
         {"claim": {"predicate": "buyer_requirement", "subject": "buyer",
-          "operator": "exists", "polarity": "positive"}},
+          "operator": "exists"}},
         {"claim": {"predicate": "manufacturing_capability",
           "subject": "supplier", "operator": "exists", "polarity": "positive"}}
       ]
@@ -106,6 +106,9 @@ Rule outcomes, in priority order:
 3. Trigger TRUE + any hard blocker TRUE -> \`blocked\`
 4. Trigger TRUE + any hard blocker UNKNOWN -> \`awaiting_blocker_clearance\`
 5. Trigger TRUE + all blockers explicitly FALSE -> \`candidate_for_review\`
+
+Neutral source polarity is NOT a negative assertion. It never becomes
+FALSE when a condition expects an explicitly positive polarity.
 
 An absent blocker is UNKNOWN, not "cleared". A soft indicator cannot
 override a hard blocker. Every assessment remains a HUMAN REVIEW candidate;

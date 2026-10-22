@@ -148,6 +148,22 @@ test('SI-501: missing graph records do not become true from NOT or ALL/ANY',asyn
  ]})});
  assert.equal(combo.results[0].trigger.truth,UNKNOWN);
 });
+test('SI-501: a neutral claim is not explicit negative counter-evidence',async()=>{
+ const g=await graph(base);
+ const check={claim:{predicate:'buyer_requirement',subject:'buyer',
+  operator:'exists',polarity:'positive'}};
+ const out=(await evaluateStrategicRulebook(g,{rulebook:book(check)})).results[0];
+ assert.equal(out.trigger.truth,UNKNOWN);
+ assert.equal(out.trigger.reason,'neutral_or_no_qualifying_evidence');
+ const explicitlyNegative=structuredClone(g);
+ const actual=explicitlyNegative.claims.find(c=>c.predicate==='buyer_requirement');
+ assert(actual);
+ actual.polarity='negative';
+ const against=(await evaluateStrategicRulebook(explicitlyNegative,{rulebook:book(check)})).results[0];
+ assert.equal(against.trigger.truth,FALSE);
+ assert.equal(against.trigger.reason,'explicit_counter_evidence');
+});
+
 test('SI-501: conditional, hypothetical and unverified claims are not evidence of confirmed facts',async()=>{
  const g=await graph(base);
  const caseId=g.nodes.find(n=>n.kind==='business_case').id;
@@ -178,6 +194,7 @@ test('SI-501: conflicting explicit source values and conflicting polarities do n
  other.id='claim_'+'a'.repeat(40);
  other.value={kind:'number',value:600,unit:'units/year'};
  duplicate.claims.push(other);
+ duplicate.processing.coverage.claims=duplicate.claims.length;
  const r=(await evaluateStrategicRulebook(duplicate,{rulebook:book(comparison('gte',200))})).results[0];
  assert.equal(r.trigger.truth,UNKNOWN);
  assert.equal(r.trigger.reason,'inconsistent_source_values');
@@ -223,7 +240,9 @@ test('SI-501: output schema rejects tampered outcome, provenance and rule versio
  bad.results[0].outcome='candidate_for_review';
  assert.equal(validateStrategicEvaluation(bad).ok,false);
  const bad2=structuredClone(e);
- bad2.results[0].basis_ids=[];
+ const supported=bad2.results.find(x=>x.rule_id==='supplier_capability_screen');
+ assert(supported.basis_ids.length>0);
+ supported.basis_ids=[];
  assert.equal(validateStrategicEvaluation(bad2).ok,false);
  const bad3=structuredClone(e);
  bad3.processing.evaluated_rules=100;

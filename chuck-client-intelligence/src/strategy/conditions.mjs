@@ -85,14 +85,19 @@ function claimAtom(test,ctx,graph){
  if(usable.some(c=>disputed.has(c.id))||usable.some(c=>c.verification==='disputed'))
   return trace(UNKNOWN,'disputed_claim',refs);
  const preferred=usable.filter(c=>test.polarity===undefined||c.polarity===test.polarity);
- const opposite=usable.filter(c=>test.polarity!==undefined&&c.polarity!==test.polarity);
+ // Neutral does NOT mean opposite; only an explicit positive-vs-negative
+ // assertion may count as actual counter-evidence.
+ const opposite=usable.filter(c=>test.polarity!==undefined&&
+  (test.polarity==='positive'&&c.polarity==='negative'||
+   test.polarity==='negative'&&c.polarity==='positive'));
+ const neutral=usable.filter(c=>test.polarity!==undefined&&c.polarity==='neutral');
  if(test.operator==='exists'){
   if(preferred.length&&opposite.length)return trace(UNKNOWN,'conflicting_claim_polarities',refs);
   if(preferred.length)return trace(TRUE,'explicit_source_claim',preferred.map(c=>c.id));
-  if(opposite.length)return trace(FALSE,'explicit_counter_evidence',opposite.map(c=>c.id));
-  return trace(UNKNOWN,'no_qualifying_evidence',refs);
+  if(opposite.length&&!neutral.length)return trace(FALSE,'explicit_counter_evidence',opposite.map(c=>c.id));
+  return trace(UNKNOWN,'neutral_or_no_qualifying_evidence',refs);
  }
- if(!preferred.length)return trace(UNKNOWN,'no_qualifying_evidence',refs);
+ if(!preferred.length)return trace(UNKNOWN,'neutral_or_no_qualifying_evidence',refs);
  if(opposite.length)return trace(UNKNOWN,'conflicting_claim_polarities',refs);
  const values=preferred.map(c=>test.attribute===undefined?c.value:
   has(c.attributes,test.attribute)?c.attributes[test.attribute]:null);
