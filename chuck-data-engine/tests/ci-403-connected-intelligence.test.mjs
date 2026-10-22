@@ -229,9 +229,11 @@ test('CI-403: hash pinning, duplicates, unauthorised client and size limits are 
  const s=envFactory(1),sources=await archiveAll(s);
  await assert.rejects(()=>startConnectedJob(s.env,{sources:[...sources,...sources]}),/DUPLICATE_SOURCE/);
  await assert.rejects(()=>startConnectedJob(s.env,{sources:[{...sources[0],expectedHash:'f'.repeat(64)}]}),/SOURCE_HASH_NOT_APPROVED/);
- s.db.prepare('UPDATE intel_cb_meetings SET client_id=? WHERE id=?')
-  .run('acro',sources[0].meetingId);
- await assert.rejects(()=>startConnectedJob(s.env,{sources}),/SOURCE_NOT_AUTHORIZED_OR_MISSING/);
+ // The existing D1 migration enforces client_id='bremer' in a CHECK
+ // constraint; a non-existent or non-approved record must be rejected.
+ await assert.rejects(()=>startConnectedJob(s.env,{
+  sources:[{meetingId:'cb_'+'f'.repeat(40),expectedHash:sources[0].expectedHash}]
+ }),/SOURCE_NOT_AUTHORIZED_OR_MISSING/);
 });
 
 test('CI-403: no external network fetch and no automatic intelligence activation',async()=>{
