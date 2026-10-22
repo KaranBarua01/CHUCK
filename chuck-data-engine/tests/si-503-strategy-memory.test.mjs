@@ -226,7 +226,8 @@ test('SI-503: read-only endpoint cannot mutate; editing flags block process + re
   /MANUAL_PILOT_REQUIRES_ALL_INGESTION_OFF/);
  assert.equal((await api(s,'start',{expectedGraphHash:s.graph.graphHash})).status,409);
  s.automation.CHUCK_INTEL_PROCESS_ENABLED='true';
- assert.equal((await operator(s,'start',{expectedGraphHash:s.graph.graphHash})).status,409);
+ await assert.rejects(()=>operator(s,'start',{expectedGraphHash:s.graph.graphHash}),
+  /STRATEGY_BRIDGE_REQUIRES_INGESTION_OFF/);
 });
 test('SI-503: review decisions are append-only, limited to followup approval, and audited',async()=>{
  const s=await ready(1),published=await finish(s);
