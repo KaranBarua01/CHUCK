@@ -26,7 +26,7 @@ The operator authentication secret is distinct from Cloudflare API deploy creden
 ## Run tests from the GitHub website
 
 Navigate to Actions -> MI-01 Bremer Pilot Runner -> Run workflow.
-Select branch main only. The workflow is owner-only, guarded and cannot run live on a PR.
+Select branch main only. The workflow is owner-only, guarded and cannot run live on a PR. For the single approved Fives archival validation only, the repository owner may also trigger the exact issue #5 command `/mi-01 fives archive-full ARCHIVE_AND_RUN`. The issue-comment workflow verifies the repository is private, comment author is OWNER, issue number is #5, branch is main and text exactly matches; it does not accept arbitrary code, tokens or other commands.
 
 Inputs:
 
@@ -61,7 +61,7 @@ These are existing flags. GitHub does NOT toggle flags or deploy Workers, and st
 
 ## Security, budget and interpretation
 
-- Manual live runs only; no live tests on push, PR, schedule or cron.
+- Manual live runs only, either manually dispatched or via exact private owner command on control issue #5; no live tests on push, PR, schedule or cron.
 - Owner-only workflow_dispatch, private repository and main branch guard, typed write confirmation and serialized live job.
 - The runner receives the secret via the ephemeral Actions environment and never prints it.
 - It reports only verified digests, IDs, coverage, processing status, assessment count and ruleset version, not raw meeting contents. No meeting artifact upload.
