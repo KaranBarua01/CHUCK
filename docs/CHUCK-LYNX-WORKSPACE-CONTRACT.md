@@ -38,14 +38,14 @@ The six `validate*` functions return `{ok:boolean, errors:string[]}` with no per
 
 ## Pinned record, scope and source evidence
 
-A `RecordRef` is always:
+This example is entirely fictional; it does not disclose an archived meeting identifier. A `RecordRef` is always:
 
 ```json
 {
   "domain": "internal",
-  "recordId": "cb_8b47e6bba281ff37dccca19ae20db199e9500d5b",
+  "recordId": "cb_1111111111111111111111111111111111111111",
   "revision": 1,
-  "contentHash": "39d9e1952083d69b094b3531b3844051bb99226ce3c059fa58b4c3765a57a888"
+  "contentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 }
 ```
 
