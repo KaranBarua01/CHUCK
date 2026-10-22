@@ -48,7 +48,19 @@ const extra=[
 const full={
  ...DEFAULT_STRATEGIC_RULEBOOK,
  version:'1.1.0',
- rules:[...DEFAULT_STRATEGIC_RULEBOOK.rules.map(x=>structuredClone(x)),...extra]
+ rules:[...DEFAULT_STRATEGIC_RULEBOOK.rules.map(x=>{
+  const rule=structuredClone(x);
+  if(rule.id==='buyer_quality_issue_signal'){
+   rule.version='1.1.0';
+   // The Layer 2 extractor legitimately assigns some product-specific
+   // source reports to a business case rather than the named buyer.
+   rule.when={any:[
+    exists('reported_quality_problem','buyer'),
+    exists('reported_quality_problem','case')
+   ]};
+  }
+  return rule;
+ }),...extra]
 };
 function freezeTree(x){
  if(x&&typeof x==='object'){

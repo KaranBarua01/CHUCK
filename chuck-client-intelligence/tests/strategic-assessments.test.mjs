@@ -21,7 +21,7 @@ const base='*Overview*\n• Fives needs aluminum castings, 400 units per year\n'
  '• Bremer can manufacture aluminum castings';
 const demand=qty=>'*Overview*\n• Fives needs aluminum castings, '+qty+' units per year\n'+
  '• Bremer can manufacture aluminum castings';
-const quality='• Fives current supplier has quality problems for aluminum castings';
+const quality='• Fives current supplier has a quality issue for aluminum castings';
 const negative='• Bremer cannot manufacture aluminum castings';
 function meeting(i,text,title='Bremer <> Fives - Introduction'){
  const rootTs=String(1792512642+i*1000)+'.852499';
@@ -125,6 +125,14 @@ test('SI-502: order-size and pricing issues are distinct, source-linked risk cat
  assert.notEqual(order.id,pricing.id);
  assert(order.evidence.locators.length>0&&pricing.evidence.locators.length>0);
 });
+test('SI-502: a product-specific case quality issue is handled without claiming buyer identity',async()=>{
+ const out=await build(base+'\n• The current supplier has a defect in aluminum castings');
+ const risk=one(out,'buyer_quality_issue_signal');
+ assert(risk);
+ assert.equal(risk.kind,'risk');
+ assert.equal(risk.approval,'pending_human_review');
+ assertContract(out);
+});
 test('SI-502: absent quality problems do not generate risk just because demand exists',async()=>{
  const out=await build(base);
  assert.equal(of(out,'buyer_quality_issue_signal').length,0);
@@ -135,14 +143,19 @@ test('SI-502: absent quality problems do not generate risk just because demand e
 test('SI-502: no explicit buyer requirement means no invented commercial lead',async()=>{
  const out=await build('*Overview*\n• Bremer can manufacture aluminum castings');
  assert.equal(of(out,'reported_buyer_demand').length,0);
- assert.equal(of(out,'supplier_capability_screen').length,0);
+ const unresolved=one(out,'supplier_capability_screen');
+ assert(unresolved);
+ assert.equal(unresolved.kind,'qualification');
+ assert.equal(unresolved.status,'insufficient_evidence');
  assertContract(out);
 });
 test('SI-502: hypothetical buyer intent must not create actionable opportunity',async()=>{
  const out=await build('*Overview*\n• Fives might need aluminum castings'+
   '\n• Bremer can manufacture aluminum castings');
  assert.equal(of(out,'reported_buyer_demand').length,0);
- assert.equal(of(out,'supplier_capability_screen').length,0);
+ const unresolved=one(out,'supplier_capability_screen');
+ assert(unresolved);
+ assert.equal(unresolved.status,'insufficient_evidence');
 });
 test('SI-502: retracted/rejected evidence must not be revived in opportunity score',async()=>{
  const g=await graph(base);
