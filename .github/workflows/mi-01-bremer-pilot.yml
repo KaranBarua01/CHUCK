@@ -1,0 +1,32 @@
+name: MI-01 Bremer Pilot Runner
+on:
+  pull_request:
+    paths:
+      - "chuck-automation/scripts/mi-01-bremer-pilot.mjs"
+      - "chuck-automation/tests/mi-01-pilot-runner.test.mjs"
+      - "docs/CHUCK-LYNX-MI-01-LIVE-BASELINE.md"
+      - ".github/workflows/mi-01-bremer-pilot.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  guarded-pilot:
+    name: MI-01 deterministic operator boundary
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax verify operator script
+        run: node --check chuck-automation/scripts/mi-01-bremer-pilot.mjs
+      - name: Mocked boundary tests; no Cloudflare requests or secrets
+        run: node --test chuck-automation/tests/mi-01-pilot-runner.test.mjs
+      - name: Validate no forbidden dependencies
+        shell: bash
+        run: |
+          if grep -En 'workers_ai|openai|anthropic|/api/ai|wrangler deploy|backfill' chuck-automation/scripts/mi-01-bremer-pilot.mjs; then
+            echo 'Unexpected model/deploy/backfill code in the operator runner.'
+            exit 1
+          fi
