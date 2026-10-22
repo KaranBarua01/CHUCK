@@ -156,9 +156,9 @@ export async function readBremerConnected(env,input={}){
 }
 export async function listBremerStrategicAssessments(env,input={}){
  validateFields(input,[]);
- if(String(env.CHUCK_STRATEGY_PILOT_ENABLED||'').toLowerCase()!=='true')
-  return {ok:true,status:'pilot_disabled',items:[]};
- const result=await readStrategyMemory(env,{});
+ // LYNX has an independent read-only flag + token; publishing and reading
+ // an existing verified assessment never turns the manual strategy pilot ON.
+ const result=await readStrategyMemory(env,{}, {publishedRead:true});
  if(result.status!=='current')return {ok:true,status:result.status,items:[]};
  return {ok:true,status:'current',graphHash:result.graphHash,
   reportHash:result.reportHash,rulebookVersion:result.rulebookVersion,
@@ -168,9 +168,8 @@ export async function listBremerStrategicAssessments(env,input={}){
 export async function readBremerStrategicAssessment(env,input={}){
  validateFields(input,['assessmentId']);
  if(!ASSESSMENT.test(String(input.assessmentId||'')))fail('INVALID_ASSESSMENT_ID');
- if(String(env.CHUCK_STRATEGY_PILOT_ENABLED||'').toLowerCase()!=='true')
-  return {ok:true,status:'pilot_disabled'};
- const result=await readStrategyMemory(env,{assessmentId:input.assessmentId});
+ const result=await readStrategyMemory(env,
+  {assessmentId:input.assessmentId},{publishedRead:true});
  if(result.status!=='current')return {ok:true,status:result.status};
  const a=result.assessment;
  return {ok:true,status:'current',graphHash:result.graphHash,
