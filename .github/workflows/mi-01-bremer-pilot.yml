@@ -15,6 +15,8 @@ on:
       - "chuck-automation/scripts/mi-01-bremer-pilot.mjs"
       - "chuck-automation/tests/mi-01-pilot-runner.test.mjs"
       - ".github/workflows/mi-01-bremer-pilot.yml"
+  issue_comment:
+    types: [created]
   workflow_dispatch:
     inputs:
       run_mode:
@@ -44,9 +46,21 @@ on:
 
 permissions:
   contents: read
+  issues: read
 
 jobs:
   guarded-pilot:
+    # All issue comments other than the EXACT owner Fives command skip.
+    if: >-
+      github.event_name != 'issue_comment' ||
+      (
+        github.event.issue.number == 5 &&
+        !github.event.issue.pull_request &&
+        github.actor == 'KaranBarua01' &&
+        github.event.comment.user.login == 'KaranBarua01' &&
+        github.event.comment.author_association == 'OWNER' &&
+        github.event.comment.body == '/mi-01 fives archive-full ARCHIVE_AND_RUN'
+      )
     name: MI-01 deterministic operator boundary (mocked, no secrets)
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -70,9 +84,20 @@ jobs:
   live-bremer:
     name: MI-01 manual live Bremer pilot
     if: >-
-      github.event_name == 'workflow_dispatch' &&
-      inputs.run_mode != 'offline' &&
-      github.actor == 'KaranBarua01'
+      (
+        github.event_name == 'workflow_dispatch' &&
+        inputs.run_mode != 'offline' &&
+        github.actor == 'KaranBarua01'
+      ) ||
+      (
+        github.event_name == 'issue_comment' &&
+        github.event.issue.number == 5 &&
+        !github.event.issue.pull_request &&
+        github.actor == 'KaranBarua01' &&
+        github.event.comment.user.login == 'KaranBarua01' &&
+        github.event.comment.author_association == 'OWNER' &&
+        github.event.comment.body == '/mi-01 fives archive-full ARCHIVE_AND_RUN'
+      )
     needs: guarded-pilot
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -89,8 +114,18 @@ jobs:
           MEETING: ${{ inputs.meeting }}
           CONFIRMATION: ${{ inputs.confirmation }}
           IS_PRIVATE: ${{ github.event.repository.private }}
+          EVENT_NAME: ${{ github.event_name }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
         run: |
           set -euo pipefail
+          if [ "$EVENT_NAME" = "issue_comment" ]; then
+            [ "$COMMENT_BODY" = "/mi-01 fives archive-full ARCHIVE_AND_RUN" ] || {
+              echo "Unauthorized MI-01 owner command"; exit 1;
+            }
+            MODE="archive-full"
+            MEETING="fives"
+            CONFIRMATION="ARCHIVE_AND_RUN"
+          fi
           if [ "$IS_PRIVATE" != "true" ] || [ "$GITHUB_REPOSITORY" != "KaranBarua01/CHUCK" ] ||
              [ "$GITHUB_REF" != "refs/heads/main" ]; then
             echo "Live MI-01 requires the private CHUCK repository and the default main branch."
@@ -117,6 +152,7 @@ jobs:
             *) echo "Invalid live pilot mode"; exit 1 ;;
           esac
           echo "root_ts=$root_ts" >> "$GITHUB_OUTPUT"
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           echo "MI-01 selected one approved $MEETING source in mode $MODE."
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -136,7 +172,7 @@ jobs:
         shell: bash
         env:
           CHUCK_INTEL_ADMIN_TOKEN: ${{ secrets.CHUCK_INTEL_ADMIN_TOKEN }}
-          MODE: ${{ inputs.run_mode }}
+          MODE: ${{ steps.gate.outputs.mode }}
           ROOT_TS: ${{ steps.gate.outputs.root_ts }}
         run: |
           set -euo pipefail
