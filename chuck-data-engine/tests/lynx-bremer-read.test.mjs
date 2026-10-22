@@ -152,11 +152,12 @@ test('LYNX_MI_01: strategy metadata fail closed when manual pilot is off',async(
 test('LYNX_MI_01: malformed, unknown, foreign or unallowlisted selectors are denied',async()=>{
  const h=harness(),{source}=await h.archive();
  h.env.CHUCK_LYNX_READ_ENABLED='true';
- for(const body of [
-  {meetingId:'../secret'}, {meetingId:source.id,page:-1},
-  {meetingId:source.id,page:100}, {meetingId:source.id,clientId:'other'},
-  {meetingId:source.id,includePrivateSecrets:true}
- ])assert.equal((await h.api('meeting',body)).status,503);
+ for(const [body,status] of [
+  [{meetingId:'../secret'},503], [{meetingId:source.id,page:-1},503],
+  [{meetingId:source.id,page:100},503],
+  [{meetingId:source.id,clientId:'other'},400],
+  [{meetingId:source.id,includePrivateSecrets:true},400]
+ ])assert.equal((await h.api('meeting',body)).status,status);
  assert.equal((await h.api('meeting',{meetingId:'cb_'+'e'.repeat(40)})).status,200);
  assert.equal((await h.api('assessments',{clientId:'other'})).status,400);
  assert.equal((await h.api('assessment',{assessmentId:'asm_'+'f'.repeat(40),unsafe:true})).status,400);
