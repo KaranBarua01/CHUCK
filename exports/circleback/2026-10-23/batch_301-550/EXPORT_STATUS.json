@@ -1,63 +1,17 @@
 {
   "batch": "301-550",
-  "status": "partial",
+  "status": "complete",
   "planned_threads": 250,
-  "exported_threads": 245,
-  "fully_verified_threads": 245,
+  "exported_threads": 250,
+  "fully_verified_threads": 250,
   "expected_replies": 381,
-  "exported_replies": 376,
-  "unexported_expected_replies": 5,
+  "exported_replies": 381,
+  "unexported_expected_replies": 0,
   "direct_circleback_posts_selected": 219,
   "related_discussion_threads_selected": 31,
-  "files_count": 26,
-  "missing_threads": 5,
-  "missing": [
-    {
-      "sequence": 486,
-      "root_ts": "1787665356.541059",
-      "meeting_url": "https://circleback.ai/meetings/JPa1YibfYmzIhpP6rWTzq",
-      "meeting_title": "E&M <",
-      "expected_replies": 1,
-      "slack_url": "https://slack.com/archives/C0BMTE5G97D/p1787665356541059",
-      "reason": "Full reply text was readable, but the destination file write was blocked; raw content not saved"
-    },
-    {
-      "sequence": 487,
-      "root_ts": "1787607437.356229",
-      "meeting_url": "https://circleback.ai/meetings/TYiROZDq8mouz5YLdwZKx",
-      "meeting_title": "Pedro x Baruch",
-      "expected_replies": 1,
-      "slack_url": "https://slack.com/archives/C0BMTE5G97D/p1787607437356229",
-      "reason": "Full reply text was readable, but the destination file write was blocked; raw content not saved"
-    },
-    {
-      "sequence": 488,
-      "root_ts": "1787603174.374859",
-      "meeting_url": "https://circleback.ai/meetings/fzk1N2PxXPkFQRqKAPpMx",
-      "meeting_title": "Weekly SDR Meeting",
-      "expected_replies": 1,
-      "slack_url": "https://slack.com/archives/C0BMTE5G97D/p1787603174374859",
-      "reason": "Full reply text was readable, but the destination file write was blocked; raw content not saved"
-    },
-    {
-      "sequence": 489,
-      "root_ts": "1787602884.795479",
-      "meeting_url": "https://circleback.ai/meetings/35w3quzopd921k6LUmF3w",
-      "meeting_title": "Phillips Precision <",
-      "expected_replies": 1,
-      "slack_url": "https://slack.com/archives/C0BMTE5G97D/p1787602884795479",
-      "reason": "Full reply text was readable, but the destination file write was blocked; raw content not saved"
-    },
-    {
-      "sequence": 490,
-      "root_ts": "1787602484.011829",
-      "meeting_url": "https://circleback.ai/meetings/yeKzgT1aWFcUMuaJdNLQL",
-      "meeting_title": "Acro <",
-      "expected_replies": 1,
-      "slack_url": "https://slack.com/archives/C0BMTE5G97D/p1787602484011829",
-      "reason": "Full reply text was readable, but the destination file write was blocked; raw content not saved"
-    }
-  ],
+  "files_count": 27,
+  "missing_threads": 0,
+  "missing": [],
   "files": [
     {
       "file": "part01.json",
@@ -240,6 +194,15 @@
       "complete": 5
     },
     {
+      "file": "part19b.json",
+      "threads": 5,
+      "start": 486,
+      "end": 490,
+      "expected": 5,
+      "retrieved": 5,
+      "complete": 5
+    },
+    {
       "file": "part20.json",
       "threads": 10,
       "start": 491,
@@ -296,10 +259,27 @@
   ],
   "prior_batches_threads": 300,
   "prior_batches_replies": 410,
-  "combined_saved_threads": 545,
-  "combined_saved_replies": 786,
+  "combined_saved_threads": 550,
+  "combined_saved_replies": 791,
   "previous_export_boundary_ts": "1789499398.348539",
   "last_boundary_ts": "1786728392.709579",
   "source_channel": "#circleback-rec",
-  "source": "Slack meeting posts/replies, not verbatim meeting transcripts"
+  "source": "Slack meeting posts/replies, not verbatim meeting transcripts",
+  "recovery": {
+    "updated_at": "2026-10-24",
+    "original_partial_threads": 245,
+    "original_partial_replies": 376,
+    "recovered_sequences": [
+      486,
+      487,
+      488,
+      489,
+      490
+    ],
+    "recovered_file": "part19b.json",
+    "source": "Slack #circleback-rec",
+    "recovered_complete_threads": 5,
+    "recovered_replies": 5,
+    "verification": "Original complete parent+reply text; expected counts match; Slack pagination exhausted"
+  }
 }
