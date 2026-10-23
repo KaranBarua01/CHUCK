@@ -1,0 +1,305 @@
+{
+  "batch": "301-550",
+  "status": "partial",
+  "planned_threads": 250,
+  "exported_threads": 245,
+  "fully_verified_threads": 245,
+  "expected_replies": 381,
+  "exported_replies": 376,
+  "unexported_expected_replies": 5,
+  "direct_circleback_posts_selected": 219,
+  "related_discussion_threads_selected": 31,
+  "files_count": 26,
+  "missing_threads": 5,
+  "missing": [
+    {
+      "sequence": 486,
+      "root_ts": "1787665356.541059",
+      "meeting_url": "https://circleback.ai/meetings/JPa1YibfYmzIhpP6rWTzq",
+      "meeting_title": "E&M <",
+      "expected_replies": 1,
+      "slack_url": "https://slack.com/archives/C0BMTE5G97D/p1787665356541059",
+      "reason": "Full reply text was readable, but the destination file write was blocked; raw content not saved"
+    },
+    {
+      "sequence": 487,
+      "root_ts": "1787607437.356229",
+      "meeting_url": "https://circleback.ai/meetings/TYiROZDq8mouz5YLdwZKx",
+      "meeting_title": "Pedro x Baruch",
+      "expected_replies": 1,
+      "slack_url": "https://slack.com/archives/C0BMTE5G97D/p1787607437356229",
+      "reason": "Full reply text was readable, but the destination file write was blocked; raw content not saved"
+    },
+    {
+      "sequence": 488,
+      "root_ts": "1787603174.374859",
+      "meeting_url": "https://circleback.ai/meetings/fzk1N2PxXPkFQRqKAPpMx",
+      "meeting_title": "Weekly SDR Meeting",
+      "expected_replies": 1,
+      "slack_url": "https://slack.com/archives/C0BMTE5G97D/p1787603174374859",
+      "reason": "Full reply text was readable, but the destination file write was blocked; raw content not saved"
+    },
+    {
+      "sequence": 489,
+      "root_ts": "1787602884.795479",
+      "meeting_url": "https://circleback.ai/meetings/35w3quzopd921k6LUmF3w",
+      "meeting_title": "Phillips Precision <",
+      "expected_replies": 1,
+      "slack_url": "https://slack.com/archives/C0BMTE5G97D/p1787602884795479",
+      "reason": "Full reply text was readable, but the destination file write was blocked; raw content not saved"
+    },
+    {
+      "sequence": 490,
+      "root_ts": "1787602484.011829",
+      "meeting_url": "https://circleback.ai/meetings/yeKzgT1aWFcUMuaJdNLQL",
+      "meeting_title": "Acro <",
+      "expected_replies": 1,
+      "slack_url": "https://slack.com/archives/C0BMTE5G97D/p1787602484011829",
+      "reason": "Full reply text was readable, but the destination file write was blocked; raw content not saved"
+    }
+  ],
+  "files": [
+    {
+      "file": "part01.json",
+      "threads": 10,
+      "start": 301,
+      "end": 310,
+      "expected": 13,
+      "retrieved": 13,
+      "complete": 10
+    },
+    {
+      "file": "part02.json",
+      "threads": 10,
+      "start": 311,
+      "end": 320,
+      "expected": 11,
+      "retrieved": 11,
+      "complete": 10
+    },
+    {
+      "file": "part03.json",
+      "threads": 10,
+      "start": 321,
+      "end": 330,
+      "expected": 13,
+      "retrieved": 13,
+      "complete": 10
+    },
+    {
+      "file": "part04.json",
+      "threads": 10,
+      "start": 331,
+      "end": 340,
+      "expected": 12,
+      "retrieved": 12,
+      "complete": 10
+    },
+    {
+      "file": "part05.json",
+      "threads": 10,
+      "start": 341,
+      "end": 350,
+      "expected": 10,
+      "retrieved": 10,
+      "complete": 10
+    },
+    {
+      "file": "part06a.json",
+      "threads": 5,
+      "start": 351,
+      "end": 355,
+      "expected": 5,
+      "retrieved": 5,
+      "complete": 5
+    },
+    {
+      "file": "part06b.json",
+      "threads": 5,
+      "start": 356,
+      "end": 360,
+      "expected": 15,
+      "retrieved": 15,
+      "complete": 5
+    },
+    {
+      "file": "part07.json",
+      "threads": 10,
+      "start": 361,
+      "end": 370,
+      "expected": 14,
+      "retrieved": 14,
+      "complete": 10
+    },
+    {
+      "file": "part08.json",
+      "threads": 10,
+      "start": 371,
+      "end": 380,
+      "expected": 15,
+      "retrieved": 15,
+      "complete": 10
+    },
+    {
+      "file": "part09.json",
+      "threads": 10,
+      "start": 381,
+      "end": 390,
+      "expected": 26,
+      "retrieved": 26,
+      "complete": 10
+    },
+    {
+      "file": "part10.json",
+      "threads": 10,
+      "start": 391,
+      "end": 400,
+      "expected": 20,
+      "retrieved": 20,
+      "complete": 10
+    },
+    {
+      "file": "part11.json",
+      "threads": 10,
+      "start": 401,
+      "end": 410,
+      "expected": 14,
+      "retrieved": 14,
+      "complete": 10
+    },
+    {
+      "file": "part12.json",
+      "threads": 10,
+      "start": 411,
+      "end": 420,
+      "expected": 24,
+      "retrieved": 24,
+      "complete": 10
+    },
+    {
+      "file": "part13.json",
+      "threads": 10,
+      "start": 421,
+      "end": 430,
+      "expected": 12,
+      "retrieved": 12,
+      "complete": 10
+    },
+    {
+      "file": "part14.json",
+      "threads": 10,
+      "start": 431,
+      "end": 440,
+      "expected": 12,
+      "retrieved": 12,
+      "complete": 10
+    },
+    {
+      "file": "part15.json",
+      "threads": 10,
+      "start": 441,
+      "end": 450,
+      "expected": 14,
+      "retrieved": 14,
+      "complete": 10
+    },
+    {
+      "file": "part16.json",
+      "threads": 10,
+      "start": 451,
+      "end": 460,
+      "expected": 16,
+      "retrieved": 16,
+      "complete": 10
+    },
+    {
+      "file": "part17.json",
+      "threads": 10,
+      "start": 461,
+      "end": 470,
+      "expected": 14,
+      "retrieved": 14,
+      "complete": 10
+    },
+    {
+      "file": "part18.json",
+      "threads": 10,
+      "start": 471,
+      "end": 480,
+      "expected": 16,
+      "retrieved": 16,
+      "complete": 10
+    },
+    {
+      "file": "part19a.json",
+      "threads": 5,
+      "start": 481,
+      "end": 485,
+      "expected": 7,
+      "retrieved": 7,
+      "complete": 5
+    },
+    {
+      "file": "part20.json",
+      "threads": 10,
+      "start": 491,
+      "end": 500,
+      "expected": 13,
+      "retrieved": 13,
+      "complete": 10
+    },
+    {
+      "file": "part21.json",
+      "threads": 10,
+      "start": 501,
+      "end": 510,
+      "expected": 18,
+      "retrieved": 18,
+      "complete": 10
+    },
+    {
+      "file": "part22.json",
+      "threads": 10,
+      "start": 511,
+      "end": 520,
+      "expected": 16,
+      "retrieved": 16,
+      "complete": 10
+    },
+    {
+      "file": "part23.json",
+      "threads": 10,
+      "start": 521,
+      "end": 530,
+      "expected": 12,
+      "retrieved": 12,
+      "complete": 10
+    },
+    {
+      "file": "part24.json",
+      "threads": 10,
+      "start": 531,
+      "end": 540,
+      "expected": 14,
+      "retrieved": 14,
+      "complete": 10
+    },
+    {
+      "file": "part25.json",
+      "threads": 10,
+      "start": 541,
+      "end": 550,
+      "expected": 20,
+      "retrieved": 20,
+      "complete": 10
+    }
+  ],
+  "prior_batches_threads": 300,
+  "prior_batches_replies": 410,
+  "combined_saved_threads": 545,
+  "combined_saved_replies": 786,
+  "previous_export_boundary_ts": "1789499398.348539",
+  "last_boundary_ts": "1786728392.709579",
+  "source_channel": "#circleback-rec",
+  "source": "Slack meeting posts/replies, not verbatim meeting transcripts"
+}
