@@ -1,0 +1,3 @@
+# MI-06 development branch
+
+This branch is an in-progress isolated Step 6 branch, not complete or deployed. Its goal is immutable, human-recorded intelligence cases, reviews, separate decision/action/outcome events, idempotent R2 write receipts, stale-revision denial and Cloudflare Access-gated operations. The authoritative workspace event vocabulary is in shared/workspace-contract/v1/event.schema.json. The current draft and focused tests are prepared outside GitHub pending a file-transfer repair; **do not merge or deploy this branch** without importing the implementation, running the full CHUCK CI, and verifying R2 conditional writes against real Cloudflare runtime behavior. No automatic collection, order placement or outreach is authorized.
