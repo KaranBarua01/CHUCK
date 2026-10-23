@@ -11,6 +11,7 @@ import {assembleArchivedBremerInput} from './processedIntelligence.js';
 import {validateIntelligence} from '../../../../shared/intelligence-contract/v1/index.mjs';
 import {readConnectedIntelligence} from './connectedIntelligence.js';
 import {readStrategyMemory} from './strategyMemory.js';
+import {PAGE_ITEMS,paginateItems,paginateText,sourcePinMatches} from './lynxPaging.js';
 
 const MEETING=/^cb_[a-f0-9]{40}$/;
 const ASSESSMENT=/^asm_[a-f0-9]{40}$/;
@@ -41,59 +42,121 @@ async function row(env,id){
   return null;
  return item;
 }
-async function detailIntelligence(env,meeting,input){
+async function intelligenceSnapshot(env,meeting){
  const b=env?.CHUCK_CB_ARCHIVE;
  if(!b?.get)fail('PRIVATE_ARCHIVE_UNAVAILABLE');
  const key='intelligence/v1/bremer/'+meeting.id+'/intelligence.json';
  const entry=await b.get(key);
- if(!entry)return empty;
+ if(!entry)return {status:'not_processed'};
  let doc;
  try{doc=await entry.json();}catch{fail('INTELLIGENCE_CORRUPT');}
  const result=validateIntelligence(doc);
  if(!result.ok)fail('INTELLIGENCE_CONTRACT_INVALID');
  if(doc.scope.client_id!=='bremer'||doc.scope.visibility!=='client_private'||
-  doc.source.record_id!==meeting.id||doc.source.source_hash!==meeting.thread_hash||
-  doc.source.source_version!==meeting.source_version)
-  return {status:'stale',observations:[],cases:[],actions:[],entities:[],coverage:null};
+    doc.source.record_id!==meeting.id||doc.source.source_hash!==meeting.thread_hash||
+    doc.source.source_version!==meeting.source_version)
+  return {status:'stale'};
+ return {status:'current',doc};
+}
+function evidenceExcerpt(doc,source){
  const evidenceIndex=new Map(doc.evidence.map(e=>[e.id,e]));
- const units=new Map(input.source.units.map(u=>[u.unitId,u]));
- function excerpt(ids){
+ const units=new Map(source.units.map((u,i)=>[u.unitId,{...u,messagePage:Math.floor(i/10)}]));
+ return function excerpt(ids){
   for(const id of ids||[]){
    const pointer=evidenceIndex.get(id);
    if(!pointer)continue;
    const unit=units.get(pointer.unit_id);
    if(!unit||unit.version!==pointer.unit_version||
-    pointer.start_offset<0||pointer.end_offset>unit.text.length||
-    pointer.start_offset>=pointer.end_offset)continue;
+     pointer.start_offset<0||pointer.end_offset>unit.text.length||
+     pointer.start_offset>=pointer.end_offset)continue;
    const text=unit.text.slice(pointer.start_offset,pointer.end_offset).trim();
    if(text)return {text:text.slice(0,480),unitId:pointer.unit_id,
-    lineNumber:pointer.line_number};
+     lineNumber:pointer.line_number,messagePage:unit.messagePage,
+     sourceUrl:'https://slack.com/archives/'+CHANNEL+'/p'+unit.unitId.replace('.','')};
   }
   return null;
- }
- return {
-  status:'current',
-  observations:doc.observations.slice(0,60).map(o=>({
-   id:o.id,predicate:o.predicate,kind:o.assertion_kind,
-   modality:o.modality,verification:o.verification,
-   polarity:o.polarity,lifecycle:o.lifecycle,reviewStatus:o.review_status,
-   value:o.value,evidence:excerpt(o.evidence_ids)
-  })),
-  cases:doc.business_cases.slice(0,35).map(c=>({
-   id:c.id,title:c.title,fit:c.fit,evidence:excerpt(c.evidence_ids)
-  })),
-  actions:doc.actions.slice(0,35).map(a=>({
-   id:a.id,text:a.description,status:a.status,evidence:excerpt(a.evidence_ids)
-  })),
-  entities:doc.entities.slice(0,45).map(e=>({id:e.id,name:e.name,kind:e.kind})),
-  coverage:doc.processing.coverage,
-  truncated:{
-   observations:doc.observations.length>60,
-   cases:doc.business_cases.length>35,
-   actions:doc.actions.length>35,
-   entities:doc.entities.length>45
-  }
  };
+}
+const COLLECTIONS={observations:'observations',cases:'business_cases',actions:'actions',entities:'entities'};
+const PROJECTION_LIMITS={observations:60,cases:35,actions:35,entities:45};
+function projectFact(kind,item,excerpt){
+ if(kind==='observations')return {
+  id:item.id,predicate:item.predicate,kind:item.assertion_kind,
+  modality:item.modality,verification:item.verification,
+  polarity:item.polarity,lifecycle:item.lifecycle,
+  reviewStatus:item.review_status,value:item.value,
+  evidence:excerpt(item.evidence_ids)};
+ if(kind==='cases')return {id:item.id,title:item.title,fit:item.fit,
+   evidence:excerpt(item.evidence_ids)};
+ if(kind==='actions')return {id:item.id,text:item.description,status:item.status,
+   evidence:excerpt(item.evidence_ids)};
+ return {id:item.id,name:item.name,kind:item.kind};
+}
+async function detailIntelligence(env,meeting,source){
+ const snap=await intelligenceSnapshot(env,meeting);
+ if(snap.status!=='current')return {...empty,status:snap.status};
+ const {doc}=snap,excerpt=evidenceExcerpt(doc,source);
+ const totals={};
+ const result={status:'current'};
+ for(const [kind,field] of Object.entries(COLLECTIONS)){
+  const all=doc[field],limit=PROJECTION_LIMITS[kind];
+  totals[kind]=all.length;
+  result[kind]=all.slice(0,limit).map(x=>projectFact(kind,x,excerpt));
+ }
+ result.coverage=doc.processing.coverage;
+ result.totals=totals;
+ result.truncated=Object.fromEntries(Object.entries(totals).map(([kind,n])=>
+  [kind,n>PROJECTION_LIMITS[kind]]));
+ return result;
+}
+async function pinnedArchivedSource(env,input){
+ const meeting=await row(env,input.meetingId);
+ if(!meeting)return {status:'not_found'};
+ if(!sourcePinMatches(input,meeting))return {status:'stale'};
+ const {input:archived}=await assembleArchivedBremerInput(env,{
+   workspaceId:meeting.workspace_id,channelId:meeting.channel_id,
+   rootTs:meeting.root_ts,expectedHash:meeting.thread_hash});
+ const latest=await row(env,meeting.id);
+ if(!latest||!sourcePinMatches(input,latest))return {status:'stale'};
+ return {status:'current',meeting,archived};
+}
+/** A full source note is retrievable by stable unit ID and 8k-character cursors. */
+export async function readBremerEvidencePage(env,input={}){
+ validateFields(input,['meetingId','sourceHash','sourceVersion','unitId','cursor']);
+ if(!MEETING.test(String(input.meetingId||''))||
+    !/^\d{9,13}\.\d{1,9}$/.test(String(input.unitId||'')))
+  fail('INVALID_SOURCE_SELECTOR');
+ const pinned=await pinnedArchivedSource(env,input);
+ if(pinned.status!=='current')return {ok:true,status:pinned.status};
+ const unit=pinned.archived.source.units.find(x=>x.unitId===input.unitId);
+ if(!unit)return {ok:true,status:'not_found'};
+ const page=paginateText(unit.text,input.cursor??0);
+ const latest=await row(env,input.meetingId);
+ if(!latest||!sourcePinMatches(input,latest))return {ok:true,status:'stale'};
+ return {ok:true,status:'current',meetingId:input.meetingId,
+  sourceHash:input.sourceHash,sourceVersion:input.sourceVersion,
+  unitId:unit.unitId,unitVersion:unit.version,contentHash:unit.contentHash,
+  sourceUrl:'https://slack.com/archives/'+CHANNEL+'/p'+unit.unitId.replace('.',''),
+  ...page};
+}
+/** Independent 15-item cursors: a 60-observation preview is never the whole record. */
+export async function readBremerIntelligencePage(env,input={}){
+ validateFields(input,['meetingId','sourceHash','sourceVersion','kind','offset']);
+ if(!MEETING.test(String(input.meetingId||''))||
+    !Object.prototype.hasOwnProperty.call(COLLECTIONS,input.kind))
+  fail('INVALID_INTELLIGENCE_SELECTOR');
+ const pinned=await pinnedArchivedSource(env,input);
+ if(pinned.status!=='current')return {ok:true,status:pinned.status};
+ const snap=await intelligenceSnapshot(env,pinned.meeting);
+ if(snap.status!=='current')return {ok:true,status:snap.status};
+ const all=snap.doc[COLLECTIONS[input.kind]],offset=input.offset??0;
+ const page=paginateItems(all,offset,{size:PAGE_ITEMS});
+ const excerpt=evidenceExcerpt(snap.doc,pinned.archived.source);
+ const latest=await row(env,input.meetingId);
+ if(!latest||!sourcePinMatches(input,latest))return {ok:true,status:'stale'};
+ return {ok:true,status:'current',meetingId:input.meetingId,
+  sourceHash:input.sourceHash,sourceVersion:input.sourceVersion,
+  kind:input.kind,...page,items:page.items.map(x=>projectFact(input.kind,x,excerpt))};
 }
 export async function listBremerMeetings(env,input={}){
  validateFields(input,['offset']);
@@ -140,6 +203,7 @@ export async function readBremerMeeting(env,input={}){
  if(!latest||latest.thread_hash!==meeting.thread_hash||
   latest.source_version!==meeting.source_version)fail('SOURCE_CHANGED_DURING_READ');
  return {ok:true,status:'current',clientId:'bremer',
+  pageSize:PAGE,
   meeting:{id:meeting.id,title:meeting.title,meetingType:meeting.meeting_type,
    date:new Date(Number(meeting.root_ts.split('.')[0])*1000).toISOString().slice(0,10),
    sourceVersion:meeting.source_version,sourceHash:meeting.thread_hash,
@@ -186,6 +250,8 @@ export async function readBremerStrategicAssessment(env,input={}){
 const ROUTES=Object.freeze({
  '/v1/lynx/bremer/meetings':listBremerMeetings,
  '/v1/lynx/bremer/meeting':readBremerMeeting,
+ '/v1/lynx/bremer/evidence-page':readBremerEvidencePage,
+ '/v1/lynx/bremer/intelligence-page':readBremerIntelligencePage,
  '/v1/lynx/bremer/connected':readBremerConnected,
  '/v1/lynx/bremer/assessments':listBremerStrategicAssessments,
  '/v1/lynx/bremer/assessment':readBremerStrategicAssessment
@@ -213,9 +279,15 @@ export async function serveLynxBremerRead(request,env){
   const raw=await request.text();
   if(raw.length>2048)return json({ok:false,error:'Request too large'},413);
   data=JSON.parse(raw);
-  validateFields(data,path.endsWith('/meeting')?['meetingId','page']:
-   path.endsWith('/meetings')?['offset']:
-   path.endsWith('/assessment')?['assessmentId']:[]);
+  const inputFields={
+   '/v1/lynx/bremer/meetings':['offset'],
+   '/v1/lynx/bremer/meeting':['meetingId','page'],
+   '/v1/lynx/bremer/evidence-page':['meetingId','sourceHash','sourceVersion','unitId','cursor'],
+   '/v1/lynx/bremer/intelligence-page':['meetingId','sourceHash','sourceVersion','kind','offset'],
+   '/v1/lynx/bremer/assessments':['offset'],
+   '/v1/lynx/bremer/assessment':['assessmentId']
+  };
+  validateFields(data,inputFields[path]||[]);
  }catch{return json({ok:false,error:'Invalid request'},400);}
  try{return json(await fn(env,data),200);}
  catch{
