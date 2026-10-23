@@ -1,0 +1,2419 @@
+{
+  "schema": "CHUCK_CIRCLEBACK_SLACK_EXPORT_MANIFEST/v3",
+  "batch": "301-550",
+  "captured_date": "2026-10-23",
+  "source": "Slack #circleback-rec",
+  "channel_id": "C0BMTE5G97D",
+  "selection_policy": "Next 250 Slack top-level posts about meetings with Circleback link or threaded meeting-related discussion, no system/no-reply-only posts",
+  "audit": {
+    "source_count_examined": 275,
+    "selected_threads": 250,
+    "unique_root_ids": 250,
+    "direct_circleback_posts": 219,
+    "meeting_related_threads": 31,
+    "expected_replies": 381,
+    "excluded_unthreaded": 25,
+    "first_ts": "1789499036.086679",
+    "last_ts": "1786728392.709579",
+    "previous_last_ts": "1789499398.348539",
+    "pages": [
+      {
+        "posts": 100,
+        "eligible": 89,
+        "first": "1789499036.086679",
+        "last": "1788805262.534349"
+      },
+      {
+        "posts": 100,
+        "eligible": 86,
+        "first": "1788805260.404339",
+        "last": "1787755833.517959"
+      },
+      {
+        "posts": 100,
+        "eligible": 100,
+        "first": "1787697054.364659",
+        "last": "1786544991.670369"
+      }
+    ]
+  },
+  "excluded": [
+    {
+      "root_ts": "1789067214.648459",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Pedro <Pedro.P@insidejobsales.com> (U0B07Q1JREX) at 2026-09-11 00:36:54 IST === \nMessage TS: 1789067214.648459\nYeah i though that would work better\n\n"
+    },
+    {
+      "root_ts": "1789067080.308949",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-11 00:34:40 IST === \nMessage TS: 1789067080.308949\nNo, I don’t think we have access to Circleback, and the Claude limit has also been exhausted. <@U0B07Q1JREX|Pedro> please help\n\n"
+    },
+    {
+      "root_ts": "1789066994.771539",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Benson <Benson.M@insidejobsales.com> (U0BH0RG8DHU) at 2026-09-11 00:33:14 IST === \nMessage TS: 1789066994.771539\n<@U0BH6H9DLSY|Steve> this is not working right?\n\n"
+    },
+    {
+      "root_ts": "1789066970.128599",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-11 00:32:50 IST === \nMessage TS: 1789066970.128599\nI wasn't able to find a Circleback account associated with <mailto:Steve.P@insidejobsales.com|Steve.P@insidejobsales.com>.\n\n"
+    },
+    {
+      "root_ts": "1789066968.228279",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-11 00:32:48 IST === \nMessage TS: 1789066968.228279\nEquimin // Maxam Equipment <@U0B4Q20EP71|Circleback> give me summary of this meeting\nReactions: thinking_face (1)\n\n"
+    },
+    {
+      "root_ts": "1789040589.880339",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-10 17:13:09 IST === \nMessage TS: 1789040589.880339\nI wasn't able to find a Circleback account associated with <mailto:Benson.M@insidejobsales.com|Benson.M@insidejobsales.com>.\n\n"
+    },
+    {
+      "root_ts": "1789040308.928079",
+      "thread_type": "system_notification",
+      "preview": "=== Message from Priyanka Murmu <Priyanka.M@insidejobsales.com> (U0B18E000JU) at 2026-09-10 17:08:28 IST === \nMessage TS: 1789040308.928079\n<@U0B18E000JU|Priyanka Murmu> has joined the channel\n\n"
+    },
+    {
+      "root_ts": "1788977849.017859",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-09 23:47:29 IST === \nMessage TS: 1788977849.017859\nI wasn't able to find a Circleback account associated with <mailto:Steve.P@insidejobsales.com|Steve.P@insidejobsales.com>.\n\n"
+    },
+    {
+      "root_ts": "1788882121.184289",
+      "thread_type": "system_notification",
+      "preview": "=== Message from Viktor <botuser-T0AGTJJ2562-B0BVAHNA1C7@slack-bots.com> (U0C0FJBDRGC) at 2026-09-08 21:12:01 IST === \nMessage TS: 1788882121.184289\n<@U0C0FJBDRGC|Viktor> has joined the channel\n\n"
+    },
+    {
+      "root_ts": "1788808700.039409",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Benson <Benson.M@insidejobsales.com> (U0BH0RG8DHU) at 2026-09-08 00:48:20 IST === \nMessage TS: 1788808700.039409\nEnerG Linkage<>ConnectDER give me summary of this meeting\nReactions: eyes (1)\n\n"
+    },
+    {
+      "root_ts": "1788805541.744409",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-07 23:55:41 IST === \nMessage TS: 1788805541.744409\nI wasn't able to find a Circleback account associated with <mailto:Steve.P@insidejobsales.com|Steve.P@insidejobsales.com>.\n\n"
+    },
+    {
+      "root_ts": "1788805106.211749",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-07 23:48:26 IST === \nMessage TS: 1788805106.211749\nI wasn't able to find a Circleback account associated with <mailto:Steve.P@insidejobsales.com|Steve.P@insidejobsales.com>.\n\n"
+    },
+    {
+      "root_ts": "1788805078.682879",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Pedro <Pedro.P@insidejobsales.com> (U0B07Q1JREX) at 2026-09-07 23:47:58 IST === \nMessage TS: 1788805078.682879\nMake sure to edit the client and prospect name\n\n"
+    },
+    {
+      "root_ts": "1788805066.991799",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Pedro <Pedro.P@insidejobsales.com> (U0B07Q1JREX) at 2026-09-07 23:47:46 IST === \nMessage TS: 1788805066.991799\nFor now, us the following prompt asking both Claude and Circleback: \n\nFind in this Slack channel the Circleback recording associated with the \"client and prospect name\" and give me a summary of this meeting. \nReactions: +1"
+    },
+    {
+      "root_ts": "1788805026.076899",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-07 23:47:06 IST === \nMessage TS: 1788805026.076899\nI wasn't able to find a Circleback account associated with <mailto:Benson.M@insidejobsales.com|Benson.M@insidejobsales.com>.\n\n"
+    },
+    {
+      "root_ts": "1788805022.521849",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Pedro <Pedro.P@insidejobsales.com> (U0B07Q1JREX) at 2026-09-07 23:47:02 IST === \nMessage TS: 1788805022.521849\nFor now, us the following prompt asking both Claude and Circleback: \n\n"
+    },
+    {
+      "root_ts": "1788804878.686959",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-07 23:44:38 IST === \nMessage TS: 1788804878.686959\nI wasn't able to find a Circleback account associated with <mailto:Steve.P@insidejobsales.com|Steve.P@insidejobsales.com>.\n\n"
+    },
+    {
+      "root_ts": "1788804876.573699",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-07 23:44:36 IST === \nMessage TS: 1788804876.573699\nViking Tool and Engineering <> Dynamic Fitness and Strength <@U0B4Q20EP71|Circleback> give me summary\nReactions: thinking_face (1)\n\n"
+    },
+    {
+      "root_ts": "1788801105.155339",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-07 22:41:45 IST === \nMessage TS: 1788801105.155339\nI wasn't able to find a Circleback account associated with <mailto:Benson.M@insidejobsales.com|Benson.M@insidejobsales.com>.\n\n"
+    },
+    {
+      "root_ts": "1788801103.270709",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Benson <Benson.M@insidejobsales.com> (U0BH0RG8DHU) at 2026-09-07 22:41:43 IST === \nMessage TS: 1788801103.270709\ncan you give me summary of CMDT Manufacturing<>Fives Cinetic Corp or what is the status\n<@U0B4Q20EP71|Circleback>\nReactions: thinking_face (1)\n\n"
+    },
+    {
+      "root_ts": "1788799820.323029",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-07 22:20:20 IST === \nMessage TS: 1788799820.323029\nI wasn't able to find a Circleback account associated with <mailto:Steve.P@insidejobsales.com|Steve.P@insidejobsales.com>.\n\n"
+    },
+    {
+      "root_ts": "1788799817.498579",
+      "thread_type": "other_unthreaded",
+      "preview": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-07 22:20:17 IST === \nMessage TS: 1788799817.498579\nAlemet<>Stihl Introductory meeting <@U0B4Q20EP71|Circleback> please give me summary\nReactions: thinking_face (1)\n\n"
+    },
+    {
+      "root_ts": "1788795295.786219",
+      "thread_type": "system_notification",
+      "preview": "=== Message from Benson <Benson.M@insidejobsales.com> (U0BH0RG8DHU) at 2026-09-07 21:04:55 IST === \nMessage TS: 1788795295.786219\n<@U0BH0RG8DHU|Benson> has joined the channel\n\n"
+    },
+    {
+      "root_ts": "1788795295.691149",
+      "thread_type": "system_notification",
+      "preview": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-07 21:04:55 IST === \nMessage TS: 1788795295.691149\n<@U0BH6H9DLSY|Steve> has joined the channel\n\n"
+    },
+    {
+      "root_ts": "1788548741.751019",
+      "thread_type": "system_notification",
+      "preview": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-05 00:35:41 IST === \nMessage TS: 1788548741.751019\n<@U0B4Q20EP71|Circleback> has joined the channel\n\n"
+    }
+  ],
+  "threads": [
+    {
+      "root_ts": "1789499036.086679",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-16 00:33:56 IST === \nMessage TS: 1789499036.086679\nAllied Min <>Equimin <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 1 replies (latest: 2026-09-16 00:34:18 IST)\nReactions: mag (1)\n\n",
+      "sequence": 301
+    },
+    {
+      "root_ts": "1789498756.614699",
+      "meeting_url": "https://circleback.ai/meetings/1GRZPd8LwUsC5ugoMrBR6",
+      "meeting_title": "Equimin <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-16 00:29:16 IST === \nMessage TS: 1789498756.614699\n*<https://circleback.ai/meetings/1GRZPd8LwUsC5ugoMrBR6|Equimin <> Sisu Energy & Environmental, LLC - Introduction>*\nThread: 2 replies (latest: 2026-09-16 00:29:16 IST)\n\n",
+      "sequence": 302
+    },
+    {
+      "root_ts": "1789498582.865649",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-16 00:26:22 IST === \nMessage TS: 1789498582.865649\nEquimin // Maxam Equipment <@U0BH7T7Q7K8|Claude> Give me the meeting summary\nThread: 1 replies (latest: 2026-09-16 00:27:16 IST)\nReactions: mag (1)\n\n",
+      "sequence": 303
+    },
+    {
+      "root_ts": "1789498052.694759",
+      "meeting_url": "https://circleback.ai/meetings/o9YkoUcOFmWnrBW0vYsjr",
+      "meeting_title": "DPI CNC <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-16 00:17:32 IST === \nMessage TS: 1789498052.694759\n*<https://circleback.ai/meetings/o9YkoUcOFmWnrBW0vYsjr|DPI CNC <>  Fives Group- Introduction>*\nThread: 1 replies (latest: 2026-09-16 00:17:32 IST)\n\n",
+      "sequence": 304
+    },
+    {
+      "root_ts": "1789490322.485939",
+      "meeting_url": "https://circleback.ai/meetings/OdvmQMssK0yAWqQXrABlN",
+      "meeting_title": " Orion <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-15 22:08:42 IST === \nMessage TS: 1789490322.485939\n*<https://circleback.ai/meetings/OdvmQMssK0yAWqQXrABlN| Orion <> Diehl Metering - Introduction>*\nThread: 1 replies (latest: 2026-09-15 22:08:42 IST)\n\n",
+      "sequence": 305
+    },
+    {
+      "root_ts": "1789488585.834959",
+      "meeting_url": "https://circleback.ai/meetings/Acf8DLcg83a3msVsGhyM2",
+      "meeting_title": "DPI Inc - Status Update",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-15 21:39:45 IST === \nMessage TS: 1789488585.834959\n*<https://circleback.ai/meetings/Acf8DLcg83a3msVsGhyM2|DPI Inc - Status Update>*\nThread: 1 replies (latest: 2026-09-15 21:39:45 IST)\n\n",
+      "sequence": 306
+    },
+    {
+      "root_ts": "1789485359.162389",
+      "meeting_url": "https://circleback.ai/meetings/qh73QilyCPfCK4s2akPJp",
+      "meeting_title": "DPI CNC <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-15 20:45:59 IST === \nMessage TS: 1789485359.162389\n*<https://circleback.ai/meetings/qh73QilyCPfCK4s2akPJp|DPI CNC <> Busek - Introduction>*\nThread: 1 replies (latest: 2026-09-15 20:45:59 IST)\n\n",
+      "sequence": 307
+    },
+    {
+      "root_ts": "1789485049.693509",
+      "meeting_url": "https://circleback.ai/meetings/GP5VUXpiyEIAnwTPWLZR4",
+      "meeting_title": "Orion <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-15 20:40:49 IST === \nMessage TS: 1789485049.693509\n*<https://circleback.ai/meetings/GP5VUXpiyEIAnwTPWLZR4|Orion <> Dover Precision - Introduction>*\nThread: 1 replies (latest: 2026-09-15 20:40:49 IST)\n\n",
+      "sequence": 308
+    },
+    {
+      "root_ts": "1789481311.185539",
+      "meeting_url": "https://circleback.ai/meetings/ZvuhBfrJH4NkvDGrJr8zM",
+      "meeting_title": "Swiss Technologies <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-15 19:38:31 IST === \nMessage TS: 1789481311.185539\n*<https://circleback.ai/meetings/ZvuhBfrJH4NkvDGrJr8zM|Swiss Technologies <> PhotoniCare Inc. - Introduction>*\nThread: 2 replies (latest: 2026-09-15 19:49:46 IST)\n\n",
+      "sequence": 309
+    },
+    {
+      "root_ts": "1789427648.470899",
+      "meeting_url": "https://circleback.ai/meetings/CLXfnzvtMHIuvZjGgZwqr",
+      "meeting_title": "Pedro x Bar - Claude analysis on Follow Ups",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-15 04:44:08 IST === \nMessage TS: 1789427648.470899\n*<https://circleback.ai/meetings/CLXfnzvtMHIuvZjGgZwqr|Pedro x Bar - Claude analysis on Follow Ups>*\nThread: 2 replies (latest: 2026-09-15 04:44:08 IST)\n\n",
+      "sequence": 310
+    },
+    {
+      "root_ts": "1789424060.565979",
+      "meeting_url": "https://circleback.ai/meetings/NEALpRxmxscqBJIKtfZWx",
+      "meeting_title": "Engagement Manager at InsideJob - Final Alignment and offer between Pedro Palacios and David Uría Ulloa",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-15 03:44:20 IST === \nMessage TS: 1789424060.565979\n*<https://circleback.ai/meetings/NEALpRxmxscqBJIKtfZWx|Engagement Manager at InsideJob - Final Alignment and offer between Pedro Palacios and David Uría Ulloa>*\nThread: 1 replies (latest: 2026-09-15 03:44:20 IST)\n\n",
+      "sequence": 311
+    },
+    {
+      "root_ts": "1789421134.527879",
+      "meeting_url": "https://circleback.ai/meetings/B3tTD4VWh7xqkfE6xBOVq",
+      "meeting_title": "MachineTek <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-15 02:55:34 IST === \nMessage TS: 1789421134.527879\n*<https://circleback.ai/meetings/B3tTD4VWh7xqkfE6xBOVq|MachineTek <> InsideJob - Status Update>*\nThread: 1 replies (latest: 2026-09-15 02:55:34 IST)\n\n",
+      "sequence": 312
+    },
+    {
+      "root_ts": "1789417708.964459",
+      "meeting_url": "https://circleback.ai/meetings/i37oDXxstlIQlMD3o5whC",
+      "meeting_title": "Weekly SDR Meeting",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-15 01:58:28 IST === \nMessage TS: 1789417708.964459\n*<https://circleback.ai/meetings/i37oDXxstlIQlMD3o5whC|Weekly SDR Meeting>*\nThread: 2 replies (latest: 2026-09-15 01:58:29 IST)\n\n",
+      "sequence": 313
+    },
+    {
+      "root_ts": "1789415339.016919",
+      "meeting_url": "https://circleback.ai/meetings/Uai8qfQLfVuO3iNtIHRzZ",
+      "meeting_title": "Corey Associates <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-15 01:18:59 IST === \nMessage TS: 1789415339.016919\n*<https://circleback.ai/meetings/Uai8qfQLfVuO3iNtIHRzZ|Corey Associates <> Weir - Introduction>*\nThread: 1 replies (latest: 2026-09-15 01:18:59 IST)\n\n",
+      "sequence": 314
+    },
+    {
+      "root_ts": "1789413301.602659",
+      "meeting_url": "https://circleback.ai/meetings/wzlNbh7nB5EPfkR8a6QAc",
+      "meeting_title": "Focal Point <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-15 00:45:01 IST === \nMessage TS: 1789413301.602659\n*<https://circleback.ai/meetings/wzlNbh7nB5EPfkR8a6QAc|Focal Point <> InsideJob - Status Update>*\nThread: 1 replies (latest: 2026-09-15 00:45:01 IST)\n\n",
+      "sequence": 315
+    },
+    {
+      "root_ts": "1789409689.121519",
+      "meeting_url": "https://circleback.ai/meetings/wfQ7fjpr8vjvgTFpqvCXe",
+      "meeting_title": "MAMCO <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-14 23:44:49 IST === \nMessage TS: 1789409689.121519\n*<https://circleback.ai/meetings/wfQ7fjpr8vjvgTFpqvCXe|MAMCO <> InsideJob - Status Update>*\nThread: 1 replies (latest: 2026-09-14 23:44:49 IST)\n\n",
+      "sequence": 316
+    },
+    {
+      "root_ts": "1789405893.440679",
+      "meeting_url": "https://circleback.ai/meetings/jJ77sln7wUJWQog9mOtVP",
+      "meeting_title": "M&W Manufacturing <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-14 22:41:33 IST === \nMessage TS: 1789405893.440679\n*<https://circleback.ai/meetings/jJ77sln7wUJWQog9mOtVP|M&W Manufacturing <> Eldridge Products Inc. - Introduction>*\nThread: 1 replies (latest: 2026-09-14 22:41:33 IST)\n\n",
+      "sequence": 317
+    },
+    {
+      "root_ts": "1789394174.140899",
+      "meeting_url": "https://circleback.ai/meetings/KwJvbhIcB6E7w2uTsKUXo",
+      "meeting_title": "InsideJob <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-14 19:26:14 IST === \nMessage TS: 1789394174.140899\n*<https://circleback.ai/meetings/KwJvbhIcB6E7w2uTsKUXo|InsideJob <> Duramold - Alignment>*\nThread: 1 replies (latest: 2026-09-14 19:26:14 IST)\n\n",
+      "sequence": 318
+    },
+    {
+      "root_ts": "1789164057.503679",
+      "meeting_url": "https://circleback.ai/meetings/1TyQsoCnZK8dWzDDAjtYi",
+      "meeting_title": "Pedro x Baruch",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-12 03:30:57 IST === \nMessage TS: 1789164057.503679\n*<https://circleback.ai/meetings/1TyQsoCnZK8dWzDDAjtYi|Pedro x Baruch>*\nThread: 1 replies (latest: 2026-09-12 03:30:57 IST)\n\n",
+      "sequence": 319
+    },
+    {
+      "root_ts": "1789158358.976749",
+      "meeting_url": "https://circleback.ai/meetings/oLadEio46Bu5BDnkT62ol",
+      "meeting_title": "Bremer <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-12 01:55:58 IST === \nMessage TS: 1789158358.976749\n*<https://circleback.ai/meetings/oLadEio46Bu5BDnkT62ol|Bremer <> InsideJob>*\nThread: 1 replies (latest: 2026-09-12 01:55:59 IST)\n\n",
+      "sequence": 320
+    },
+    {
+      "root_ts": "1789157037.023209",
+      "meeting_url": "https://circleback.ai/meetings/TzVQyeQ4C0YQgHfdIKsgK",
+      "meeting_title": "Phillips Precision <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-12 01:33:57 IST === \nMessage TS: 1789157037.023209\n*<https://circleback.ai/meetings/TzVQyeQ4C0YQgHfdIKsgK|Phillips Precision <> Cetera Energy - Introduction>*\nThread: 1 replies (latest: 2026-09-12 01:33:57 IST)\n\n",
+      "sequence": 321
+    },
+    {
+      "root_ts": "1789151398.969989",
+      "meeting_url": "https://circleback.ai/meetings/ke4BoUE40PXo3Pk2I3k7w",
+      "meeting_title": "Dura_Mold <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-11 23:59:58 IST === \nMessage TS: 1789151398.969989\n*<https://circleback.ai/meetings/ke4BoUE40PXo3Pk2I3k7w|Dura_Mold <> Empire Precision Plastics - Introduction>*\nThread: 1 replies (latest: 2026-09-11 23:59:59 IST)\n\n",
+      "sequence": 322
+    },
+    {
+      "root_ts": "1789151120.190639",
+      "meeting_url": "https://circleback.ai/meetings/tdOPPakdoVbxIbeQ72L9y",
+      "meeting_title": "Insidejob <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-11 23:55:20 IST === \nMessage TS: 1789151120.190639\n*<https://circleback.ai/meetings/tdOPPakdoVbxIbeQ72L9y|Insidejob <> First Metals and Plastic - Status Update>*\nThread: 2 replies (latest: 2026-09-11 23:55:20 IST)\n\n",
+      "sequence": 323
+    },
+    {
+      "root_ts": "1789150275.711719",
+      "meeting_url": "https://circleback.ai/meetings/0TaWvBpKKcWpXzpHfB2mn",
+      "meeting_title": " Prima Manufacturing <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-11 23:41:15 IST === \nMessage TS: 1789150275.711719\n*<https://circleback.ai/meetings/0TaWvBpKKcWpXzpHfB2mn| Prima Manufacturing <> Mee Industries Inc - Introduction>*\nThread: 1 replies (latest: 2026-09-11 23:41:15 IST)\n\n",
+      "sequence": 324
+    },
+    {
+      "root_ts": "1789146415.311009",
+      "meeting_url": "https://circleback.ai/meetings/qc5exMbT0JupLCx0m3QUR",
+      "meeting_title": "Bremer meet and greet",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-11 22:36:55 IST === \nMessage TS: 1789146415.311009\n*<https://circleback.ai/meetings/qc5exMbT0JupLCx0m3QUR|Bremer meet and greet>*\nThread: 1 replies (latest: 2026-09-11 22:36:55 IST)\n\n",
+      "sequence": 325
+    },
+    {
+      "root_ts": "1789145316.284679",
+      "meeting_url": "https://circleback.ai/meetings/ZCcdLy4NILal9cl0sMTeT",
+      "meeting_title": "Leadership Week in Review",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-11 22:18:36 IST === \nMessage TS: 1789145316.284679\n*<https://circleback.ai/meetings/ZCcdLy4NILal9cl0sMTeT|Leadership Week in Review>*\nThread: 2 replies (latest: 2026-09-11 22:18:36 IST)\n\n",
+      "sequence": 326
+    },
+    {
+      "root_ts": "1789145203.436819",
+      "meeting_url": "https://circleback.ai/meetings/6OTU89bc5wB21n4Jb8q8E",
+      "meeting_title": "Pro-Con - Status Update",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-11 22:16:43 IST === \nMessage TS: 1789145203.436819\n*<https://circleback.ai/meetings/6OTU89bc5wB21n4Jb8q8E|Pro-Con - Status Update>*\nThread: 2 replies (latest: 2026-09-11 22:16:43 IST)\n\n",
+      "sequence": 327
+    },
+    {
+      "root_ts": "1789145022.414529",
+      "meeting_url": "https://circleback.ai/meetings/Lcmf49Ep76IqvsUT9oG8h",
+      "meeting_title": "Bremer <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-11 22:13:42 IST === \nMessage TS: 1789145022.414529\n*<https://circleback.ai/meetings/Lcmf49Ep76IqvsUT9oG8h|Bremer <> FlexEnergy - Introduction>*\nThread: 1 replies (latest: 2026-09-11 22:13:42 IST)\n\n",
+      "sequence": 328
+    },
+    {
+      "root_ts": "1789137670.000419",
+      "meeting_url": "https://circleback.ai/meetings/pKzZon0Lzkbh1PZnIjvnq",
+      "meeting_title": "Pedro x Benson x Steve x Baruch",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-11 20:11:10 IST === \nMessage TS: 1789137670.000419\n*<https://circleback.ai/meetings/pKzZon0Lzkbh1PZnIjvnq|Pedro x Benson x Steve x Baruch>*\nThread: 1 replies (latest: 2026-09-11 20:11:10 IST)\n\n",
+      "sequence": 329
+    },
+    {
+      "root_ts": "1789074683.284649",
+      "meeting_url": "https://circleback.ai/meetings/DRxuXp092pG81JbGr9m3E",
+      "meeting_title": "Thompson Investment Casting <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-11 02:41:23 IST === \nMessage TS: 1789074683.284649\n*<https://circleback.ai/meetings/DRxuXp092pG81JbGr9m3E|Thompson Investment Casting <> Apex Space and Defense Systems - Introduction>*\nThread: 1 replies (latest: 2026-09-11 02:41:23 IST)\n\n",
+      "sequence": 330
+    },
+    {
+      "root_ts": "1789074280.996609",
+      "meeting_url": "https://circleback.ai/meetings/AnFKcJAXURINqxOUszenA",
+      "meeting_title": "Pedro + Tim catch-up",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-11 02:34:40 IST === \nMessage TS: 1789074280.996609\n*<https://circleback.ai/meetings/AnFKcJAXURINqxOUszenA|Pedro + Tim catch-up>*\nThread: 1 replies (latest: 2026-09-11 02:34:41 IST)\n\n",
+      "sequence": 331
+    },
+    {
+      "root_ts": "1789071454.635199",
+      "meeting_url": "https://circleback.ai/meetings/J5VC63btWno99DoFK1rLJ",
+      "meeting_title": "InsideJob <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-11 01:47:34 IST === \nMessage TS: 1789071454.635199\n*<https://circleback.ai/meetings/J5VC63btWno99DoFK1rLJ|InsideJob <> Cayuga - Status Update>*\nThread: 1 replies (latest: 2026-09-11 01:47:34 IST)\n\n",
+      "sequence": 332
+    },
+    {
+      "root_ts": "1789069486.716999",
+      "meeting_url": "https://circleback.ai/meetings/6OPXRI7y8HFLHomzCm7uH",
+      "meeting_title": " Prima Manufacturing <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-11 01:14:46 IST === \nMessage TS: 1789069486.716999\n*<https://circleback.ai/meetings/6OPXRI7y8HFLHomzCm7uH| Prima Manufacturing <> Kelvion - Introduction>*\nThread: 1 replies (latest: 2026-09-11 01:14:46 IST)\n\n",
+      "sequence": 333
+    },
+    {
+      "root_ts": "1789067977.467939",
+      "meeting_url": "https://circleback.ai/meetings/XUhpvOEKIkZstEQJjguoA",
+      "meeting_title": "Viking <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-11 00:49:37 IST === \nMessage TS: 1789067977.467939\n*<https://circleback.ai/meetings/XUhpvOEKIkZstEQJjguoA|Viking <> InsideJob - Status Update>*\nThread: 1 replies (latest: 2026-09-11 00:49:37 IST)\n\n",
+      "sequence": 334
+    },
+    {
+      "root_ts": "1789066904.346219",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-11 00:31:44 IST === \nMessage TS: 1789066904.346219\nEquimin // Maxam Equipment <@U0BH7T7Q7K8|Claude> Give me summary of this meeting\nThread: 1 replies (latest: 2026-09-11 00:32:21 IST)\nReactions: eyes (1)\n\n",
+      "sequence": 335
+    },
+    {
+      "root_ts": "1789065978.007059",
+      "meeting_url": "https://circleback.ai/meetings/asF5J1rrLKM4uNpaKYoL9",
+      "meeting_title": "Phillips Precision <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-11 00:16:18 IST === \nMessage TS: 1789065978.007059\n*<https://circleback.ai/meetings/asF5J1rrLKM4uNpaKYoL9|Phillips Precision <> Winchester Interconnect  - Introduction>*\nThread: 1 replies (latest: 2026-09-11 00:16:18 IST)\n\n",
+      "sequence": 336
+    },
+    {
+      "root_ts": "1789063945.049049",
+      "meeting_url": "https://circleback.ai/meetings/8DYIZMud25LZO0fR6AWu7",
+      "meeting_title": "Corey Associates <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-10 23:42:25 IST === \nMessage TS: 1789063945.049049\n*<https://circleback.ai/meetings/8DYIZMud25LZO0fR6AWu7|Corey Associates <> kraussmaffei - Introduction>*\nThread: 1 replies (latest: 2026-09-10 23:42:25 IST)\n\n",
+      "sequence": 337
+    },
+    {
+      "root_ts": "1789062662.648299",
+      "meeting_url": "https://circleback.ai/meetings/EIe36VOFE9dKPRti6DbnP",
+      "meeting_title": "HYDAC Group <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-10 23:21:02 IST === \nMessage TS: 1789062662.648299\n*<https://circleback.ai/meetings/EIe36VOFE9dKPRti6DbnP|HYDAC Group <> SIGMA Corporation - Introduction>*\nThread: 2 replies (latest: 2026-09-10 23:21:02 IST)\n\n",
+      "sequence": 338
+    },
+    {
+      "root_ts": "1789059108.188779",
+      "meeting_url": "https://circleback.ai/meetings/gkyFbgFWQO6pKtOuP7rTK",
+      "meeting_title": "FIVES",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-10 22:21:48 IST === \nMessage TS: 1789059108.188779\n*<https://circleback.ai/meetings/gkyFbgFWQO6pKtOuP7rTK|FIVES>*\nThread: 1 replies (latest: 2026-09-10 22:21:48 IST)\n\n",
+      "sequence": 339
+    },
+    {
+      "root_ts": "1789058944.286369",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 2,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Priyanka Murmu <Priyanka.M@insidejobsales.com> (U0B18E000JU) at 2026-09-10 22:19:04 IST === \nMessage TS: 1789058944.286369\nDura Mold, Inc. <> Pacdie <@U0BH7T7Q7K8|Claude> give me summary of this meeting <@U0B4Q20EP71|Circleback>\nThread: 2 replies (latest: 2026-09-10 22:19:38 IST)\nReactions: mag (1)\n\n",
+      "sequence": 340
+    },
+    {
+      "root_ts": "1789053090.481289",
+      "meeting_url": "https://circleback.ai/meetings/84bGBTfzVDtaeAjJRvnWH",
+      "meeting_title": "Baruch x Priyanka - RFI Mangement",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-10 20:41:30 IST === \nMessage TS: 1789053090.481289\n*<https://circleback.ai/meetings/84bGBTfzVDtaeAjJRvnWH|Baruch x Priyanka - RFI Mangement>*\nThread: 1 replies (latest: 2026-09-10 20:41:30 IST)\n\n",
+      "sequence": 341
+    },
+    {
+      "root_ts": "1789050078.049139",
+      "meeting_url": "https://circleback.ai/meetings/0i38cjr6yxtYAq591LV1T",
+      "meeting_title": "DeZURIK <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-10 19:51:18 IST === \nMessage TS: 1789050078.049139\n*<https://circleback.ai/meetings/0i38cjr6yxtYAq591LV1T|DeZURIK <> Vanderhulst - Introduction>*\nThread: 1 replies (latest: 2026-09-10 19:51:18 IST)\n\n",
+      "sequence": 342
+    },
+    {
+      "root_ts": "1789040588.456289",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Benson <Benson.M@insidejobsales.com> (U0BH0RG8DHU) at 2026-09-10 17:13:08 IST === \nMessage TS: 1789040588.456289\nPro-Con <> Vince Hagan Company <@U0BH7T7Q7K8|Claude> give me summary of this meeting <@U0B4Q20EP71|Circleback>\nThread: 1 replies (latest: 2026-09-10 17:13:44 IST)\nReactions: thinking_face (1)\n\n",
+      "sequence": 343
+    },
+    {
+      "root_ts": "1789040531.860199",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Benson <Benson.M@insidejobsales.com> (U0BH0RG8DHU) at 2026-09-10 17:12:11 IST === \nMessage TS: 1789040531.860199\nPro-Con <> Vince Hagan Company <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 1 replies (latest: 2026-09-10 17:12:42 IST)\nReactions: mag (1)\n\n",
+      "sequence": 344
+    },
+    {
+      "root_ts": "1789040450.137329",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Priyanka Murmu <Priyanka.M@insidejobsales.com> (U0B18E000JU) at 2026-09-10 17:10:50 IST === \nMessage TS: 1789040450.137329\nPro-Con <> Vince Hagan Company <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 1 replies (latest: 2026-09-10 17:11:30 IST)\nReactions: mag (1)\n\n",
+      "sequence": 345
+    },
+    {
+      "root_ts": "1789036939.006809",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-10 16:12:19 IST === \nMessage TS: 1789036939.006809\nE&M Industries <> BWXT <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 1 replies (latest: 2026-09-10 16:13:03 IST)\nReactions: mag (1)\n\n",
+      "sequence": 346
+    },
+    {
+      "root_ts": "1788988706.609969",
+      "meeting_url": "https://circleback.ai/meetings/KrHrVkttCj0JuDRi0Txqd",
+      "meeting_title": "E&M <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-10 02:48:26 IST === \nMessage TS: 1788988706.609969\n*<https://circleback.ai/meetings/KrHrVkttCj0JuDRi0Txqd|E&M <> Salient Motion - Introduction>*\nThread: 1 replies (latest: 2026-09-10 02:48:26 IST)\n\n",
+      "sequence": 347
+    },
+    {
+      "root_ts": "1788984993.344319",
+      "meeting_url": "https://circleback.ai/meetings/pr2iyfqi1xRagyjo73E3O",
+      "meeting_title": "EVCO <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-10 01:46:33 IST === \nMessage TS: 1788984993.344319\n*<https://circleback.ai/meetings/pr2iyfqi1xRagyjo73E3O|EVCO <> O2Cool - Introduction>*\nThread: 1 replies (latest: 2026-09-10 01:46:33 IST)\n\n",
+      "sequence": 348
+    },
+    {
+      "root_ts": "1788981581.629449",
+      "meeting_url": "https://circleback.ai/meetings/iSI3EgctVqlcdb5uVzs6y",
+      "meeting_title": "Magic Metals <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-10 00:49:41 IST === \nMessage TS: 1788981581.629449\n*<https://circleback.ai/meetings/iSI3EgctVqlcdb5uVzs6y|Magic Metals <> Orscheln - Introduction>*\nThread: 1 replies (latest: 2026-09-10 00:49:41 IST)\n\n",
+      "sequence": 349
+    },
+    {
+      "root_ts": "1788981385.968769",
+      "meeting_url": "https://circleback.ai/meetings/3laoguNfcBeHEgQiP73tE",
+      "meeting_title": " First Metals & Plastics <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-10 00:46:25 IST === \nMessage TS: 1788981385.968769\n*<https://circleback.ai/meetings/3laoguNfcBeHEgQiP73tE| First Metals & Plastics <> Sri energy - Introduction>*\nThread: 1 replies (latest: 2026-09-10 00:46:26 IST)\n\n",
+      "sequence": 350
+    },
+    {
+      "root_ts": "1788980651.431159",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-10 00:34:11 IST === \nMessage TS: 1788980651.431159\nEquimin <> Propell <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 1 replies (latest: 2026-09-10 00:34:52 IST)\nReactions: eyes (1)\n\n",
+      "sequence": 351
+    },
+    {
+      "root_ts": "1788980085.893109",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-10 00:24:45 IST === \nMessage TS: 1788980085.893109\nEquimin <> Saferack <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 1 replies (latest: 2026-09-10 00:25:25 IST)\nReactions: eyes (1)\n\n",
+      "sequence": 352
+    },
+    {
+      "root_ts": "1788978598.943429",
+      "meeting_url": "https://circleback.ai/meetings/AKnPOWYEFBiGsITRBzo4A",
+      "meeting_title": "Magic Metals <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-09 23:59:58 IST === \nMessage TS: 1788978598.943429\n*<https://circleback.ai/meetings/AKnPOWYEFBiGsITRBzo4A|Magic Metals <> Nieco - Introduction>*\nThread: 1 replies (latest: 2026-09-09 23:59:59 IST)\n\n",
+      "sequence": 353
+    },
+    {
+      "root_ts": "1788978243.446079",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-09 23:54:03 IST === \nMessage TS: 1788978243.446079\nEquimin <> Victaulic <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 1 replies (latest: 2026-09-09 23:54:31 IST)\nReactions: eyes (1)\n\n",
+      "sequence": 354
+    },
+    {
+      "root_ts": "1788978072.898269",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-09 23:51:12 IST === \nMessage TS: 1788978072.898269\nEquimin <> Bristol Machine Works Limited <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 1 replies (latest: 2026-09-09 23:51:50 IST)\nReactions: eyes (1)\n\n",
+      "sequence": 355
+    },
+    {
+      "root_ts": "1788977846.639079",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-09 23:47:26 IST === \nMessage TS: 1788977846.639079\nEquimin <> NuBlu Energy <@U0B4Q20EP71|Circleback> <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 1 replies (latest: 2026-09-09 23:48:51 IST)\nReactions: thinking_face (1), eyes (1)\n\n",
+      "sequence": 356
+    },
+    {
+      "root_ts": "1788977337.134309",
+      "meeting_url": "https://circleback.ai/meetings/rf32ZsnvoOVWYI6mlZ37O",
+      "meeting_title": " Prima Manufacturing <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-09 23:38:57 IST === \nMessage TS: 1788977337.134309\n*<https://circleback.ai/meetings/rf32ZsnvoOVWYI6mlZ37O| Prima Manufacturing <> Virginia Transformer Corp - Introduction>*\nThread: 1 replies (latest: 2026-09-09 23:38:57 IST)\n\n",
+      "sequence": 357
+    },
+    {
+      "root_ts": "1788974203.860579",
+      "meeting_url": "https://circleback.ai/meetings/wwySPpl3rEtBf9au61mTA",
+      "meeting_title": "CMDT <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-09 22:46:43 IST === \nMessage TS: 1788974203.860579\n*<https://circleback.ai/meetings/wwySPpl3rEtBf9au61mTA|CMDT <> InsideJob - Status Update>*\nThread: 1 replies (latest: 2026-09-09 22:46:43 IST)\n\n",
+      "sequence": 358
+    },
+    {
+      "root_ts": "1788970261.761359",
+      "meeting_url": "https://circleback.ai/meetings/DCfRcPcpH9y42FytX4Cy7",
+      "meeting_title": "DPI Inc. <",
+      "expected_replies": 10,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-09 21:41:01 IST === \nMessage TS: 1788970261.761359\n*<https://circleback.ai/meetings/DCfRcPcpH9y42FytX4Cy7|DPI Inc. <>  Avride - Introduction>*\nThread: 10 replies (latest: 2026-09-09 21:53:17 IST)\n\n",
+      "sequence": 359
+    },
+    {
+      "root_ts": "1788967721.025249",
+      "meeting_url": "https://circleback.ai/meetings/WAjV78uCRIzFOCnmIzqGT",
+      "meeting_title": "Thompson Investment Casting <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-09 20:58:41 IST === \nMessage TS: 1788967721.025249\n*<https://circleback.ai/meetings/WAjV78uCRIzFOCnmIzqGT|Thompson Investment Casting <> Prier Products Inc. - Introduction>*\nThread: 2 replies (latest: 2026-09-09 20:58:41 IST)\n\n",
+      "sequence": 360
+    },
+    {
+      "root_ts": "1788967130.735579",
+      "meeting_url": "https://circleback.ai/meetings/JmaXqEdTnWt8RMCRULCYl",
+      "meeting_title": "Wiggins Lift <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-09 20:48:50 IST === \nMessage TS: 1788967130.735579\n*<https://circleback.ai/meetings/JmaXqEdTnWt8RMCRULCYl|Wiggins Lift <> SIGMA Corporation - Introduction >*\nThread: 1 replies (latest: 2026-09-09 20:48:50 IST)\n\n",
+      "sequence": 361
+    },
+    {
+      "root_ts": "1788965359.411779",
+      "meeting_url": "https://circleback.ai/meetings/9NazKa8xrs9lAXheTxqsj",
+      "meeting_title": "Intrawest <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-09 20:19:19 IST === \nMessage TS: 1788965359.411779\n*<https://circleback.ai/meetings/9NazKa8xrs9lAXheTxqsj|Intrawest <> Cad Energetics - Introduction>*\nThread: 1 replies (latest: 2026-09-09 20:19:19 IST)\n\n",
+      "sequence": 362
+    },
+    {
+      "root_ts": "1788964086.305739",
+      "meeting_url": "https://circleback.ai/meetings/6nQsALnrdcBUEgMHcb7Fl",
+      "meeting_title": "Phillips Precision <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-09 19:58:06 IST === \nMessage TS: 1788964086.305739\n*<https://circleback.ai/meetings/6nQsALnrdcBUEgMHcb7Fl|Phillips Precision <> Danfoss - Introduction>*\nThread: 1 replies (latest: 2026-09-09 19:58:06 IST)\n\n",
+      "sequence": 363
+    },
+    {
+      "root_ts": "1788963281.632299",
+      "meeting_url": "https://circleback.ai/meetings/pQNJsecVVqLP1Csq0QADF",
+      "meeting_title": "Edgar x Pranil - Email infrastructure Alignment",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-09 19:44:41 IST === \nMessage TS: 1788963281.632299\n*<https://circleback.ai/meetings/pQNJsecVVqLP1Csq0QADF|Edgar x Pranil - Email infrastructure Alignment>*\nThread: 2 replies (latest: 2026-09-09 19:44:42 IST)\n\n",
+      "sequence": 364
+    },
+    {
+      "root_ts": "1788963053.473139",
+      "meeting_url": "https://circleback.ai/meetings/QYbSfHXnDpvH74taEXqnf",
+      "meeting_title": "Thompson Investment Casting <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-09 19:40:53 IST === \nMessage TS: 1788963053.473139\n*<https://circleback.ai/meetings/QYbSfHXnDpvH74taEXqnf|Thompson Investment Casting <> PDC Valve - Introduction>*\nThread: 1 replies (latest: 2026-09-09 19:40:53 IST)\n\n",
+      "sequence": 365
+    },
+    {
+      "root_ts": "1788901302.553009",
+      "meeting_url": "https://circleback.ai/meetings/I1TmogaAwE2922SFXDf6q",
+      "meeting_title": "RE: Check up on Performance",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-09 02:31:42 IST === \nMessage TS: 1788901302.553009\n*<https://circleback.ai/meetings/I1TmogaAwE2922SFXDf6q|RE: Check up on Performance>*\nThread: 2 replies (latest: 2026-09-09 02:31:42 IST)\n\n",
+      "sequence": 366
+    },
+    {
+      "root_ts": "1788900002.650179",
+      "meeting_url": "https://circleback.ai/meetings/qTL91xR66CfC4eI583xy6",
+      "meeting_title": "Weekly SDR Meeting",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-09 02:10:02 IST === \nMessage TS: 1788900002.650179\n*<https://circleback.ai/meetings/qTL91xR66CfC4eI583xy6|Weekly SDR Meeting>*\nThread: 2 replies (latest: 2026-09-09 02:10:02 IST)\n\n",
+      "sequence": 367
+    },
+    {
+      "root_ts": "1788899275.100849",
+      "meeting_url": "https://circleback.ai/meetings/108EVj7YbpYlMvU7dQWqm",
+      "meeting_title": "InsideJob <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-09 01:57:55 IST === \nMessage TS: 1788899275.100849\n*<https://circleback.ai/meetings/108EVj7YbpYlMvU7dQWqm|InsideJob <> Global Automation Tech - Status Update>*\nThread: 2 replies (latest: 2026-09-09 01:57:55 IST)\n\n",
+      "sequence": 368
+    },
+    {
+      "root_ts": "1788896761.768509",
+      "meeting_url": "https://circleback.ai/meetings/RtuunbD47HaoDvr2iIZHF",
+      "meeting_title": "IPC <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-09 01:16:01 IST === \nMessage TS: 1788896761.768509\n*<https://circleback.ai/meetings/RtuunbD47HaoDvr2iIZHF|IPC <> InsideJob>*\nThread: 1 replies (latest: 2026-09-09 01:16:01 IST)\n\n",
+      "sequence": 369
+    },
+    {
+      "root_ts": "1788894790.282209",
+      "meeting_url": "https://circleback.ai/meetings/UZXOTimZhTUKcbU2gdvEp",
+      "meeting_title": "Intrawest <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-09 00:43:10 IST === \nMessage TS: 1788894790.282209\n*<https://circleback.ai/meetings/UZXOTimZhTUKcbU2gdvEp|Intrawest <> Howard Technologies - Introduction>*\nThread: 1 replies (latest: 2026-09-09 00:43:10 IST)\n\n",
+      "sequence": 370
+    },
+    {
+      "root_ts": "1788891193.146459",
+      "meeting_url": "https://circleback.ai/meetings/01WGhgAkB8NBHJrgrH7qL",
+      "meeting_title": "Prima Manufacturing <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-08 23:43:13 IST === \nMessage TS: 1788891193.146459\n*<https://circleback.ai/meetings/01WGhgAkB8NBHJrgrH7qL|Prima Manufacturing <> Blue-White - Introduction>*\nThread: 1 replies (latest: 2026-09-08 23:43:13 IST)\n\n",
+      "sequence": 371
+    },
+    {
+      "root_ts": "1788886064.774419",
+      "meeting_url": "https://circleback.ai/meetings/qLlxv4tDNEPuXyYJS0yGH",
+      "meeting_title": "Weekly kickoff meeting",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-08 22:17:44 IST === \nMessage TS: 1788886064.774419\n*<https://circleback.ai/meetings/qLlxv4tDNEPuXyYJS0yGH|Weekly kickoff meeting>*\nThread: 1 replies (latest: 2026-09-08 22:17:44 IST)\n\n",
+      "sequence": 372
+    },
+    {
+      "root_ts": "1788883852.296609",
+      "meeting_url": "https://circleback.ai/meetings/X7O6PIeU34fxi9AyRfVY5",
+      "meeting_title": " Orion <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-08 21:40:52 IST === \nMessage TS: 1788883852.296609\n*<https://circleback.ai/meetings/X7O6PIeU34fxi9AyRfVY5| Orion <> Diehl Metering - Introduction>*\nThread: 1 replies (latest: 2026-09-08 21:40:52 IST)\n\n",
+      "sequence": 373
+    },
+    {
+      "root_ts": "1788882161.187749",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 5,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Pedro <Pedro.P@insidejobsales.com> (U0B07Q1JREX) at 2026-09-08 21:12:41 IST === \nMessage TS: 1788882161.187749\n<@U0C0FJBDRGC|Viktor> Here are all the Circleback meeting recordings that I mentioned in the other Slack channel. Can you start reviewing these? Make a simple analysis in 5-10 bullet points of how you will use this information to start improving the call grading for the pre-call summary and all that.\nThread: 5 replies (latest: 2026-09-08 21:23:01 IST)\n\n",
+      "sequence": 374
+    },
+    {
+      "root_ts": "1788882143.493359",
+      "meeting_url": "https://circleback.ai/meetings/oDvooL5tydjGtSHFVxh7N",
+      "meeting_title": "Procon <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-08 21:12:23 IST === \nMessage TS: 1788882143.493359\n*<https://circleback.ai/meetings/oDvooL5tydjGtSHFVxh7N|Procon <> Vince Hagan Company - Introduction>*\nThread: 1 replies (latest: 2026-09-08 21:12:23 IST)\n\n",
+      "sequence": 375
+    },
+    {
+      "root_ts": "1788880686.292639",
+      "meeting_url": "https://circleback.ai/meetings/b7PCRNv2NsfohqE1VDoJt",
+      "meeting_title": " Phillips Precision <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-08 20:48:06 IST === \nMessage TS: 1788880686.292639\n*<https://circleback.ai/meetings/b7PCRNv2NsfohqE1VDoJt| Phillips Precision <> Fast Flow Pumps - Introduction>*\nThread: 1 replies (latest: 2026-09-08 20:48:06 IST)\n\n",
+      "sequence": 376
+    },
+    {
+      "root_ts": "1788874994.205579",
+      "meeting_url": "https://circleback.ai/meetings/yc8lWugIoAcMVLWOlaMaY",
+      "meeting_title": "Global Automation <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-08 19:13:14 IST === \nMessage TS: 1788874994.205579\n*<https://circleback.ai/meetings/yc8lWugIoAcMVLWOlaMaY|Global Automation <> Eaton Corporation - Introduction>*\nThread: 2 replies (latest: 2026-09-08 19:13:14 IST)\n\n",
+      "sequence": 377
+    },
+    {
+      "root_ts": "1788808716.451309",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Benson <Benson.M@insidejobsales.com> (U0BH0RG8DHU) at 2026-09-08 00:48:36 IST === \nMessage TS: 1788808716.451309\nEnerG Linkage<>ConnectDER give me summary of this meeting <@U0BH7T7Q7K8|Claude>\nThread: 1 replies (latest: 2026-09-08 00:48:58 IST)\n\n",
+      "sequence": 378
+    },
+    {
+      "root_ts": "1788808166.023179",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Benson <Benson.M@insidejobsales.com> (U0BH0RG8DHU) at 2026-09-08 00:39:26 IST === \nMessage TS: 1788808166.023179\nEnerG Linkage<>Integra Energy <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 1 replies (latest: 2026-09-08 00:39:52 IST)\nReactions: eyes (1)\n\n",
+      "sequence": 379
+    },
+    {
+      "root_ts": "1788808123.430819",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-08 00:38:43 IST === \nMessage TS: 1788808123.430819\nE&M <> Arcelor Mittal <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 1 replies (latest: 2026-09-08 00:39:05 IST)\nReactions: eyes (1)\n\n",
+      "sequence": 380
+    },
+    {
+      "root_ts": "1788807861.730199",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-08 00:34:21 IST === \nMessage TS: 1788807861.730199\nE&M <> Gates Corporation <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 1 replies (latest: 2026-09-08 00:34:58 IST)\nReactions: eyes (1)\n\n",
+      "sequence": 381
+    },
+    {
+      "root_ts": "1788807285.722439",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Benson <Benson.M@insidejobsales.com> (U0BH0RG8DHU) at 2026-09-08 00:24:45 IST === \nMessage TS: 1788807285.722439\nEnerG Linkage<>AFL <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 1 replies (latest: 2026-09-08 00:25:18 IST)\nReactions: eyes (1)\n\n",
+      "sequence": 382
+    },
+    {
+      "root_ts": "1788806854.120819",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Benson <Benson.M@insidejobsales.com> (U0BH0RG8DHU) at 2026-09-08 00:17:34 IST === \nMessage TS: 1788806854.120819\nEnerG Linkage<>Loren Cook Company <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 1 replies (latest: 2026-09-08 00:18:03 IST)\nReactions: eyes (1)\n\n",
+      "sequence": 383
+    },
+    {
+      "root_ts": "1788806622.042519",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-08 00:13:42 IST === \nMessage TS: 1788806622.042519\nViking <> KULR Technology <@U0BH7T7Q7K8|Claude> please give me summary of this meeting\nThread: 1 replies (latest: 2026-09-08 00:14:03 IST)\nReactions: eyes (1)\n\n",
+      "sequence": 384
+    },
+    {
+      "root_ts": "1788806263.189039",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 2,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-08 00:07:43 IST === \nMessage TS: 1788806263.189039\nViking Tool & Engineering <> PCB <@U0BH7T7Q7K8|Claude> <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 2 replies (latest: 2026-09-08 00:09:16 IST)\nReactions: eyes (1)\n\n",
+      "sequence": 385
+    },
+    {
+      "root_ts": "1788805980.799539",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-08 00:03:00 IST === \nMessage TS: 1788805980.799539\nViking Tool and Engineering <> PPST <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 1 replies (latest: 2026-09-08 00:03:27 IST)\nReactions: eyes (1)\n\n",
+      "sequence": 386
+    },
+    {
+      "root_ts": "1788805772.862969",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-07 23:59:32 IST === \nMessage TS: 1788805772.862969\nViking Tool and Engineering <> Mercer Valve <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 1 replies (latest: 2026-09-07 23:59:59 IST)\nReactions: eyes (1)\n\n",
+      "sequence": 387
+    },
+    {
+      "root_ts": "1788805539.898189",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-07 23:55:39 IST === \nMessage TS: 1788805539.898189\nViking Tool and Engineering <> Pacific Die <@U0B4Q20EP71|Circleback> <@U0BH7T7Q7K8|Claude> Please give me summary of this\nThread: 1 replies (latest: 2026-09-07 23:56:29 IST)\nReactions: thinking_face (1), eyes (1)\n\n",
+      "sequence": 388
+    },
+    {
+      "root_ts": "1788805262.534349",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 2,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-07 23:51:02 IST === \nMessage TS: 1788805262.534349\nI wasn't able to find a Circleback account associated with <mailto:Steve.P@insidejobsales.com|Steve.P@insidejobsales.com>.\nThread: 2 replies (latest: 2026-09-07 23:53:13 IST)",
+      "sequence": 389
+    },
+    {
+      "root_ts": "1788805260.404339",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 15,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-07 23:51:00 IST === \nMessage TS: 1788805260.404339\nViking Tool and Engineering <> Brown Manufacturing Inc.  <@U0BH7T7Q7K8|Claude> <@U0B4Q20EP71|Circleback> give me summary of this meeting\nThread: 15 replies (latest: 2026-09-08 00:09:05 IST)\nReactions: thinking_face (1), eyes (1)\n\n",
+      "sequence": 390
+    },
+    {
+      "root_ts": "1788805103.549059",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY) at 2026-09-07 23:48:23 IST === \nMessage TS: 1788805103.549059\nViking Tool and Engineering <> Blue Robotics <@U0B4Q20EP71|Circleback> <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 1 replies (latest: 2026-09-07 23:49:21 IST)\nReactions: thinking_face (1), eyes (1)\n\n",
+      "sequence": 391
+    },
+    {
+      "root_ts": "1788805024.440989",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Benson <Benson.M@insidejobsales.com> (U0BH0RG8DHU) at 2026-09-07 23:47:04 IST === \nMessage TS: 1788805024.440989\nAcro Industries<>StingRay Parts Washer <@U0B4Q20EP71|Circleback> <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nThread: 1 replies (latest: 2026-09-07 23:48:49 IST)\nReactions: thinking_face (1), eyes (1)\n\n",
+      "sequence": 392
+    },
+    {
+      "root_ts": "1788804911.815699",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 7,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Pedro <Pedro.P@insidejobsales.com> (U0B07Q1JREX) at 2026-09-07 23:45:11 IST === \nMessage TS: 1788804911.815699\nViking Tool and Engineering <> Dynamic Fitness and Strength <@U0B4Q20EP71|Circleback> <@U0BH7T7Q7K8|Claude> give me summary of this meeting \nThread: 7 replies (latest: 2026-09-07 23:47:43 IST)\nReactions: eyes (1)\n\n",
+      "sequence": 393
+    },
+    {
+      "root_ts": "1788551815.217829",
+      "meeting_url": "https://circleback.ai/meetings/r2hwkUWYbKvQ0brQ2bmpF",
+      "meeting_title": "Engagement Manager Interview between Pedro Palacios and Ivana González",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-05 01:26:55 IST === \nMessage TS: 1788551815.217829\n*<https://circleback.ai/meetings/r2hwkUWYbKvQ0brQ2bmpF|Engagement Manager Interview between Pedro Palacios and Ivana González>*\nThread: 1 replies (latest: 2026-09-05 01:26:55 IST)\n\n",
+      "sequence": 394
+    },
+    {
+      "root_ts": "1788549530.187269",
+      "meeting_url": "https://circleback.ai/meetings/Q4ko8zHpg5uWlptowp4sW",
+      "meeting_title": "Metrios <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-05 00:48:50 IST === \nMessage TS: 1788549530.187269\n*<https://circleback.ai/meetings/Q4ko8zHpg5uWlptowp4sW|Metrios <> InsideJob>*\nThread: 2 replies (latest: 2026-09-05 00:48:50 IST)\n\n",
+      "sequence": 395
+    },
+    {
+      "root_ts": "1788548738.601329",
+      "meeting_url": null,
+      "meeting_title": null,
+      "expected_replies": 1,
+      "thread_type": "meeting_related_slack_discussion",
+      "root_post_text": "=== Message from Pedro <Pedro.P@insidejobsales.com> (U0B07Q1JREX) at 2026-09-05 00:35:38 IST === \nMessage TS: 1788548738.601329\n<@U0B4Q20EP71|Circleback> give me a summary of the call between Metrios and Pursuit aerospace\nThread: 1 replies (latest: 2026-09-05 00:36:09 IST)\n\n",
+      "sequence": 396
+    },
+    {
+      "root_ts": "1788546191.626439",
+      "meeting_url": "https://circleback.ai/meetings/lyRH9bnsC00TXGVrIO8hC",
+      "meeting_title": "DuraMold <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-04 23:53:11 IST === \nMessage TS: 1788546191.626439\n*<https://circleback.ai/meetings/lyRH9bnsC00TXGVrIO8hC|DuraMold <> InsideJob - Status Update>*\nThread: 1 replies (latest: 2026-09-04 23:53:11 IST)\n\n",
+      "sequence": 397
+    },
+    {
+      "root_ts": "1788544621.182519",
+      "meeting_url": "https://circleback.ai/meetings/sPqKrAJ1xwrCerYUeXnPs",
+      "meeting_title": " Phillips Precision <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-04 23:27:01 IST === \nMessage TS: 1788544621.182519\n*<https://circleback.ai/meetings/sPqKrAJ1xwrCerYUeXnPs| Phillips Precision <> TI Automotive - Introduction>*\nThread: 1 replies (latest: 2026-09-04 23:27:01 IST)\n\n",
+      "sequence": 398
+    },
+    {
+      "root_ts": "1788534612.287209",
+      "meeting_url": "https://circleback.ai/meetings/ENqSedc7e5ML3EQs8Fe7m",
+      "meeting_title": "Pedro x Benson x Steve x Baruch",
+      "expected_replies": 4,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-04 20:40:12 IST === \nMessage TS: 1788534612.287209\n*<https://circleback.ai/meetings/ENqSedc7e5ML3EQs8Fe7m|Pedro x Benson x Steve x Baruch>*\nThread: 4 replies (latest: 2026-09-07 22:31:53 IST)\n\n",
+      "sequence": 399
+    },
+    {
+      "root_ts": "1788531498.186339",
+      "meeting_url": "https://circleback.ai/meetings/YLSGhenXYH50v1acuTvSP",
+      "meeting_title": "ENERG Linkage <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-04 19:48:18 IST === \nMessage TS: 1788531498.186339\n*<https://circleback.ai/meetings/YLSGhenXYH50v1acuTvSP|ENERG Linkage <> Insidejob - Status Update>*\nThread: 1 replies (latest: 2026-09-04 19:48:18 IST)\n\n",
+      "sequence": 400
+    },
+    {
+      "root_ts": "1788531124.571119",
+      "meeting_url": "https://circleback.ai/meetings/ImKeal89qo9quTmOYuu3Y",
+      "meeting_title": "InsideJob <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-04 19:42:04 IST === \nMessage TS: 1788531124.571119\n*<https://circleback.ai/meetings/ImKeal89qo9quTmOYuu3Y|InsideJob <> MetalCloud>*\nThread: 2 replies (latest: 2026-09-04 19:42:04 IST)\n\n",
+      "sequence": 401
+    },
+    {
+      "root_ts": "1788472506.116299",
+      "meeting_url": "https://circleback.ai/meetings/jcyY3QYZ2a8K50SqDgLuv",
+      "meeting_title": "Pedro x Baruch",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-04 03:25:06 IST === \nMessage TS: 1788472506.116299\n*<https://circleback.ai/meetings/jcyY3QYZ2a8K50SqDgLuv|Pedro x Baruch>*\nThread: 2 replies (latest: 2026-09-04 03:25:06 IST)\n\n",
+      "sequence": 402
+    },
+    {
+      "root_ts": "1788466843.211079",
+      "meeting_url": "https://circleback.ai/meetings/dHnqNFLUAQo0sD5nrNifo",
+      "meeting_title": "Re: ITG Engineering <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-04 01:50:43 IST === \nMessage TS: 1788466843.211079\n*<https://circleback.ai/meetings/dHnqNFLUAQo0sD5nrNifo|Re: ITG Engineering <> Falex Corporation - Introduction>*\nThread: 1 replies (latest: 2026-09-04 01:50:43 IST)\n\n",
+      "sequence": 403
+    },
+    {
+      "root_ts": "1788464625.599859",
+      "meeting_url": "https://circleback.ai/meetings/AVVX6hj5jK3EjucJKBxfd",
+      "meeting_title": "InsideJob <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-04 01:13:45 IST === \nMessage TS: 1788464625.599859\n*<https://circleback.ai/meetings/AVVX6hj5jK3EjucJKBxfd|InsideJob <> Integrity - Status Update>*\nThread: 1 replies (latest: 2026-09-04 01:13:45 IST)\n\n",
+      "sequence": 404
+    },
+    {
+      "root_ts": "1788462805.391489",
+      "meeting_url": "https://circleback.ai/meetings/tUXf5TgtU4FXAs0on2XMd",
+      "meeting_title": "Acro Industries <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-04 00:43:25 IST === \nMessage TS: 1788462805.391489\n*<https://circleback.ai/meetings/tUXf5TgtU4FXAs0on2XMd|Acro Industries <> HE&M Saw Manufacturing - Introduction>*\nThread: 1 replies (latest: 2026-09-04 00:43:25 IST)\n\n",
+      "sequence": 405
+    },
+    {
+      "root_ts": "1788455662.254839",
+      "meeting_url": "https://circleback.ai/meetings/ob8OCHROdXjW6YUIansNJ",
+      "meeting_title": "Leadership Week in Review",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-03 22:44:22 IST === \nMessage TS: 1788455662.254839\n*<https://circleback.ai/meetings/ob8OCHROdXjW6YUIansNJ|Leadership Week in Review>*\nThread: 2 replies (latest: 2026-09-03 22:44:22 IST)\n\n",
+      "sequence": 406
+    },
+    {
+      "root_ts": "1788452791.993429",
+      "meeting_url": "https://circleback.ai/meetings/GhIgHqDpM7cYyvRfEerm9",
+      "meeting_title": "Sigma <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-03 21:56:31 IST === \nMessage TS: 1788452791.993429\n*<https://circleback.ai/meetings/GhIgHqDpM7cYyvRfEerm9|Sigma <> Insidejob - Project Launch>*\nThread: 2 replies (latest: 2026-09-03 21:56:32 IST)\n\n",
+      "sequence": 407
+    },
+    {
+      "root_ts": "1788449533.998619",
+      "meeting_url": "https://circleback.ai/meetings/g9kVAfZwDk7SAVrfhUGJG",
+      "meeting_title": "Mamco <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-03 21:02:13 IST === \nMessage TS: 1788449533.998619\n*<https://circleback.ai/meetings/g9kVAfZwDk7SAVrfhUGJG|Mamco <> Filtration Group - Introduction>*\nThread: 1 replies (latest: 2026-09-03 21:02:14 IST)\n\n",
+      "sequence": 408
+    },
+    {
+      "root_ts": "1788393637.090819",
+      "meeting_url": "https://circleback.ai/meetings/1YAj673qGhxLv0LAdy7Vk",
+      "meeting_title": "Engagement Manager Interview between Pedro Palacios and Jonathan Perez Perez",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-03 05:30:37 IST === \nMessage TS: 1788393637.090819\n*<https://circleback.ai/meetings/1YAj673qGhxLv0LAdy7Vk|Engagement Manager Interview between Pedro Palacios and Jonathan Perez Perez>*\nThread: 1 replies (latest: 2026-09-03 05:30:37 IST)\n\n",
+      "sequence": 409
+    },
+    {
+      "root_ts": "1788392107.182689",
+      "meeting_url": "https://circleback.ai/meetings/oeESi86o9zOVlrYGEelfE",
+      "meeting_title": "Engagement Manager Interview between Pedro Palacios and Silvia Resendiz Bautista",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-03 05:05:07 IST === \nMessage TS: 1788392107.182689\n*<https://circleback.ai/meetings/oeESi86o9zOVlrYGEelfE|Engagement Manager Interview between Pedro Palacios and Silvia Resendiz Bautista>*\nThread: 1 replies (latest: 2026-09-03 05:05:07 IST)\n\n",
+      "sequence": 410
+    },
+    {
+      "root_ts": "1788386765.897669",
+      "meeting_url": "https://circleback.ai/meetings/oIeZZJU9AgOnotRhpj8Bo",
+      "meeting_title": "Engagement Manager Interview between Pedro Palacios and Lourdes Monserrat Rodriguez Crespo",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-03 03:36:05 IST === \nMessage TS: 1788386765.897669\n*<https://circleback.ai/meetings/oIeZZJU9AgOnotRhpj8Bo|Engagement Manager Interview between Pedro Palacios and Lourdes Monserrat Rodriguez Crespo>*\nThread: 1 replies (latest: 2026-09-03 03:36:06 IST)\n\n",
+      "sequence": 411
+    },
+    {
+      "root_ts": "1788385691.621039",
+      "meeting_url": "https://circleback.ai/meetings/YL3HK8xMCTJoG5zkeoZMd",
+      "meeting_title": "Phillips Precision <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-03 03:18:11 IST === \nMessage TS: 1788385691.621039\n*<https://circleback.ai/meetings/YL3HK8xMCTJoG5zkeoZMd|Phillips Precision <> Fluid Metering Inc. - Introduction>*\nThread: 1 replies (latest: 2026-09-03 03:18:11 IST)\n\n",
+      "sequence": 412
+    },
+    {
+      "root_ts": "1788385439.457449",
+      "meeting_url": "https://circleback.ai/meetings/Jnjdq8Dt3xWceZTBr4A3M",
+      "meeting_title": "Equimin <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-03 03:13:59 IST === \nMessage TS: 1788385439.457449\n*<https://circleback.ai/meetings/Jnjdq8Dt3xWceZTBr4A3M|Equimin <> InsideJob - Backlog Review>*\nThread: 1 replies (latest: 2026-09-03 03:13:59 IST)\n\n",
+      "sequence": 413
+    },
+    {
+      "root_ts": "1788384145.831189",
+      "meeting_url": "https://circleback.ai/meetings/qS8L5H5YDB8olcxx8vkoo",
+      "meeting_title": "MachineTek <",
+      "expected_replies": 7,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-03 02:52:25 IST === \nMessage TS: 1788384145.831189\n*<https://circleback.ai/meetings/qS8L5H5YDB8olcxx8vkoo|MachineTek <> InsideJob - Status Update>*\nThread: 7 replies (latest: 2026-09-03 02:57:25 IST)\n\n",
+      "sequence": 414
+    },
+    {
+      "root_ts": "1788383645.038089",
+      "meeting_url": "https://circleback.ai/meetings/S5NyLNjQU3nVUgoP1b5lg",
+      "meeting_title": "Magic Metals <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-03 02:44:05 IST === \nMessage TS: 1788383645.038089\n*<https://circleback.ai/meetings/S5NyLNjQU3nVUgoP1b5lg|Magic Metals <> US Attachments - Introduction>*\nThread: 1 replies (latest: 2026-09-03 02:44:05 IST)\n\n",
+      "sequence": 415
+    },
+    {
+      "root_ts": "1788382126.233489",
+      "meeting_url": "https://circleback.ai/meetings/b5wZdBhdDNOxR0skoWiZC",
+      "meeting_title": "M&W <",
+      "expected_replies": 9,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-03 02:18:46 IST === \nMessage TS: 1788382126.233489\n*<https://circleback.ai/meetings/b5wZdBhdDNOxR0skoWiZC|M&W <> Insidejob - Status Update>*\nThread: 9 replies (latest: 2026-09-03 03:25:03 IST)\n\n",
+      "sequence": 416
+    },
+    {
+      "root_ts": "1788363881.710939",
+      "meeting_url": "https://circleback.ai/meetings/9AKcxHCuPe7W3Ksuu8tof",
+      "meeting_title": "Equimin <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-02 21:14:41 IST === \nMessage TS: 1788363881.710939\n*<https://circleback.ai/meetings/9AKcxHCuPe7W3Ksuu8tof|Equimin <> FuelCell Energy - Introduction>*\nThread: 1 replies (latest: 2026-09-02 21:14:41 IST)\n\n",
+      "sequence": 417
+    },
+    {
+      "root_ts": "1788362362.760579",
+      "meeting_url": "https://circleback.ai/meetings/trv3B9F1fCQ8DiomzvX1P",
+      "meeting_title": "Thompson Investment Casting <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-02 20:49:22 IST === \nMessage TS: 1788362362.760579\n*<https://circleback.ai/meetings/trv3B9F1fCQ8DiomzvX1P|Thompson Investment Casting <> Fives Group - Introduction>*\nThread: 1 replies (latest: 2026-09-02 20:49:22 IST)\n\n",
+      "sequence": 418
+    },
+    {
+      "root_ts": "1788362276.903809",
+      "meeting_url": "https://circleback.ai/meetings/eGUvHlnXZuorTSvBHky0F",
+      "meeting_title": " Phillips Precision <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-02 20:47:56 IST === \nMessage TS: 1788362276.903809\n*<https://circleback.ai/meetings/eGUvHlnXZuorTSvBHky0F| Phillips Precision <> Euclid Techlabs LLC - Introduction>*\nThread: 1 replies (latest: 2026-09-02 20:47:57 IST)\n\n",
+      "sequence": 419
+    },
+    {
+      "root_ts": "1788358185.664509",
+      "meeting_url": "https://circleback.ai/meetings/cy4jnohyqwhsCs1Ivwemm",
+      "meeting_title": "Amusement Products LLC <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-02 19:39:45 IST === \nMessage TS: 1788358185.664509\n*<https://circleback.ai/meetings/cy4jnohyqwhsCs1Ivwemm|Amusement Products LLC <> CMDT Manufacturing - Introduction>*\nThread: 1 replies (latest: 2026-09-02 19:39:45 IST)\n\n",
+      "sequence": 420
+    },
+    {
+      "root_ts": "1788357175.084559",
+      "meeting_url": "https://circleback.ai/meetings/W3Dn0w1BfVBTxQM8MiNPE",
+      "meeting_title": "Pedro x Priyanka - APM Onboarding",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-02 19:22:55 IST === \nMessage TS: 1788357175.084559\n*<https://circleback.ai/meetings/W3Dn0w1BfVBTxQM8MiNPE|Pedro x Priyanka - APM Onboarding>*\nThread: 1 replies (latest: 2026-09-02 19:22:55 IST)\n\n",
+      "sequence": 421
+    },
+    {
+      "root_ts": "1788300140.382199",
+      "meeting_url": "https://circleback.ai/meetings/rhK1mew2zAs7u3nkYDkPF",
+      "meeting_title": "Pedro x Baruch",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-02 03:32:20 IST === \nMessage TS: 1788300140.382199\n*<https://circleback.ai/meetings/rhK1mew2zAs7u3nkYDkPF|Pedro x Baruch>*\nThread: 2 replies (latest: 2026-09-02 03:32:20 IST)\n\n",
+      "sequence": 422
+    },
+    {
+      "root_ts": "1788290666.143509",
+      "meeting_url": "https://circleback.ai/meetings/U6q304pJiSozIv7mNT2C5",
+      "meeting_title": "Trimteck LLC <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-02 00:54:26 IST === \nMessage TS: 1788290666.143509\n*<https://circleback.ai/meetings/U6q304pJiSozIv7mNT2C5|Trimteck LLC <> Vanderhulst - Introduction>*\nThread: 2 replies (latest: 2026-09-02 00:54:26 IST)\n\n",
+      "sequence": 423
+    },
+    {
+      "root_ts": "1788289797.233319",
+      "meeting_url": "https://circleback.ai/meetings/pBQB8D5qIZNDchNNw2yI3",
+      "meeting_title": "Intrawest <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-02 00:39:57 IST === \nMessage TS: 1788289797.233319\n*<https://circleback.ai/meetings/pBQB8D5qIZNDchNNw2yI3|Intrawest <> Rugged Robotics - Introduction>*\nThread: 1 replies (latest: 2026-09-02 00:39:57 IST)\n\n",
+      "sequence": 424
+    },
+    {
+      "root_ts": "1788286264.933829",
+      "meeting_url": "https://circleback.ai/meetings/piOWzEnaRZrRkk1FxU8eW",
+      "meeting_title": "Viking Tool and Engineering <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-01 23:41:04 IST === \nMessage TS: 1788286264.933829\n*<https://circleback.ai/meetings/piOWzEnaRZrRkk1FxU8eW|Viking Tool and Engineering <> Fair Banks - Introduction>*\nThread: 1 replies (latest: 2026-09-01 23:41:05 IST)\n\n",
+      "sequence": 425
+    },
+    {
+      "root_ts": "1788285175.544019",
+      "meeting_url": "https://circleback.ai/meetings/iGIcsJgNIwlI6bbjoV2c7",
+      "meeting_title": " Vikings Tool & Engineering <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-01 23:22:55 IST === \nMessage TS: 1788285175.544019\n*<https://circleback.ai/meetings/iGIcsJgNIwlI6bbjoV2c7| Vikings Tool & Engineering <> System Technology Inc. - Introduction>*\nThread: 1 replies (latest: 2026-09-01 23:22:55 IST)\n\n",
+      "sequence": 426
+    },
+    {
+      "root_ts": "1788284753.546189",
+      "meeting_url": "https://circleback.ai/meetings/q16UdxnpBvqmtNqWsrO5y",
+      "meeting_title": "Engagement Manager Interview between Pedro Palacios and Laura Valentina Aldama Mercado",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-01 23:15:53 IST === \nMessage TS: 1788284753.546189\n*<https://circleback.ai/meetings/q16UdxnpBvqmtNqWsrO5y|Engagement Manager Interview between Pedro Palacios and Laura Valentina Aldama Mercado>*\nThread: 1 replies (latest: 2026-09-01 23:15:53 IST)\n\n",
+      "sequence": 427
+    },
+    {
+      "root_ts": "1788279520.416489",
+      "meeting_url": "https://circleback.ai/meetings/6G8RUqzfDPDRp4BlWaeRu",
+      "meeting_title": " Orion <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-01 21:48:40 IST === \nMessage TS: 1788279520.416489\n*<https://circleback.ai/meetings/6G8RUqzfDPDRp4BlWaeRu| Orion <> S-cubed - Introduction>*\nThread: 1 replies (latest: 2026-09-01 21:48:40 IST)\n\n",
+      "sequence": 428
+    },
+    {
+      "root_ts": "1788275590.769329",
+      "meeting_url": "https://circleback.ai/meetings/XXohvkl9MUzm7XA3sDg11",
+      "meeting_title": "Metrios <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-01 20:43:10 IST === \nMessage TS: 1788275590.769329\n*<https://circleback.ai/meetings/XXohvkl9MUzm7XA3sDg11|Metrios <> Kenmode - Introduction>*\nThread: 1 replies (latest: 2026-09-01 20:43:10 IST)\n\n",
+      "sequence": 429
+    },
+    {
+      "root_ts": "1788271992.346219",
+      "meeting_url": "https://circleback.ai/meetings/IUoPvRKSHf6GIk8PZdxMd",
+      "meeting_title": "EVCO <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-01 19:43:12 IST === \nMessage TS: 1788271992.346219\n*<https://circleback.ai/meetings/IUoPvRKSHf6GIk8PZdxMd|EVCO <> Zimmer Biomet - Introduction>*\nThread: 1 replies (latest: 2026-09-01 19:43:12 IST)\n\n",
+      "sequence": 430
+    },
+    {
+      "root_ts": "1788212833.596959",
+      "meeting_url": "https://circleback.ai/meetings/viMvG4QZuIjo9bmNr1AIp",
+      "meeting_title": "Engagement Manager Interview between Pedro Palacios and Camilo André Doria Cañete ",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-01 03:17:13 IST === \nMessage TS: 1788212833.596959\n*<https://circleback.ai/meetings/viMvG4QZuIjo9bmNr1AIp|Engagement Manager Interview between Pedro Palacios and Camilo André Doria Cañete >*\nThread: 1 replies (latest: 2026-09-01 03:17:13 IST)\n\n",
+      "sequence": 431
+    },
+    {
+      "root_ts": "1788209751.075829",
+      "meeting_url": "https://circleback.ai/meetings/OL1qkGmaJijFDMQoRhScj",
+      "meeting_title": "pedro x Bar - compensation revision",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-01 02:25:51 IST === \nMessage TS: 1788209751.075829\n*<https://circleback.ai/meetings/OL1qkGmaJijFDMQoRhScj|pedro x Bar - compensation revision>*\nThread: 1 replies (latest: 2026-09-01 02:25:51 IST)\n\n",
+      "sequence": 432
+    },
+    {
+      "root_ts": "1788208617.750239",
+      "meeting_url": "https://circleback.ai/meetings/fz7iYcZ25g71U0LIO3boF",
+      "meeting_title": "Insidejob <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-01 02:06:57 IST === \nMessage TS: 1788208617.750239\n*<https://circleback.ai/meetings/fz7iYcZ25g71U0LIO3boF|Insidejob <> Radii - Project Launch>*\nThread: 2 replies (latest: 2026-09-01 02:06:57 IST)\n\n",
+      "sequence": 433
+    },
+    {
+      "root_ts": "1788208537.199509",
+      "meeting_url": "https://circleback.ai/meetings/Yy4l9sYw5U4yM6N1b0BGd",
+      "meeting_title": "Weekly SDR Meeting",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-01 02:05:37 IST === \nMessage TS: 1788208537.199509\n*<https://circleback.ai/meetings/Yy4l9sYw5U4yM6N1b0BGd|Weekly SDR Meeting>*\nThread: 2 replies (latest: 2026-09-01 02:05:37 IST)\n\n",
+      "sequence": 434
+    },
+    {
+      "root_ts": "1788205061.691049",
+      "meeting_url": "https://circleback.ai/meetings/HIbeiMuktcS1tMh58aK8Q",
+      "meeting_title": " Metrios <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-01 01:07:41 IST === \nMessage TS: 1788205061.691049\n*<https://circleback.ai/meetings/HIbeiMuktcS1tMh58aK8Q| Metrios <> Oberg Industries - Introduction>*\nThread: 1 replies (latest: 2026-09-01 01:07:41 IST)\n\n",
+      "sequence": 435
+    },
+    {
+      "root_ts": "1788205048.005679",
+      "meeting_url": "https://circleback.ai/meetings/QbMqp6Jisy7uSCRqoCCiX",
+      "meeting_title": "Focal Point <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-01 01:07:28 IST === \nMessage TS: 1788205048.005679\n*<https://circleback.ai/meetings/QbMqp6Jisy7uSCRqoCCiX|Focal Point <> InsideJob - Status Update>*\nThread: 1 replies (latest: 2026-09-01 01:07:28 IST)\n\n",
+      "sequence": 436
+    },
+    {
+      "root_ts": "1788203436.864279",
+      "meeting_url": "https://circleback.ai/meetings/nAEzn7my8p4vzCnxBjRi7",
+      "meeting_title": "Engagement Manager Interview between Pedro Palacios and Alan Camilo Perales ",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-01 00:40:36 IST === \nMessage TS: 1788203436.864279\n*<https://circleback.ai/meetings/nAEzn7my8p4vzCnxBjRi7|Engagement Manager Interview between Pedro Palacios and Alan Camilo Perales >*\nThread: 1 replies (latest: 2026-09-01 00:40:37 IST)\n\n",
+      "sequence": 437
+    },
+    {
+      "root_ts": "1788202080.971989",
+      "meeting_url": "https://circleback.ai/meetings/fpooszSK8RtEhcjWZEvud",
+      "meeting_title": "Engagement Manager Interview between Pedro Palacios and Felipe Pulford",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-09-01 00:18:00 IST === \nMessage TS: 1788202080.971989\n*<https://circleback.ai/meetings/fpooszSK8RtEhcjWZEvud|Engagement Manager Interview between Pedro Palacios and Felipe Pulford>*\nThread: 1 replies (latest: 2026-09-01 00:18:01 IST)\n\n",
+      "sequence": 438
+    },
+    {
+      "root_ts": "1788199827.801839",
+      "meeting_url": "https://circleback.ai/meetings/APYsg7PI9kBJ2X0QEIiTj",
+      "meeting_title": "Vikings Tool & Engineering <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-31 23:40:27 IST === \nMessage TS: 1788199827.801839\n*<https://circleback.ai/meetings/APYsg7PI9kBJ2X0QEIiTj|Vikings Tool & Engineering <> General Air Products - Introduction>*\nThread: 1 replies (latest: 2026-08-31 23:40:27 IST)\n\n",
+      "sequence": 439
+    },
+    {
+      "root_ts": "1788199643.435269",
+      "meeting_url": "https://circleback.ai/meetings/vJpeN3ffw7IAY8bpZdo72",
+      "meeting_title": "Engagement Manager Interview between Pedro Palacios and David Uría Ulloa",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-31 23:37:23 IST === \nMessage TS: 1788199643.435269\n*<https://circleback.ai/meetings/vJpeN3ffw7IAY8bpZdo72|Engagement Manager Interview between Pedro Palacios and David Uría Ulloa>*\nThread: 1 replies (latest: 2026-08-31 23:37:23 IST)\n\n",
+      "sequence": 440
+    },
+    {
+      "root_ts": "1788198463.002929",
+      "meeting_url": "https://circleback.ai/meetings/YZW22LvwxvTTJCElemD6P",
+      "meeting_title": "Engagement Manager Interview between Pedro Palacios and Alejandra Velazquez",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-31 23:17:43 IST === \nMessage TS: 1788198463.002929\n*<https://circleback.ai/meetings/YZW22LvwxvTTJCElemD6P|Engagement Manager Interview between Pedro Palacios and Alejandra Velazquez>*\nThread: 1 replies (latest: 2026-08-31 23:17:43 IST)\n\n",
+      "sequence": 441
+    },
+    {
+      "root_ts": "1788196521.060649",
+      "meeting_url": "https://circleback.ai/meetings/0xTF4AdkP74gUz1jns8G9",
+      "meeting_title": "Engagement Manager Interview between Pedro Palacios and Karla Alejandra Chavarría Chávez",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-31 22:45:21 IST === \nMessage TS: 1788196521.060649\n*<https://circleback.ai/meetings/0xTF4AdkP74gUz1jns8G9|Engagement Manager Interview between Pedro Palacios and Karla Alejandra Chavarría Chávez>*\nThread: 1 replies (latest: 2026-08-31 22:45:21 IST)\n\n",
+      "sequence": 442
+    },
+    {
+      "root_ts": "1788196499.077729",
+      "meeting_url": "https://circleback.ai/meetings/HAQyCDnBUw9CHzZ7X4GWW",
+      "meeting_title": "Weekly kickoff meeting",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-31 22:44:59 IST === \nMessage TS: 1788196499.077729\n*<https://circleback.ai/meetings/HAQyCDnBUw9CHzZ7X4GWW|Weekly kickoff meeting>*\nThread: 2 replies (latest: 2026-08-31 22:44:59 IST)\n\n",
+      "sequence": 443
+    },
+    {
+      "root_ts": "1788191470.465549",
+      "meeting_url": "https://circleback.ai/meetings/ayezF3qvwJ362jGKoMlFo",
+      "meeting_title": "InsideJob Onboarding between Pedro Palacios and Mike Fairbanks",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-31 21:21:10 IST === \nMessage TS: 1788191470.465549\n*<https://circleback.ai/meetings/ayezF3qvwJ362jGKoMlFo|InsideJob Onboarding between Pedro Palacios and Mike Fairbanks>*\nThread: 2 replies (latest: 2026-08-31 21:21:10 IST)\n\n",
+      "sequence": 444
+    },
+    {
+      "root_ts": "1788186499.422469",
+      "meeting_url": "https://circleback.ai/meetings/XUdZ7Swi3n0AYgmCJOxtb",
+      "meeting_title": "Operations team - Weekly Launch",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-31 19:58:19 IST === \nMessage TS: 1788186499.422469\n*<https://circleback.ai/meetings/XUdZ7Swi3n0AYgmCJOxtb|Operations team - Weekly Launch>*\nThread: 2 replies (latest: 2026-08-31 19:58:19 IST)\n\n",
+      "sequence": 445
+    },
+    {
+      "root_ts": "1787961980.264339",
+      "meeting_url": "https://circleback.ai/meetings/ABOD720fxB1HITl1igZ6q",
+      "meeting_title": "pedro x manu - no breakdowns allowed",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-29 05:36:20 IST === \nMessage TS: 1787961980.264339\n*<https://circleback.ai/meetings/ABOD720fxB1HITl1igZ6q|pedro x manu - no breakdowns allowed>*\nThread: 2 replies (latest: 2026-08-29 05:36:20 IST)\n\n",
+      "sequence": 446
+    },
+    {
+      "root_ts": "1787952353.615209",
+      "meeting_url": "https://circleback.ai/meetings/hGm4I061auYjuYWQs6ckQ",
+      "meeting_title": "InsideJob // Engagement Manager - Interview - Mauricio",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-29 02:55:53 IST === \nMessage TS: 1787952353.615209\n*<https://circleback.ai/meetings/hGm4I061auYjuYWQs6ckQ|InsideJob // Engagement Manager - Interview - Mauricio>*\nThread: 1 replies (latest: 2026-08-29 02:55:53 IST)\n\n",
+      "sequence": 447
+    },
+    {
+      "root_ts": "1787950716.027389",
+      "meeting_url": "https://circleback.ai/meetings/HAX7IqYcPtZdG4teVSNCQ",
+      "meeting_title": "Inside Job <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-29 02:28:36 IST === \nMessage TS: 1787950716.027389\n*<https://circleback.ai/meetings/HAX7IqYcPtZdG4teVSNCQ|Inside Job <> Alemet [Bi-Weekly Project Status Review]>*\nThread: 1 replies (latest: 2026-08-29 02:28:36 IST)\n\n",
+      "sequence": 448
+    },
+    {
+      "root_ts": "1787948194.486839",
+      "meeting_url": "https://circleback.ai/meetings/tOYhD5fMBBgdXKRzcSEVs",
+      "meeting_title": "Bremer <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-29 01:46:34 IST === \nMessage TS: 1787948194.486839\n*<https://circleback.ai/meetings/tOYhD5fMBBgdXKRzcSEVs|Bremer <> InsideJob>*\nThread: 1 replies (latest: 2026-08-29 01:46:34 IST)\n\n",
+      "sequence": 449
+    },
+    {
+      "root_ts": "1787945894.699059",
+      "meeting_url": "https://circleback.ai/meetings/wVdf2mAwdkdtkO3JWzGG3",
+      "meeting_title": "Equimin <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-29 01:08:14 IST === \nMessage TS: 1787945894.699059\n*<https://circleback.ai/meetings/wVdf2mAwdkdtkO3JWzGG3|Equimin <> NuBlu Energy - Introduction>*\nThread: 1 replies (latest: 2026-08-29 01:08:14 IST)\n\n",
+      "sequence": 450
+    },
+    {
+      "root_ts": "1787944701.708649",
+      "meeting_url": "https://circleback.ai/meetings/BB4911vvaJk3JRsMVWIxr",
+      "meeting_title": "InsideJob // Engagement Manager - Interview - Mauricio",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-29 00:48:21 IST === \nMessage TS: 1787944701.708649\n*<https://circleback.ai/meetings/BB4911vvaJk3JRsMVWIxr|InsideJob // Engagement Manager - Interview - Mauricio>*\nThread: 1 replies (latest: 2026-08-29 00:48:21 IST)\n\n",
+      "sequence": 451
+    },
+    {
+      "root_ts": "1787943058.839479",
+      "meeting_url": "https://circleback.ai/meetings/GzuVBPiLSInjrYL6vIYl2",
+      "meeting_title": "manu x Pedrp",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-29 00:20:58 IST === \nMessage TS: 1787943058.839479\n*<https://circleback.ai/meetings/GzuVBPiLSInjrYL6vIYl2|manu x Pedrp>*\nThread: 2 replies (latest: 2026-08-29 00:20:59 IST)\n\n",
+      "sequence": 452
+    },
+    {
+      "root_ts": "1787941516.793179",
+      "meeting_url": "https://circleback.ai/meetings/HOvEdFGqopQtU1kQJKcLX",
+      "meeting_title": "Reliant - Project Status Update",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-28 23:55:16 IST === \nMessage TS: 1787941516.793179\n*<https://circleback.ai/meetings/HOvEdFGqopQtU1kQJKcLX|Reliant - Project Status Update>*\nThread: 2 replies (latest: 2026-08-28 23:55:16 IST)\n\n",
+      "sequence": 453
+    },
+    {
+      "root_ts": "1787935973.214509",
+      "meeting_url": "https://circleback.ai/meetings/Adm6byMwsTORMOsPxpSzn",
+      "meeting_title": "Leadership Week in Review",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-28 22:22:53 IST === \nMessage TS: 1787935973.214509\n*<https://circleback.ai/meetings/Adm6byMwsTORMOsPxpSzn|Leadership Week in Review>*\nThread: 2 replies (latest: 2026-08-28 22:22:53 IST)\n\n",
+      "sequence": 454
+    },
+    {
+      "root_ts": "1787929322.010459",
+      "meeting_url": "https://circleback.ai/meetings/qvwI0Iz33sfIJRrUPhvNf",
+      "meeting_title": "APM - Next steps",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-28 20:32:02 IST === \nMessage TS: 1787929322.010459\n*<https://circleback.ai/meetings/qvwI0Iz33sfIJRrUPhvNf|APM - Next steps>*\nThread: 2 replies (latest: 2026-08-28 20:32:02 IST)\n\n",
+      "sequence": 455
+    },
+    {
+      "root_ts": "1787927017.088779",
+      "meeting_url": "https://circleback.ai/meetings/ltW0RKmNGAXTUUUKFLwQN",
+      "meeting_title": "Acro <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-28 19:53:37 IST === \nMessage TS: 1787927017.088779\n*<https://circleback.ai/meetings/ltW0RKmNGAXTUUUKFLwQN|Acro <> Surface Combustion Inc. - Introduction >*\nThread: 2 replies (latest: 2026-08-28 19:53:37 IST)\n\n",
+      "sequence": 456
+    },
+    {
+      "root_ts": "1787924770.162329",
+      "meeting_url": "https://circleback.ai/meetings/p2Jz1z7oHa5PywW6jMMc8",
+      "meeting_title": "InsideJob <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-28 19:16:10 IST === \nMessage TS: 1787924770.162329\n*<https://circleback.ai/meetings/p2Jz1z7oHa5PywW6jMMc8|InsideJob <> MetalCloud>*\nThread: 1 replies (latest: 2026-08-28 19:16:10 IST)\n\n",
+      "sequence": 457
+    },
+    {
+      "root_ts": "1787863366.527269",
+      "meeting_url": "https://circleback.ai/meetings/4O54sn4Qsq9ZBIJxwZLnE",
+      "meeting_title": "Pedro + Tim catch-up",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-28 02:12:46 IST === \nMessage TS: 1787863366.527269\n*<https://circleback.ai/meetings/4O54sn4Qsq9ZBIJxwZLnE|Pedro + Tim catch-up>*\nThread: 1 replies (latest: 2026-08-28 02:12:46 IST)\n\n",
+      "sequence": 458
+    },
+    {
+      "root_ts": "1787859880.976059",
+      "meeting_url": "https://circleback.ai/meetings/4EoLvdMUtm5nYJ0Yi9isO",
+      "meeting_title": "DPI CNC <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-28 01:14:40 IST === \nMessage TS: 1787859880.976059\n*<https://circleback.ai/meetings/4EoLvdMUtm5nYJ0Yi9isO|DPI CNC <> NIKKISO - Introduction>*\nThread: 1 replies (latest: 2026-08-28 01:14:41 IST)\n\n",
+      "sequence": 459
+    },
+    {
+      "root_ts": "1787856849.922019",
+      "meeting_url": "https://circleback.ai/meetings/vcyjDX3q0uHef8ot2Ays6",
+      "meeting_title": " Vikings Tool & Engineering <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-28 00:24:09 IST === \nMessage TS: 1787856849.922019\n*<https://circleback.ai/meetings/vcyjDX3q0uHef8ot2Ays6| Vikings Tool & Engineering <> B and P Littleford - Introduction>*\nThread: 2 replies (latest: 2026-08-28 00:24:10 IST)\n\n",
+      "sequence": 460
+    },
+    {
+      "root_ts": "1787854329.460249",
+      "meeting_url": "https://circleback.ai/meetings/UkW5kZDCsA8ewzMTApJtw",
+      "meeting_title": "Viking Tool and Engineering <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-27 23:42:09 IST === \nMessage TS: 1787854329.460249\n*<https://circleback.ai/meetings/UkW5kZDCsA8ewzMTApJtw|Viking Tool and Engineering <> Fair Banks - Introduction>*\nThread: 1 replies (latest: 2026-08-27 23:42:09 IST)\n\n",
+      "sequence": 461
+    },
+    {
+      "root_ts": "1787850551.219099",
+      "meeting_url": "https://circleback.ai/meetings/t2yKCxHOjkxjOO8aVqoJD",
+      "meeting_title": "ATLs & APMs - Responsibilities & Expectations",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-27 22:39:11 IST === \nMessage TS: 1787850551.219099\n*<https://circleback.ai/meetings/t2yKCxHOjkxjOO8aVqoJD|ATLs & APMs - Responsibilities & Expectations>*\nThread: 2 replies (latest: 2026-08-27 22:39:11 IST)\n\n",
+      "sequence": 462
+    },
+    {
+      "root_ts": "1787847037.330289",
+      "meeting_url": "https://circleback.ai/meetings/tGYG90ntD7xCxU2d4cXOW",
+      "meeting_title": " Bremer Manufacturing <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-27 21:40:37 IST === \nMessage TS: 1787847037.330289\n*<https://circleback.ai/meetings/tGYG90ntD7xCxU2d4cXOW| Bremer Manufacturing <> Pierce Manufcaturing - Introduction>*\nThread: 1 replies (latest: 2026-08-27 21:40:37 IST)\n\n",
+      "sequence": 463
+    },
+    {
+      "root_ts": "1787845013.103209",
+      "meeting_url": "https://circleback.ai/meetings/4hMB5hX126UkpL3o2rUeE",
+      "meeting_title": "InsideJob Onboarding between Pedro Palacios and Corey Peters",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-27 21:06:53 IST === \nMessage TS: 1787845013.103209\n*<https://circleback.ai/meetings/4hMB5hX126UkpL3o2rUeE|InsideJob Onboarding between Pedro Palacios and Corey Peters>*\nThread: 2 replies (latest: 2026-08-27 21:06:53 IST)\n\n",
+      "sequence": 464
+    },
+    {
+      "root_ts": "1787842213.589139",
+      "meeting_url": "https://circleback.ai/meetings/R9xypLZO2NEOf3ECSqBZ7",
+      "meeting_title": "Focal Point <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-27 20:20:13 IST === \nMessage TS: 1787842213.589139\n*<https://circleback.ai/meetings/R9xypLZO2NEOf3ECSqBZ7|Focal Point <> InsideJob - Billables >*\nThread: 1 replies (latest: 2026-08-27 20:20:13 IST)\n\n",
+      "sequence": 465
+    },
+    {
+      "root_ts": "1787784663.539889",
+      "meeting_url": "https://circleback.ai/meetings/NUbFei75WQsvKYAz3gYTm",
+      "meeting_title": "Pedro x Baruch",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-27 04:21:03 IST === \nMessage TS: 1787784663.539889\n*<https://circleback.ai/meetings/NUbFei75WQsvKYAz3gYTm|Pedro x Baruch>*\nThread: 2 replies (latest: 2026-08-27 04:21:03 IST)\n\n",
+      "sequence": 466
+    },
+    {
+      "root_ts": "1787775697.248819",
+      "meeting_url": "https://circleback.ai/meetings/LkYkGWb23NKeAKbQKr83s",
+      "meeting_title": "Magic Metals <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-27 01:51:37 IST === \nMessage TS: 1787775697.248819\n*<https://circleback.ai/meetings/LkYkGWb23NKeAKbQKr83s|Magic Metals <> InsideJob - Project Status Update>*\nThread: 1 replies (latest: 2026-08-27 01:51:37 IST)\n\n",
+      "sequence": 467
+    },
+    {
+      "root_ts": "1787774911.144449",
+      "meeting_url": "https://circleback.ai/meetings/BuFFgnAEgfywtnIPwFISK",
+      "meeting_title": "DPI CNC <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-27 01:38:31 IST === \nMessage TS: 1787774911.144449\n*<https://circleback.ai/meetings/BuFFgnAEgfywtnIPwFISK|DPI CNC <> Salient Motion - Introduction>*\nThread: 2 replies (latest: 2026-08-27 01:38:31 IST)\n\n",
+      "sequence": 468
+    },
+    {
+      "root_ts": "1787771793.881489",
+      "meeting_url": "https://circleback.ai/meetings/LQRtElwMYYQHaFAqlF4gu",
+      "meeting_title": "Phillips Precision - Status Update",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-27 00:46:33 IST === \nMessage TS: 1787771793.881489\n*<https://circleback.ai/meetings/LQRtElwMYYQHaFAqlF4gu|Phillips Precision - Status Update>*\nThread: 1 replies (latest: 2026-08-27 00:46:34 IST)\n\n",
+      "sequence": 469
+    },
+    {
+      "root_ts": "1787767865.344919",
+      "meeting_url": "https://circleback.ai/meetings/DWyi1NEByP00HfmL7oWgH",
+      "meeting_title": "Acro Industries // Heller USA - guarding requirements",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-26 23:41:05 IST === \nMessage TS: 1787767865.344919\n*<https://circleback.ai/meetings/DWyi1NEByP00HfmL7oWgH|Acro Industries // Heller USA - guarding requirements>*\nThread: 1 replies (latest: 2026-08-26 23:41:05 IST)\n\n",
+      "sequence": 470
+    },
+    {
+      "root_ts": "1787759094.785059",
+      "meeting_url": "https://circleback.ai/meetings/RWQi5OeSppcO9JnUvQgH1",
+      "meeting_title": "Mamco Molding <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-26 21:14:54 IST === \nMessage TS: 1787759094.785059\n*<https://circleback.ai/meetings/RWQi5OeSppcO9JnUvQgH1|Mamco Molding <> KCF Technologies INC - Introduction>*\nThread: 1 replies (latest: 2026-08-26 21:14:54 IST)\n\n",
+      "sequence": 471
+    },
+    {
+      "root_ts": "1787759036.832879",
+      "meeting_url": "https://circleback.ai/meetings/7i62ImzAfOpLY3MmCu1XB",
+      "meeting_title": "MetalCloud <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-26 21:13:56 IST === \nMessage TS: 1787759036.832879\n*<https://circleback.ai/meetings/7i62ImzAfOpLY3MmCu1XB|MetalCloud <> Wisconsin Precision Casting Corporation - Introduction>*\nThread: 2 replies (latest: 2026-08-26 21:13:57 IST)\n\n",
+      "sequence": 472
+    },
+    {
+      "root_ts": "1787756960.453009",
+      "meeting_url": "https://circleback.ai/meetings/xT9lhEbJkTIucaLEIRPlX",
+      "meeting_title": "Phillips <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-26 20:39:20 IST === \nMessage TS: 1787756960.453009\n*<https://circleback.ai/meetings/xT9lhEbJkTIucaLEIRPlX|Phillips <> Fives Group - Introduction>*\nThread: 1 replies (latest: 2026-08-26 20:39:20 IST)\n\n",
+      "sequence": 473
+    },
+    {
+      "root_ts": "1787756797.832409",
+      "meeting_url": "https://circleback.ai/meetings/2ETkI5mxy5x5ihR90aRCx",
+      "meeting_title": "Ongoing SDR Training",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-26 20:36:37 IST === \nMessage TS: 1787756797.832409\n*<https://circleback.ai/meetings/2ETkI5mxy5x5ihR90aRCx|Ongoing SDR Training>*\nThread: 1 replies (latest: 2026-08-26 20:36:37 IST)\n\n",
+      "sequence": 474
+    },
+    {
+      "root_ts": "1787755833.517959",
+      "meeting_url": "https://circleback.ai/meetings/di438Ar645trR0CenQ8tm",
+      "meeting_title": "Swiss Technologies <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-26 20:20:33 IST === \nMessage TS: 1787755833.517959\n*<https://circleback.ai/meetings/di438Ar645trR0CenQ8tm|Swiss Technologies <> Machining Technologies LLC - Introduction>*\nThread: 2 replies (latest: 2026-08-26 20:20:33 IST)",
+      "sequence": 475
+    },
+    {
+      "root_ts": "1787697054.364659",
+      "meeting_url": "https://circleback.ai/meetings/v4bxiA5AtRx234Q5wS3pU",
+      "meeting_title": " Phillips Precision <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-26 04:00:54 IST === \nMessage TS: 1787697054.364659\n*<https://circleback.ai/meetings/v4bxiA5AtRx234Q5wS3pU| Phillips Precision <> Circor - Introduction>*\nThread: 2 replies (latest: 2026-08-26 04:00:54 IST)\n\n",
+      "sequence": 476
+    },
+    {
+      "root_ts": "1787693035.705139",
+      "meeting_url": "https://circleback.ai/meetings/aPkeCaOxzODO9S76PeMfM",
+      "meeting_title": "MachineTek <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-26 02:53:55 IST === \nMessage TS: 1787693035.705139\n*<https://circleback.ai/meetings/aPkeCaOxzODO9S76PeMfM|MachineTek <> InsideJob - Status Update>*\nThread: 2 replies (latest: 2026-08-26 02:53:55 IST)\n\n",
+      "sequence": 477
+    },
+    {
+      "root_ts": "1787689352.635989",
+      "meeting_url": "https://circleback.ai/meetings/ZrVYPFAIMK9Tzp8ZE8kcH",
+      "meeting_title": "InsideJob <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-26 01:52:32 IST === \nMessage TS: 1787689352.635989\n*<https://circleback.ai/meetings/ZrVYPFAIMK9Tzp8ZE8kcH|InsideJob <> Global Automation Tech - Status Update>*\nThread: 2 replies (latest: 2026-08-26 01:52:32 IST)\n\n",
+      "sequence": 478
+    },
+    {
+      "root_ts": "1787686406.953699",
+      "meeting_url": "https://circleback.ai/meetings/DPXGZ6RHvXm88P5v75aY9",
+      "meeting_title": "Swiss <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-26 01:03:26 IST === \nMessage TS: 1787686406.953699\n*<https://circleback.ai/meetings/DPXGZ6RHvXm88P5v75aY9|Swiss <> Moog Inc. - Introduction>*\nThread: 2 replies (latest: 2026-08-26 01:03:27 IST)\n\n",
+      "sequence": 479
+    },
+    {
+      "root_ts": "1787671512.433449",
+      "meeting_url": "https://circleback.ai/meetings/h4wwVHVNxqUP8fS7SVBhD",
+      "meeting_title": " Phillips Precision <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-25 20:55:12 IST === \nMessage TS: 1787671512.433449\n*<https://circleback.ai/meetings/h4wwVHVNxqUP8fS7SVBhD| Phillips Precision <> Hope Hydration - Introduction>*\nThread: 1 replies (latest: 2026-08-25 20:55:13 IST)\n\n",
+      "sequence": 480
+    },
+    {
+      "root_ts": "1787671269.812559",
+      "meeting_url": "https://circleback.ai/meetings/E4CE62dStlaltCYRFsHt0",
+      "meeting_title": "Prima <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-25 20:51:09 IST === \nMessage TS: 1787671269.812559\n*<https://circleback.ai/meetings/E4CE62dStlaltCYRFsHt0|Prima <> Intermountain Electronics - Introduction>*\nThread: 1 replies (latest: 2026-08-25 20:51:09 IST)\n\n",
+      "sequence": 481
+    },
+    {
+      "root_ts": "1787668917.392729",
+      "meeting_url": "https://circleback.ai/meetings/aGMGr1QzzIUN9oOi7nS1d",
+      "meeting_title": "M&W Manufacturing <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-25 20:11:57 IST === \nMessage TS: 1787668917.392729\n*<https://circleback.ai/meetings/aGMGr1QzzIUN9oOi7nS1d|M&W Manufacturing <> Cad Energetics - Introduction>*\nThread: 1 replies (latest: 2026-08-25 20:11:57 IST)\n\n",
+      "sequence": 482
+    },
+    {
+      "root_ts": "1787667751.810879",
+      "meeting_url": "https://circleback.ai/meetings/D8Z3ZjzUqDEo59HrbKgLV",
+      "meeting_title": "Metrios <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-25 19:52:31 IST === \nMessage TS: 1787667751.810879\n*<https://circleback.ai/meetings/D8Z3ZjzUqDEo59HrbKgLV|Metrios <> Pursuit Aero- Introduction>*\nThread: 2 replies (latest: 2026-08-25 19:52:31 IST)\n\n",
+      "sequence": 483
+    },
+    {
+      "root_ts": "1787667551.952389",
+      "meeting_url": "https://circleback.ai/meetings/QBL88Vi1R20zDHg72OFWj",
+      "meeting_title": "Reliant Manufacturing <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-25 19:49:11 IST === \nMessage TS: 1787667551.952389\n*<https://circleback.ai/meetings/QBL88Vi1R20zDHg72OFWj|Reliant Manufacturing <> Demaco - Introduction>*\nThread: 1 replies (latest: 2026-08-25 19:49:12 IST)\n\n",
+      "sequence": 484
+    },
+    {
+      "root_ts": "1787667142.821929",
+      "meeting_url": "https://circleback.ai/meetings/M375RafaUcaET02dCK19o",
+      "meeting_title": "Global Automation <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-25 19:42:22 IST === \nMessage TS: 1787667142.821929\n*<https://circleback.ai/meetings/M375RafaUcaET02dCK19o|Global Automation <> Dauch - Robotic Automation>*\nThread: 2 replies (latest: 2026-08-25 19:42:22 IST)\n\n",
+      "sequence": 485
+    },
+    {
+      "root_ts": "1787665356.541059",
+      "meeting_url": "https://circleback.ai/meetings/JPa1YibfYmzIhpP6rWTzq",
+      "meeting_title": "E&M <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-25 19:12:36 IST === \nMessage TS: 1787665356.541059\n*<https://circleback.ai/meetings/JPa1YibfYmzIhpP6rWTzq|E&M <> Arcelor Mittal - Introduction>*\nThread: 1 replies (latest: 2026-08-25 19:12:36 IST)\n\n",
+      "sequence": 486
+    },
+    {
+      "root_ts": "1787607437.356229",
+      "meeting_url": "https://circleback.ai/meetings/TYiROZDq8mouz5YLdwZKx",
+      "meeting_title": "Pedro x Baruch",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-25 03:07:17 IST === \nMessage TS: 1787607437.356229\n*<https://circleback.ai/meetings/TYiROZDq8mouz5YLdwZKx|Pedro x Baruch>*\nThread: 1 replies (latest: 2026-08-25 03:07:17 IST)\n\n",
+      "sequence": 487
+    },
+    {
+      "root_ts": "1787603174.374859",
+      "meeting_url": "https://circleback.ai/meetings/fzk1N2PxXPkFQRqKAPpMx",
+      "meeting_title": "Weekly SDR Meeting",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-25 01:56:14 IST === \nMessage TS: 1787603174.374859\n*<https://circleback.ai/meetings/fzk1N2PxXPkFQRqKAPpMx|Weekly SDR Meeting>*\nThread: 1 replies (latest: 2026-08-25 01:56:14 IST)\n\n",
+      "sequence": 488
+    },
+    {
+      "root_ts": "1787602884.795479",
+      "meeting_url": "https://circleback.ai/meetings/35w3quzopd921k6LUmF3w",
+      "meeting_title": "Phillips Precision <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-25 01:51:24 IST === \nMessage TS: 1787602884.795479\n*<https://circleback.ai/meetings/35w3quzopd921k6LUmF3w|Phillips Precision <>  Strategic Thermal Labs- Introduction>*\nThread: 1 replies (latest: 2026-08-25 01:51:24 IST)\n\n",
+      "sequence": 489
+    },
+    {
+      "root_ts": "1787602484.011829",
+      "meeting_url": "https://circleback.ai/meetings/yeKzgT1aWFcUMuaJdNLQL",
+      "meeting_title": "Acro <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-25 01:44:44 IST === \nMessage TS: 1787602484.011829\n*<https://circleback.ai/meetings/yeKzgT1aWFcUMuaJdNLQL|Acro <> InsideJob - Status Update>*\nThread: 1 replies (latest: 2026-08-25 01:44:44 IST)\n\n",
+      "sequence": 490
+    },
+    {
+      "root_ts": "1787599085.134079",
+      "meeting_url": "https://circleback.ai/meetings/ASfboJzeefx7drG0hjA0b",
+      "meeting_title": "Focal Point <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-25 00:48:05 IST === \nMessage TS: 1787599085.134079\n*<https://circleback.ai/meetings/ASfboJzeefx7drG0hjA0b|Focal Point <> InsideJob - Status Update>*\nThread: 1 replies (latest: 2026-08-25 00:48:05 IST)\n\n",
+      "sequence": 491
+    },
+    {
+      "root_ts": "1787599081.337569",
+      "meeting_url": "https://circleback.ai/meetings/yrWYumkgkGvA064sYlEA1",
+      "meeting_title": "E&M Industries <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-25 00:48:01 IST === \nMessage TS: 1787599081.337569\n*<https://circleback.ai/meetings/yrWYumkgkGvA064sYlEA1|E&M Industries <> AW Lake  - Introduction>*\nThread: 1 replies (latest: 2026-08-25 00:48:01 IST)\n\n",
+      "sequence": 492
+    },
+    {
+      "root_ts": "1787598597.951029",
+      "meeting_url": "https://circleback.ai/meetings/CLDCwuiLkhUYPVrfqSj8C",
+      "meeting_title": "Viking Tool and Engineering <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-25 00:39:57 IST === \nMessage TS: 1787598597.951029\n*<https://circleback.ai/meetings/CLDCwuiLkhUYPVrfqSj8C|Viking Tool and Engineering <> Brown Manufacturing Inc. - Introduction>*\nThread: 1 replies (latest: 2026-08-25 00:39:58 IST)\n\n",
+      "sequence": 493
+    },
+    {
+      "root_ts": "1787596031.903289",
+      "meeting_url": "https://circleback.ai/meetings/mLyg17U0LDyStGLMSlYqq",
+      "meeting_title": "Procon <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-24 23:57:11 IST === \nMessage TS: 1787596031.903289\n*<https://circleback.ai/meetings/mLyg17U0LDyStGLMSlYqq|Procon <> Proportion Air Inc - Introduction>*\nThread: 1 replies (latest: 2026-08-24 23:57:12 IST)\n\n",
+      "sequence": 494
+    },
+    {
+      "root_ts": "1787593702.956579",
+      "meeting_url": "https://circleback.ai/meetings/Po9YZGyng2uVOR8UMWmyy",
+      "meeting_title": "New Supplier Options ",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-24 23:18:22 IST === \nMessage TS: 1787593702.956579\n*<https://circleback.ai/meetings/Po9YZGyng2uVOR8UMWmyy|New Supplier Options >*\nThread: 1 replies (latest: 2026-08-24 23:18:23 IST)\n\n",
+      "sequence": 495
+    },
+    {
+      "root_ts": "1787592010.390659",
+      "meeting_url": "https://circleback.ai/meetings/S0xgF0SslKJNMVwOkptZ6",
+      "meeting_title": "InsideJob <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-24 22:50:10 IST === \nMessage TS: 1787592010.390659\n*<https://circleback.ai/meetings/S0xgF0SslKJNMVwOkptZ6|InsideJob <> Integrity>*\nThread: 1 replies (latest: 2026-08-24 22:50:10 IST)\n\n",
+      "sequence": 496
+    },
+    {
+      "root_ts": "1787590783.040409",
+      "meeting_url": "https://circleback.ai/meetings/G9cQua2lfcyApz8YjzBGu",
+      "meeting_title": "Weekly kickoff meeting",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-24 22:29:43 IST === \nMessage TS: 1787590783.040409\n*<https://circleback.ai/meetings/G9cQua2lfcyApz8YjzBGu|Weekly kickoff meeting>*\nThread: 2 replies (latest: 2026-08-24 22:29:43 IST)\n\n",
+      "sequence": 497
+    },
+    {
+      "root_ts": "1787587607.574349",
+      "meeting_url": "https://circleback.ai/meetings/oMIQ1PNfjBbBapbsU36vq",
+      "meeting_title": "Operations team - Weekly Launch",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-24 21:36:47 IST === \nMessage TS: 1787587607.574349\n*<https://circleback.ai/meetings/oMIQ1PNfjBbBapbsU36vq|Operations team - Weekly Launch>*\nThread: 1 replies (latest: 2026-08-24 21:36:47 IST)\n\n",
+      "sequence": 498
+    },
+    {
+      "root_ts": "1787345892.585549",
+      "meeting_url": "https://circleback.ai/meetings/ts5BgFF3rBxayDMz12AgA",
+      "meeting_title": "US + Mexico Pipeline Review",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-22 02:28:12 IST === \nMessage TS: 1787345892.585549\n*<https://circleback.ai/meetings/ts5BgFF3rBxayDMz12AgA|US + Mexico Pipeline Review>*\nThread: 2 replies (latest: 2026-08-22 02:28:12 IST)\n\n",
+      "sequence": 499
+    },
+    {
+      "root_ts": "1787344042.566519",
+      "meeting_url": "https://circleback.ai/meetings/08SIfn5r1vJBSMPJiKFZb",
+      "meeting_title": "Blueprint - 2CRM2Furious",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-22 01:57:22 IST === \nMessage TS: 1787344042.566519\n*<https://circleback.ai/meetings/08SIfn5r1vJBSMPJiKFZb|Blueprint - 2CRM2Furious>*\nThread: 2 replies (latest: 2026-08-22 01:57:22 IST)\n\n",
+      "sequence": 500
+    },
+    {
+      "root_ts": "1787338354.661179",
+      "meeting_url": "https://circleback.ai/meetings/vHAClVGqZgTuJFegknuRi",
+      "meeting_title": "Pedro x Bar",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-22 00:22:34 IST === \nMessage TS: 1787338354.661179\n*<https://circleback.ai/meetings/vHAClVGqZgTuJFegknuRi|Pedro x Bar>*\nThread: 1 replies (latest: 2026-08-22 00:22:34 IST)\n\n",
+      "sequence": 501
+    },
+    {
+      "root_ts": "1787337705.976089",
+      "meeting_url": "https://circleback.ai/meetings/2jWbjpTm6CGxK1L81C1yV",
+      "meeting_title": "Equimin <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-22 00:11:45 IST === \nMessage TS: 1787337705.976089\n*<https://circleback.ai/meetings/2jWbjpTm6CGxK1L81C1yV|Equimin <> Oil Works Inc - Introduction>*\nThread: 1 replies (latest: 2026-08-22 00:11:46 IST)\n\n",
+      "sequence": 502
+    },
+    {
+      "root_ts": "1787336109.243689",
+      "meeting_url": "https://circleback.ai/meetings/9bsZ9oQrD8A7I693G0yG8",
+      "meeting_title": "MachineTek <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-21 23:45:09 IST === \nMessage TS: 1787336109.243689\n*<https://circleback.ai/meetings/9bsZ9oQrD8A7I693G0yG8|MachineTek <> Heico - Introduction>*\nThread: 1 replies (latest: 2026-08-21 23:45:09 IST)\n\n",
+      "sequence": 503
+    },
+    {
+      "root_ts": "1787330585.641879",
+      "meeting_url": "https://circleback.ai/meetings/14PkhTaW7hW3WslPzWnNu",
+      "meeting_title": "Leadership Week in Review",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-21 22:13:05 IST === \nMessage TS: 1787330585.641879\n*<https://circleback.ai/meetings/14PkhTaW7hW3WslPzWnNu|Leadership Week in Review>*\nThread: 2 replies (latest: 2026-08-21 22:13:05 IST)\n\n",
+      "sequence": 504
+    },
+    {
+      "root_ts": "1787330209.127779",
+      "meeting_url": "https://circleback.ai/meetings/WwGoumLunwmdMpiAXQmja",
+      "meeting_title": "DuraMold <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-21 22:06:49 IST === \nMessage TS: 1787330209.127779\n*<https://circleback.ai/meetings/WwGoumLunwmdMpiAXQmja|DuraMold <> Volvo Cars>*\nThread: 1 replies (latest: 2026-08-21 22:06:49 IST)\n\n",
+      "sequence": 505
+    },
+    {
+      "root_ts": "1787323189.290469",
+      "meeting_url": "https://circleback.ai/meetings/mHuEGHEpw5PY9Ueycx4Op",
+      "meeting_title": "Palmer DCS < ",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-21 20:09:49 IST === \nMessage TS: 1787323189.290469\n*<https://circleback.ai/meetings/mHuEGHEpw5PY9Ueycx4Op|Palmer DCS < > Inline Filling Systems - Introduction>*\nThread: 1 replies (latest: 2026-08-21 20:09:49 IST)\n\n",
+      "sequence": 506
+    },
+    {
+      "root_ts": "1787321959.090269",
+      "meeting_url": "https://circleback.ai/meetings/IHSlCEtjaptlBHgn07UHq",
+      "meeting_title": "Palmer DCS <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-21 19:49:19 IST === \nMessage TS: 1787321959.090269\n*<https://circleback.ai/meetings/IHSlCEtjaptlBHgn07UHq|Palmer DCS <> Liebherr - Introduction >*\nThread: 1 replies (latest: 2026-08-21 19:49:19 IST)\n\n",
+      "sequence": 507
+    },
+    {
+      "root_ts": "1787321293.032039",
+      "meeting_url": "https://circleback.ai/meetings/p4BSKaihK200L8SuX9HUw",
+      "meeting_title": "InsideJob <",
+      "expected_replies": 7,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-21 19:38:13 IST === \nMessage TS: 1787321293.032039\n*<https://circleback.ai/meetings/p4BSKaihK200L8SuX9HUw|InsideJob <> MetalCloud>*\nThread: 7 replies (latest: 2026-08-21 20:31:26 IST)\n\n",
+      "sequence": 508
+    },
+    {
+      "root_ts": "1787321233.984839",
+      "meeting_url": "https://circleback.ai/meetings/ibShbk4VGBqL1lu5e87kC",
+      "meeting_title": "CMDT <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-21 19:37:13 IST === \nMessage TS: 1787321233.984839\n*<https://circleback.ai/meetings/ibShbk4VGBqL1lu5e87kC|CMDT <> Terex>*\nThread: 1 replies (latest: 2026-08-21 19:37:14 IST)\n\n",
+      "sequence": 509
+    },
+    {
+      "root_ts": "1787270855.887729",
+      "meeting_url": "https://circleback.ai/meetings/zE5mv7F1ymkfi9r7JS8uK",
+      "meeting_title": "Edgar/Manuel/Pedro (Emails)",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-21 05:37:35 IST === \nMessage TS: 1787270855.887729\n*<https://circleback.ai/meetings/zE5mv7F1ymkfi9r7JS8uK|Edgar/Manuel/Pedro (Emails)>*\nThread: 2 replies (latest: 2026-08-21 05:37:36 IST)\n\n",
+      "sequence": 510
+    },
+    {
+      "root_ts": "1787265406.745849",
+      "meeting_url": "https://circleback.ai/meetings/jvHJ38ylW4oXya0YGiosW",
+      "meeting_title": "Blueprint strikes back",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-21 04:06:46 IST === \nMessage TS: 1787265406.745849\n*<https://circleback.ai/meetings/jvHJ38ylW4oXya0YGiosW|Blueprint strikes back>*\nThread: 2 replies (latest: 2026-08-21 04:06:46 IST)\n\n",
+      "sequence": 511
+    },
+    {
+      "root_ts": "1787256618.543019",
+      "meeting_url": "https://circleback.ai/meetings/bMmHTx7qcLJzW5w3P1ehw",
+      "meeting_title": "Procon <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-21 01:40:18 IST === \nMessage TS: 1787256618.543019\n*<https://circleback.ai/meetings/bMmHTx7qcLJzW5w3P1ehw|Procon <> Reinke Manufacturing Co. Inc. - Introduction>*\nThread: 1 replies (latest: 2026-08-21 01:40:18 IST)\n\n",
+      "sequence": 512
+    },
+    {
+      "root_ts": "1787256017.607149",
+      "meeting_url": "https://circleback.ai/meetings/yx1AomhjxmIX4oXxaVUQK",
+      "meeting_title": "Pedro x Manuel",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-21 01:30:17 IST === \nMessage TS: 1787256017.607149\n*<https://circleback.ai/meetings/yx1AomhjxmIX4oXxaVUQK|Pedro x Manuel>*\nThread: 2 replies (latest: 2026-08-21 01:30:17 IST)\n\n",
+      "sequence": 513
+    },
+    {
+      "root_ts": "1787251263.606889",
+      "meeting_url": "https://circleback.ai/meetings/bLpEMsrZNUvcdXNFJ7Vfk",
+      "meeting_title": "Weekly Tech Update (Leadership)",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-21 00:11:03 IST === \nMessage TS: 1787251263.606889\n*<https://circleback.ai/meetings/bLpEMsrZNUvcdXNFJ7Vfk|Weekly Tech Update (Leadership)>*\nThread: 2 replies (latest: 2026-08-21 00:11:03 IST)\n\n",
+      "sequence": 514
+    },
+    {
+      "root_ts": "1787250235.355249",
+      "meeting_url": "https://circleback.ai/meetings/TzSgPotsIzUbulakW879B",
+      "meeting_title": "MFG Solutions <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-20 23:53:55 IST === \nMessage TS: 1787250235.355249\n*<https://circleback.ai/meetings/TzSgPotsIzUbulakW879B|MFG Solutions <> Common Wealth Fusion Systems- Introduction>*\nThread: 1 replies (latest: 2026-08-20 23:53:55 IST)\n\n",
+      "sequence": 515
+    },
+    {
+      "root_ts": "1787237219.832419",
+      "meeting_url": "https://circleback.ai/meetings/vn3JdApbUgfBIcIV6LEYg",
+      "meeting_title": "OnPoint X Swiss Technologies ",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-20 20:16:59 IST === \nMessage TS: 1787237219.832419\n*<https://circleback.ai/meetings/vn3JdApbUgfBIcIV6LEYg|OnPoint X Swiss Technologies >*\nThread: 2 replies (latest: 2026-08-20 20:17:00 IST)\n\n",
+      "sequence": 516
+    },
+    {
+      "root_ts": "1787235497.824499",
+      "meeting_url": "https://circleback.ai/meetings/39m04NziQPus6ReOZs6Oi",
+      "meeting_title": "IAMDMEX <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-20 19:48:17 IST === \nMessage TS: 1787235497.824499\n*<https://circleback.ai/meetings/39m04NziQPus6ReOZs6Oi|IAMDMEX <> Volvo Cars - Introduction>*\nThread: 1 replies (latest: 2026-08-20 19:48:17 IST)\n\n",
+      "sequence": 517
+    },
+    {
+      "root_ts": "1787180757.538179",
+      "meeting_url": "https://circleback.ai/meetings/4DA7NEjW9oNng3FV6xtV5",
+      "meeting_title": "Pedro x Baruch",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-20 04:35:57 IST === \nMessage TS: 1787180757.538179\n*<https://circleback.ai/meetings/4DA7NEjW9oNng3FV6xtV5|Pedro x Baruch>*\nThread: 2 replies (latest: 2026-08-20 04:35:57 IST)\n\n",
+      "sequence": 518
+    },
+    {
+      "root_ts": "1787167241.510809",
+      "meeting_url": "https://circleback.ai/meetings/WeyTKjfnQgKjX27XqjXMu",
+      "meeting_title": "First Metals & Plastics <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-20 00:50:41 IST === \nMessage TS: 1787167241.510809\n*<https://circleback.ai/meetings/WeyTKjfnQgKjX27XqjXMu|First Metals & Plastics <> Modine - Introduction>*\nThread: 2 replies (latest: 2026-08-20 00:50:41 IST)\n\n",
+      "sequence": 519
+    },
+    {
+      "root_ts": "1787163767.246229",
+      "meeting_url": "https://circleback.ai/meetings/FDgjLyEY18igwuL6HadhR",
+      "meeting_title": "TIC - Project Status Update",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-19 23:52:47 IST === \nMessage TS: 1787163767.246229\n*<https://circleback.ai/meetings/FDgjLyEY18igwuL6HadhR|TIC - Project Status Update>*\nThread: 1 replies (latest: 2026-08-19 23:52:47 IST)\n\n",
+      "sequence": 520
+    },
+    {
+      "root_ts": "1787160560.725639",
+      "meeting_url": "https://circleback.ai/meetings/CFOc95seK4uJxzZobDrmK",
+      "meeting_title": "Alemet <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-19 22:59:20 IST === \nMessage TS: 1787160560.725639\n*<https://circleback.ai/meetings/CFOc95seK4uJxzZobDrmK|Alemet <> Schroeder Industries LLC - Introduction>*\nThread: 1 replies (latest: 2026-08-19 22:59:20 IST)\n\n",
+      "sequence": 521
+    },
+    {
+      "root_ts": "1787158550.380639",
+      "meeting_url": "https://circleback.ai/meetings/ElpQlGLGhDrK39cwF1DGs",
+      "meeting_title": "Alemet <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-19 22:25:50 IST === \nMessage TS: 1787158550.380639\n*<https://circleback.ai/meetings/ElpQlGLGhDrK39cwF1DGs|Alemet <> Schroeder Industries LLC - Introduction>*\nThread: 1 replies (latest: 2026-08-19 22:25:50 IST)\n\n",
+      "sequence": 522
+    },
+    {
+      "root_ts": "1787158353.588339",
+      "meeting_url": "https://circleback.ai/meetings/ioLOzvGZicmFsQ0hmbCR7",
+      "meeting_title": "PEdro <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-19 22:22:33 IST === \nMessage TS: 1787158353.588339\n*<https://circleback.ai/meetings/ioLOzvGZicmFsQ0hmbCR7|PEdro <> Edgar>*\nThread: 2 replies (latest: 2026-08-19 22:22:33 IST)\n\n",
+      "sequence": 523
+    },
+    {
+      "root_ts": "1787152268.249529",
+      "meeting_url": "https://circleback.ai/meetings/x1mW33yWGquQPlsMVMp0L",
+      "meeting_title": "DPI CNC <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-19 20:41:08 IST === \nMessage TS: 1787152268.249529\n*<https://circleback.ai/meetings/x1mW33yWGquQPlsMVMp0L|DPI CNC <> Racine Railroad Products - Introduction >*\nThread: 2 replies (latest: 2026-08-19 20:41:08 IST)\n\n",
+      "sequence": 524
+    },
+    {
+      "root_ts": "1787149222.749409",
+      "meeting_url": "https://circleback.ai/meetings/xGpW0wWjyoTzkcB7vCnng",
+      "meeting_title": "Viking Tools & Engineering <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-19 19:50:22 IST === \nMessage TS: 1787149222.749409\n*<https://circleback.ai/meetings/xGpW0wWjyoTzkcB7vCnng|Viking Tools & Engineering <> Ghost Robotics - Introduction>*\nThread: 1 replies (latest: 2026-08-19 19:50:22 IST)\n\n",
+      "sequence": 525
+    },
+    {
+      "root_ts": "1787149052.899249",
+      "meeting_url": "https://circleback.ai/meetings/eqEqhRimN0NkoSHSL8MgJ",
+      "meeting_title": "Mamco Molding <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-19 19:47:32 IST === \nMessage TS: 1787149052.899249\n*<https://circleback.ai/meetings/eqEqhRimN0NkoSHSL8MgJ|Mamco Molding <> Adient - Introduction>*\nThread: 1 replies (latest: 2026-08-19 19:47:33 IST)\n\n",
+      "sequence": 526
+    },
+    {
+      "root_ts": "1787091286.504929",
+      "meeting_url": "https://circleback.ai/meetings/19F0b2pmIQCoFQFH4yoSo",
+      "meeting_title": "Pedro x Baruch x Manuel x Edgar",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-19 03:44:46 IST === \nMessage TS: 1787091286.504929\n*<https://circleback.ai/meetings/19F0b2pmIQCoFQFH4yoSo|Pedro x Baruch x Manuel x Edgar>*\nThread: 1 replies (latest: 2026-08-19 03:44:46 IST)\n\n",
+      "sequence": 527
+    },
+    {
+      "root_ts": "1787085477.076989",
+      "meeting_url": "https://circleback.ai/meetings/SsTpKk3qZMzAtkPJVzsim",
+      "meeting_title": "Orion <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-19 02:07:57 IST === \nMessage TS: 1787085477.076989\n*<https://circleback.ai/meetings/SsTpKk3qZMzAtkPJVzsim|Orion <> InsideJob - Status Update>*\nThread: 1 replies (latest: 2026-08-19 02:07:57 IST)\n\n",
+      "sequence": 528
+    },
+    {
+      "root_ts": "1787084262.596549",
+      "meeting_url": "https://circleback.ai/meetings/MK4aYkbkIouoxgYPt9hGa",
+      "meeting_title": "Vanderhulst <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-19 01:47:42 IST === \nMessage TS: 1787084262.596549\n*<https://circleback.ai/meetings/MK4aYkbkIouoxgYPt9hGa|Vanderhulst <> Parker >*\nThread: 1 replies (latest: 2026-08-19 01:47:42 IST)\n\n",
+      "sequence": 529
+    },
+    {
+      "root_ts": "1787083794.744189",
+      "meeting_url": "https://circleback.ai/meetings/Twvh75XDavpQizIgX8S41",
+      "meeting_title": "EVCO Plastics <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-19 01:39:54 IST === \nMessage TS: 1787083794.744189\n*<https://circleback.ai/meetings/Twvh75XDavpQizIgX8S41|EVCO Plastics <> Rehlko - Plastic Injection Molding>*\nThread: 1 replies (latest: 2026-08-19 01:39:54 IST)\n\n",
+      "sequence": 530
+    },
+    {
+      "root_ts": "1787081410.449849",
+      "meeting_url": "https://circleback.ai/meetings/qiknfeQ9m7ftZYXegZfzH",
+      "meeting_title": "IPC Foundry <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-19 01:00:10 IST === \nMessage TS: 1787081410.449849\n*<https://circleback.ai/meetings/qiknfeQ9m7ftZYXegZfzH|IPC Foundry <> AW-Lake - Introduction>*\nThread: 2 replies (latest: 2026-08-19 01:00:10 IST)\n\n",
+      "sequence": 531
+    },
+    {
+      "root_ts": "1787080262.056489",
+      "meeting_url": "https://circleback.ai/meetings/mi8ZYh2vC34SKBVwZAY3a",
+      "meeting_title": "Lapmaster-wolters <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-19 00:41:02 IST === \nMessage TS: 1787080262.056489\n*<https://circleback.ai/meetings/mi8ZYh2vC34SKBVwZAY3a|Lapmaster-wolters <> Vanderhulst - Introduction>*\nThread: 1 replies (latest: 2026-08-19 00:41:02 IST)\n\n",
+      "sequence": 532
+    },
+    {
+      "root_ts": "1787078809.672699",
+      "meeting_url": "https://circleback.ai/meetings/4NNJ8Ib2n67U11x90azCr",
+      "meeting_title": "MachineTek <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-19 00:16:49 IST === \nMessage TS: 1787078809.672699\n*<https://circleback.ai/meetings/4NNJ8Ib2n67U11x90azCr|MachineTek <> Gulfstream Aerospace - Introduction>*\nThread: 1 replies (latest: 2026-08-19 00:16:49 IST)\n\n",
+      "sequence": 533
+    },
+    {
+      "root_ts": "1787076889.029419",
+      "meeting_url": "https://circleback.ai/meetings/wffFIvDfdHwAvHDmTa5KL",
+      "meeting_title": "Focal Point Metal Fab<",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-18 23:44:49 IST === \nMessage TS: 1787076889.029419\n*<https://circleback.ai/meetings/wffFIvDfdHwAvHDmTa5KL|Focal Point Metal Fab<> Auto-Valve Inc. - Intro>*\nThread: 1 replies (latest: 2026-08-18 23:44:49 IST)\n\n",
+      "sequence": 534
+    },
+    {
+      "root_ts": "1787076873.525099",
+      "meeting_url": "https://circleback.ai/meetings/W15wJ7DH4hIZyYXhJB2W1",
+      "meeting_title": " First Metals & Plastics <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-18 23:44:33 IST === \nMessage TS: 1787076873.525099\n*<https://circleback.ai/meetings/W15wJ7DH4hIZyYXhJB2W1| First Metals & Plastics <> Flowserve Corporation- Introduction>*\nThread: 1 replies (latest: 2026-08-18 23:44:33 IST)\n\n",
+      "sequence": 535
+    },
+    {
+      "root_ts": "1787074165.319599",
+      "meeting_url": "https://circleback.ai/meetings/15RGDSg0WY9dYJ3Oo6hl5",
+      "meeting_title": "Focal Point Metal Fab <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-18 22:59:25 IST === \nMessage TS: 1787074165.319599\n*<https://circleback.ai/meetings/15RGDSg0WY9dYJ3Oo6hl5|Focal Point Metal Fab <> Neico - Introduction>*\nThread: 2 replies (latest: 2026-08-18 22:59:25 IST)\n\n",
+      "sequence": 536
+    },
+    {
+      "root_ts": "1787070976.285089",
+      "meeting_url": "https://circleback.ai/meetings/J2lBqDh0mLuFWbpKSlbWC",
+      "meeting_title": "DPI Inc - Status Update",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-18 22:06:16 IST === \nMessage TS: 1787070976.285089\n*<https://circleback.ai/meetings/J2lBqDh0mLuFWbpKSlbWC|DPI Inc - Status Update>*\nThread: 1 replies (latest: 2026-08-18 22:06:16 IST)\n\n",
+      "sequence": 537
+    },
+    {
+      "root_ts": "1787070975.325169",
+      "meeting_url": "https://circleback.ai/meetings/qUDGWNthjA4s2T0t9fHvp",
+      "meeting_title": "DPI Inc - Status Update",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-18 22:06:15 IST === \nMessage TS: 1787070975.325169\n*<https://circleback.ai/meetings/qUDGWNthjA4s2T0t9fHvp|DPI Inc - Status Update>*\nThread: 2 replies (latest: 2026-08-18 22:06:15 IST)\n\n",
+      "sequence": 538
+    },
+    {
+      "root_ts": "1787069607.227359",
+      "meeting_url": "https://circleback.ai/meetings/EL2sT0Eh8pJMPEivEl8me",
+      "meeting_title": "TTE <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-18 21:43:27 IST === \nMessage TS: 1787069607.227359\n*<https://circleback.ai/meetings/EL2sT0Eh8pJMPEivEl8me|TTE <> Metraflex - Introduction>*\nThread: 1 replies (latest: 2026-08-18 21:43:27 IST)\n\n",
+      "sequence": 539
+    },
+    {
+      "root_ts": "1787063803.139149",
+      "meeting_url": "https://circleback.ai/meetings/7qZAo2oD2PkztZbCZYVmS",
+      "meeting_title": "Equimin <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-18 20:06:43 IST === \nMessage TS: 1787063803.139149\n*<https://circleback.ai/meetings/7qZAo2oD2PkztZbCZYVmS|Equimin <> Liebherr Group - Introduction>*\nThread: 2 replies (latest: 2026-08-18 20:06:43 IST)\n\n",
+      "sequence": 540
+    },
+    {
+      "root_ts": "1787059922.424989",
+      "meeting_url": "https://circleback.ai/meetings/5tRotEYHyzP4uM27WqLsv",
+      "meeting_title": "Reliant Manufacturing <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-18 19:02:02 IST === \nMessage TS: 1787059922.424989\n*<https://circleback.ai/meetings/5tRotEYHyzP4uM27WqLsv|Reliant Manufacturing <> Liebherr - Introduction>*\nThread: 2 replies (latest: 2026-08-18 19:02:02 IST)\n\n",
+      "sequence": 541
+    },
+    {
+      "root_ts": "1786995846.764489",
+      "meeting_url": "https://circleback.ai/meetings/cWSAnzP70iPmW8vgo3uQ4",
+      "meeting_title": "MAMCO <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-18 01:14:06 IST === \nMessage TS: 1786995846.764489\n*<https://circleback.ai/meetings/cWSAnzP70iPmW8vgo3uQ4|MAMCO <> InsideJob - Status Update>*\nThread: 2 replies (latest: 2026-08-18 01:14:07 IST)\n\n",
+      "sequence": 542
+    },
+    {
+      "root_ts": "1786990735.730339",
+      "meeting_url": "https://circleback.ai/meetings/CzaFN16rzJl3ypU8cvriK",
+      "meeting_title": "Collins Aerospace <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-17 23:48:55 IST === \nMessage TS: 1786990735.730339\n*<https://circleback.ai/meetings/CzaFN16rzJl3ypU8cvriK|Collins Aerospace <> Vanderhulst - Introduction>*\nThread: 1 replies (latest: 2026-08-17 23:48:55 IST)\n\n",
+      "sequence": 543
+    },
+    {
+      "root_ts": "1786985805.056939",
+      "meeting_url": "https://circleback.ai/meetings/0BM1OQZP78rvSmG4VfbXC",
+      "meeting_title": "Weekly kickoff meeting",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-17 22:26:45 IST === \nMessage TS: 1786985805.056939\n*<https://circleback.ai/meetings/0BM1OQZP78rvSmG4VfbXC|Weekly kickoff meeting>*\nThread: 2 replies (latest: 2026-08-17 22:26:45 IST)\n\n",
+      "sequence": 544
+    },
+    {
+      "root_ts": "1786980527.797979",
+      "meeting_url": "https://circleback.ai/meetings/jFCdjyzjBsWWVsDVFpySO",
+      "meeting_title": "Metrios <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-17 20:58:47 IST === \nMessage TS: 1786980527.797979\n*<https://circleback.ai/meetings/jFCdjyzjBsWWVsDVFpySO|Metrios <> Grand Valley MFG - Faster shop-floor Inspection For Precision Parts>*\nThread: 2 replies (latest: 2026-08-17 20:58:47 IST)\n\n",
+      "sequence": 545
+    },
+    {
+      "root_ts": "1786976945.729889",
+      "meeting_url": "https://circleback.ai/meetings/MU17jMNTyniVfzJHv06RJ",
+      "meeting_title": "Operations team - Weekly Launch",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-17 19:59:05 IST === \nMessage TS: 1786976945.729889\n*<https://circleback.ai/meetings/MU17jMNTyniVfzJHv06RJ|Operations team - Weekly Launch>*\nThread: 2 replies (latest: 2026-08-17 19:59:05 IST)\n\n",
+      "sequence": 546
+    },
+    {
+      "root_ts": "1786750897.035219",
+      "meeting_url": "https://circleback.ai/meetings/MXBGGc4h2b00x0tyIn8PN",
+      "meeting_title": "THE A TEAM IS BACK",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-15 05:11:37 IST === \nMessage TS: 1786750897.035219\n*<https://circleback.ai/meetings/MXBGGc4h2b00x0tyIn8PN|THE A TEAM IS BACK>*\nThread: 2 replies (latest: 2026-08-15 05:11:37 IST)\n\n",
+      "sequence": 547
+    },
+    {
+      "root_ts": "1786738759.445249",
+      "meeting_url": "https://circleback.ai/meetings/pMydXu7X7fv9PE6P45Q2c",
+      "meeting_title": "Bremer <",
+      "expected_replies": 4,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-15 01:49:19 IST === \nMessage TS: 1786738759.445249\n*<https://circleback.ai/meetings/pMydXu7X7fv9PE6P45Q2c|Bremer <> InsideJob>*\nThread: 4 replies (latest: 2026-08-15 01:52:07 IST)\n\n",
+      "sequence": 548
+    },
+    {
+      "root_ts": "1786731451.082759",
+      "meeting_url": "https://circleback.ai/meetings/pGNUOiEGiLCfKlt3JqkwB",
+      "meeting_title": "Orion <",
+      "expected_replies": 1,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-14 23:47:31 IST === \nMessage TS: 1786731451.082759\n*<https://circleback.ai/meetings/pGNUOiEGiLCfKlt3JqkwB|Orion <> Onto Innovation - Introduction>*\nThread: 1 replies (latest: 2026-08-14 23:47:31 IST)\n\n",
+      "sequence": 549
+    },
+    {
+      "root_ts": "1786728392.709579",
+      "meeting_url": "https://circleback.ai/meetings/h5m1XuMoN9BwO1apFDxNX",
+      "meeting_title": "CMDT <",
+      "expected_replies": 2,
+      "thread_type": "circleback_meeting_post",
+      "root_post_text": "=== Message from Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71) at 2026-08-14 22:56:32 IST === \nMessage TS: 1786728392.709579\n*<https://circleback.ai/meetings/h5m1XuMoN9BwO1apFDxNX|CMDT <> InsideJob - Status Update>*\nThread: 2 replies (latest: 2026-08-14 22:56:32 IST)\n\n",
+      "sequence": 550
+    }
+  ]
+}
