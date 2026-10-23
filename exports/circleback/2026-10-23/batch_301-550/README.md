@@ -1,24 +1,19 @@
-# CHUCK — Circleback Slack export 301–550
+# CHUCK - Circleback Slack export 301-550
 
-**Status: PARTIAL.** 245 of 250 selected threads have been saved, with 376 of 381 expected Slack replies. All 245 saved threads passed reply count and pagination verification. Five meeting threads (486–490) could not be written to the destination.
+**Status: COMPLETE (repaired 2026-10-24).** All 250 selected threads have been saved with **381 of 381 expected Slack replies**. No missing threads or replies remain in this batch.
 
-Source: Slack `#circleback-rec`. These are full Slack-posted parent messages and replies (Circleback meeting summaries, action items and related discussions), **not verbatim spoken-meeting transcripts**.
+Source: Slack `#circleback-rec`. These are the complete Slack parent-message and reply texts (Circleback-posted meeting summaries, action items, and related discussion), **not verbatim spoken meeting transcripts**.
 
 ## Data layout
 
-- `manifest.json`: the 250 selected original Slack posts and expected reply counts
-- `part*.json`: 26 data files containing the full exported Slack message and reply text (245 threads)
-- `EXPORT_STATUS.json`: authoritative verification totals, missing thread IDs and per-file range coverage
-- The source data is saved across 26 `part*.json` files; a combined standalone TXT file could not be created in this session.
+- `manifest.json`: all 250 selected Slack parent posts with expected reply counts and source links
+- `part01.json` through `part25.json`: saved full Slack messages and replies, with split parts `part06a.json`, `part06b.json`, `part19a.json`
+- `part19b.json`: repaired missing records **486-490**, each with its original Slack parent message and one full reply
+- `audit_301-420.json` and `audit_421-550.json`: original pre-repair segment checks (the latter contains 125 saved records, excluding 486-490); use `EXPORT_STATUS.json` for final authoritative totals
+- `EXPORT_STATUS.json`: authoritative final repaired audit, including file coverage and recovery history
 
-Download the private repository branch to access the 26 verified JSON data parts. The five missing conversations are identified by Slack permalink in `EXPORT_STATUS.json`.
+The 27 data JSON parts total **250 unique Slack threads** and **381 stored replies**. Original selected post IDs span 301-550 without sequence gaps. Previous 1-300 exports total 300 threads and 410 replies, so the cumulative total through 550 is **550 threads and 791 replies**.
 
-## Missing threads
+The next and final available channel-history export is in `../batch_551-620/`: 70 conversations and 112 replies. The channel's older history has been exhausted; no source entries for 621-650 were available.
 
-- 486: E&M < — https://slack.com/archives/C0BMTE5G97D/p1787665356541059 (expected 1 reply)
-- 487: Pedro x Baruch — https://slack.com/archives/C0BMTE5G97D/p1787607437356229 (expected 1 reply)
-- 488: Weekly SDR Meeting — https://slack.com/archives/C0BMTE5G97D/p1787603174374859 (expected 1 reply)
-- 489: Phillips Precision < — https://slack.com/archives/C0BMTE5G97D/p1787602884795479 (expected 1 reply)
-- 490: Acro < — https://slack.com/archives/C0BMTE5G97D/p1787602484011829 (expected 1 reply)
-
-The previous three batches contain 300 complete threads and 410 replies; the verified cumulative totals are **545 saved threads** and **786 recovered replies**. No production branch code was changed.
+No production code changes are involved. Only private-branch export data and verification metadata were updated.
