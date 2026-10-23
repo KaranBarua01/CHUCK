@@ -1,0 +1,49 @@
+/** MI-06 distinct write capability (never served from the read-only handler). */
+import {createCase,appendCaseEvent,recordCaseReview,readCase,listCases,listCaseEvents} from './workspaceCases.js';
+const URL_PREFIX='/v1/lynx/bremer/workspace/';
+const WRITE={ 'case-create':createCase,'event-record':appendCaseEvent,'review-record':recordCaseReview};
+const READ={cases:listCases,case:readCase,'case-events':listCaseEvents};
+const SUBJECT=/^U_[a-f0-9]{32}$/;
+const HEADERS={'Cache-Control':'private, no-store','Content-Type':'application/json; charset=utf-8',
+ 'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'};
+const json=(x,code)=>Response.json(x,{status:code,headers:HEADERS});
+function constantTime(a,b){
+ if(typeof a!=='string'||typeof b!=='string'||a.length<32||b.length<32||a.length>256||b.length>256)return false;
+ const x=new TextEncoder().encode(a),y=new TextEncoder().encode(b);let diff=x.length^y.length;
+ for(let i=0;i<Math.max(x.length,y.length);i++)diff|=(x[i]||0)^(y[i]||0);
+ return diff===0;
+}
+const notFound=()=>json({ok:false,error:'Not found'},404);
+export async function serveLynxWorkspace(request,env){
+ const path=new URL(request.url).pathname;
+ if(!path.startsWith(URL_PREFIX))return notFound();
+ const name=path.slice(URL_PREFIX.length),write=Object.hasOwn(WRITE,name),read=Object.hasOwn(READ,name);
+ if(!write&&!read)return notFound();
+ if(request.method!=='POST')return json({ok:false,error:'Method not allowed'},405);
+ if(write){
+  if(env.CHUCK_LYNX_WRITE_ENABLED!=='true'||!constantTime(request.headers.get('x-chuck-lynx-write-token'),env.CHUCK_LYNX_WRITE_TOKEN)||
+   constantTime(env.CHUCK_LYNX_READ_TOKEN,env.CHUCK_LYNX_WRITE_TOKEN))return notFound();
+ }else if(env.CHUCK_LYNX_READ_ENABLED!=='true'||!constantTime(request.headers.get('x-chuck-lynx-read-token'),env.CHUCK_LYNX_READ_TOKEN)||
+   constantTime(env.CHUCK_LYNX_READ_TOKEN,env.CHUCK_LYNX_WRITE_TOKEN))return notFound();
+ const subject=request.headers.get('x-mi-actor-subject'),role=request.headers.get('x-mi-actor-role');
+ if(!SUBJECT.test(String(subject))||!['reader','writer','reviewer'].includes(role))return json({ok:false,error:'Access denied'},403);
+ if(write&&((name==='review-record'&&role!=='reviewer')||(name!=='review-record'&&role!=='writer')))
+  return json({ok:false,error:'Access denied'},403);
+ const actor={userId:subject,roles:[role]};
+ if((request.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()!=='application/json')return json({ok:false,error:'JSON required'},415);
+ let input;
+ try{
+  const body=await request.text();if(body.length>8192)return json({ok:false,error:'Request too large'},413);
+  input=JSON.parse(body);if(!input||typeof input!=='object'||Array.isArray(input))return json({ok:false,error:'Invalid request'},400);
+ }catch{return json({ok:false,error:'Invalid request'},400);}
+ try{
+  return json(await (write?WRITE[name]:READ[name])(env,actor,input),200);
+ }catch(err){
+  const m=String(err?.message||'');
+  if(/(IDEMPOTENCY_CONFLICT|STALE_REVISION|CASE_RACE|STALE_ASSESSMENT|IMMUTABLE_OBJECT_CONFLICT)/.test(m))return json({ok:false,error:'Conflicting or stale case revision'},409);
+  if(/(READ_DENIED|WRITE_DENIED|REVIEW_DENIED|INVALID_ACTOR)/.test(m))return json({ok:false,error:'Access denied'},403);
+  if(/(INVALID_|CASE_CONTRACT_INVALID|EVENT_CONTRACT_INVALID|FUTURE_EVENT_OCCURRENCE)/.test(m))return json({ok:false,error:'Invalid request'},400);
+  if(m==='CASE_NOT_FOUND')return json({ok:false,error:'Case not found'},404);
+  return json({ok:false,error:'Workspace unavailable'},503);
+ }
+}

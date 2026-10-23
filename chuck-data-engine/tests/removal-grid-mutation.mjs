@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import {fileURLToPath} from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 
 function d1(sqlite) {
@@ -230,6 +231,6 @@ await reconcileUnusableForMaster(env, {
 assert.deepEqual(await flags('bridge@example.com'), { qbo: false, unusable: false, undelivered: false });
 
 // The removed production table must never reappear in active Data Engine runtime source.
-assertNoLegacyTableReference(new URL('../src', import.meta.url).pathname);
+assertNoLegacyTableReference(fileURLToPath(new URL('../src', import.meta.url)));
 
 console.log('Outreach consolidated removal grid mutation PASS');
