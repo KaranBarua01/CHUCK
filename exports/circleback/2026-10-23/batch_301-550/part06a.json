@@ -1,0 +1,108 @@
+{
+  "schema": "CHUCK_CIRCLEBACK_SLACK_THREADS/v3",
+  "batch": "301-550",
+  "part": "06a",
+  "audit": {
+    "threads": 5,
+    "complete": 5,
+    "expected": 5,
+    "retrieved": 5
+  },
+  "threads": [
+    {
+      "sequence": 351,
+      "root_ts": "1788980651.431159",
+      "meeting_title": null,
+      "meeting_url": null,
+      "thread_type": "meeting_related_slack_discussion",
+      "expected_replies": 1,
+      "retrieved_replies": 1,
+      "replies": [
+        {
+          "number": 1,
+          "ts": "1788980692.334099",
+          "full_text": "From: Claude <botuser-T0AGTJJ2562-B0BHBQPHM33@slack-bots.com> (U0BH7T7Q7K8)\nTime: 2026-09-10 00:34:52 IST\nMessage TS: 1788980692.334099\nI can't find anything for this one — no Circleback recording, no booking card, and no mention of \"Propell\" (or Propel/Propeller) anywhere in searchable Slack. Could the company be spelled differently, or booked under another name? If you have the prospect's name or the meeting date I can dig again.\nclaude-fable-5[1m] · <https://claude.ai/claude-in-slack/T0AGTJJ2562/C0BMTE5G97D/configure|Configure>"
+        }
+      ],
+      "raw_full_thread_text": "=== THREAD PARENT MESSAGE ===\nFrom: Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY)\nTime: 2026-09-10 00:34:11 IST\nMessage TS: 1788980651.431159\nEquimin <> Propell <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nReactions: eyes (1)\n\n=== THREAD REPLIES (1 total) ===\n\n--- Reply 1 of 1 ---\nFrom: Claude <botuser-T0AGTJJ2562-B0BHBQPHM33@slack-bots.com> (U0BH7T7Q7K8)\nTime: 2026-09-10 00:34:52 IST\nMessage TS: 1788980692.334099\nI can't find anything for this one — no Circleback recording, no booking card, and no mention of \"Propell\" (or Propel/Propeller) anywhere in searchable Slack. Could the company be spelled differently, or booked under another name? If you have the prospect's name or the meeting date I can dig again.\nclaude-fable-5[1m] · <https://claude.ai/claude-in-slack/T0AGTJJ2562/C0BMTE5G97D/configure|Configure>\n",
+      "complete": true,
+      "error": null
+    },
+    {
+      "sequence": 352,
+      "root_ts": "1788980085.893109",
+      "meeting_title": null,
+      "meeting_url": null,
+      "thread_type": "meeting_related_slack_discussion",
+      "expected_replies": 1,
+      "retrieved_replies": 1,
+      "replies": [
+        {
+          "number": 1,
+          "ts": "1788980125.679579",
+          "full_text": "From: Claude <botuser-T0AGTJJ2562-B0BHBQPHM33@slack-bots.com> (U0BH7T7Q7K8)\nTime: 2026-09-10 00:25:25 IST\nMessage TS: 1788980125.679579\nNo Circleback recording for this one — it was booked for Jul 22, 10 AM EST, which predates this channel's feed (starts late Aug), and I can't find any recording or outcome note for it anywhere in Slack.\n\nWhat exists is the <https://insidejob-ai.slack.com/archives/C0BHCU4DH4L/p1784229053845929|booking post>: Tanishqa booked Robert O'Donnell, purchasing manager at SafeRack. SafeRack does all fabrication in-house and isn't actively evaluating suppliers — Equimin was pitched as a backup/overflow partner, and Robert asked for capability info and agreed to a short intro with the technical team. Rated 2/5 by both SDR and TL. If it did happen, the recording would be under Pedro's Circleback account, from before this channel existed.\nclaude-fable-5[1m] · <https://claude.ai/claude-in-slack/T0AGTJJ2562/C0BMTE5G97D/configure|Configure>"
+        }
+      ],
+      "raw_full_thread_text": "=== THREAD PARENT MESSAGE ===\nFrom: Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY)\nTime: 2026-09-10 00:24:45 IST\nMessage TS: 1788980085.893109\nEquimin <> Saferack <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nReactions: eyes (1)\n\n=== THREAD REPLIES (1 total) ===\n\n--- Reply 1 of 1 ---\nFrom: Claude <botuser-T0AGTJJ2562-B0BHBQPHM33@slack-bots.com> (U0BH7T7Q7K8)\nTime: 2026-09-10 00:25:25 IST\nMessage TS: 1788980125.679579\nNo Circleback recording for this one — it was booked for Jul 22, 10 AM EST, which predates this channel's feed (starts late Aug), and I can't find any recording or outcome note for it anywhere in Slack.\n\nWhat exists is the <https://insidejob-ai.slack.com/archives/C0BHCU4DH4L/p1784229053845929|booking post>: Tanishqa booked Robert O'Donnell, purchasing manager at SafeRack. SafeRack does all fabrication in-house and isn't actively evaluating suppliers — Equimin was pitched as a backup/overflow partner, and Robert asked for capability info and agreed to a short intro with the technical team. Rated 2/5 by both SDR and TL. If it did happen, the recording would be under Pedro's Circleback account, from before this channel existed.\nclaude-fable-5[1m] · <https://claude.ai/claude-in-slack/T0AGTJJ2562/C0BMTE5G97D/configure|Configure>\n",
+      "complete": true,
+      "error": null
+    },
+    {
+      "sequence": 353,
+      "root_ts": "1788978598.943429",
+      "meeting_title": "Magic Metals <",
+      "meeting_url": "https://circleback.ai/meetings/AKnPOWYEFBiGsITRBzo4A",
+      "thread_type": "circleback_meeting_post",
+      "expected_replies": 1,
+      "retrieved_replies": 1,
+      "replies": [
+        {
+          "number": 1,
+          "ts": "1788978599.081569",
+          "full_text": "From: Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71)\nTime: 2026-09-09 23:59:59 IST\nMessage TS: 1788978599.081569\n*Overview*\n• Intro call between Magic Metals (Chris Kemp, CFO, filling in for president Brian Warren) and Nieco's purchasing contact Brenda Hirsch-Schmidt — Nieco is a Middleby subsidiary and Magic Metals already works with other Middleby companies\n• Nieco is capacity-constrained and wants to reshore parts currently made in India, dealing with tariffs, long lead times, and ~*$17,000*/year in freight costs\n• Chris confirmed nothing Brenda described is outside Magic Metals' wheelhouse — both sides want to move forward\n• An existing Middleby NDA is on file (last signed *June 2022*) — Brenda will send an updated one to Chris for signature\n• Pedro and Natalie will send a recap email and CC Brian Warren to continue the conversation\n\n*Magic Metals capabilities overview*\n• Magic Metals is a *40*-year-old, *200,000 sq ft* facility in Union Gap, WA with ~*150* employees\n• Works with aluminum, stainless steel, mirror stainless, and carbon steel — specializes in lighter gauges, up to ~*1\"*\n• Already serves semiconductor, construction, and retail customers, plus several Middleby sister companies\n• Supports SolidWorks drawings and 3D models for quoting\n\n*Nieco's current sourcing situation*\n• Nieco has full in-house fabrication capability (lasers, punch presses, MIG/TIG/laser/spot welding) but lacks volume capacity\n• About *40%* of their sheet metal is outsourced — larger, heavier parts go to a local vendor ~*15 miles* away; *5* high-volume parts are made by Violin Technologies in India, staged in Illinois for up to *60 days*, then shipped to Windsor, CA\n• Freight from Illinois to Windsor cost ~*$17,000* in the past year, and tariffs and longer lead times are ongoing pain points\n• All Nieco parts are stainless steel *430*, which is hard to source domestically — Nieco buys it from Taiwan and their last order was over *180,000 lbs*; they sell material to their local vendor at a slight markup to offset handling\n\n*Parts Nieco wants to outsource*\n• Brenda's immediate interest is a set of small brackets — under *5\"*, palm-sized — that are high-volume and time-consuming to produce in-house (require tumbling after fabrication)\n• Larger, more complex parts like side plates for their broilers are currently handled locally due to size and freight weight — not the near-term focus\n• New toaster line is primarily *20-gauge* stainless *430* and is straining their local vendor's capacity\n• Brenda sees the small brackets as the quickest path to an RFQ\n\n*Middleby relationship and NDA*\n• Magic Metals already has an NDA with Middleby on file, but it's from *June 2022* and needs to be updated\n• Brenda found Magic Metals in Nieco's Middleby BaseCamp system and will send a fresh NDA to Chris at <mailto:ChrisK@magicmetals.com|ChrisK@magicmetals.com>\n\n*Next steps*\n• Brenda will send an updated Middleby NDA to Chris at <mailto:ChrisK@magicmetals.com|ChrisK@magicmetals.com>\n• Chris will turn the NDA around immediately upon receipt\n• Pedro and Natalie will send a recap email to continue the thread — Brian Warren to be CC'd\n• If Brenda wants to get technical on parts, Chris has senior account rep Darren (who handles most Middleby accounts) available for a follow-up session\n\n*Action Items*\n<@U0B07Q1JREX|Pedro>: *Send recap email to Chris and Brenda*\nRecap the call and continue the conversation in that thread. CC Brian and Natalie.\n\nChris Kemp: *Sign and return updated NDA to Brenda*\nTurn it around immediately once received from Brenda.\n\n<mailto:purchasing@nieco.com|purchasing@nieco.com>: *Send updated NDA to Chris*\nThe existing NDA on Middleby Base Camp is from June 2022 and needs to be updated. Send to <mailto:ChrisK@magicmetals.com|ChrisK@magicmetals.com>."
+        }
+      ],
+      "raw_full_thread_text": "=== THREAD PARENT MESSAGE ===\nFrom: Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71)\nTime: 2026-09-09 23:59:58 IST\nMessage TS: 1788978598.943429\n*<https://circleback.ai/meetings/AKnPOWYEFBiGsITRBzo4A|Magic Metals <> Nieco - Introduction>*\n\n=== THREAD REPLIES (1 total) ===\n\n--- Reply 1 of 1 ---\nFrom: Circleback <botuser-T0AGTJJ2562-B0B5ZPWUCBS@slack-bots.com> (U0B4Q20EP71)\nTime: 2026-09-09 23:59:59 IST\nMessage TS: 1788978599.081569\n*Overview*\n• Intro call between Magic Metals (Chris Kemp, CFO, filling in for president Brian Warren) and Nieco's purchasing contact Brenda Hirsch-Schmidt — Nieco is a Middleby subsidiary and Magic Metals already works with other Middleby companies\n• Nieco is capacity-constrained and wants to reshore parts currently made in India, dealing with tariffs, long lead times, and ~*$17,000*/year in freight costs\n• Chris confirmed nothing Brenda described is outside Magic Metals' wheelhouse — both sides want to move forward\n• An existing Middleby NDA is on file (last signed *June 2022*) — Brenda will send an updated one to Chris for signature\n• Pedro and Natalie will send a recap email and CC Brian Warren to continue the conversation\n\n*Magic Metals capabilities overview*\n• Magic Metals is a *40*-year-old, *200,000 sq ft* facility in Union Gap, WA with ~*150* employees\n• Works with aluminum, stainless steel, mirror stainless, and carbon steel — specializes in lighter gauges, up to ~*1\"*\n• Already serves semiconductor, construction, and retail customers, plus several Middleby sister companies\n• Supports SolidWorks drawings and 3D models for quoting\n\n*Nieco's current sourcing situation*\n• Nieco has full in-house fabrication capability (lasers, punch presses, MIG/TIG/laser/spot welding) but lacks volume capacity\n• About *40%* of their sheet metal is outsourced — larger, heavier parts go to a local vendor ~*15 miles* away; *5* high-volume parts are made by Violin Technologies in India, staged in Illinois for up to *60 days*, then shipped to Windsor, CA\n• Freight from Illinois to Windsor cost ~*$17,000* in the past year, and tariffs and longer lead times are ongoing pain points\n• All Nieco parts are stainless steel *430*, which is hard to source domestically — Nieco buys it from Taiwan and their last order was over *180,000 lbs*; they sell material to their local vendor at a slight markup to offset handling\n\n*Parts Nieco wants to outsource*\n• Brenda's immediate interest is a set of small brackets — under *5\"*, palm-sized — that are high-volume and time-consuming to produce in-house (require tumbling after fabrication)\n• Larger, more complex parts like side plates for their broilers are currently handled locally due to size and freight weight — not the near-term focus\n• New toaster line is primarily *20-gauge* stainless *430* and is straining their local vendor's capacity\n• Brenda sees the small brackets as the quickest path to an RFQ\n\n*Middleby relationship and NDA*\n• Magic Metals already has an NDA with Middleby on file, but it's from *June 2022* and needs to be updated\n• Brenda found Magic Metals in Nieco's Middleby BaseCamp system and will send a fresh NDA to Chris at <mailto:ChrisK@magicmetals.com|ChrisK@magicmetals.com>\n\n*Next steps*\n• Brenda will send an updated Middleby NDA to Chris at <mailto:ChrisK@magicmetals.com|ChrisK@magicmetals.com>\n• Chris will turn the NDA around immediately upon receipt\n• Pedro and Natalie will send a recap email to continue the thread — Brian Warren to be CC'd\n• If Brenda wants to get technical on parts, Chris has senior account rep Darren (who handles most Middleby accounts) available for a follow-up session\n\n*Action Items*\n<@U0B07Q1JREX|Pedro>: *Send recap email to Chris and Brenda*\nRecap the call and continue the conversation in that thread. CC Brian and Natalie.\n\nChris Kemp: *Sign and return updated NDA to Brenda*\nTurn it around immediately once received from Brenda.\n\n<mailto:purchasing@nieco.com|purchasing@nieco.com>: *Send updated NDA to Chris*\nThe existing NDA on Middleby Base Camp is from June 2022 and needs to be updated. Send to <mailto:ChrisK@magicmetals.com|ChrisK@magicmetals.com>.\n",
+      "complete": true,
+      "error": null
+    },
+    {
+      "sequence": 354,
+      "root_ts": "1788978243.446079",
+      "meeting_title": null,
+      "meeting_url": null,
+      "thread_type": "meeting_related_slack_discussion",
+      "expected_replies": 1,
+      "retrieved_replies": 1,
+      "replies": [
+        {
+          "number": 1,
+          "ts": "1788978271.511349",
+          "full_text": "From: Claude <botuser-T0AGTJJ2562-B0BHBQPHM33@slack-bots.com> (U0BH7T7Q7K8)\nTime: 2026-09-09 23:54:31 IST\nMessage TS: 1788978271.511349\nNo Circleback recording for this one either — it was a no-show. Booked for Aug 20, 11 AM EST with Kyle Roberts, manufacturing engineer (<https://insidejob-ai.slack.com/archives/C0BHCU4DH4L/p1787079418663159|QBO card>, Response ID 200, booked by Jeetender). On the day, Bedavyas reported he <https://insidejob-ai.slack.com/archives/C0BHCU4DH4L/p1787237580931329|didn't pick up the call> and Pedro confirmed <https://insidejob-ai.slack.com/archives/C0BHCU4DH4L/p1787245829818789|\"No Show\">. No reschedule has come through since.\nclaude-fable-5[1m] · <https://claude.ai/claude-in-slack/T0AGTJJ2562/C0BMTE5G97D/configure|Configure>"
+        }
+      ],
+      "raw_full_thread_text": "=== THREAD PARENT MESSAGE ===\nFrom: Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY)\nTime: 2026-09-09 23:54:03 IST\nMessage TS: 1788978243.446079\nEquimin <> Victaulic <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nReactions: eyes (1)\n\n=== THREAD REPLIES (1 total) ===\n\n--- Reply 1 of 1 ---\nFrom: Claude <botuser-T0AGTJJ2562-B0BHBQPHM33@slack-bots.com> (U0BH7T7Q7K8)\nTime: 2026-09-09 23:54:31 IST\nMessage TS: 1788978271.511349\nNo Circleback recording for this one either — it was a no-show. Booked for Aug 20, 11 AM EST with Kyle Roberts, manufacturing engineer (<https://insidejob-ai.slack.com/archives/C0BHCU4DH4L/p1787079418663159|QBO card>, Response ID 200, booked by Jeetender). On the day, Bedavyas reported he <https://insidejob-ai.slack.com/archives/C0BHCU4DH4L/p1787237580931329|didn't pick up the call> and Pedro confirmed <https://insidejob-ai.slack.com/archives/C0BHCU4DH4L/p1787245829818789|\"No Show\">. No reschedule has come through since.\nclaude-fable-5[1m] · <https://claude.ai/claude-in-slack/T0AGTJJ2562/C0BMTE5G97D/configure|Configure>\n",
+      "complete": true,
+      "error": null
+    },
+    {
+      "sequence": 355,
+      "root_ts": "1788978072.898269",
+      "meeting_title": null,
+      "meeting_url": null,
+      "thread_type": "meeting_related_slack_discussion",
+      "expected_replies": 1,
+      "retrieved_replies": 1,
+      "replies": [
+        {
+          "number": 1,
+          "ts": "1788978110.104249",
+          "full_text": "From: Claude <botuser-T0AGTJJ2562-B0BHBQPHM33@slack-bots.com> (U0BH7T7Q7K8)\nTime: 2026-09-09 23:51:50 IST\nMessage TS: 1788978110.104249\nThere's no Circleback recording for this one — the meeting never happened. It was <https://insidejob-ai.slack.com/archives/C0BHCU4DH4L/p1787142668156559|rescheduled to Tue Aug 25, 9 AM EST>, and when Bedavyas asked for an update that day, Pedro replied <https://insidejob-ai.slack.com/archives/C0BHCU4DH4L/p1787670260917309|\"No show\">. Nothing on Bristol Machine Works has come through since.\nclaude-fable-5[1m] · <https://claude.ai/claude-in-slack/T0AGTJJ2562/C0BMTE5G97D/configure|Configure>"
+        }
+      ],
+      "raw_full_thread_text": "=== THREAD PARENT MESSAGE ===\nFrom: Steve <Steve.P@insidejobsales.com> (U0BH6H9DLSY)\nTime: 2026-09-09 23:51:12 IST\nMessage TS: 1788978072.898269\nEquimin <> Bristol Machine Works Limited <@U0BH7T7Q7K8|Claude> give me summary of this meeting\nReactions: eyes (1)\n\n=== THREAD REPLIES (1 total) ===\n\n--- Reply 1 of 1 ---\nFrom: Claude <botuser-T0AGTJJ2562-B0BHBQPHM33@slack-bots.com> (U0BH7T7Q7K8)\nTime: 2026-09-09 23:51:50 IST\nMessage TS: 1788978110.104249\nThere's no Circleback recording for this one — the meeting never happened. It was <https://insidejob-ai.slack.com/archives/C0BHCU4DH4L/p1787142668156559|rescheduled to Tue Aug 25, 9 AM EST>, and when Bedavyas asked for an update that day, Pedro replied <https://insidejob-ai.slack.com/archives/C0BHCU4DH4L/p1787670260917309|\"No show\">. Nothing on Bristol Machine Works has come through since.\nclaude-fable-5[1m] · <https://claude.ai/claude-in-slack/T0AGTJJ2562/C0BMTE5G97D/configure|Configure>\n",
+      "complete": true,
+      "error": null
+    }
+  ]
+}
