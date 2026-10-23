@@ -9,9 +9,9 @@ Source: Slack `#circleback-rec`. These are full Slack-posted parent messages and
 - `manifest.json`: the 250 selected original Slack posts and expected reply counts
 - `part*.json`: 26 data files containing the full exported Slack message and reply text (245 threads)
 - `EXPORT_STATUS.json`: authoritative verification totals, missing thread IDs and per-file range coverage
-- `combine_circleback.mjs`: local, dependency-free Node.js script to generate one combined JSON and one readable TXT file, preserving placeholders for the five missing threads
+- The source data is saved across 26 `part*.json` files; a combined standalone TXT file could not be created in this session.
 
-Run `node combine_circleback.mjs` **inside this directory** after downloading the private repository branch. Outputs are `CHUCK_Circleback_301-550_PARTIAL.json` and `CHUCK_Circleback_301-550_PARTIAL.txt`.
+Download the private repository branch to access the 26 verified JSON data parts. The five missing conversations are identified by Slack permalink in `EXPORT_STATUS.json`.
 
 ## Missing threads
 
