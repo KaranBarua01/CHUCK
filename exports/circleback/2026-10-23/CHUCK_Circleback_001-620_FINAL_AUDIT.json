@@ -1,0 +1,86 @@
+{
+  "schema": "CHUCK_CIRCLEBACK_SLACK_FULL_EXPORT_AUDIT/v1",
+  "audited_date": "2026-10-24",
+  "status": "COMPLETE_FOR_AVAILABLE_SOURCE_CHANNEL_HISTORY",
+  "source": "Slack #circleback-rec",
+  "channel_id": "C0BMTE5G97D",
+  "inventory": {
+    "selected_threads": 620,
+    "exported_threads": 620,
+    "unique_root_ts": 620,
+    "missing_sequence_numbers": [],
+    "duplicate_root_ts": 0,
+    "expected_replies": 903,
+    "exported_replies": 903,
+    "missing_replies": 0,
+    "direct_circleback_meeting_posts": 555,
+    "unique_linked_meetings": 554,
+    "meeting_related_discussion_threads": 65
+  },
+  "repair": {
+    "originally_missing_sequences": [
+      486,
+      487,
+      488,
+      489,
+      490
+    ],
+    "original_missing_replies": 5,
+    "recovered_sequences": [
+      486,
+      487,
+      488,
+      489,
+      490
+    ],
+    "recovered_replies": 5,
+    "recovered_source_file": "batch_301-550/part19b.json",
+    "resolved": true
+  },
+  "source_boundaries": {
+    "newest_root_ts": "1792595477.667949",
+    "oldest_root_ts": "1785871012.819519",
+    "older_channel_messages_exhausted": true,
+    "requested_additional_100_after_550": 100,
+    "actual_eligible_available": 70,
+    "no_source_records_for_621_to_650": true,
+    "excluded_non_meeting_system_posts": true
+  },
+  "main_files": [
+    {
+      "name": "CHUCK_Circleback_001-620_FULL_MESSAGES.json",
+      "bytes": 2660841,
+      "purpose": "Single machine-readable archive of all 620 full Slack parent and reply texts"
+    },
+    {
+      "name": "CHUCK_Circleback_001-620_FULL_MESSAGES.txt",
+      "bytes": 2653595,
+      "purpose": "Single human-readable archive of all 620 full Slack threads"
+    }
+  ],
+  "range_files": [
+    "CHUCK_Circleback_First_100_COMPLETE.json",
+    "batch_101-200/CHUCK_Circleback_101-200_COMPLETE.json",
+    "batch_201-300/CHUCK_Circleback_201-300_COMPLETE.json",
+    "consolidated/CHUCK_Circleback_301-400_COMPLETE.json",
+    "consolidated/CHUCK_Circleback_401-500_COMPLETE.json",
+    "consolidated/CHUCK_Circleback_501-550_COMPLETE.json",
+    "consolidated/CHUCK_Circleback_551-620_COMPLETE.json"
+  ],
+  "batch_statuses": [
+    "batch_301-550/EXPORT_STATUS.json",
+    "batch_551-620/EXPORT_STATUS.json"
+  ],
+  "limitations": [
+    "This archive contains full Slack-posted meeting summary and action-item text, not word-for-word transcript audio.",
+    "Records are Slack threads, not unique meetings; related discussions and a repeated meeting URL are retained.",
+    "Any Circleback meetings not posted in the accessible channel cannot be certified as exported."
+  ],
+  "verification": [
+    "Compared selected thread IDs across all 620 records for duplicate root timestamps and missing sequence numbers",
+    "Verified first 300 consolidated JSON files (100 records each) and all subsequent manifest selections",
+    "Repaired and directly verified the original five missing threads with Slack full-thread reads",
+    "Verified every newly consolidated thread has a nonempty parent and all expected reply delimiters",
+    "Confirmed GitHub stored both complete master files and that status reports show zero missing threads and replies"
+  ]
+}
