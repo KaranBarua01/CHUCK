@@ -219,14 +219,18 @@ export async function readBremerConnected(env,input={}){
   processingStatus:data.processingStatus??null};
 }
 export async function listBremerStrategicAssessments(env,input={}){
- validateFields(input,[]);
- // LYNX has an independent read-only flag + token; publishing and reading
- // an existing verified assessment never turns the manual strategy pilot ON.
- const result=await readStrategyMemory(env,{}, {publishedRead:true});
+ validateFields(input,['offset']);
+ const offset=input.offset??0;
+ if(!Number.isSafeInteger(offset)||offset<0||offset>500||offset%20!==0)
+  fail('INVALID_ASSESSMENT_OFFSET');
+ // LYNX has an independent read-only flag + token; never start or advance jobs.
+ const result=await readStrategyMemory(env,{offset},{publishedRead:true});
  if(result.status!=='current')return {ok:true,status:result.status,items:[]};
  return {ok:true,status:'current',graphHash:result.graphHash,
   reportHash:result.reportHash,rulebookVersion:result.rulebookVersion,
   assessmentCount:result.assessmentCount,truncated:result.truncated,
+  offset:result.offset,pageSize:result.pageSize,
+  hasMore:result.hasMore,nextOffset:result.nextOffset,
   items:(result.items||[]).map(x=>({...x}))};
 }
 export async function readBremerStrategicAssessment(env,input={}){
