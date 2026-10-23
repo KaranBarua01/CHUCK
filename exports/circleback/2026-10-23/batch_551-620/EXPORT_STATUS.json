@@ -1,0 +1,97 @@
+{
+  "batch": "551-620",
+  "status": "complete",
+  "selected_threads": 70,
+  "saved_threads": 70,
+  "complete_threads": 70,
+  "expected_replies": 112,
+  "saved_replies": 112,
+  "unique_roots": 70,
+  "unique_sequences": 70,
+  "unique_reply_ids": 112,
+  "missing_sequences": [],
+  "violations": [],
+  "errors": [],
+  "source_exhausted": true,
+  "next_batch_unavailable_in_channel": true,
+  "requested": 100,
+  "shortfall": 30,
+  "direct_circleback_meeting_posts": 69,
+  "meeting_related_discussion_threads": 1,
+  "previous_saved_threads": 545,
+  "previous_saved_replies": 786,
+  "cumulative_saved_threads": 615,
+  "cumulative_saved_replies": 898,
+  "unresolved_prior_missing_sequences": [
+    486,
+    487,
+    488,
+    489,
+    490
+  ],
+  "files": [
+    {
+      "part": 1,
+      "range": "551-560",
+      "threads": 10,
+      "complete": 10,
+      "expected": 14,
+      "retrieved": 14,
+      "errors": []
+    },
+    {
+      "part": 2,
+      "range": "561-570",
+      "threads": 10,
+      "complete": 10,
+      "expected": 19,
+      "retrieved": 19,
+      "errors": []
+    },
+    {
+      "part": 3,
+      "range": "571-580",
+      "threads": 10,
+      "complete": 10,
+      "expected": 15,
+      "retrieved": 15,
+      "errors": []
+    },
+    {
+      "part": 4,
+      "range": "581-590",
+      "threads": 10,
+      "complete": 10,
+      "expected": 19,
+      "retrieved": 19,
+      "errors": []
+    },
+    {
+      "part": 5,
+      "range": "591-600",
+      "threads": 10,
+      "complete": 10,
+      "expected": 17,
+      "retrieved": 17,
+      "errors": []
+    },
+    {
+      "part": 6,
+      "range": "601-610",
+      "threads": 10,
+      "complete": 10,
+      "expected": 16,
+      "retrieved": 16,
+      "errors": []
+    },
+    {
+      "part": 7,
+      "range": "611-620",
+      "threads": 10,
+      "complete": 10,
+      "expected": 12,
+      "retrieved": 12,
+      "errors": []
+    }
+  ]
+}
