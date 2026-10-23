@@ -95,7 +95,7 @@ function projectFact(kind,item,excerpt){
 async function detailIntelligence(env,meeting,source){
  const snap=await intelligenceSnapshot(env,meeting);
  if(snap.status!=='current')return {...empty,status:snap.status};
- const {doc}=snap,excerpt=evidenceExcerpt(doc,source);
+ const {doc}=snap,excerpt=evidenceExcerpt(doc,source.source);
  const totals={};
  const result={status:'current'};
  for(const [kind,field] of Object.entries(COLLECTIONS)){
