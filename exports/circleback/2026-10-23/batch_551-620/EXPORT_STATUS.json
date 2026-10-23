@@ -18,17 +18,11 @@
   "shortfall": 30,
   "direct_circleback_meeting_posts": 69,
   "meeting_related_discussion_threads": 1,
-  "previous_saved_threads": 545,
-  "previous_saved_replies": 786,
-  "cumulative_saved_threads": 615,
-  "cumulative_saved_replies": 898,
-  "unresolved_prior_missing_sequences": [
-    486,
-    487,
-    488,
-    489,
-    490
-  ],
+  "previous_saved_threads": 550,
+  "previous_saved_replies": 791,
+  "cumulative_saved_threads": 620,
+  "cumulative_saved_replies": 903,
+  "unresolved_prior_missing_sequences": [],
   "files": [
     {
       "part": 1,
@@ -93,5 +87,18 @@
       "retrieved": 12,
       "errors": []
     }
-  ]
+  ],
+  "prior_missing_threads_recovered": {
+    "date": "2026-10-24",
+    "sequences": [
+      486,
+      487,
+      488,
+      489,
+      490
+    ],
+    "recovered_file": "../batch_301-550/part19b.json",
+    "prior_status_file": "../batch_301-550/EXPORT_STATUS.json"
+  },
+  "notes": "Channel source is exhausted; selected 70 eligible threads as the entire remaining history, not an attempted or invented additional 30 threads."
 }
