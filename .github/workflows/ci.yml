@@ -42,6 +42,11 @@ jobs:
         working-directory: ${{ matrix.worker }}
         run: npm run check:two-worker
 
+      - name: MI-05 private evidence and pagination verification
+        if: matrix.worker == 'chuck-data-engine'
+        working-directory: chuck-data-engine
+        run: node --test tests/lynx-source-pagination.test.mjs tests/lynx-source-pagination-unit.test.mjs
+
       - name: Wrangler dry-run
         working-directory: ${{ matrix.worker }}
         run: npm run dry-run
