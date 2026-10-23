@@ -283,7 +283,11 @@ async function currentReport(env,{publishedRead=false}={}){
 }
 export async function readStrategyMemory(env,input={}, {publishedRead=false}={}){
  if(!publishedRead)requirePilot(env);
- assertKeys(input,['assessmentId']);
+ assertKeys(input,publishedRead?['assessmentId','offset']:['assessmentId']);
+ const offset=input.offset??0;
+ if(!Number.isSafeInteger(offset)||offset<0||offset>500||offset%20!==0||
+    (input.assessmentId!==undefined&&input.offset!==undefined))
+  fail('INVALID_ASSESSMENT_PAGE');
  const result=await currentReport(env,{publishedRead});
  if(!result)return {ok:true,status:'missing'};
  const {report,pointer}=result;
@@ -300,12 +304,14 @@ export async function readStrategyMemory(env,input={}, {publishedRead=false}={})
   rulebookVersion:report.rulebook.version,
   assessmentCount:report.assessments.length,
   processing:report.processing,
-  items:report.assessments.slice(0,20).map(a=>({
+  offset,pageSize:20,hasMore:offset+20<report.assessments.length,
+  nextOffset:offset+20<report.assessments.length?offset+20:null,
+  items:report.assessments.slice(offset,offset+20).map(a=>({
    id:a.id,kind:a.kind,title:a.title,status:a.status,
    tier:a.priority.tier,priority:a.priority.points,approval:a.approval,
    caseCount:a.case_ids.length,reviewCount:a.review_ids.length
   })),
-  truncated:report.assessments.length>20};
+  truncated:offset+20<report.assessments.length};
 }
 export async function strategyJobStatus(env,input={}){
  requirePilot(env);assertKeys(input,['jobId']);
