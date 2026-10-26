@@ -6,7 +6,8 @@ import {validateCase,validateEvent} from '../../../../shared/workspace-contract/
 import {readStrategyMemory} from './strategyMemory.js';
 import {makeEvent,eventInput,reviewInput} from './workspaceEvents.js';
 
-export function createWorkspaceCaseService({scope=null,authorize=null,resolveSource=null}={}){
+export function createWorkspaceCaseService({scope=null,authorize=null,resolveSource=null,beforeCommit=null}={}){
+if(beforeCommit!==null&&typeof beforeCommit!=='function')throw Error('INVALID_DEPENDENCY_GUARD');
 const scoped=scope!==null,company=scope?.visibility==='company_internal';
 if(scoped&&(!scope||Object.keys(scope).some(k=>!['visibility','clientId'].includes(k))||
  (company?Object.keys(scope).length!==1:scope.visibility!=='client_private'||scope.clientId!=='bremer')||typeof authorize!=='function'))throw Error('INVALID_SCOPE');
@@ -279,6 +280,7 @@ async function mutate(env,actor,input,kind){
  await storeOnce(b,revisionKey,nextCase);
  if(currentPtr.value.assessmentRef)await pinnedAssessment(env,currentPtr.value.assessmentRef.recordId,currentPtr.value.assessmentRef.contentHash);
  await dependencies(env,actor,currentPtr.value.externalRefs??[]);
+ if(beforeCommit)await beforeCommit();
  const published=await b.put(head(input.caseId),json(pointer),{onlyIf:{etagMatches:currentPtr.etag}});
  if(!published){const actual=await current(b,input.caseId);const previous=actual?.value.commits.find(x=>x.keyHash===hashKey);
   if(previous&&previous.requestHash===requestHash)return finishReceipt(b,reserve,previous.receipt);
