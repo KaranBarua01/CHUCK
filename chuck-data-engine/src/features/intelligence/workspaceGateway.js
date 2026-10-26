@@ -1,8 +1,14 @@
 /** MI-06 distinct write capability (never served from the read-only handler). */
 import {createCase,appendCaseEvent,recordCaseReview,readCase,listCases,listCaseEvents} from './workspaceCases.js';
+import {readWorkspaceJobStatus} from './workspaceCheckpoints.js';
 const URL_PREFIX='/v1/lynx/bremer/workspace/';
 const WRITE={ 'case-create':createCase,'event-record':appendCaseEvent,'review-record':recordCaseReview};
-const READ={cases:listCases,case:readCase,'case-events':listCaseEvents};
+const jobStatus=(env,actor,input)=>{
+ if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==1||!Object.hasOwn(input,'jobId'))throw Error('INVALID_MI09_JOB_READ');
+ return readWorkspaceJobStatus(env,{...actor,grants:[{scopeKey:'client_private:bremer',permissions:['read']}]},
+  {scope:{visibility:'client_private',clientId:'bremer'},jobId:input.jobId});
+};
+const READ={cases:listCases,case:readCase,'case-events':listCaseEvents,'job-status':jobStatus};
 const SUBJECT=/^U_[a-f0-9]{32}$/;
 const HEADERS={'Cache-Control':'private, no-store','Content-Type':'application/json; charset=utf-8',
  'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'};

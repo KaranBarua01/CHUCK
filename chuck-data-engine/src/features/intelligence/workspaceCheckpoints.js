@@ -130,9 +130,9 @@ export async function readWorkspaceJobStatus(env,actor,input={}){
   if(!plain(input)||!exact(input,['scope','jobId'])||!JOB.test(String(input.jobId||'')))throw Error('INVALID_MI09_JOB_READ');
   const scope=scopeKey(input.scope);requireGrant(actor,input.scope,'read');
   const loaded=await loadJob(env,input.jobId);
-  if(!loaded||loaded.head.scopeKey!==scope)return {schema:'CHUCK_MI09_JOB_STATUS/v1',status:'not_found',jobId:input.jobId};
+  if(!loaded||loaded.head.scopeKey!==scope)return {ok:true,schema:'CHUCK_MI09_JOB_STATUS/v1',status:'not_found',jobId:input.jobId};
   const head=loaded.head;
-  return {schema:'CHUCK_MI09_JOB_STATUS/v1',status:'current',jobId:head.jobId,workId:head.workId,scopeKey:head.scopeKey,
+  return {ok:true,schema:'CHUCK_MI09_JOB_STATUS/v1',status:'current',jobId:head.jobId,workId:head.workId,scopeKey:head.scopeKey,
     operation:head.operation,sourceVersion:head.sourceVersion,revision:head.revision,revisionHash:head.revisionHash,
     state:head.state,progress:structuredClone(head.progress),createdAt:head.createdAt,updatedAt:head.updatedAt};
 }

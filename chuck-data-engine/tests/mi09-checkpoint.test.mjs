@@ -28,7 +28,7 @@ test('admitted job manifest is create-once and projects only safe status fields'
   assert.deepEqual(await createWorkspaceJob(e,actor,{work:bundle.item,admission:bundle.admission}),bundle.created);
   const status=await readWorkspaceJobStatus(e,actor,{scope,jobId:bundle.created.jobId});
   assert.deepEqual(Object.keys(status).sort(),[
-    'createdAt','jobId','operation','progress','revision','revisionHash','schema','scopeKey',
+    'createdAt','jobId','ok','operation','progress','revision','revisionHash','schema','scopeKey',
     'sourceVersion','state','status','updatedAt','workId'
   ]);
   assert.equal(status.state,'admitted');assert.equal(status.revision,1);
