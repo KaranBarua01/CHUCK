@@ -18,6 +18,7 @@ import {startConnectedJob,advanceConnectedJob,connectedJobStatus,readConnectedIn
 import {startStrategyJob,advanceStrategyJob,strategyJobStatus,readStrategyMemory,strategyHistory,readReviewLedger,recordReviewDecision} from './features/intelligence/strategyMemory.js';
 import {serveLynxBremerRead} from './features/intelligence/lynxRead.js';
 import {serveLynxWorkspace} from './features/intelligence/workspaceGateway.js';
+import {serveSharedWorkspace} from './features/intelligence/sharedGateway.js';
 
 export default {
   async fetch(request, env) {
@@ -28,6 +29,7 @@ export default {
       }
       // LYNX_MI_01: separate read-only service-binding capability.
       // No admin/ingestion permissions. Its token never reaches the browser.
+      if(url.pathname.startsWith('/v1/lynx/shared/'))return serveSharedWorkspace(request,env);
       if(url.pathname.startsWith('/v1/lynx/bremer/workspace/'))
         return serveLynxWorkspace(request,env);
       if(url.pathname.startsWith('/v1/lynx/bremer/'))

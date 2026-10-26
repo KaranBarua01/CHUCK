@@ -50,7 +50,7 @@ jobs:
       - name: MI-06 real-contract cases, human feedback and authorization
         if: matrix.worker == 'chuck-data-engine'
         working-directory: chuck-data-engine
-        run: node --test tests/workspace-*.test.mjs
+        run: node --test tests/workspace-*.test.mjs tests/external-*.test.mjs tests/shared-gateway.test.mjs
 
       - name: Wrangler dry-run
         working-directory: ${{ matrix.worker }}

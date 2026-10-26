@@ -6,7 +6,12 @@ import {validateCase,validateEvent} from '../../../../shared/workspace-contract/
 import {readStrategyMemory} from './strategyMemory.js';
 import {makeEvent,eventInput,reviewInput} from './workspaceEvents.js';
 
-const ROOT='workspace/v1/bremer/', HEADS=ROOT+'heads/', RECEIPTS=ROOT+'receipts/';
+export function createWorkspaceCaseService({scope=null,authorize=null,resolveSource=null}={}){
+const scoped=scope!==null,company=scope?.visibility==='company_internal';
+if(scoped&&(!scope||Object.keys(scope).some(k=>!['visibility','clientId'].includes(k))||
+ (company?Object.keys(scope).length!==1:scope.visibility!=='client_private'||scope.clientId!=='bremer')||typeof authorize!=='function'))throw Error('INVALID_SCOPE');
+const recordScope=company?{visibility:'company_internal'}:{visibility:'client_private',clientId:'bremer'};
+const ROOT=company?'workspace/v1/company_internal/':'workspace/v1/bremer/', HEADS=ROOT+'heads/', RECEIPTS=ROOT+'receipts/';
 const CASE=/^case_[a-f0-9]{40}$/, SUBJECT=/^U_[a-f0-9]{32}$/;
 const HASH=/^[a-f0-9]{64}$/, ASSESSMENT=/^asm_[a-f0-9]{40}$/;
 const MAX_EVENTS=50,MAX_CASES=50,MAX_RESERVATIONS=5100,CAPACITY=ROOT+'capacity.json';
@@ -18,6 +23,7 @@ const head=id=>HEADS+id+'.json';
 const receiptPath=(actor,key)=>RECEIPTS+actor.userId+'/'+key+'.json';
 function bucket(env){const b=env?.CHUCK_CB_ARCHIVE;if(!b?.get||!b?.head||!b?.put||!b?.list)throw Error('WORKSPACE_BUCKET_UNAVAILABLE');return b;}
 function ensureActor(a,role){
+ if(scoped)authorize(a,role==='read'?'read':role==='review'?'case.review':'case.write');
  if(!a||!SUBJECT.test(String(a.userId||''))||!Array.isArray(a.roles)||
    a.roles.some(x=>!['reader','reviewer','writer'].includes(x)))throw Error('INVALID_ACTOR');
  const grant=role==='read'?a.roles.some(x=>['reader','reviewer','writer'].includes(x)):
@@ -83,14 +89,17 @@ async function reserveCapacity(b,caseId,keyHash,{create=false}={}){
  throw Error('CASE_RACE');
 }
 function safeCaseInputs(input){
- if(!allowed(input,['question','hypothesis','market','application','idempotencyKey','assessmentId','expectedReportHash']))throw Error('INVALID_CASE_FIELDS');
+ if(!allowed(input,['question','hypothesis','market','application','idempotencyKey',...(scoped?['sourceRefs']:[]),...(!company?['assessmentId','expectedReportHash']:[])]))throw Error('INVALID_CASE_FIELDS');
  for(const name of ['question','hypothesis','market','application']){
   const v=input[name];if(typeof v!=='string'||v.trim().length<(name==='question'||name==='hypothesis'?3:1)||v.length>(name==='market'||name==='application'?250:1500)||/[\x00-\x1f]/.test(v))throw Error('INVALID_CASE_'+name.toUpperCase());
  }
  keyInput(input.idempotencyKey);
  if((input.assessmentId===undefined)!==(input.expectedReportHash===undefined))throw Error('INVALID_ASSESSMENT_LINK');
  if(input.assessmentId!==undefined&&(!ASSESSMENT.test(input.assessmentId)||!HASH.test(input.expectedReportHash)))throw Error('INVALID_ASSESSMENT_LINK');
- return {question:input.question.trim(),hypothesis:input.hypothesis.trim(),market:input.market.trim(),application:input.application.trim(),
+ if(input.sourceRefs!==undefined&&(!Array.isArray(input.sourceRefs)||input.sourceRefs.length>5||!resolveSource||
+  new Set(input.sourceRefs.map(x=>JSON.stringify(x))).size!==input.sourceRefs.length||input.sourceRefs.some(x=>!allowed(x,['scope','sourceId','revision','contentHash'])||
+  !/^src_[a-f0-9]{40}$/.test(x.sourceId)||!HASH.test(x.contentHash)||!Number.isSafeInteger(x.revision)||x.revision<1||x.revision>50)))throw Error('INVALID_SOURCE_REFS');
+ return {...(input.sourceRefs?{sourceRefs:input.sourceRefs}:{}),question:input.question.trim(),hypothesis:input.hypothesis.trim(),market:input.market.trim(),application:input.application.trim(),
   ...(input.assessmentId?{assessmentId:input.assessmentId,expectedReportHash:input.expectedReportHash}:{})};
 }
 async function pinnedAssessment(env,id,hash){
@@ -120,10 +129,13 @@ async function loadCase(b,manifest){
  const verified=validateCase(saved.value);
  if(!verified.ok||saved.value.caseId!==manifest.caseId||saved.value.revision!==manifest.revision)
   throw Error('CASE_CONTRACT_INVALID');
- if(saved.value.scope.visibility!=='client_private'||saved.value.scope.clientId!=='bremer'||
+ if(json(saved.value.scope)!==json(recordScope)||
   saved.value.eventRefs.length!==manifest.events.length||
   saved.value.eventRefs.some((ref,i)=>ref.domain!=='workspace'||ref.recordId!==manifest.events[i].eventId||ref.revision!==1||ref.contentHash!==manifest.events[i].eventHash))
   throw Error('CASE_MANIFEST_INTEGRITY_FAILURE');
+ const refs=manifest.externalRefs??[];
+ if(!Array.isArray(refs)||refs.length>5||saved.value.observationRefs.length!==refs.length||
+  saved.value.observationRefs.some((x,i)=>x.recordRef.domain!=='external'||x.recordRef.recordId!==refs[i]?.sourceId||x.recordRef.revision!==refs[i]?.revision||x.recordRef.contentHash!==refs[i]?.contentHash))throw Error('CASE_DEPENDENCY_INTEGRITY_FAILURE');
  for(const [i,commit] of manifest.commits.entries()){
   const receipt=commit?.receipt;
   if(!HASH.test(commit?.keyHash)||!HASH.test(commit?.requestHash)||receipt?.caseId!==manifest.caseId||receipt.revision!==i+1||
@@ -134,6 +146,15 @@ async function loadCase(b,manifest){
  if(manifest.commits.at(-1).receipt.revisionHash!==manifest.revisionHash)throw Error('CASE_MANIFEST_INTEGRITY_FAILURE');
  return saved.value;
 }
+
+async function dependencies(env,actor,refs=[]){
+ if(!refs.length)return [];
+ if(!resolveSource)throw Error('SOURCE_DENIED');
+ const result=[];for(const ref of refs)result.push(await resolveSource(env,actor,ref));
+ await assertSources(result);
+ return result;
+}
+async function assertSources(sources){for(const source of sources)if(source.assertCurrent)await source.assertCurrent();}
 async function createRevision(caseRecord,now){
  const without={...caseRecord,history:[]};
  const contentHash=await sha(json(without));
@@ -141,8 +162,9 @@ async function createRevision(caseRecord,now){
  const check=validateCase(withHistory);if(!check.ok)throw Error('CASE_CONTRACT_INVALID:'+check.errors.join('|').slice(0,200));
  return withHistory;
 }
-export async function createCase(env,actor,input={}){
+async function createCase(env,actor,input={}){
  ensureActor(actor,'write');const data=safeCaseInputs(input),b=bucket(env);
+ const sources=await dependencies(env,actor,data.sourceRefs??[]);
  const key=keyInput(input.idempotencyKey),hashKey=await sha(actor.userId+':'+key),caseId='case_'+hashKey.slice(0,40);
  const requestHash=await sha(json({op:'create',actor:actor.userId,data}));
  await checkReservation(b,actor,hashKey,requestHash);
@@ -157,50 +179,56 @@ export async function createCase(env,actor,input={}){
  await reserveCapacity(b,caseId,hashKey,{create:true});
  const reserve=await newReservation(b,actor,hashKey,requestHash);
  const now=reserve.existing.value.recordedAt;
- const draft={schema:'CHUCK_INTELLIGENCE_CASE/v1',caseId,revision:1,scope:{visibility:'client_private',clientId:'bremer'},
-  domain:'internal',ownerId:actor.userId,question:data.question,hypothesis:data.hypothesis,
+ const draft={schema:'CHUCK_INTELLIGENCE_CASE/v1',caseId,revision:1,scope:recordScope,
+  domain:company?'external':sources.length?'combined':'internal',ownerId:actor.userId,question:data.question,hypothesis:data.hypothesis,
   market:data.market,application:data.application,lifecycle:'investigating',verificationStatus:'unverified',
-  processingStatus:'review_required',reviewStatus:'pending',companyRoles:[],evidenceRefs:[],observationRefs:[],
+  processingStatus:'review_required',reviewStatus:'pending',companyRoles:[],evidenceRefs:sources.flatMap(x=>x.source.observations.flatMap(o=>o.evidenceRefs.map(e=>({evidence:e,stance:'context'})))),
+  observationRefs:(data.sourceRefs??[]).map(x=>({recordRef:{domain:'external',recordId:x.sourceId,revision:x.revision,contentHash:x.contentHash},stance:'context'})),
   demand:{state:'unknown',evidenceRefs:[]},fit:{state:'unknown',evidenceRefs:[]},accessibility:{state:'unknown',evidenceRefs:[]},
   blockers:[],nextQuestions:[],eventRefs:[],history:[],updatedAt:now};
  const caseRecord=await createRevision(draft,now),revisionHash=await sha(json(caseRecord));
  const revisionKey=prefix(caseId)+'000001-'+revisionHash+'.json';
  const receipt={ok:true,status:'recorded',caseId,revision:1,revisionHash};
  const manifest={schema:'CHUCK_WORKSPACE_CURRENT/v1',caseId,revision:1,revisionHash,revisionKey,
-  assessmentRef:linked,events:[],commits:[{keyHash:hashKey,requestHash,receipt}]};
+  ...(data.sourceRefs?.length?{externalRefs:data.sourceRefs}:{}),assessmentRef:linked,events:[],commits:[{keyHash:hashKey,requestHash,receipt}]};
  await storeOnce(b,revisionKey,caseRecord);
  if(linked)await pinnedAssessment(env,linked.recordId,linked.contentHash);
+ await dependencies(env,actor,data.sourceRefs??[]);
  const published=await b.put(head(caseId),json(manifest),{onlyIf:{etagDoesNotMatch:'*'}});
  if(!published){const latest=await current(b,caseId);const commit=commitFrom(latest?.value,hashKey);
   if(!commit)throw Error('CASE_RACE');return finishReceipt(b,reserve,commit);}
  return finishReceipt(b,reserve,receipt);
 }
-export async function readCase(env,actor,input={}){
+async function readCase(env,actor,input={}){
  ensureActor(actor,'read');if(!allowed(input,['caseId'])||!CASE.test(input.caseId))throw Error('INVALID_CASE_ID');
  const b=bucket(env),pointer=await current(b,input.caseId);if(!pointer)return {ok:true,status:'not_found'};
  const caseRecord=await loadCase(b,pointer.value);
+ let proofs;try{proofs=await dependencies(env,actor,pointer.value.externalRefs??[]);}catch{return {ok:true,status:'stale'};}
  if(pointer.value.assessmentRef){
   try{await pinnedAssessment(env,pointer.value.assessmentRef.recordId,pointer.value.assessmentRef.contentHash);}
   catch{return {ok:true,status:'stale'};}
  }
+ try{await assertSources(proofs);}catch{return {ok:true,status:'stale'};}
  return {ok:true,status:'current',caseId:input.caseId,revision:pointer.value.revision,
   revisionHash:pointer.value.revisionHash,case:caseRecord,eventsCount:pointer.value.events.length,
   assessmentRef:pointer.value.assessmentRef??null};
 }
-export async function listCases(env,actor,input={}){
+async function listCases(env,actor,input={}){
  ensureActor(actor,'read');if(!allowed(input,['cursor']))throw Error('INVALID_LIST_REQUEST');
  if(input.cursor!==undefined&&(typeof input.cursor!=='string'||input.cursor.length>256))throw Error('INVALID_LIST_CURSOR');
  const b=bucket(env),page=await b.list({prefix:HEADS,limit:25,...(input.cursor?{cursor:input.cursor}:{})});
- const items=[];
+ const items=[],proofs=new Map();
  for(const entry of page.objects||[]){if(!entry.key.endsWith('.json'))throw Error('INVALID_HEAD_KEY');
   const id=entry.key.slice(HEADS.length,-5),p=await current(b,id);if(!p)throw Error('MISSING_HEAD');
   const c=await loadCase(b,p.value);
+  try{proofs.set(id,await dependencies(env,actor,p.value.externalRefs??[]));}catch{items.push({caseId:id,status:'stale'});continue;}
   if(p.value.assessmentRef){
    try{await pinnedAssessment(env,p.value.assessmentRef.recordId,p.value.assessmentRef.contentHash);}
    catch{items.push({caseId:id,status:'stale'});continue;}
   }
   items.push({caseId:id,status:'current',question:c.question,reviewStatus:c.reviewStatus,
    lifecycle:c.lifecycle,revision:c.revision,updatedAt:c.updatedAt,assessmentRef:p.value.assessmentRef??null});}
+ for(let i=0;i<items.length;i++)if(items[i].status==='current')try{await assertSources(proofs.get(items[i].caseId)??[]);}catch{items[i]={caseId:items[i].caseId,status:'stale'};}
  return {ok:true,status:'current',items,hasMore:!!page.truncated,nextCursor:page.cursor??null};
 }
 async function mutate(env,actor,input,kind){
@@ -212,6 +240,7 @@ async function mutate(env,actor,input,kind){
  await checkReservation(b,actor,hashKey,requestHash);
  const currentPtr=await current(b,input.caseId);
  if(!currentPtr)throw Error('CASE_NOT_FOUND');
+ await dependencies(env,actor,currentPtr.value.externalRefs??[]);
  const prior=currentPtr.value.commits.find(x=>x.keyHash===hashKey);
  if(prior){
   await loadCase(b,currentPtr.value);
@@ -249,19 +278,21 @@ async function mutate(env,actor,input,kind){
  await storeOnce(b,eventKey,event);
  await storeOnce(b,revisionKey,nextCase);
  if(currentPtr.value.assessmentRef)await pinnedAssessment(env,currentPtr.value.assessmentRef.recordId,currentPtr.value.assessmentRef.contentHash);
+ await dependencies(env,actor,currentPtr.value.externalRefs??[]);
  const published=await b.put(head(input.caseId),json(pointer),{onlyIf:{etagMatches:currentPtr.etag}});
  if(!published){const actual=await current(b,input.caseId);const previous=actual?.value.commits.find(x=>x.keyHash===hashKey);
   if(previous&&previous.requestHash===requestHash)return finishReceipt(b,reserve,previous.receipt);
   throw Error('STALE_REVISION');}
  return finishReceipt(b,reserve,receipt);
 }
-export const appendCaseEvent=(env,actor,input)=>mutate(env,actor,input,'event');
-export const recordCaseReview=(env,actor,input)=>mutate(env,actor,input,'review');
-export async function listCaseEvents(env,actor,input={}){
+const appendCaseEvent=(env,actor,input)=>mutate(env,actor,input,'event');
+const recordCaseReview=(env,actor,input)=>mutate(env,actor,input,'review');
+async function listCaseEvents(env,actor,input={}){
  ensureActor(actor,'read');if(!allowed(input,['caseId','offset'])||!CASE.test(input.caseId))throw Error('INVALID_EVENT_LIST');
  const offset=input.offset??0;if(!Number.isSafeInteger(offset)||offset<0||offset>MAX_EVENTS||offset%10!==0)throw Error('INVALID_EVENT_CURSOR');
  const b=bucket(env),headObj=await current(b,input.caseId);if(!headObj)return {ok:true,status:'not_found'};
  await loadCase(b,headObj.value);
+ let proofs;try{proofs=await dependencies(env,actor,headObj.value.externalRefs??[]);}catch{return {ok:true,status:'stale'};}
  if(headObj.value.assessmentRef){
   try{await pinnedAssessment(env,headObj.value.assessmentRef.recordId,headObj.value.assessmentRef.contentHash);}
   catch{return {ok:true,status:'stale'};}
@@ -277,7 +308,13 @@ export async function listCaseEvents(env,actor,input={}){
      !validateEvent(event).ok))throw Error('EVENT_INTEGRITY_FAILURE');
   events.push(event);
  }
+ try{await assertSources(proofs);}catch{return {ok:true,status:'stale'};}
  return {ok:true,status:'current',caseId:input.caseId,revision:headObj.value.revision,
   total:headObj.value.events.length,offset,hasMore:offset+10<headObj.value.events.length,
   nextOffset:offset+10<headObj.value.events.length?offset+10:null,events};
 }
+
+return {createCase,readCase,listCases,appendCaseEvent,recordCaseReview,listCaseEvents};
+}
+// Existing MI06 exports retain their exact Bremer-only authorization and namespace.
+export const {createCase,readCase,listCases,appendCaseEvent,recordCaseReview,listCaseEvents}=createWorkspaceCaseService();
