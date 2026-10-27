@@ -6,7 +6,9 @@ import {admitWorkspaceWork,acquireWorkspaceLease,createWorkspaceJob,readWorkspac
 const token='fictional-signing-secret-that-is-longer-than-thirty-two-bytes';
 const scope={visibility:'client_private',clientId:'bremer'};
 const actor={userId:'U_'+'a'.repeat(32),grants:[{scopeKey:'client_private:bremer',permissions:['read','source.review']}]};
-const env=()=>({CHUCK_CB_ARCHIVE:new R2Mock(),CHUCK_LYNX_WRITE_TOKEN:token});
+const activation={sourceCapture:false,extraction:false,connected:false,caseAssessment:false,externalRefresh:false,scheduledDispatch:false};
+const policy={schema:'CHUCK_MI_WORKLOAD_POLICY/v1',enabled:true,scope:'client_private:bremer',policyVersion:'mi09-pilot-001',permissionPolicyRevision:'rights-2026-10-26-01',maxActiveJobs:1,changedMeetingRevisionsPerCheckpoint:4,approvedMeetingRevisionsPerUtcDay:25,externalFetchesPerUtcDay:10,externalMinIntervalSeconds:86400,maxRetriesAfterFirstFailure:3,fetchDecompressedBytesMax:1048576,fetchTimeoutMilliseconds:10000,fetchRedirectsMax:3,warnAtFraction:0.8,pauseAtFraction:1,activation,approvedBy:actor.userId,approvedAt:'2026-10-26T00:00:00.000Z'};
+const env=()=>({CHUCK_CB_ARCHIVE:new R2Mock(),CHUCK_LYNX_WRITE_TOKEN:token,CHUCK_MI_WORKLOAD_POLICY_JSON:JSON.stringify(policy),MI_SOURCE_CAPTURE_ENABLED:'true'});
 const work=(digit='1')=>({
   schema:'CHUCK_MI09_WORK/v1',scope,sourceDomain:'internal',sourceId:'src_'+digit.repeat(40),
   expectedSourceHash:'2'.repeat(64),sourceVersion:1,operation:'capture',
@@ -34,6 +36,10 @@ test('admitted job manifest is create-once and projects only safe status fields'
   assert.equal(status.state,'admitted');assert.equal(status.revision,1);
   assert.equal(JSON.stringify(status).includes('sourceId'),false);
   assert.equal(JSON.stringify(status).includes('approvedRequest'),false);
+  const manifest=await (await e.CHUCK_CB_ARCHIVE.get(`workspace/v1/operations/${bundle.created.jobId}/manifest.json`)).json();
+  assert.equal(manifest.sourceId,bundle.item.sourceId);assert.equal(manifest.expectedSourceHash,bundle.item.expectedSourceHash);
+  assert.equal(manifest.parserExtractorVersion,bundle.item.parserExtractorVersion);assert.equal(manifest.permissionPolicyRevision,bundle.item.permissionPolicyRevision);
+  assert.equal(manifest.admissionRef.quotaKey,bundle.admission.quotaKey);
 });
 
 test('checkpoint history is immutable, exact-retryable, and rejects stale revisions',async()=>{
@@ -85,5 +91,19 @@ test('status verifies the complete immutable checkpoint chain, not only the late
   const firstHistory=[...e.CHUCK_CB_ARCHIVE.objects.keys()].find(key=>key.includes('/history/000001-'));
   const stored=e.CHUCK_CB_ARCHIVE.objects.get(firstHistory);stored.value.state='failed';stored.body=JSON.stringify(stored.value);
   await assert.rejects(readWorkspaceJobStatus(e,actor,{scope,jobId:created.jobId}),/MI09_INTEGRITY_FAILURE/);
+});
+
+test('checkpoint progress is monotonic, bounded by its admission, and limited per checkpoint',async()=>{
+  const e=env(),{created}=await admitted(e),input=checkpoint(created),running=await recordWorkspaceCheckpoint(e,actor,input,{now:clock(2)});
+  await assert.rejects(recordWorkspaceCheckpoint(e,actor,{...input,expectedRevision:running.revision,idempotencyKey:'progress-backward',state:'paused',progress:{changedMeetingRevisions:0,externalFetches:0,retryCount:0}}),/INVALID_MI09_PROGRESS/);
+  await assert.rejects(recordWorkspaceCheckpoint(e,actor,{...input,expectedRevision:running.revision,idempotencyKey:'progress-over-admission',state:'paused',progress:{changedMeetingRevisions:5,externalFetches:0,retryCount:0}}),/INVALID_MI09_PROGRESS/);
+});
+
+test('lease verification covers every immutable lease event',async()=>{
+  const e=env(),bundle=await admitted(e),lease=await acquireWorkspaceLease(e,actor,{scope,jobId:bundle.created.jobId,workId:bundle.created.workId,expectedRevision:0,idempotencyKey:'lease-history-1'},{now:clock(4)});
+  await releaseWorkspaceLease(e,actor,{scope,jobId:bundle.created.jobId,expectedRevision:lease.revision,idempotencyKey:'lease-history-2'},{now:clock(5)});
+  const first=[...e.CHUCK_CB_ARCHIVE.objects.keys()].find(key=>key.includes('/leases/client_private/bremer/history/000001-'));
+  const stored=e.CHUCK_CB_ARCHIVE.objects.get(first);stored.value.action='release';stored.body=JSON.stringify(stored.value);
+  await assert.rejects(acquireWorkspaceLease(e,actor,{scope,jobId:bundle.created.jobId,workId:bundle.created.workId,expectedRevision:2,idempotencyKey:'lease-history-3'},{now:clock(6)}),/MI09_INTEGRITY_FAILURE/);
 });
 
