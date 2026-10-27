@@ -31,4 +31,3 @@ test('MI09A workspace gateway is exact, read-only, and fails closed before stora
  assert.equal((await serveLynxWorkspace(new Request('https://chuck-data-engine.internal/v1/lynx/bremer/workspace/job-status',{method:'PUT'}),e)).status,405);
  assert.equal(reads,0);
 });
-

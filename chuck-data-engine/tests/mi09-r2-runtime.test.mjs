@@ -28,4 +28,3 @@ test('MI09A actual workerd R2 enforces conditional admission, manifest, checkpoi
     assert.equal(lease.active,true);
   }finally{await mf.dispose();}
 });
-

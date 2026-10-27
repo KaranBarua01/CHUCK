@@ -162,4 +162,3 @@ test('stale revisions, unauthorized actors, unavailable storage, and corrupt hea
   const stored=e.CHUCK_CB_ARCHIVE.objects.get(quota);stored.value.used=99;stored.body=JSON.stringify(stored.value);
   await assert.rejects(admitWorkspaceWork(e,actor,{...input,expectedRevision:1,work:work({originatingApprovedRequestId:'req_'+'5'.repeat(40)})},{now:now('2026-10-26')}),/MI09_INTEGRITY_FAILURE/);
 });
-

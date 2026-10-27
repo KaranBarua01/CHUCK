@@ -66,4 +66,3 @@ test('policy is loaded only from the server environment and rejects malformed JS
   assert.deepEqual(loadWorkspacePolicy({CHUCK_MI_WORKLOAD_POLICY_JSON:JSON.stringify(policy())}),policy());
   assert.throws(()=>loadWorkspacePolicy({CHUCK_MI_WORKLOAD_POLICY_JSON:'{"enabled":true}'}),/INVALID_MI09_POLICY/);
 });
-

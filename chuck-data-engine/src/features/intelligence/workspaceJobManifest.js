@@ -69,4 +69,3 @@ function plain(value){return Boolean(value)&&typeof value==='object'&&!Array.isA
 function exact(value,keys){const actual=Object.keys(value).sort(),expected=[...keys].sort();return actual.length===expected.length&&actual.every((key,index)=>key===expected[index]);}
 function integer(value,min,max){return Number.isSafeInteger(value)&&value>=min&&value<=max;}
 function invalid(part){throw Error(`INVALID_MI09_${part}`);}
-

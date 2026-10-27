@@ -104,4 +104,3 @@
 5. Run dependency advisory audits already authorized by the user and record unresolved findings without suppressing them.
 6. Request a fresh code review, address Critical and Important findings test-first, and rerun affected plus full checks.
 7. Record exact commits, changed files, pass/fail output, security findings, limitations, and readiness. Package tracked Step 9A source and documents only.
-

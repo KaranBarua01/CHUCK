@@ -50,4 +50,3 @@ function plain(value){return Boolean(value)&&typeof value==='object'&&!Array.isA
 function exactKeys(value,keys){const actual=Object.keys(value).sort(),expected=[...keys].sort();return actual.length===expected.length&&actual.every((key,index)=>key===expected[index]);}
 function validInstant(value){if(typeof value!=='string'||value.length>35)return false;const time=Date.parse(value);return Number.isFinite(time)&&new Date(time).toISOString()===value;}
 function invalid(){throw Error('INVALID_MI09_POLICY');}
-

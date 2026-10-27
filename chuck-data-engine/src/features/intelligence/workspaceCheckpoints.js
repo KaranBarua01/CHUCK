@@ -402,4 +402,3 @@ function validIso(value){if(typeof value!=='string')return false;const time=Date
 function plain(value){return Boolean(value)&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype;}
 function exact(value,keys){const actual=Object.keys(value).sort(),expected=[...keys].sort();return actual.length===expected.length&&actual.every((key,index)=>key===expected[index]);}
 function integer(value,min,max){return Number.isSafeInteger(value)&&value>=min&&value<=max;}
-

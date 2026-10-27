@@ -1,7 +1,7 @@
 # MI09A Bounded Job Foundation Design
 
-**Status:** Approved for local implementation by the request to complete Step 9A  
-**Date:** 2026-10-26  
+**Status:** Approved for local implementation by the request to complete Step 9A
+**Date:** 2026-10-26
 **Scope:** CHUCK and LYNX local source only; no deployment, push, merge, production mutation, ingestion, queue dispatch, or scheduled work
 
 ## Goal
@@ -105,4 +105,3 @@ This looks simpler per record, but R2 does not provide a transaction spanning th
 Focused tests cover deterministic identity, canonicalization, strict schemas, exact retry, quota exhaustion, concurrent final-slot admission, scope and UTC-day isolation, stale revisions, immutable history, one-active-job leases, record tampering, disabled scheduling, unchanged legacy queue handling, private-gateway authentication, and response allowlisting.
 
 Completion also requires fresh CHUCK regression suites, LYNX security tests, TypeScript checks, production builds, Wrangler dry-runs, and available Chromium tests. No failing check may be hidden or skipped.
-

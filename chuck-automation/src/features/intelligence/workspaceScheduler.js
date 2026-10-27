@@ -20,4 +20,3 @@ function validNow(now){
   if(!Number.isFinite(value.getTime()))throw Error('INVALID_MI09_SCHEDULE_TIME');
   return value.toISOString();
 }
-

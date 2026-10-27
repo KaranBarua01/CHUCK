@@ -20,7 +20,6 @@ test('absent schedule flag returns a safe preview and performs no side effects',
   assert.equal(queueCalls,0);
   assert.equal(serviceCalls,0);
 });
-
 test('Step 9A remains preview-only even if the schedule flag is accidentally true',async()=>{
   let queueCalls=0,serviceCalls=0;
   const result=await scheduleWorkspaceRefresh({
@@ -36,4 +35,3 @@ test('Step 9A remains preview-only even if the schedule flag is accidentally tru
   assert.equal(queueCalls,0);
   assert.equal(serviceCalls,0);
 });
-

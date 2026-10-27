@@ -106,4 +106,3 @@ test('lease verification covers every immutable lease event',async()=>{
   const stored=e.CHUCK_CB_ARCHIVE.objects.get(first);stored.value.action='release';stored.body=JSON.stringify(stored.value);
   await assert.rejects(acquireWorkspaceLease(e,actor,{scope,jobId:bundle.created.jobId,workId:bundle.created.workId,expectedRevision:2,idempotencyKey:'lease-history-3'},{now:clock(6)}),/MI09_INTEGRITY_FAILURE/);
 });
-

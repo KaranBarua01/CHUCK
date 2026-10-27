@@ -21,4 +21,3 @@ test('Step 9 workload types are not accepted by the existing queue consumer',asy
   );
   assert.equal(hookCalls,0);
 });
-
