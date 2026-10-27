@@ -18,6 +18,19 @@ const CLIENT='bremer';
 const MAX_UNITS=1000;
 const MAX_TEXT_LENGTH=2000000;
 const RULESET_VERSION=DEFAULT_REGISTRY.version;
+export const INTELLIGENCE_PROCESSOR_DESCRIPTOR=Object.freeze({
+  schema:'CHUCK_MI09_PROCESSOR_DESCRIPTOR/v1',
+  parserExtractorVersion:'ci-deterministic-'+RULESET_VERSION,
+  rulebookVersion:RULESET_VERSION
+});
+const PROCESSOR_RECEIPT_KEYS=Object.freeze([
+  'ok','status','meetingId','clientId','sourceVersion','sourceHash','rulesetVersion',
+  'processedKey','runKey','coverage'
+]);
+const COVERAGE_KEYS=Object.freeze([
+  'source_line_count','accounted_line_count','classified_line_count',
+  'unclassified_line_count','structural_line_count'
+]);
 const read=db=>db.prepare('SELECT id,workspace_id,channel_id,root_ts,title,client_id,thread_hash,source_version,message_count,completeness FROM intel_cb_meetings WHERE id=?');
 const latestSql='SELECT meeting_id,message_ts,version,content_hash,r2_key,actor_user_id,actor_bot_id,state FROM intel_cb_message_versions WHERE meeting_id=? ORDER BY message_ts,version DESC';
 const fail=reason=>{throw new Error('CB_INTELLIGENCE_'+reason);};
@@ -211,6 +224,37 @@ export async function processArchivedBremerIntelligence(env,input){
     httpMetadata:{contentType:'application/json'}});
   return response('processed',meeting,keys,intelligence);
 }
+
+/** Strict storage-key-free receipt for MI09 manual execution history. */
+export function projectManualRefreshProcessorReceipt(value,expected){
+  const validExpected=plainObject(expected)&&exactKeys(expected,['sourceId','sourceHash','sourceVersion'])&&
+    /^cb_[a-f0-9]{40}$/.test(String(expected.sourceId||''))&&HASH.test(String(expected.sourceHash||''))&&
+    Number.isSafeInteger(expected.sourceVersion)&&expected.sourceVersion>=1&&expected.sourceVersion<=1_000_000;
+  if(!validExpected||!plainObject(value)||!exactKeys(value,PROCESSOR_RECEIPT_KEYS)||value.ok!==true||
+    !['processed','unchanged'].includes(value.status)||value.clientId!==CLIENT||
+    !/^cb_[a-f0-9]{40}$/.test(String(value.meetingId||''))||!HASH.test(String(value.sourceHash||''))||
+    !Number.isSafeInteger(value.sourceVersion)||value.sourceVersion<1||value.sourceVersion>1_000_000||
+    value.rulesetVersion!==RULESET_VERSION||typeof value.processedKey!=='string'||typeof value.runKey!=='string'||
+    value.processedKey.length>512||value.runKey.length>512||
+    !value.processedKey.startsWith(CB_INTELLIGENCE_PREFIX+value.meetingId+'/')||
+    !value.runKey.startsWith(CB_INTELLIGENCE_PREFIX+value.meetingId+'/runs/')||
+    !safeCoverage(value.coverage))failMi09('INVALID_MI09_PROCESSOR_RECEIPT');
+  if(value.meetingId!==expected.sourceId||value.sourceHash!==expected.sourceHash||value.sourceVersion!==expected.sourceVersion)
+    failMi09('MI09_PROCESSOR_SOURCE_MISMATCH');
+  return {schema:'CHUCK_MI09_PROCESSOR_RECEIPT/v1',status:value.status,sourceId:value.meetingId,
+    sourceHash:value.sourceHash,sourceVersion:value.sourceVersion,rulesetVersion:value.rulesetVersion,
+    coverage:structuredClone(value.coverage)};
+}
+
+function safeCoverage(value){
+  if(!plainObject(value)||!exactKeys(value,COVERAGE_KEYS)||
+    COVERAGE_KEYS.some(key=>!Number.isSafeInteger(value[key])||value[key]<0||value[key]>2_000_000))return false;
+  return value.accounted_line_count===value.source_line_count&&
+    value.classified_line_count+value.unclassified_line_count+value.structural_line_count===value.source_line_count;
+}
+function plainObject(value){return Boolean(value)&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype;}
+function exactKeys(value,keys){const actual=Object.keys(value).sort(),expected=[...keys].sort();return actual.length===expected.length&&actual.every((key,index)=>key===expected[index]);}
+function failMi09(code){throw Error(code);}
 export async function removeProcessedBremerIntelligence(env,meetingId){
   if(!/^cb_[a-f0-9]{40}$/.test(String(meetingId||'')))fail('INVALID_MEETING_ID');
   const b=bucketFor(env),prefix=CB_INTELLIGENCE_PREFIX+meetingId+'/';

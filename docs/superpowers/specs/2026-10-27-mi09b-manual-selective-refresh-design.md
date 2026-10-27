@@ -101,7 +101,7 @@ Successful preview returns a strict `CHUCK_MI09_MANUAL_PREVIEW/v1` projection co
 
 Quota inspection verifies signatures and full allocation structure using the same Step 9A verifier. Missing quota means revision/used zero. Any unreadable or tampered quota fails closed rather than estimating availability.
 
-Start accepts only the complete signed preview receipt plus an idempotency key. It verifies the signature, exact schema, actor binding, ten-minute expiry, trusted versions, signed quota day/revision, current source pins, rights, flags, and policy before admission. The preview's issued instant is passed to Step 9A admission so its signed UTC day remains stable across midnight. Start does not perform a separate current-head quota precheck: `admitWorkspaceWork` first recovers an existing actor-bound claim/receipt and applies stale revision logic only when no matching admission exists. Thus a duplicate or crash recovery converges after its first admission has advanced the quota, while genuinely new work from an outdated preview still fails stale. A caller cannot bypass preview by constructing source fields directly.
+Start accepts only the complete signed preview receipt plus an idempotency key. It verifies the signature, exact schema, actor binding, trusted versions, signed quota day/revision, current source pins, rights, flags, and policy, then derives the actor-bound approved request/work identity. A verified admission-recovery lookup runs before freshness/day checks: an existing matching receipt is reused, while an existing matching pre-quota claim is allowed to finish through `admitWorkspaceWork` using the actual current instant (the claim itself preserves the original attempted admission day/time). If no matching claim or receipt exists, the preview must still be within ten minutes and its UTC day must equal the actual current UTC day; admission then records the actual current instant and enforces the previewed expected revision. Start never separately rejects an already-admitted request merely because the quota head advanced. Thus duplicate/crash recovery converges across expiry or midnight, a first-time post-midnight start from yesterday's preview is stale, and genuinely new work from an outdated quota revision still fails stale. A caller cannot bypass preview by constructing source fields directly.
 
 ## Manual execution ledger
 
@@ -209,7 +209,7 @@ The UI is an operator panel inside the existing Market Analytics intelligence ar
 
 - Preview performs no writes and its signed receipt expires after ten minutes.
 - Start's actor-bound request ID converges duplicate submissions on the Step 9A admission receipt and job.
-- Exact start replay after admission, after another allocation, or across a UTC boundary recovers the original signed claim/receipt before stale quota checks; it never consumes a second unit.
+- Exact start replay after admission, after another allocation, or across a UTC boundary recovers the original signed claim/receipt before preview freshness/day and stale quota checks; it never consumes a second unit or falsifies the actual admission timestamp.
 - Each manual command has an actor-bound key hash and immutable command record. Reuse with a different request hash is an idempotency conflict.
 - Every mutation checks both Step 9A and manual expected revisions.
 - CAS loss produces a stale conflict, not last-writer-wins.

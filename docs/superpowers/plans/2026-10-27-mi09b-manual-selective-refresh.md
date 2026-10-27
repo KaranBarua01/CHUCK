@@ -26,7 +26,7 @@
 ## Shared interfaces
 
 - Task 1 produces a server-owned processor descriptor and safe output projection used by Tasks 3–5.
-- Task 2 produces verified Step 9A read helpers for quota, job context, and lease metadata used by Tasks 3–5.
+- Task 2 produces verified Step 9A read helpers for admission recovery, quota, job context, and lease metadata used by Tasks 3–5.
 - Task 3 produces the signed manual ledger used by Tasks 4–5.
 - Task 4 produces preview/start service operations consumed by the CHUCK gateway in Task 6.
 - Task 5 produces advance/pause/resume/status service operations consumed by the CHUCK gateway in Task 6.
@@ -57,10 +57,10 @@
 
 **Steps:**
 
-1. Add tests for side-effect-free quota preview, fully verified job execution context, sanitized lease status, missing-head zero state, corrupt signatures/history, scope/grant enforcement, and proof that no `put`/`delete` occurs.
+1. Add tests for verified matching admission claim/receipt recovery, side-effect-free quota preview, fully verified job execution context, sanitized lease status, missing-head zero state, corrupt signatures/history, scope/grant enforcement, and proof that no `put`/`delete` occurs.
 2. Run `node --test tests/mi09b-inspection.test.mjs`.
    **Expected:** FAIL because inspection exports do not exist.
-3. Add narrow authorized exports which reuse the existing private verifiers and return immutable safe projections only.
+3. Add narrow authorized exports which reuse the existing private verifiers and return immutable safe projections only. Admission lookup distinguishes `none`, `claimed`, and `admitted` without mutating storage.
 4. Run the focused test plus existing `mi09-admission`, `mi09-checkpoint`, and `mi09-r2-runtime` tests.
    **Expected:** PASS with unchanged Step 9A schemas.
 5. Commit locally as `feat(mi09): add verified workspace inspection`.
@@ -89,7 +89,7 @@
 
 **Steps:**
 
-1. Add tests for exact archived-source resolution, read-only preview, signed ten-minute actor-bound preview receipts, direct-start refusal, forgery/cross-actor/expiry rejection, stale source/quota/policy rejection, independent extraction gate, either collection flag being on, server-derived versions/request IDs, duplicate start charging once, crash-after-admission recovery, duplicate retry after another allocation, UTC-rollover recovery, concurrent final-slot behavior, and no queue/Slack/public fetch calls.
+1. Add tests for exact archived-source resolution, read-only preview, signed ten-minute actor-bound preview receipts, direct-start refusal, forgery/cross-actor/expiry rejection when no claim exists, first-time post-midnight stale rejection, stale source/quota/policy rejection, independent extraction gate, either collection flag being on, server-derived versions/request IDs, duplicate start charging once, crash-after-admission recovery, duplicate retry after another allocation, pre-existing admission/claim UTC-rollover recovery with the original audit time, concurrent final-slot behavior, and no queue/Slack/public fetch calls.
 2. Run `node --test tests/mi09b-preview-start.test.mjs`.
    **Expected:** FAIL because preview/start operations do not exist.
 3. Implement preview and start by composing the Task 1–3 APIs with `assembleArchivedBremerInput`, Step 9A admission, and job creation. Use dependency injection only at the internal service boundary needed for deterministic tests; HTTP callers cannot inject dependencies.
