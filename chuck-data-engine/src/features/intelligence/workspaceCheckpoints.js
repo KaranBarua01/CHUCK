@@ -165,6 +165,84 @@ export async function readWorkspaceJobStatus(env,actor,input={}){
     state:head.state,progress:structuredClone(head.progress),createdAt:head.createdAt,updatedAt:head.updatedAt};
 }
 
+/** Read-only recovery probe. It never repairs or creates an admission. */
+export async function inspectWorkspaceAdmissionRecovery(env,actor,input={}){
+  if(!plain(input)||!exact(input,ADMISSION_KEYS)||!integer(input.expectedRevision,0,100_000)||!integer(input.changedRevisions,1,4))
+    throw Error('INVALID_MI09_ADMISSION');
+  const work=validateWorkspaceWork(input.work),scope=scopeKey(work.scope),actorId=requireGrant(actor,work.scope,'source.review');
+  if(work.operation==='external_refresh'&&input.changedRevisions!==1)throw Error('INVALID_MI09_ADMISSION');
+  const bucket=workspaceBucket(env),workId=await deriveWorkspaceWorkId(work),jobId=await deriveWorkspaceJobId(work),units=input.changedRevisions;
+  const claimSaved=await readObject(bucket,admissionClaimPath(scope,work.originatingApprovedRequestId));
+  const receiptSaved=await readObject(bucket,admissionReceiptPath(scope,work.originatingApprovedRequestId));
+  if(!claimSaved){
+    if(receiptSaved)throw Error('MI09_INTEGRITY_FAILURE');
+    return {schema:'CHUCK_MI09_ADMISSION_RECOVERY/v1',status:'none',scopeKey:scope,operation:work.operation,
+      approvedRequestId:work.originatingApprovedRequestId,workId,jobId};
+  }
+  const claim=await verifyAdmissionClaim(env,claimSaved.value,{scopeKey:scope,operation:work.operation,
+    approvedRequestId:work.originatingApprovedRequestId,workId,jobId,actorId,units,expectedRevision:input.expectedRevision});
+  let receipt=receiptSaved?.value??null;
+  if(!receipt){
+    const quotaSaved=await readObject(bucket,quotaPath(claim.utcDay,scope,work.operation));
+    if(quotaSaved){
+      const quota=await verifyQuotaHead(env,quotaSaved.value,{utcDay:claim.utcDay,scope,operation:work.operation,
+        limit:claim.limit,policyVersion:claim.policyVersion});
+      receipt=quota.allocations.find(entry=>entry.approvedRequestId===work.originatingApprovedRequestId)?.receipt??null;
+    }
+  }
+  if(receipt){
+    const verified=await recoverGlobalAdmission(env,receipt,{work,scope,workId,jobId,actorId,units,claim});
+    return {schema:'CHUCK_MI09_ADMISSION_RECOVERY/v1',status:'admitted',scopeKey:scope,operation:work.operation,
+      approvedRequestId:work.originatingApprovedRequestId,workId,jobId,utcDay:claim.utcDay,receipt:verified};
+  }
+  return {schema:'CHUCK_MI09_ADMISSION_RECOVERY/v1',status:'claimed',scopeKey:scope,operation:work.operation,
+    approvedRequestId:work.originatingApprovedRequestId,workId,jobId,utcDay:claim.utcDay,
+    recordedAt:claim.recordedAt,expectedRevision:claim.expectedRevision};
+}
+
+/** Side-effect-free, signature-verifying quota projection for an operator preview. */
+export async function readWorkspaceQuotaPreview(env,actor,input={},options={}){
+  if(!plain(input)||!exact(input,['scope','operation','permissionPolicyRevision'])||!OPERATIONS.has(input.operation)||
+    !VERSION.test(String(input.permissionPolicyRevision||'')))throw Error('INVALID_MI09_QUOTA_PREVIEW');
+  const scope=scopeKey(input.scope);requireGrant(actor,input.scope,'source.review');
+  const policy=loadWorkspaceAdmissionPolicy(env,{operation:input.operation,permissionPolicyRevision:input.permissionPolicyRevision},scope);
+  const instant=validInstant(options.now??new Date()),utcDay=instant.toISOString().slice(0,10);
+  const limit=input.operation==='external_refresh'?policy.externalFetchesPerUtcDay:policy.approvedMeetingRevisionsPerUtcDay;
+  const saved=await readObject(workspaceBucket(env),quotaPath(utcDay,scope,input.operation));
+  const head=saved?await verifyQuotaHead(env,saved.value,{utcDay,scope,operation:input.operation,limit,policyVersion:policy.policyVersion}):
+    emptyQuota(utcDay,scope,input.operation,limit,policy.policyVersion);
+  return {schema:'CHUCK_MI09_QUOTA_PREVIEW/v1',scopeKey:scope,operation:input.operation,utcDay,
+    revision:head.revision,used:head.used,limit,remaining:limit-head.used,policyVersion:policy.policyVersion};
+}
+
+/** Verified execution pins; never returns commits, signatures, history keys or actors. */
+export async function inspectWorkspaceJobExecution(env,actor,input={}){
+  if(!plain(input)||!exact(input,['scope','jobId'])||!JOB.test(String(input.jobId||'')))throw Error('INVALID_MI09_JOB_READ');
+  const scope=scopeKey(input.scope);requireGrant(actor,input.scope,'source.review');
+  const loaded=await loadJob(env,input.jobId);if(!loaded||loaded.head.scopeKey!==scope)throw Error('MI09_JOB_NOT_FOUND');
+  const head=loaded.head;
+  return {schema:'CHUCK_MI09_JOB_EXECUTION_CONTEXT/v1',jobId:head.jobId,workId:head.workId,scopeKey:head.scopeKey,
+    operation:head.operation,sourceDomain:head.sourceDomain,sourceId:head.sourceId,expectedSourceHash:head.expectedSourceHash,
+    sourceVersion:head.sourceVersion,parserExtractorVersion:head.parserExtractorVersion,rulebookVersion:head.rulebookVersion,
+    permissionPolicyRevision:head.permissionPolicyRevision,approvedRequestId:head.approvedRequestId,
+    admissionRef:{utcDay:head.admissionRef.utcDay,revision:head.admissionRef.revision,units:head.admissionRef.units,
+      policyVersion:head.admissionRef.policyVersion,receiptHash:head.admissionRef.receiptHash},
+    revision:head.revision,revisionHash:head.revisionHash,state:head.state,progress:structuredClone(head.progress),
+    createdAt:head.createdAt,updatedAt:head.updatedAt};
+}
+
+/** Verified lease projection. The active actor is intentionally omitted. */
+export async function readWorkspaceLeaseStatus(env,actor,input={}){
+  if(!plain(input)||!exact(input,['scope']))throw Error('INVALID_MI09_LEASE_READ');
+  const scope=scopeKey(input.scope);requireGrant(actor,input.scope,'source.review');
+  const saved=await readObject(workspaceBucket(env),leaseHeadPath(scope));
+  if(!saved)return {schema:'CHUCK_MI09_LEASE_STATUS/v1',scopeKey:scope,revision:0,revisionHash:null,status:'inactive',active:null};
+  const head=await verifyLeaseHead(env,saved.value,scope),active=head.active?{
+    jobId:head.active.jobId,workId:head.active.workId,acquiredAt:head.active.acquiredAt}:null;
+  return {schema:'CHUCK_MI09_LEASE_STATUS/v1',scopeKey:scope,revision:head.revision,revisionHash:head.revisionHash,
+    status:active?'active':'inactive',active};
+}
+
 export async function acquireWorkspaceLease(env,actor,input={},options={}){
   return mutateWorkspaceLease(env,actor,input,'acquire',options);
 }
