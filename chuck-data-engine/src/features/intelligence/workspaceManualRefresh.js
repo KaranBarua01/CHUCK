@@ -1,11 +1,12 @@
 import {canonicalJson,sha256} from './workspaceJobManifest.js';
 import {requireGrant} from './workspaceSourceRights.js';
 import {intelDb} from './store.js';
-import {assembleArchivedBremerInput,INTELLIGENCE_PROCESSOR_DESCRIPTOR} from './processedIntelligence.js';
+import {assembleArchivedBremerInput,INTELLIGENCE_PROCESSOR_DESCRIPTOR,processArchivedBremerIntelligence,projectManualRefreshProcessorReceipt} from './processedIntelligence.js';
 import {
-  admitWorkspaceWork,createWorkspaceJob,inspectWorkspaceAdmissionRecovery,readWorkspaceQuotaPreview
+  acquireWorkspaceLease,admitWorkspaceWork,createWorkspaceJob,inspectWorkspaceAdmissionRecovery,inspectWorkspaceJobExecution,
+  readWorkspaceLeaseStatus,readWorkspaceQuotaPreview,recordWorkspaceCheckpoint,releaseWorkspaceLease
 } from './workspaceCheckpoints.js';
-import {createManualExecution} from './workspaceManualLedger.js';
+import {createManualExecution,readManualExecution,recordManualExecution} from './workspaceManualLedger.js';
 
 const SCOPE=Object.freeze({visibility:'client_private',clientId:'bremer'});
 const POLICY_REVISION='mi-03-v1';
@@ -14,6 +15,7 @@ const HASH=/^[a-f0-9]{64}$/;
 const IDEMPOTENCY=/^[A-Za-z0-9][A-Za-z0-9_-]{4,119}$/;
 const PREVIEW_KEYS=['meetingId','expectedSourceHash','sourceVersion'];
 const START_KEYS=['previewReceipt','idempotencyKey'];
+const COMMAND_KEYS=['jobId','expectedJobRevision','expectedExecutionRevision','idempotencyKey'];
 const RECEIPT_KEYS=['schema','actorId','scopeKey','sourceId','expectedSourceHash','sourceVersion','parserExtractorVersion','processorRulebookVersion','permissionPolicyRevision','quotaUtcDay','quotaRevision','quotaPolicyVersion','estimatedChangedRevisions','wouldReuseOutput','issuedAt','expiresAt','signature'];
 
 export async function previewWorkspaceManualRefresh(env,actor,input={},options={}){
@@ -75,6 +77,125 @@ export async function startWorkspaceManualRefresh(env,actor,input={},options={})
     executionRevision:manual.revision,executionRevisionHash:manual.revisionHash,phase:manual.phase,nextAction:manual.nextAction,
     recordedAt:manual.recordedAt};
 }
+
+export async function advanceWorkspaceManualRefresh(env,actor,input={},options={}){
+  commandInput(input,'ADVANCE');collectionMustBeOff(env);requireGrant(actor,SCOPE,'source.review');
+  let manual=await currentManual(env,actor,input.jobId),job=await inspectWorkspaceJobExecution(env,actor,{scope:SCOPE,jobId:input.jobId});
+  if(['completed','stale','needs_operator','quarantined'].includes(manual.phase))return statusBundle(manual,job,await readWorkspaceLeaseStatus(env,actor,{scope:SCOPE}));
+  if(manual.phase==='ready'){
+    if(job.revision!==input.expectedJobRevision||manual.revision!==input.expectedExecutionRevision)throw Error('STALE_REVISION');
+    const lease=await readWorkspaceLeaseStatus(env,actor,{scope:SCOPE});
+    await acquireWorkspaceLease(env,actor,{scope:SCOPE,jobId:job.jobId,workId:job.workId,expectedRevision:lease.revision,idempotencyKey:subkey(input.idempotencyKey,'lease-acquire')},{now:options.now});
+    job=await checkpoint(env,actor,job,'running',job.progress,subkey(input.idempotencyKey,'job-running'),options.now);
+    manual=await manualTransition(env,actor,manual,job,{phase:'running',attempt:manual.attempt+1,reasonCode:null,nextAction:'advance',retryAt:null,output:null,
+      usage:addUsage(manual.usage,{r2Reads:2,r2Writes:2})},subkey(input.idempotencyKey,'manual-running'),options.now);
+  }else if(manual.phase==='paused')throw Error('MI09B_RESUME_REQUIRED');
+  if(manual.phase==='running'){
+    const lease=await readWorkspaceLeaseStatus(env,actor,{scope:SCOPE});
+    await acquireWorkspaceLease(env,actor,{scope:SCOPE,jobId:job.jobId,workId:job.workId,
+      expectedRevision:lease.status==='active'?Math.max(0,lease.revision-1):lease.revision,idempotencyKey:subkey(input.idempotencyKey,'lease-acquire')},{now:options.now});
+    try{
+      await resolveSource(env,{meetingId:manual.sourceId,expectedSourceHash:manual.expectedSourceHash,sourceVersion:manual.sourceVersion},options);
+      const processed=options.processSource?await options.processSource(env,{workspaceId:null,channelId:null,rootTs:null,expectedHash:manual.expectedSourceHash,meetingId:manual.sourceId}):
+        await processResolvedArchivedSource(env,manual);
+      await resolveSource(env,{meetingId:manual.sourceId,expectedSourceHash:manual.expectedSourceHash,sourceVersion:manual.sourceVersion},options);
+      const output=projectManualRefreshProcessorReceipt(processed,{sourceId:manual.sourceId,sourceHash:manual.expectedSourceHash,sourceVersion:manual.sourceVersion});
+      job=await inspectWorkspaceJobExecution(env,actor,{scope:SCOPE,jobId:input.jobId});
+      manual=await currentManual(env,actor,input.jobId);
+      manual=await manualTransition(env,actor,manual,job,{phase:'output_committed',attempt:manual.attempt,reasonCode:null,nextAction:'retry_exact_command',retryAt:null,output,
+        usage:addUsage(manual.usage,{r2Reads:4,r2Writes:2,d1RowsRead:3,cpuMilliseconds:1})},subkey(input.idempotencyKey,'manual-output'),options.now);
+    }catch(error){return finishFailure(env,actor,input,manual,job,error,options);}
+  }
+  if(manual.phase==='output_committed')return finishSuccess(env,actor,input,manual,options);
+  if(['failure_committed','pause_pending'].includes(manual.phase))return finishFailureSuffix(env,actor,input,manual,options);
+  throw Error('MI09B_EXECUTION_STATE_INVALID');
+}
+
+export async function pauseWorkspaceManualRefresh(env,actor,input={},options={}){
+  commandInput(input,'PAUSE');collectionMustBeOff(env);requireGrant(actor,SCOPE,'source.review');
+  let manual=await currentManual(env,actor,input.jobId),job=await inspectWorkspaceJobExecution(env,actor,{scope:SCOPE,jobId:input.jobId});
+  if(manual.phase==='paused')return statusBundle(manual,job,await readWorkspaceLeaseStatus(env,actor,{scope:SCOPE}));
+  if(job.revision!==input.expectedJobRevision||manual.revision!==input.expectedExecutionRevision)throw Error('STALE_REVISION');
+  const lease=await readWorkspaceLeaseStatus(env,actor,{scope:SCOPE});if(lease.status==='active')throw Error('MI09B_ADVANCE_IN_PROGRESS');
+  manual=await manualTransition(env,actor,manual,job,{phase:'pause_pending',attempt:manual.attempt,reasonCode:'owner_pause',nextAction:'retry_exact_command',retryAt:null,output:null,usage:manual.usage},subkey(input.idempotencyKey,'manual-pause-intent'),options.now);
+  job=await checkpoint(env,actor,job,'paused',job.progress,subkey(input.idempotencyKey,'job-paused'),options.now);
+  manual=await manualTransition(env,actor,manual,job,{phase:'paused',attempt:manual.attempt,reasonCode:'owner_pause',nextAction:'resume',retryAt:null,output:null,usage:manual.usage},subkey(input.idempotencyKey,'manual-paused'),options.now);
+  return statusBundle(manual,job,lease);
+}
+
+export async function resumeWorkspaceManualRefresh(env,actor,input={},options={}){
+  commandInput(input,'RESUME');collectionMustBeOff(env);requireGrant(actor,SCOPE,'source.review');
+  let manual=await currentManual(env,actor,input.jobId),job=await inspectWorkspaceJobExecution(env,actor,{scope:SCOPE,jobId:input.jobId});
+  if(manual.phase!=='paused')throw Error('MI09B_NOT_PAUSED');
+  if(job.revision!==input.expectedJobRevision||manual.revision!==input.expectedExecutionRevision)throw Error('STALE_REVISION');
+  await resolveSource(env,{meetingId:manual.sourceId,expectedSourceHash:manual.expectedSourceHash,sourceVersion:manual.sourceVersion},options);
+  job=await checkpoint(env,actor,job,'running',job.progress,subkey(input.idempotencyKey,'job-resumed'),options.now);
+  manual=await manualTransition(env,actor,manual,job,{phase:'ready',attempt:manual.attempt,reasonCode:null,nextAction:'advance',retryAt:null,output:null,usage:manual.usage},subkey(input.idempotencyKey,'manual-ready'),options.now);
+  return statusBundle(manual,job,await readWorkspaceLeaseStatus(env,actor,{scope:SCOPE}));
+}
+
+export async function readWorkspaceManualRefreshStatus(env,actor,input={},options={}){
+  if(!plain(input)||!exact(input,['jobId'])||!/^job_[a-f0-9]{40}$/.test(String(input.jobId||'')))throw Error('INVALID_MI09B_STATUS');
+  requireGrant(actor,SCOPE,'source.review');const manual=await currentManual(env,actor,input.jobId),job=await inspectWorkspaceJobExecution(env,actor,{scope:SCOPE,jobId:input.jobId}),lease=await readWorkspaceLeaseStatus(env,actor,{scope:SCOPE});
+  let sourceStatus='current';try{await resolveSource(env,{meetingId:manual.sourceId,expectedSourceHash:manual.expectedSourceHash,sourceVersion:manual.sourceVersion},options);}catch{sourceStatus='unavailable_or_changed';}
+  return {...statusBundle(manual,job,lease),sourceStatus};
+}
+
+async function finishSuccess(env,actor,input,manual,options){
+  let job=await inspectWorkspaceJobExecution(env,actor,{scope:SCOPE,jobId:input.jobId}),lease=await readWorkspaceLeaseStatus(env,actor,{scope:SCOPE});
+  if(lease.status==='active'){
+    if(lease.active.jobId!==input.jobId)throw Error('ACTIVE_JOB_LIMIT_REACHED');
+    await releaseWorkspaceLease(env,actor,{scope:SCOPE,jobId:input.jobId,expectedRevision:lease.revision,idempotencyKey:subkey(input.idempotencyKey,'lease-release')},{now:options.now});
+    lease=await readWorkspaceLeaseStatus(env,actor,{scope:SCOPE});
+  }
+  if(job.state!=='succeeded')job=await checkpoint(env,actor,job,'succeeded',{...job.progress,changedMeetingRevisions:1},subkey(input.idempotencyKey,'job-succeeded'),options.now);
+  manual=await currentManual(env,actor,input.jobId);
+  if(manual.phase!=='completed')manual=await manualTransition(env,actor,manual,job,{phase:'completed',attempt:manual.attempt,reasonCode:null,nextAction:'none',retryAt:null,output:manual.output,usage:manual.usage},subkey(input.idempotencyKey,'manual-completed'),options.now);
+  return statusBundle(manual,job,lease);
+}
+
+async function finishFailure(env,actor,input,manual,job,error,options){
+  const classified=classifyFailure(error,manual.attempt),retryAt=classified.reasonCode==='transient_failure'?new Date(validInstant(options.now??new Date()).getTime()+300_000).toISOString():null;
+  const phase=classified.reasonCode==='transient_failure'?'pause_pending':'failure_committed';
+  manual=await manualTransition(env,actor,manual,job,{phase,attempt:manual.attempt,reasonCode:classified.reasonCode,nextAction:'retry_exact_command',retryAt,output:null,
+    usage:addUsage(manual.usage,{r2Reads:1,cpuMilliseconds:1})},subkey(input.idempotencyKey,'manual-failure-intent'),options.now);
+  return finishFailureSuffix(env,actor,input,manual,options);
+}
+
+async function finishFailureSuffix(env,actor,input,manual,options){
+  let job=await inspectWorkspaceJobExecution(env,actor,{scope:SCOPE,jobId:input.jobId}),lease=await readWorkspaceLeaseStatus(env,actor,{scope:SCOPE});
+  if(lease.status==='active'){
+    if(lease.active.jobId!==input.jobId)throw Error('ACTIVE_JOB_LIMIT_REACHED');
+    await releaseWorkspaceLease(env,actor,{scope:SCOPE,jobId:input.jobId,expectedRevision:lease.revision,idempotencyKey:subkey(input.idempotencyKey,'lease-release')},{now:options.now});
+    lease=await readWorkspaceLeaseStatus(env,actor,{scope:SCOPE});
+  }
+  const transient=manual.phase==='pause_pending';
+  if(!['paused','failed'].includes(job.state))job=await checkpoint(env,actor,job,transient?'paused':'failed',transient?{...job.progress,retryCount:Math.min(3,job.progress.retryCount+1)}:job.progress,subkey(input.idempotencyKey,transient?'job-transient-paused':'job-failed'),options.now);
+  manual=await currentManual(env,actor,input.jobId);
+  if(transient){
+    if(manual.phase!=='paused')manual=await manualTransition(env,actor,manual,job,{phase:'paused',attempt:manual.attempt,reasonCode:'transient_failure',nextAction:'resume',retryAt:manual.retryAt,output:null,usage:manual.usage},subkey(input.idempotencyKey,'manual-transient-paused'),options.now);
+  }else{
+    const terminal=manual.reasonCode==='source_stale'?'stale':manual.reasonCode==='retry_exhausted'?'quarantined':'needs_operator';
+    const nextAction=terminal==='stale'?'preview_current_source':'operator_review';
+    if(manual.phase!==terminal)manual=await manualTransition(env,actor,manual,job,{phase:terminal,attempt:manual.attempt,reasonCode:manual.reasonCode,nextAction,retryAt:null,output:null,usage:manual.usage},subkey(input.idempotencyKey,'manual-terminal'),options.now);
+  }
+  return statusBundle(manual,job,lease);
+}
+
+async function processResolvedArchivedSource(env,manual){
+  const row=await intelDb(env).prepare('SELECT workspace_id,channel_id,root_ts FROM intel_cb_meetings WHERE id=?').bind(manual.sourceId).first();
+  if(!row)throw Error('MI09B_SOURCE_NOT_CURRENT');
+  return processArchivedBremerIntelligence(env,{workspaceId:row.workspace_id,channelId:row.channel_id,rootTs:row.root_ts,expectedHash:manual.expectedSourceHash});
+}
+
+async function currentManual(env,actor,jobId){const value=await readManualExecution(env,actor,{scope:SCOPE,jobId});if(value.status!=='current')throw Error('MI09_MANUAL_NOT_FOUND');return value;}
+async function checkpoint(env,actor,job,state,progress,key,now){return recordWorkspaceCheckpoint(env,actor,{scope:SCOPE,jobId:job.jobId,expectedRevision:job.revision,idempotencyKey:key,state,progress},{now});}
+async function manualTransition(env,actor,manual,job,state,key,now){return readManualExecutionAfter(env,actor,manual,job,state,key,now);}
+async function readManualExecutionAfter(env,actor,manual,job,state,key,now){await recordManualExecution(env,actor,{scope:SCOPE,jobId:job.jobId,expectedRevision:manual.revision,idempotencyKey:key,...state,checkpoint:{revision:job.revision,revisionHash:job.revisionHash,state:job.state}},{now});return currentManual(env,actor,job.jobId);}
+function statusBundle(manual,job,lease){return {ok:true,schema:'CHUCK_MI09B_REFRESH_STATUS/v1',status:'current',jobId:job.jobId,workId:job.workId,sourceId:manual.sourceId,sourceHash:manual.expectedSourceHash,sourceVersion:manual.sourceVersion,job:{revision:job.revision,revisionHash:job.revisionHash,state:job.state,progress:structuredClone(job.progress),createdAt:job.createdAt,updatedAt:job.updatedAt},executionRevision:manual.revision,executionRevisionHash:manual.revisionHash,phase:manual.phase,attempt:manual.attempt,reasonCode:manual.reasonCode,nextAction:manual.nextAction,retryAt:manual.retryAt,output:structuredClone(manual.output),usage:structuredClone(manual.usage),lease:{status:lease.status,revision:lease.revision,activeJobId:lease.active?.jobId??null},updatedAt:manual.updatedAt};}
+function addUsage(base,delta){return Object.fromEntries(Object.keys(base).map(key=>[key,base[key]+(delta[key]||0)]));}
+function classifyFailure(error,attempt){const code=String(error?.message||'');if(code.includes('SOURCE_CHANGED')||code.includes('SOURCE_NOT_CURRENT')||code.includes('SOURCE_MISMATCH'))return {reasonCode:'source_stale'};if(attempt>=4)return {reasonCode:'retry_exhausted'};if(/UNAVAILABLE|HTTP|TIMEOUT|INJECTED|RACE/.test(code))return {reasonCode:'transient_failure'};return {reasonCode:'permanent_failure'};}
+function commandInput(input,name){if(!plain(input)||!exact(input,COMMAND_KEYS)||!/^job_[a-f0-9]{40}$/.test(String(input.jobId||''))||!integer(input.expectedJobRevision,1,100)||!integer(input.expectedExecutionRevision,1,100)||!IDEMPOTENCY.test(String(input.idempotencyKey||'')))throw Error('INVALID_MI09B_'+name);}
 
 async function resolveSource(env,input,options){
   const value=options.resolveSource?await options.resolveSource(env,input):await resolveArchivedSource(env,input);
