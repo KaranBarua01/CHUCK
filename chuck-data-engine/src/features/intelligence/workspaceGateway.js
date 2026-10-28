@@ -6,7 +6,7 @@ import {
  pauseWorkspaceManualRefresh,resumeWorkspaceManualRefresh,readWorkspaceManualRefreshStatus
 } from './workspaceManualRefresh.js';
 import {discoverSelectiveSources} from './workspaceChangeDiscovery.js';
-import {startSelectiveBatch,advanceSelectiveBatch,pauseSelectiveBatch,resumeSelectiveBatch,readSelectiveBatchStatus} from './workspaceSelectiveBatch.js';
+import {startSelectiveBatch,advanceSelectiveBatch,pauseSelectiveBatch,resumeSelectiveBatch,reconcileSelectiveBatch,readSelectiveBatchStatus} from './workspaceSelectiveBatch.js';
 const URL_PREFIX='/v1/lynx/bremer/workspace/';
 const WRITE={ 'case-create':createCase,'event-record':appendCaseEvent,'review-record':recordCaseReview};
 const REFRESH={
@@ -17,7 +17,8 @@ const REFRESH={
 const BATCH={
  'batch-preview':discoverSelectiveSources,'batch-start':startSelectiveBatch,
  'batch-advance':advanceSelectiveBatch,'batch-pause':pauseSelectiveBatch,
- 'batch-resume':resumeSelectiveBatch,'batch-status':readSelectiveBatchStatus
+ 'batch-resume':resumeSelectiveBatch,'batch-reconcile':reconcileSelectiveBatch,
+ 'batch-status':readSelectiveBatchStatus
 };
 const jobStatus=(env,actor,input)=>{
  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length!==1||!Object.hasOwn(input,'jobId'))throw Error('INVALID_MI09_JOB_READ');
@@ -63,7 +64,7 @@ export async function serveLynxWorkspace(request,env){
   return json(await (batch?BATCH[name]:refresh?REFRESH[name]:write?WRITE[name]:READ[name])(env,actor,input),200);
  }catch(err){
   const m=String(err?.message||'');
-  if(/(IDEMPOTENCY_CONFLICT|STALE_REVISION|CASE_RACE|STALE_ASSESSMENT|IMMUTABLE_OBJECT_CONFLICT|(?:MI09C_)?PREVIEW_(EXPIRED|UTC_DAY_STALE|QUOTA_STALE)|SOURCE_CHANGED|SOURCE_NOT_CURRENT|SOURCE_MISMATCH)/.test(m))return json({ok:false,error:'Conflicting or stale revision',code:'stale'},409);
+  if(/(IDEMPOTENCY_CONFLICT|STALE_REVISION|CASE_RACE|STALE_ASSESSMENT|IMMUTABLE_OBJECT_CONFLICT|MI09C_ACTIVE_LEASE|MI09C_BATCH_(?:NOT_BLOCKED|NEEDS_OPERATOR)|(?:MI09C_)?PREVIEW_(EXPIRED|UTC_DAY_STALE|QUOTA_STALE)|SOURCE_CHANGED|SOURCE_NOT_CURRENT|SOURCE_MISMATCH)/.test(m))return json({ok:false,error:'Conflicting or stale revision',code:'stale'},409);
   if(/(READ_DENIED|WRITE_DENIED|REVIEW_DENIED|INVALID_ACTOR)/.test(m))return json({ok:false,error:'Access denied'},403);
   if(/(INVALID_|CASE_CONTRACT_INVALID|EVENT_CONTRACT_INVALID|FUTURE_EVENT_OCCURRENCE)/.test(m))return json({ok:false,error:'Invalid request',code:'invalid'},400);
   if(m==='MI09C_BATCH_NOT_FOUND')return json({ok:false,error:'Batch not found'},404);

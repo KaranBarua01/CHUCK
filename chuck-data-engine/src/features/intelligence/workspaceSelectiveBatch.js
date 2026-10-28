@@ -100,6 +100,14 @@ export async function advanceSelectiveBatch(env,actor,input={},options={}){
    // Suffix-only recovery does not invoke a second processor.
    execution=await advanceWorkspaceManualRefresh(env,actor,{jobId:item.jobId,
     expectedJobRevision:item.jobRevision,expectedExecutionRevision:item.executionRevision,idempotencyKey:executionKey},options);
+  }else if(observed.phase==='ready'){
+   // The outer claim is durable but Step 9B never acquired its lease. Re-entering
+   // the processor cannot prove exclusive ownership, so fence for an explicit
+   // operator decision instead of retrying automatically.
+   return transitionBatch(env,actor,{batchId:head.batchId,expectedRevision:head.revision,
+    idempotencyKey:deriveSubkey(input.idempotencyKey,'fenced'),phase:'blocked',cursor:state.cursor,
+    items:replace(state.items,state.cursor,{...item,phase:'needs_operator',jobRevision:observed.job.revision,
+     executionRevision:observed.executionRevision,reasonCode:'operator_review'})},options);
   }else throw Error('MI09C_BATCH_IN_PROGRESS');
  }
  if(execution.lease?.status!=='inactive')throw Error('MI09C_ACTIVE_LEASE');
@@ -144,6 +152,49 @@ export async function resumeSelectiveBatch(env,actor,input={},options={}){
  }
  return transitionBatch(env,actor,{batchId:h.batchId,expectedRevision:h.revision,idempotencyKey:input.idempotencyKey,
   phase:'ready',cursor:h.state.cursor,items},options);
+}
+/**
+ * Explicit operator reconciliation for a batch fenced after an ambiguous
+ * processor hand-off. This may finish a durable Step 9B suffix, but it never
+ * acquires a lease or starts source processing.
+ */
+export async function reconcileSelectiveBatch(env,actor,input={},options={}){
+ validateCommand(input,'RECONCILE');actorGate(env,actor);
+ const replay=await readBatchCommand(env,actor,{batchId:input.batchId,idempotencyKey:input.idempotencyKey});
+ if(replay){if(replay.revision!==input.expectedBatchRevision+1)throw Error('IDEMPOTENCY_CONFLICT');return replay;}
+ const head=await readPrivateBatch(env,actor,{batchId:input.batchId});if(!head)throw Error('MI09C_BATCH_NOT_FOUND');
+ if(head.revision!==input.expectedBatchRevision)throw Error('STALE_REVISION');
+ if(head.state.phase!=='blocked')throw Error('MI09C_BATCH_NOT_BLOCKED');
+ const state=head.state,item=state.items[state.cursor];
+ if(!item||item.phase!=='needs_operator'||!item.jobId||!item.attemptKey)throw Error('MI09C_BATCH_NEEDS_OPERATOR');
+ const lease=await readWorkspaceLeaseStatus(env,actor,{scope:SCOPE});if(lease.status!=='inactive')throw Error('MI09C_ACTIVE_LEASE');
+ let observed=await readWorkspaceManualRefreshStatus(env,actor,{jobId:item.jobId},options);
+ if(observed.jobId!==item.jobId||observed.workId!==item.workId||observed.sourceId!==item.sourceId||
+  observed.sourceHash!==item.sourceHash||observed.sourceVersion!==item.sourceVersion)throw Error('MI09C_BATCH_SOURCE_MISMATCH');
+ if(observed.lease.status!=='inactive')throw Error('MI09C_ACTIVE_LEASE');
+ if(['output_committed','failure_committed','pause_pending'].includes(observed.phase)){
+  // Step 9B skips processor work for these states and commits only its durable suffix.
+  observed=await advanceWorkspaceManualRefresh(env,actor,{jobId:item.jobId,
+   expectedJobRevision:observed.job.revision,expectedExecutionRevision:observed.executionRevision,
+   idempotencyKey:await stableAdvanceKey(head.batchId,state.cursor,item.attemptKey)},options);
+ }
+ if(observed.lease?.status!=='inactive')throw Error('MI09C_ACTIVE_LEASE');
+ if(observed.phase==='completed'){
+  const changed={...item,phase:'completed',jobRevision:observed.job.revision,
+   executionRevision:observed.executionRevision,reasonCode:null};
+  const cursor=state.cursor+1,phase=cursor===state.items.length?'completed':'ready';
+  return transitionBatch(env,actor,{batchId:head.batchId,expectedRevision:head.revision,
+   idempotencyKey:input.idempotencyKey,phase,cursor,items:replace(state.items,state.cursor,changed)},options);
+ }
+ // Ready/running/paused/failure terminal states require the existing manual
+ // Step 9B controls. Record this explicit observation without processing.
+ const reason=observed.phase==='stale'?'source_stale':
+  ['permanent_failure','retry_exhausted'].includes(observed.reasonCode)?observed.reasonCode:'operator_review';
+ const changed={...item,phase:'needs_operator',jobRevision:observed.job.revision,
+  executionRevision:observed.executionRevision,reasonCode:reason};
+ return transitionBatch(env,actor,{batchId:head.batchId,expectedRevision:head.revision,
+  idempotencyKey:input.idempotencyKey,phase:'blocked',cursor:state.cursor,
+  items:replace(state.items,state.cursor,changed)},options);
 }
 export async function readSelectiveBatchStatus(env,actor,input={}){return readBatch(env,actor,input);}
 function stableStepKey(id,index,type){return 'mi09c1-'+type+'-'+id.slice(6)+'-'+String(index);}

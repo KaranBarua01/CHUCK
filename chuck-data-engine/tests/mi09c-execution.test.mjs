@@ -2,8 +2,9 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {R2Mock} from './support/workspace-r2.mjs';
 import {actor,other,env,now,row,options as discoveryOptions} from './support/mi09c-fixtures.mjs';
 import {discoverSelectiveSources} from '../src/features/intelligence/workspaceChangeDiscovery.js';
-import {startSelectiveBatch,advanceSelectiveBatch,pauseSelectiveBatch,resumeSelectiveBatch,readSelectiveBatchStatus} from '../src/features/intelligence/workspaceSelectiveBatch.js';
+import {startSelectiveBatch,advanceSelectiveBatch,pauseSelectiveBatch,resumeSelectiveBatch,readSelectiveBatchStatus,reconcileSelectiveBatch} from '../src/features/intelligence/workspaceSelectiveBatch.js';
 import {readWorkspaceLeaseStatus} from '../src/features/intelligence/workspaceCheckpoints.js';
+import {advanceWorkspaceManualRefresh,readWorkspaceManualRefreshStatus} from '../src/features/intelligence/workspaceManualRefresh.js';
 
 const scope={visibility:'client_private',clientId:'bremer'};
 const result=(input)=>({ok:true,status:'processed',meetingId:input.meetingId,clientId:'bremer',sourceVersion:7,sourceHash:input.expectedHash,rulesetVersion:'1.0.0',processedKey:'intelligence/v1/bremer/'+input.meetingId+'/intelligence.json',runKey:'intelligence/v1/bremer/'+input.meetingId+'/runs/fictional.json',coverage:{source_line_count:4,accounted_line_count:4,classified_line_count:2,unclassified_line_count:1,structural_line_count:1}});
@@ -15,6 +16,18 @@ async function ready(e,rows=[row(1),row(2)],key='batch-start-test-001',overrides
 }
 const advance=(b,key='batch-next-001')=>({batchId:b.batchId,expectedBatchRevision:b.revision,expectedActiveJobRevision:b.items?.[b.cursor]?.jobRevision??null,idempotencyKey:key});
 const quota=e=>[...e.CHUCK_CB_ARCHIVE.objects.values()].map(x=>x.value).find(v=>v.schema==='CHUCK_MI09_QUOTA_HEAD/v1');
+async function fenceBeforeLease(e,options,started,key){
+ let injected=true;
+ e.CHUCK_CB_ARCHIVE.beforePut=async (path,body)=>{
+  if(injected&&path.includes('/leases/')&&path.endsWith('/head.json')&&String(body).includes('"action":"acquire"')){
+   injected=false;throw Error('INJECTED_PRE_LEASE_CRASH');
+  }
+ };
+ const command=advance(started,key);
+ await assert.rejects(advanceSelectiveBatch(e,actor,command,options),/INJECTED_PRE_LEASE_CRASH/);
+ e.CHUCK_CB_ARCHIVE.beforePut=null;
+ return {command,fenced:await advanceSelectiveBatch(e,actor,command,{...options,processSource:async()=>{throw Error('MUST_NOT_REPROCESS')}})};
+}
 
 test('start binds signed source selection and creates no admission until advance',async()=>{
  const e=env(),{p,options,started}=await ready(e);
@@ -69,6 +82,67 @@ test('crash after Step9B terminal checkpoint and lease release recovers batch pr
  e.CHUCK_CB_ARCHIVE.beforePut=null;
  const done=await advanceSelectiveBatch(e,actor,command,{...o,processSource:async()=>{throw Error('MUST_NOT_REPROCESS')}});
  assert.equal(done.phase,'completed');assert.equal(done.cursor,1);assert.equal(quota(e).used,1);
+});
+
+test('crash after batch execution claim but before Step9B lease is fenced for explicit operator recovery',async()=>{
+ const e=env(),{options,started}=await ready(e,[row(1)]);let injected=true,processed=0;
+ e.CHUCK_CB_ARCHIVE.beforePut=async (key,body)=>{
+  if(injected&&key.includes('/leases/')&&key.endsWith('/head.json')&&String(body).includes('"action":"acquire"')){
+   injected=false;throw Error('INJECTED_PRE_LEASE_CRASH');
+  }
+ };
+ const command=advance(started,'advance-crash-before-lease'),run={...options,processSource:async(_e,p)=>{processed++;return result(p)}};
+ await assert.rejects(advanceSelectiveBatch(e,actor,command,run),/INJECTED_PRE_LEASE_CRASH/);
+ e.CHUCK_CB_ARCHIVE.beforePut=null;
+ assert.equal((await readWorkspaceLeaseStatus(e,actor,{scope})).status,'inactive');
+ const fenced=await advanceSelectiveBatch(e,actor,command,{...run,processSource:async()=>{throw Error('MUST_NOT_REPROCESS')}});
+ assert.equal(fenced.phase,'blocked');assert.equal(fenced.cursor,0);
+ assert.equal(fenced.items[0].phase,'needs_operator');assert.equal(fenced.items[0].reasonCode,'operator_review');
+ assert.equal(processed,0);assert.equal(quota(e).used,1);
+});
+
+test('operator reconcile records a nonterminal Step9B job without processing and exact replay is idempotent',async()=>{
+ const e=env(),{options,started}=await ready(e,[row(1)]),{fenced}=await fenceBeforeLease(e,options,started,'fence-nonterminal-job');
+ const command={batchId:fenced.batchId,expectedBatchRevision:fenced.revision,idempotencyKey:'reconcile-nonterminal-job'};
+ const reconciled=await reconcileSelectiveBatch(e,actor,command,{...options,processSource:async()=>{throw Error('MUST_NOT_PROCESS')}});
+ assert.equal(reconciled.phase,'blocked');assert.equal(reconciled.items[0].phase,'needs_operator');
+ assert.equal(reconciled.items[0].reasonCode,'operator_review');assert.equal(reconciled.revision,fenced.revision+1);
+ const replay=await reconcileSelectiveBatch(e,actor,command,{...options,processSource:async()=>{throw Error('MUST_NOT_PROCESS')}});
+ assert.equal(replay.revision,reconciled.revision);assert.equal(quota(e).used,1);
+ await assert.rejects(reconcileSelectiveBatch(e,actor,{...command,expectedBatchRevision:command.expectedBatchRevision+1},options),/IDEMPOTENCY_CONFLICT/);
+});
+
+test('operator reconcile cannot reclaim an active Step9B lease',async()=>{
+ const e=env(),{options,started}=await ready(e,[row(1)]),{fenced}=await fenceBeforeLease(e,options,started,'fence-active-lease');
+ const item=fenced.items[0];let release,entered;const gate=new Promise(ok=>release=ok),didEnter=new Promise(ok=>entered=ok);
+ const manual=advanceWorkspaceManualRefresh(e,actor,{jobId:item.jobId,expectedJobRevision:item.jobRevision,
+  expectedExecutionRevision:item.executionRevision,idempotencyKey:'manual-active-lease-check'},
+  {...options,processSource:async(_e,p)=>{entered();await gate;return result(p)}});
+ await didEnter;
+ await assert.rejects(reconcileSelectiveBatch(e,actor,{batchId:fenced.batchId,expectedBatchRevision:fenced.revision,
+  idempotencyKey:'reconcile-active-lease'},options),/MI09C_ACTIVE_LEASE/);
+ release();await manual;
+});
+
+test('operator reconcile completes only a durable Step9B suffix and never re-enters the processor',async()=>{
+ const e=env(),{options,started}=await ready(e,[row(1)]),{fenced}=await fenceBeforeLease(e,options,started,'fence-durable-suffix');
+ const item=fenced.items[0];let injected=true,runs=0;
+ e.CHUCK_CB_ARCHIVE.beforePut=async (path,body)=>{
+  if(injected&&path.startsWith('workspace/v1/operations/job_')&&path.endsWith('/manifest.json')&&String(body).includes('"state":"succeeded"')){
+   injected=false;throw Error('INJECTED_DURABLE_SUFFIX_CRASH');
+  }
+ };
+ await assert.rejects(advanceWorkspaceManualRefresh(e,actor,{jobId:item.jobId,expectedJobRevision:item.jobRevision,
+  expectedExecutionRevision:item.executionRevision,idempotencyKey:'manual-create-durable-suffix'},
+  {...options,processSource:async(_e,p)=>{runs++;return result(p)}}),/INJECTED_DURABLE_SUFFIX_CRASH/);
+ e.CHUCK_CB_ARCHIVE.beforePut=null;
+ const observed=await readWorkspaceManualRefreshStatus(e,actor,{jobId:item.jobId},options);
+ assert.equal(observed.phase,'output_committed');assert.equal(observed.lease.status,'inactive');assert.equal(runs,1);
+ const command={batchId:fenced.batchId,expectedBatchRevision:fenced.revision,idempotencyKey:'reconcile-durable-suffix'};
+ const completed=await reconcileSelectiveBatch(e,actor,command,{...options,processSource:async()=>{throw Error('MUST_NOT_REPROCESS')}});
+ assert.equal(completed.phase,'completed');assert.equal(completed.cursor,1);assert.equal(completed.items[0].phase,'completed');assert.equal(runs,1);
+ const replay=await reconcileSelectiveBatch(e,actor,command,{...options,processSource:async()=>{throw Error('MUST_NOT_REPROCESS')}});
+ assert.equal(replay.revision,completed.revision);assert.equal(runs,1);assert.equal(quota(e).used,1);
 });
 
 test('competing batch advance commands cannot double admit one source',async()=>{

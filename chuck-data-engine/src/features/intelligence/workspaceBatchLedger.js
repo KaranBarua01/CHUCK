@@ -159,7 +159,7 @@ function validState(s,meta,actorId){return plain(s)&&exact(s,STATE_KEYS)&&PHASES
  (s.phase!=='blocked'||['stale','needs_operator','quarantined'].includes(s.items[s.cursor]?.phase));}
 function validTransition(before,next){
  if(!before)return next.phase==='ready'&&next.cursor===0&&next.items.every(x=>x.phase==='pending');
- if(before.phase==='completed'||before.phase==='blocked')return false;
+ if(before.phase==='completed')return false;
  if(next.cursor<before.cursor||next.cursor>before.cursor+1)return false;
  for(let i=0;i<before.items.length;i++){
   const a=before.items[i],b=next.items[i];
@@ -177,6 +177,9 @@ function validTransition(before,next){
   (next.phase==='ready'&&next.cursor===before.cursor+1)||
   (next.phase==='completed'&&next.cursor===before.cursor+1)||
   ((next.phase==='paused'||next.phase==='blocked')&&next.cursor===before.cursor);
+ if(before.phase==='blocked')return (next.phase==='blocked'&&next.cursor===before.cursor&&
+   before.items[before.cursor]?.phase==='needs_operator'&&next.items[next.cursor]?.phase==='needs_operator')||
+   (next.cursor===before.cursor+1&&next.items[before.cursor]?.phase==='completed'&&['ready','completed'].includes(next.phase));
  if(before.phase==='paused')return next.phase==='ready'&&next.cursor===before.cursor;
  return false;
 }
