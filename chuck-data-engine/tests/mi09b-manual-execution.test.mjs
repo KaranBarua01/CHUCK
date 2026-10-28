@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {R2Mock} from './support/workspace-r2.mjs';
 import {previewWorkspaceManualRefresh,startWorkspaceManualRefresh,advanceWorkspaceManualRefresh,pauseWorkspaceManualRefresh,resumeWorkspaceManualRefresh,readWorkspaceManualRefreshStatus} from '../src/features/intelligence/workspaceManualRefresh.js';
+import {readWorkspaceLeaseStatus} from '../src/features/intelligence/workspaceCheckpoints.js';
 
 const token='fictional-signing-secret-that-is-longer-than-thirty-two-bytes',scope={visibility:'client_private',clientId:'bremer'};
 const actor={userId:'U_'+'a'.repeat(32),grants:[{scopeKey:'client_private:bremer',permissions:['read','source.review']}]};
@@ -49,7 +50,8 @@ test('MI09B refuses a second job while a lease is active and never force-reclaim
   const e=env(),one=await started(e,'manual-start-lease-one'),two=await started(e,'manual-start-lease-two');
   let release;const gate=new Promise(resolve=>{release=resolve;});
   const first=advanceWorkspaceManualRefresh(e,actor,advanceInput(one,'advance-held-001'),options({processSource:async()=>{await gate;return structuredClone(result);}}));
-  await new Promise(resolve=>setTimeout(resolve,10));
+  for(let attempt=0;attempt<100&&(await readWorkspaceLeaseStatus(e,actor,{scope})).status!=='active';attempt++)await new Promise(resolve=>setTimeout(resolve,1));
+  assert.equal((await readWorkspaceLeaseStatus(e,actor,{scope})).status,'active');
   await assert.rejects(advanceWorkspaceManualRefresh(e,actor,advanceInput(two,'advance-other-001'),options()),/ACTIVE_JOB_LIMIT_REACHED/);
   release();await first;
 });
