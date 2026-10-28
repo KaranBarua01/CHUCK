@@ -5,15 +5,22 @@ import {startCaseReassessment,advanceCaseReassessment,readCaseReassessment} from
 
 const scope={visibility:'client_private',clientId:'bremer'},sourceId='cb_'+'1'.repeat(40),otherId='cb_'+'2'.repeat(40);
 const caseId=n=>'case_'+n.repeat(40),hash=n=>n.repeat(64),assessmentId=n=>'asm_'+n.repeat(40);
-const saved=(id,source,revision=1)=>({head:{revision},envelope:{caseId:id,pins:{sources:[{domain:'internal',scope,recordId:source,revision:2,contentHash:hash('a')}],capability:null},result:{assessmentHash:hash('b'),assessment:{assessmentId:assessmentId('3')}}}});
+const saved=(id,source,recordedAt='2026-10-29T00:00:00.000Z')=>({head:{revision:1},envelope:{caseId:id,recordedAt,pins:{sources:[{domain:'internal',scope,recordId:source,revision:2,contentHash:hash('a')}],capability:null},result:{assessmentHash:hash('b'),assessment:{assessmentId:assessmentId('3')}}}});
 
 test('MI09C2 invalidation returns only current cases pinned to refreshed sources with no source text',async()=>{
  const cases=[{caseId:caseId('1'),status:'current'},{caseId:caseId('2'),status:'current'},{caseId:caseId('3'),status:'stale'}];
- const records=[saved(caseId('1'),sourceId,2),saved(caseId('2'),otherId),saved(caseId('3'),sourceId)];
+ const records=[saved(caseId('1'),sourceId),saved(caseId('2'),otherId),saved(caseId('3'),sourceId)];
  const readCase=async(_env,_actor,{caseId:id})=>id===caseId('3')?{ok:true,status:'stale'}:{ok:true,status:'current',caseId:id,revision:4,revisionHash:hash(id===caseId('1')?'4':'5'),case:{question:'must not leak',observationRefs:[]}};
  const result=await discoverInvalidatedCases({}, {}, {scope,sources:[{sourceId,sourceHash:hash('6'),sourceVersion:3}],graphChanged:true},{listCases:async()=>({ok:true,status:'current',items:cases,hasMore:false,nextCursor:null}),readCase,listAssessments:async()=>records});
  assert.deepEqual(result,[{caseId:caseId('1'),revision:4,revisionHash:hash('4'),profileId:null,previousAssessmentId:assessmentId('3'),previousAssessmentHash:hash('b'),reasonCodes:['source_revision_changed','connected_graph_changed']}]);
  assert.equal(JSON.stringify(result).includes('must not leak'),false);
+});
+
+test('MI09C2 invalidation selects the newest immutable assessment record for each case',async()=>{
+ const id=caseId('4'),records=[saved(id,otherId,'2026-10-29T00:00:00.000Z'),saved(id,sourceId,'2026-10-29T01:00:00.000Z')];
+ records[1].envelope.result.assessment.assessmentId=assessmentId('4');records[1].envelope.result.assessmentHash=hash('d');
+ const result=await discoverInvalidatedCases({}, {}, {scope,sources:[{sourceId,sourceHash:hash('6'),sourceVersion:3}],graphChanged:false},{listCases:async()=>({ok:true,status:'current',items:[{caseId:id,status:'current'}],hasMore:false,nextCursor:null}),readCase:async()=>({ok:true,status:'current',caseId:id,revision:3,revisionHash:hash('e'),case:{observationRefs:[]}}),listAssessments:async()=>records});
+ assert.equal(result.length,1);assert.equal(result[0].previousAssessmentId,assessmentId('4'));assert.equal(result[0].previousAssessmentHash,hash('d'));
 });
 
 test('MI09C2 invalidation is deterministic, deduplicated and capped at fifty cases',async()=>{

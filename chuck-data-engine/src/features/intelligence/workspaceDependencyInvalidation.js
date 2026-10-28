@@ -11,7 +11,7 @@ export async function discoverInvalidatedCases(env,actor,input,options={}){
   const page=await listCases(env,actor,cursor?{cursor}:{});if(page?.status!=='current'||!Array.isArray(page.items))throw Error('CASE_DIRECTORY_UNAVAILABLE');cases.push(...page.items);if(cases.length>50)throw Error('MI09C2_CASE_LIMIT');if(!page.hasMore){cursor=null;break;}cursor=page.nextCursor;if(!cursor||pageNo===2)throw Error('MI09C2_CASE_LIMIT');
  }
  const records=await listAssessments(env,scope),latest=new Map();
- for(const saved of records){const id=saved?.envelope?.caseId,prior=latest.get(id);if(/^case_[a-f0-9]{40}$/.test(String(id))&&(!prior||(saved.head?.revision??0)>(prior.head?.revision??0)))latest.set(id,saved);}
+ for(const saved of records){const id=saved?.envelope?.caseId,prior=latest.get(id),recordedAt=String(saved?.envelope?.recordedAt??''),priorAt=String(prior?.envelope?.recordedAt??''),assessmentId=String(saved?.envelope?.result?.assessment?.assessmentId??''),priorAssessmentId=String(prior?.envelope?.result?.assessment?.assessmentId??'');if(/^case_[a-f0-9]{40}$/.test(String(id))&&(!prior||recordedAt>priorAt||recordedAt===priorAt&&assessmentId>priorAssessmentId))latest.set(id,saved);}
  const affected=[];
  for(const item of cases){if(item?.status!=='current'||!/^case_[a-f0-9]{40}$/.test(String(item.caseId)))continue;const current=await readCase(env,actor,{caseId:item.caseId});if(current?.status!=='current')continue;
   const assessment=latest.get(item.caseId),assessmentSources=assessment?.envelope?.pins?.sources??[],caseSources=current.case?.observationRefs?.map(x=>x?.recordRef)??[],depends=[...assessmentSources,...caseSources].some(ref=>sourceIds.has(ref?.recordId));if(!depends)continue;
