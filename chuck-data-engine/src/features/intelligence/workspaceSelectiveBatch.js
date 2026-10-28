@@ -164,9 +164,11 @@ export async function reconcileSelectiveBatch(env,actor,input={},options={}){
  if(replay){if(replay.revision!==input.expectedBatchRevision+1)throw Error('IDEMPOTENCY_CONFLICT');return replay;}
  const head=await readPrivateBatch(env,actor,{batchId:input.batchId});if(!head)throw Error('MI09C_BATCH_NOT_FOUND');
  if(head.revision!==input.expectedBatchRevision)throw Error('STALE_REVISION');
- if(head.state.phase!=='blocked')throw Error('MI09C_BATCH_NOT_BLOCKED');
  const state=head.state,item=state.items[state.cursor];
- if(!item||item.phase!=='needs_operator'||!item.jobId||!item.attemptKey)throw Error('MI09C_BATCH_NEEDS_OPERATOR');
+ const blocked=head.state.phase==='blocked'&&item?.phase==='needs_operator';
+ const unobservedClaim=head.state.phase==='running'&&item?.phase==='executing';
+ if(!blocked&&!unobservedClaim)throw Error('MI09C_BATCH_NOT_BLOCKED');
+ if(!item?.jobId||!item.attemptKey)throw Error('MI09C_BATCH_NEEDS_OPERATOR');
  const lease=await readWorkspaceLeaseStatus(env,actor,{scope:SCOPE});if(lease.status!=='inactive')throw Error('MI09C_ACTIVE_LEASE');
  let observed=await readWorkspaceManualRefreshStatus(env,actor,{jobId:item.jobId},options);
  if(observed.jobId!==item.jobId||observed.workId!==item.workId||observed.sourceId!==item.sourceId||

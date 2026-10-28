@@ -101,6 +101,25 @@ test('crash after batch execution claim but before Step9B lease is fenced for ex
  assert.equal(processed,0);assert.equal(quota(e).used,1);
 });
 
+test('explicit reconcile reaches a running execution claim and fences it without invoking the processor',async()=>{
+ const e=env(),{options,started}=await ready(e,[row(1)]);let injected=true,processed=0;
+ e.CHUCK_CB_ARCHIVE.beforePut=async (key,body)=>{
+  if(injected&&key.includes('/leases/')&&key.endsWith('/head.json')&&String(body).includes('"action":"acquire"')){
+   injected=false;throw Error('INJECTED_PRE_LEASE_CRASH');
+  }
+ };
+ await assert.rejects(advanceSelectiveBatch(e,actor,advance(started,'advance-running-reconcile'),
+  {...options,processSource:async(_e,p)=>{processed++;return result(p)}}),/INJECTED_PRE_LEASE_CRASH/);
+ e.CHUCK_CB_ARCHIVE.beforePut=null;
+ const running=await readSelectiveBatchStatus(e,actor,{batchId:started.batchId});
+ assert.equal(running.phase,'running');assert.equal(running.items[0].phase,'executing');
+ const reconciled=await reconcileSelectiveBatch(e,actor,{batchId:running.batchId,
+  expectedBatchRevision:running.revision,idempotencyKey:'reconcile-running-claim'},
+  {...options,processSource:async()=>{throw Error('MUST_NOT_PROCESS')}});
+ assert.equal(reconciled.phase,'blocked');assert.equal(reconciled.items[0].phase,'needs_operator');
+ assert.equal(reconciled.items[0].reasonCode,'operator_review');assert.equal(processed,0);assert.equal(quota(e).used,1);
+});
+
 test('operator reconcile records a nonterminal Step9B job without processing and exact replay is idempotent',async()=>{
  const e=env(),{options,started}=await ready(e,[row(1)]),{fenced}=await fenceBeforeLease(e,options,started,'fence-nonterminal-job');
  const command={batchId:fenced.batchId,expectedBatchRevision:fenced.revision,idempotencyKey:'reconcile-nonterminal-job'};
