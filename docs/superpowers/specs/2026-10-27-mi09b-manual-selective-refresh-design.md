@@ -1,6 +1,6 @@
 # MI09B Manual Selective Refresh Design
 
-**Date:** 2026-10-27  
+**Date:** 2026-10-27
 **Status:** Local design for implementation; not deployed, enabled, pushed, or merged
 
 ## Purpose

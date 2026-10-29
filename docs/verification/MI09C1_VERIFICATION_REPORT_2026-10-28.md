@@ -1,8 +1,8 @@
 # CHUCK × LYNX Step 9C-1 Local Verification Report
 
-Date: 2026-10-28  
-Feature: selective, reviewer-controlled processing of approved archived-source revisions  
-Deployment status: **NOT DEPLOYED**  
+Date: 2026-10-28
+Feature: selective, reviewer-controlled processing of approved archived-source revisions
+Deployment status: **NOT DEPLOYED**
 Push/merge/PR/GitHub Actions: **NONE**
 
 ## Executive assessment
@@ -193,8 +193,8 @@ Post-review evidence: CHUCK recovery suite 18/18; LYNX remediation selection 14/
 
 ## Remaining blockers and production-readiness assessment
 
-Source status: **locally verified and ready for owner review**.  
-Deployment status: **not deployed and not activated**.  
+Source status: **locally verified and ready for owner review**.
+Deployment status: **not deployed and not activated**.
 Production status: **not yet authorized**.
 
 Before any production activation, the owner must separately approve deployment; verify live Cloudflare service bindings, secrets, routes, Access policy, and operational runbook; decide the low-severity LYNX dependency advisory; conduct reviewer/operator acceptance with fictional or approved non-private data; and keep the Step 9C-1 flag off until that acceptance is complete.
