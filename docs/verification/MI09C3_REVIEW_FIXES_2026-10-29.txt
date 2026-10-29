@@ -1,0 +1,181 @@
+CHUCK x LYNX MI09C3 CONNECTED-DISPATCH REVIEW FIXES
+2026-10-29 — SOURCE ONLY / NOT DEPLOYED
+
+Outcome
+  The incoming connected-checkpoint dispatch and its demonstrated review defects
+  have been corrected and locally verified. This is not a claim that all broader
+  Step 9C3 roadmap features or production activation requirements are complete.
+
+Authoritative development worktrees
+  CHUCK: C:\Users\Karanbarua01\Documents\ChatGPT\PMX\MI09C3\Chuck
+  LYNX:  C:\Users\Karanbarua01\Documents\ChatGPT\PMX\MI09C3\Lynx
+  Both branches: codex/mi-09c3-controlled-dispatch-20261029
+  CHUCK base: 127ee51b3ddc28ba4424a19cb2b1b6b2be045448
+  LYNX base:  3e8c3bcbc094e39f84ca81254f40f8470aafdb43
+  Final SHAs and exact NEW/MODIFIED file inventory accompany the delivery package.
+  Earlier Desktop checkouts and MI09C1 worktrees were not overwritten.
+
+Changes and reasons
+  1. Undefined HASH in published graph-suffix recovery corrected; the durable
+     graph can be reconciled without another graph-engine invocation.
+  2. Connected command ownership is shared across the scope and never stolen
+     because a timestamp expired. A fresh signed-head check after acquisition
+     prevents a pre-acquisition snapshot from entering an engine after staleness.
+  3. Signed prepared connected results recover exact outer-head publication
+     without repeating the engine. Uncertain results without durable proof stay
+     blocked for explicit operator reconciliation; no forced unlock is added.
+  4. Dispatch tickets prepare a signed stable timestamp/state before immutable
+     history and CAS head publication. Interrupted writes recover that preparation
+     instead of permanently conflicting on a revision-only history slot.
+  5. Ticket identity is actor plus key, independent of the requested payload.
+     Accepted exact retries recover; changed revision/refresh reuse conflicts.
+     Normal, catch and reconciliation receipts must match expectedRevision + 1.
+  6. A separate default-deny operational policy pins current approver identity,
+     scope, permission set, revision/hash and expiry. Current policy is checked
+     before queued execution and every downstream R2 put/delete, including graph
+     and MI08 publication. Absence/revocation/expiry cannot mint reviewer grants.
+  7. Pause/resume/reconcile require an expected dispatch revision and stable key.
+     Exact control preparation/receipt recovery avoids duplicate mutations.
+  8. The bounded scheduler persists its signed cursor after both failed scans
+     and successful sends. It cannot repeatedly skip later heads/history or starve
+     a later queued ticket merely because an earlier consumer is delayed.
+  9. Circleback retains its original >=60-second retry minimum independently of
+     MI-only retry ranges. Existing queue configuration remains unchanged.
+ 10. The service relay streams/cancels request and response bodies at byte caps.
+     An MI cron failure no longer prevents preexisting cleanup.
+ 11. LYNX accepts the legitimate running-unknown and missing-ticket-unknown shapes
+     without inventing success. Exact pending controls survive lost responses and
+     reloads. A conclusively rejected stale/invalid/denied/disabled command clears
+     only its own pending state, keeping later controls reachable.
+ 12. Browser test ports can be selected through MI_BROWSER_BASE_URL, preserving
+     the default. Port4183 avoided interrupting an older preview on port4173.
+
+Fresh final verification
+  CHUCK data-engine all Node/Miniflare/workerd suites:
+    node --test --test-concurrency=1 (Get-ChildItem tests -Filter '*.test.mjs' | ForEach-Object { $_.FullName })
+    329 passed / 0 failed / 0 skipped; exit 0; 105.46 seconds.
+  CHUCK data-engine npm run check:
+    syntax/import integrity and historical scripted compatibility checks PASS,
+    including the grouped Node regressions; exit 0.
+  CHUCK Automation npm run check:
+    syntax/import integrity, two-worker/Slack/business scripted regressions and
+    the existing 28 collector + 4 operator cases PASS; exit 0.
+  CHUCK Automation all *.test.mjs (test-isolation=none):
+    57 passed / 0 failed / 0 skipped; exit 0.
+  CHUCK client-intelligence npm run check:
+    syntax checks and 143 passed / 0 failed / 0 skipped; exit 0.
+  LYNX all src/**/*.test.mjs (test-isolation=none):
+    191 passed / 0 failed / 0 skipped; exit 0.
+  LYNX npm run typecheck and npm run build: PASS; exit 0.
+    Final JS chunk 1234.10 kB minified, gzip365.52 kB; large-chunk warning remains.
+
+  New actual local workerd R2 test:
+    mi09c3-r2-runtime.test.mjs PASS, included in the 329 total.
+    Concurrent executions enter once; Automation relay through the actual Data
+    Engine fetch handler returns the durable receipt on redelivery. No production
+    resources are touched. This does not substitute for live workload/billing data.
+
+  Ten stable-Chrome local production-asset suites PASS:
+    browser-smoke, MI05, MI06 races, MI06 smoke, MI07 external, MI08,
+    MI09B, MI09C1, MI09C2, MI09C3.
+    MI09C3 proves zero preload/poll/external calls, explicit dispatch/control,
+    exact recovery after dropped control response, pause-vs-claim stale rejection
+    recovery, reachable unknown-outcome reconciliation and unverified reporting.
+    Existing installed Playwright was reused through a local Node resolver;
+    no package/browser installation or dependency manifest changes were made.
+
+  Wrangler4.129.0 local dry-runs: all four Workers PASS; each explicitly exited
+  with '--dry-run: exiting now.' No deployment occurred.
+    Data Engine final bundle:2261.98 KiB / gzip472.25 KiB.
+    LYNX final Worker bundle:139.46 KiB / gzip27.56 KiB plus built assets.
+    Automation and client-intelligence dry-runs also passed; sources were
+    unchanged after their successful dry-runs.
+  git diff --check: PASS on both repositories.
+  Wrangler, package/lockfiles, production bindings and feature flags: unchanged.
+
+Failure history and reruns (not hidden)
+  - Seven initial focused review probes failed against the incoming source;
+    their behaviors are now covered by repository regression/browser tests.
+  - New missing-policy/revocation/stable-preparation/control tests initially failed
+    0/4, then passed after implementation.
+  - Independent review identified four Important issues. Tests for publication
+    revocation, changed-payload key reuse and scheduler fairness failed first,
+    then passed after fixes. The real Chrome stale-control race failed first
+    with pending UI stuck, then passed after rejection-aware clearing.
+  - The pre-acquisition stale-head probe observed one unwanted engine entry;
+    its post-acquisition head check now passes with zero entries.
+  - The first Miniflare invocation hit Windows sandbox spawn EPERM. The SAME
+    local test reran with approved process execution and passed.
+  - Browser setup initially encountered occupied port4173, missing local
+    Playwright and a Windows backslash --import path. Port4183 and the existing
+    installed runtime via a correctly formed Node resolver fixed the environment.
+  - The first browser functional run passed 8/10: old 9C2 label selectors needed
+    alignment with the incoming agent's renamed controls, and the new recovery
+    test needed to wait for response completion. Assertions were preserved.
+  - The final full browser run passed 9/10; the unchanged general smoke timed out
+    clicking Build research. It passed unchanged on an isolated rerun. This
+    intermittent UI timing observation remains disclosed; no test was skipped,
+    disabled, forced-clicked or removed to obtain a green result.
+  - An unused-import TypeScript failure during control integration was corrected
+    by removing obsolete imports; subsequent typecheck/build passed.
+
+Independent review disposition
+  One separate read-only reviewer inspected tracked and new source and reproduced
+  two additional cases. No Critical finding was reported. Four Important findings
+  were addressed in one test-first pass and the full relevant suites rerun.
+  No costly second review was dispatched. Its declined judgments (production
+  parity, broad roadmap completion, audit remediation and packaging) are kept
+  separate and explicitly disclosed below.
+  Minor deferred: incoming dispatch retains unreachable running-state branches
+  and an unused retryResultForTicket helper. These have no runtime effect.
+
+Current security audit / release qualification
+  Owner-authorized LYNX npm audit was run with package metadata only.
+  npm advisory exit1: 1 HIGH + 3 LOW, 0 moderate/critical. Shell report extraction
+  succeeded; exit1 is an actual advisory finding, not a clean audit.
+  HIGH: systeminformation5.33.15, GHSA-3f7j-7jwc-fxfj, Windows command injection
+    in services() through Unicode quotation marks; advisory fixed range>=5.33.16.
+    Dependency chain observed: shadcn -> @dotenvx/dotenvx -> systeminformation.
+    Source imports did not show systeminformation/shadcn CLI use in the app;
+    that is evidence of a toolchain dependency, not proof of no exposure.
+  LOW: deepmerge prototype-poisoning GHSA-gcqx-w48m-w2h4 and its shadcn/registry
+    dependent findings. npm proposes a semver-major shadcn change.
+  No npm audit fix/force, reinstall, package additions or lockfile changes ran.
+  These advisories remain unresolved pending a separately reviewed dependency
+  remediation compatible with the no-dependency-change constraint.
+
+Remaining scope and activation blockers
+  - This delivery repairs connected-checkpoint dispatch. Generic dispatch of
+    manual/batch targets, broad backlog/budget dashboards, and wider automatic
+    discovery from the original engineering handoff are NOT implemented here.
+    Existing manual/batch workflows remain available through their own controls.
+  - Production has not been inspected or changed. Queue/cron/service credential
+    parity, owner-approved operational policy and actual account usage remain
+    release prerequisites. New operational approval configuration is absent.
+  - No real source pilot, production load test, Cloudflare CPU/billing measurement
+    or account-wide $5 guarantee is claimed. All tests use fictional/local data.
+  - Ambiguous engine work without durable proof intentionally stays blocked for
+    operator review. No clock-based ownership theft or unsafe force unlock exists.
+  - No deployment, push, merge, PR, Actions, production DB/bucket/secret/binding
+    mutation, new Cloudflare resource, paid model or ingestion activation occurred.
+
+Rulings made
+  1. Reuse existing isolated dirty development worktrees/installed dependencies;
+     preserve all incoming edits. Risk: overlapping changes require final diff.
+  2. Create the deterministic skill ledger directly because Git Bash was
+     unavailable earlier. No product behavior changes.
+  3. Preserve the incoming connected-dispatch scope rather than silently claiming
+     generic manual/batch/automatic discovery completion. Risk: broader user
+     expectations remain outstanding and are explicitly listed above.
+  4. Do not change dependencies/configuration during this source repair. Risk:
+     current toolchain advisories remain unresolved release qualifications.
+  5. Reuse Playwright from the installed 9C1 runtime and an unused localhost port;
+     do not disturb the older preview. Risk: reproduction needs that runtime or
+     an equivalent installed test dependency.
+
+Assessment
+  Reviewed connected-dispatch fixes: locally verified and ready for owner review.
+  All broader Step9C3 roadmap requirements: not claimed complete.
+  Production deployment/activation: NOT APPROVED; security/scope/usage/parity
+  qualifications above remain. Exact code inventory, patches, report, base/final
+  SHAs and a source-only manifest/package accompany this delivery.

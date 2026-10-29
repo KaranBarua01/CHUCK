@@ -2,13 +2,13 @@
 import {RULEBOOK,RULEBOOK_HASH} from '../../../../chuck-client-intelligence/src/workspace/index.mjs';
 import {sha256,canonicalJson} from './workspaceJobManifest.js';
 import {readPrivateBatch} from './workspaceBatchLedger.js';
-import {startConnectedJob,advanceConnectedJob,loadAuthorizedConnectedGraph} from './connectedIntelligence.js';
+import {startConnectedJob,advanceConnectedJob,connectedJobStatus,loadAuthorizedConnectedGraph} from './connectedIntelligence.js';
 import {assessmentOperation,requireAssessmentGrant} from './assessmentWorkspace.js';
 import {discoverInvalidatedCases} from './workspaceDependencyInvalidation.js';
 import {startCaseReassessment,advanceCaseReassessment,readCaseReassessment} from './workspaceCaseReassessment.js';
-import {createConnectedRefresh,transitionConnectedRefresh,readConnectedRefresh,readConnectedRefreshPrivate,readConnectedRefreshCommand,CONNECTED_SCOPE} from './workspaceConnectedRefreshLedger.js';
+import {createConnectedRefresh,transitionConnectedRefresh,readConnectedRefresh,readConnectedRefreshPrivate,readConnectedRefreshCommand,acquireConnectedRefreshCommandLease,releaseConnectedRefreshCommandLease,releaseCommittedConnectedRefreshCommandLease,readPreparedConnectedRefreshCommand,prepareConnectedRefreshCommand,CONNECTED_SCOPE} from './workspaceConnectedRefreshLedger.js';
 
-const BATCH=/^batch_[a-f0-9]{40}$/,REFRESH=/^refresh_[a-f0-9]{40}$/,CASE=/^case_[a-f0-9]{40}$/,KEY=/^[A-Za-z0-9][A-Za-z0-9_-]{4,119}$/;
+const HASH=/^[a-f0-9]{64}$/,BATCH=/^batch_[a-f0-9]{40}$/,REFRESH=/^refresh_[a-f0-9]{40}$/,CASE=/^case_[a-f0-9]{40}$/,KEY=/^[A-Za-z0-9][A-Za-z0-9_-]{4,119}$/;
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).sort().join('|')===[...keys].sort().join('|');
 
 export async function startConnectedRefresh(env,actor,input={},options={}){
@@ -18,31 +18,50 @@ export async function startConnectedRefresh(env,actor,input={},options={}){
 }
 
 export async function advanceConnectedRefresh(env,actor,input={},options={}){
- gate(env);authorize(actor);command(input);const deps=dependencies(options),replay=await readConnectedRefreshCommand(env,actor,{refreshId:input.refreshId,idempotencyKey:input.idempotencyKey});if(replay)return replay;
+ gate(env);authorize(actor);command(input);const deps=dependencies(options),replay=await readConnectedRefreshCommand(env,actor,{refreshId:input.refreshId,idempotencyKey:input.idempotencyKey});if(replay){await releaseCommittedConnectedRefreshCommandLease(env,actor,{refreshId:input.refreshId,idempotencyKey:input.idempotencyKey});return replay;}
  const head=await readConnectedRefreshPrivate(env,actor,{refreshId:input.refreshId});if(!head)throw Error('MI09C2_REFRESH_NOT_FOUND');if(head.revision!==input.expectedRevision)throw Error('STALE_REVISION');
- const assertCurrent=()=>assertBatchAnchor(env,actor,head.meta,deps),next=structuredClone(head.state),inner=await innerKey(head.refreshId,input.idempotencyKey,head.revision);
- await assertCurrent();
- if(next.phase==='extraction_committed'){
-  const started=await deps.startGraph(env,{sources:head.meta.sources.map(s=>({meetingId:s.sourceId,expectedHash:s.sourceHash}))});if(!/^cg_[a-f0-9]{40}$/.test(String(started?.jobId)))throw Error('MI09C2_GRAPH_START_INVALID');next.phase='graph_intent';next.graphJobId=started.jobId;
- }else if(next.phase==='graph_intent'){
-  const result=await deps.advanceGraph(env,{jobId:next.graphJobId});if(['part_saved','fold_saved'].includes(result?.status)){next.graphCheckpoint++;}
-  else if(['published','unchanged'].includes(result?.status)){const graph=await deps.loadGraph(env);if(!graph||graph.pointer?.jobId!==next.graphJobId||graph.pointer?.graphHash!==result.graphHash)throw Error('MI09C2_GRAPH_PUBLICATION_INVALID');next.phase='graph_committed';next.graphCheckpoint++;next.graphHash=result.graphHash;}
-  else throw Error('MI09C2_GRAPH_ADVANCE_INVALID');
- }else if(next.phase==='graph_committed'){
-  next.affectedCases=await deps.invalidate(env,actor,{scope:CONNECTED_SCOPE,sources:head.meta.sources,graphChanged:next.graphHash!==head.meta.previousGraphHash});next.phase='invalidation_committed';
- }else if(next.phase==='invalidation_committed')next.phase='case_batch_ready';
- else if(next.phase==='case_batch_ready'){
-  if(next.affectedCases.length)throw Error('MI09C2_CASE_SELECTION_REQUIRED');next.phase='assessment_committed';
- }else if(next.phase==='case_batch_running'){
-  const pin=next.selectedCases[next.caseCursor];if(!pin)throw Error('MI09C2_CASE_CURSOR_INVALID');let job=next.assessmentJobs.find(x=>x.caseId===pin.caseId);
-  if(!job){job=await deps.startAssessment(env,actor,CONNECTED_SCOPE,pin,inner);next.assessmentJobs.push(job);}
-  else{const advanced=await deps.advanceAssessment(env,actor,CONNECTED_SCOPE,job,inner);next.assessmentJobs=next.assessmentJobs.map(x=>x.caseId===pin.caseId?advanced:x);job=advanced;if(job.status==='published'){next.caseCursor++;if(next.caseCursor===next.selectedCases.length)next.phase='assessment_committed';}}
- }else if(next.phase==='assessment_committed'){
-  const refs=[];for(const pin of next.selectedCases){const job=next.assessmentJobs.find(x=>x.caseId===pin.caseId);if(!job||job.status!=='published')throw Error('MI09C2_ASSESSMENT_INCOMPLETE');const ref=await deps.readAssessment(env,actor,CONNECTED_SCOPE,pin.caseId);if(ref.assessmentId!==job.assessmentId)throw Error('MI09C2_ASSESSMENT_PUBLICATION_INVALID');refs.push(ref);}next.publicationRefs=refs;next.phase='publication_committed';
- }else if(next.phase==='publication_committed'){next.phase='completed';next.processingStatus='processed';}
- else throw Error('MI09C2_REFRESH_COMPLETE');
- return transitionConnectedRefresh(env,actor,{refreshId:input.refreshId,expectedRevision:input.expectedRevision,idempotencyKey:input.idempotencyKey,state:next},{assertCurrent});
+ const assertCurrent=async()=>{await options.assertAuthorized?.();await assertBatchAnchor(env,actor,head.meta,deps);};
+ const prepared=await readPreparedConnectedRefreshCommand(env,actor,input);
+ if(prepared){await assertCurrent();const recovered=await transitionConnectedRefresh(env,actor,{...input,state:prepared.state},{assertCurrent,now:prepared.recordedAt});await releaseCommittedConnectedRefreshCommandLease(env,actor,{refreshId:input.refreshId,idempotencyKey:input.idempotencyKey});return recovered;}
+ if(options.recoverOnly)throw Error('MI09C2_DURABLE_COMMAND_UNAVAILABLE');
+ const lease=await acquireConnectedRefreshCommandLease(env,actor,{refreshId:input.refreshId,expectedRevision:input.expectedRevision,idempotencyKey:input.idempotencyKey},{now:options.now}),next=structuredClone(head.state),inner=await innerKey(head.refreshId,input.idempotencyKey,head.revision);
+ let engineStarted=false,committed=false,preparedDurable=false;
+ try{
+  const latest=await readConnectedRefreshPrivate(env,actor,{refreshId:input.refreshId});if(!latest||latest.revision!==head.revision||latest.revisionHash!==head.revisionHash)throw Error('STALE_REVISION');
+  await assertCurrent();
+  if(next.phase==='extraction_committed'){
+   engineStarted=true;const started=await deps.startGraph(env,{sources:head.meta.sources.map(s=>({meetingId:s.sourceId,expectedHash:s.sourceHash}))});if(!/^cg_[a-f0-9]{40}$/.test(String(started?.jobId)))throw Error('MI09C2_GRAPH_START_INVALID');next.phase='graph_intent';next.graphJobId=started.jobId;
+  }else if(next.phase==='graph_intent'){
+   const before=await deps.graphStatus(env,{jobId:next.graphJobId});if(before?.jobId!==next.graphJobId||!Number.isSafeInteger(before.savedParts)||!Number.isSafeInteger(before.folds))throw Error('MI09C2_GRAPH_STATUS_INVALID');
+   const beforeCheckpoint=before.savedParts+before.folds;
+   if(beforeCheckpoint>next.graphCheckpoint){next.graphCheckpoint=beforeCheckpoint;if(before.published){const graph=await deps.loadGraph(env);if(!graph||graph.pointer?.jobId!==next.graphJobId||!HASH.test(String(graph.pointer?.graphHash)))throw Error('MI09C2_GRAPH_PUBLICATION_INVALID');next.phase='graph_committed';next.graphHash=graph.pointer.graphHash;}}
+   else{
+    engineStarted=true;const result=await deps.advanceGraph(env,{jobId:next.graphJobId}),after=await deps.graphStatus(env,{jobId:next.graphJobId});if(after?.jobId!==next.graphJobId||!Number.isSafeInteger(after.savedParts)||!Number.isSafeInteger(after.folds))throw Error('MI09C2_GRAPH_STATUS_INVALID');
+    next.graphCheckpoint=after.savedParts+after.folds;
+    if(['published','unchanged'].includes(result?.status)||after.published){const graph=await deps.loadGraph(env);if(!graph||graph.pointer?.jobId!==next.graphJobId||!/^([a-f0-9]{64})$/.test(String(graph.pointer?.graphHash))||(result?.graphHash&&graph.pointer.graphHash!==result.graphHash)||(after.graphHash&&graph.pointer.graphHash!==after.graphHash))throw Error('MI09C2_GRAPH_PUBLICATION_INVALID');next.phase='graph_committed';next.graphHash=graph.pointer.graphHash;}
+    else if(!['part_saved','fold_saved'].includes(result?.status))throw Error('MI09C2_GRAPH_ADVANCE_INVALID');
+   }
+  }else if(next.phase==='graph_committed'){
+   next.affectedCases=await deps.invalidate(env,actor,{scope:CONNECTED_SCOPE,sources:head.meta.sources,graphChanged:next.graphHash!==head.meta.previousGraphHash});next.phase='invalidation_committed';
+  }else if(next.phase==='invalidation_committed')next.phase='case_batch_ready';
+  else if(next.phase==='case_batch_ready'){
+   if(next.affectedCases.length)throw Error('MI09C2_CASE_SELECTION_REQUIRED');next.phase='assessment_committed';
+  }else if(next.phase==='case_batch_running'){
+   const pin=next.selectedCases[next.caseCursor];if(!pin)throw Error('MI09C2_CASE_CURSOR_INVALID');let job=next.assessmentJobs.find(x=>x.caseId===pin.caseId);
+   if(!job){engineStarted=true;job=await deps.startAssessment(env,actor,CONNECTED_SCOPE,pin,inner);next.assessmentJobs.push(job);}
+   else{engineStarted=true;const advanced=await deps.advanceAssessment(env,actor,CONNECTED_SCOPE,job,inner);next.assessmentJobs=next.assessmentJobs.map(x=>x.caseId===pin.caseId?advanced:x);job=advanced;if(job.status==='published'){next.caseCursor++;if(next.caseCursor===next.selectedCases.length)next.phase='assessment_committed';}}
+  }else if(next.phase==='assessment_committed'){
+   const refs=[];for(const pin of next.selectedCases){const job=next.assessmentJobs.find(x=>x.caseId===pin.caseId);if(!job||job.status!=='published')throw Error('MI09C2_ASSESSMENT_INCOMPLETE');const ref=await deps.readAssessment(env,actor,CONNECTED_SCOPE,pin.caseId);if(ref.assessmentId!==job.assessmentId)throw Error('MI09C2_ASSESSMENT_PUBLICATION_INVALID');refs.push(ref);}next.publicationRefs=refs;next.phase='publication_committed';
+  }else if(next.phase==='publication_committed'){next.phase='completed';next.processingStatus='processed';}
+  else throw Error('MI09C2_REFRESH_COMPLETE');
+  await assertCurrent();await prepareConnectedRefreshCommand(env,actor,{...input,state:next},{now:options.now});preparedDurable=true;
+  const result=await transitionConnectedRefresh(env,actor,{refreshId:input.refreshId,expectedRevision:input.expectedRevision,idempotencyKey:input.idempotencyKey,state:next},{assertCurrent,now:options.now});committed=true;return result;
+ }catch(error){if(engineStarted&&!preparedDurable&&error&&typeof error==='object')error.mi09NeedsReconcile=true;throw error;}
+ finally{if(committed||!engineStarted)await releaseConnectedRefreshCommandLease(env,actor,lease,{now:options.now});}
 }
+
+/** Explicit reconciliation can publish a signed prepared result, never enter an engine. */
+export function reconcileConnectedRefreshCommand(env,actor,input,options={}){return advanceConnectedRefresh(env,actor,input,{...options,recoverOnly:true});}
 
 export async function selectConnectedRefreshCases(env,actor,input={},options={}){
  gate(env);authorize(actor);if(!exact(input,['refreshId','expectedRevision','caseIds','idempotencyKey'])||!REFRESH.test(input.refreshId)||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<1||input.expectedRevision>40||!KEY.test(input.idempotencyKey)||!Array.isArray(input.caseIds)||input.caseIds.length<1||input.caseIds.length>2||new Set(input.caseIds).size!==input.caseIds.length||input.caseIds.some(x=>!CASE.test(x)))throw Error('INVALID_MI09C2_CASE_SELECTION');
@@ -54,7 +73,7 @@ export async function selectConnectedRefreshCases(env,actor,input={},options={})
 
 export async function readConnectedRefreshStatus(env,actor,input={},_options={}){gate(env);authorize(actor);return readConnectedRefresh(env,actor,input);}
 
-function dependencies(o){return {readBatch:o.readBatch??readPrivateBatch,startGraph:o.startGraph??startConnectedJob,advanceGraph:o.advanceGraph??advanceConnectedJob,loadGraph:o.loadGraph??loadAuthorizedConnectedGraph,invalidate:o.invalidate??discoverInvalidatedCases,readCase:o.readCase??((env,actor,input)=>assessmentOperation('case',env,actor,input)),startAssessment:o.startAssessment??startCaseReassessment,advanceAssessment:o.advanceAssessment??advanceCaseReassessment,readAssessment:o.readAssessment??readCaseReassessment};}
+function dependencies(o){return {readBatch:o.readBatch??readPrivateBatch,startGraph:o.startGraph??startConnectedJob,advanceGraph:o.advanceGraph??advanceConnectedJob,graphStatus:o.graphStatus??connectedJobStatus,loadGraph:o.loadGraph??loadAuthorizedConnectedGraph,invalidate:o.invalidate??discoverInvalidatedCases,readCase:o.readCase??((env,actor,input)=>assessmentOperation('case',env,actor,input)),startAssessment:o.startAssessment??startCaseReassessment,advanceAssessment:o.advanceAssessment??advanceCaseReassessment,readAssessment:o.readAssessment??readCaseReassessment};}
 function gate(env){if(env?.MI09C_CONNECTED_ENABLED!=='true')throw Error('MI09C2_CONNECTED_DISABLED');}
 function authorize(actor){requireAssessmentGrant(actor,CONNECTED_SCOPE,'assessment.run');}
 function command(input){if(!exact(input,['refreshId','expectedRevision','idempotencyKey'])||!REFRESH.test(input.refreshId)||!Number.isSafeInteger(input.expectedRevision)||input.expectedRevision<1||input.expectedRevision>40||!KEY.test(input.idempotencyKey))throw Error('INVALID_MI09C2_COMMAND');}

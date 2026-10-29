@@ -74,6 +74,8 @@ export async function handleRequestPipelineQueue(batch, env, ctx, hooks = {}) {
       if (typeof message?.retry === "function") {
         message.retry({ delaySeconds: String(body?.type||'').startsWith('CIRCLEBACK_') && Number(error?.retryAfterSeconds)>0
           ? Math.min(3600,Math.max(60,Math.ceil(Number(error.retryAfterSeconds))))
+          : body?.type==='MI09C_CONNECTED_REFRESH_DISPATCH'&&Number(error?.retryAfterSeconds)>0
+          ? Math.min(3600,Math.max(1,Math.ceil(Number(error.retryAfterSeconds))))
           : Math.min(30,Math.max(1,2 ** Math.min(Number(message?.attempts||1),4))) });
         continue;
       }
@@ -97,6 +99,14 @@ export async function handleRequestPipelineMessage(body, env, ctx, hooks = {}, r
     if (type === 'CIRCLEBACK_BACKFILL_PAGE') {
       const handler=hooks.processCirclebackBackfill || (await import('../features/intelligence/circlebackCollector.js')).processBackfillPage;
       return await handler(body.job||{},env);
+    }
+
+    if(type==='MI09C_CONNECTED_REFRESH_DISPATCH'){
+      const keys=Object.keys(body).sort().join('|');
+      if(body.schema!==SCHEMA||keys!=='dispatchId|requestId|schema|type'||body.requestId!==body.dispatchId||!/^dispatch_[a-f0-9]{40}$/.test(String(body.dispatchId||'')))
+        throw Error('INVALID_MI09C_DISPATCH_MESSAGE');
+      const handler=hooks.relayConnectedRefreshDispatch||(await import('../features/intelligence/workspaceDispatch.js')).relayConnectedRefreshDispatch;
+      return await handler(body.dispatchId,env,{queueAttempt:Math.max(1,Number(runtime?.queueAttempt||1))});
     }
 
     if (type === "SLACK_EVENT_ROUTE") {

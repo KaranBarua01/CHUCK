@@ -1,0 +1,91 @@
+MI09C3 CONNECTED-CHECKPOINT DISPATCH: OPERATING AND REVIEW NOTES
+2026-10-29 — source only, NOT DEPLOYED
+
+Scope: one explicitly approved continuation of a completed 9C1 batch's connected
+refresh. Existing manual extraction and selective-batch controls remain manual.
+This implements the incoming agent's connected-dispatch scope; it does not claim
+the broader handoff's generic manual/batch dispatch or automatic source discovery.
+
+All production configuration is unchanged. Newly required server configuration
+is absent by default. No activation or production configuration change is part
+of this delivery. Missing/false gates and missing operational approval deny work.
+
+Gates:
+  MI09C_CONNECTED_ENABLED: existing connected controller.
+  MI09C_QUEUE_DISPATCH_ENABLED: explicit queue admission/execution.
+  MI_SCHEDULED_DISPATCH_ENABLED: existing Data Engine cron drains approved tickets.
+  MI_WORKSPACE_WRITE_ENABLED: existing browser control permission gate.
+  Existing read/assessment/workspace grants remain separate.
+  CHUCK_INTEL_ENABLED, CHUCK_CB_EVIDENCE_ENABLED and automatic ingestion remain OFF.
+
+Current operational approval:
+  Data Engine additionally requires MI09C_DISPATCH_POLICY_JSON. It is a separate
+  server-owned policy, never accepted from a browser or queue. Its exact schema:
+    schema: CHUCK_MI09C3_DISPATCH_POLICY/v1
+    revision: a version string matching [a-z][a-z0-9._-]{2,63}
+    approvedBy: the operator's opaque U_<32 hex> identity
+    approvedAt, expiresAt: canonical UTC instants
+    actors: <=50 unique {userId,scopeKey,permissions} entries
+  scopeKey is client_private:bremer. Allowed independent permission strings:
+    source.review, assessment.run, dispatch.approve, dispatch.execute,
+    dispatch.control.
+  An entry must explicitly have source.review and assessment.run as well as its
+  requested operational permission. This does not modify earlier v1 policies.
+  Each ticket pins the exact policy hash/revision and expires no later than
+  24 hours after its approval or the policy's expiry, whichever is earlier.
+  Policy removal, revision changes, expiry or actor revocation deny execution.
+  The owner must align operational permission revocation with interactive Access
+  revocation; no Access JWT is retained or forwarded in a queue message.
+  Existing deployments do not yet have this operational policy configured.
+
+Queue and cron ownership:
+  Existing queue: chuck-request-pipeline, consumed by Automation only.
+  Outer schema: chuck-request-pipeline-v1; exact type:
+    MI09C_CONNECTED_REFRESH_DISPATCH
+  Exact fields: schema, type, requestId, dispatchId; requestId == dispatchId.
+  Queue messages contain no actors, permissions, source bodies, URLs or tokens.
+  Automation calls its existing DATA_ENGINE binding with the existing bridge
+  credential; Data Engine verifies the signed ticket and current approval.
+  Data Engine's existing 04:00 UTC cron is preserved. Its cleaner queue is not
+  repurposed. A dispatch failure does not prevent preexisting scheduled cleanup.
+  Existing queue batch/retry/concurrency settings are unchanged.
+
+Execution and recovery:
+  - One approved command, original expected revision, original inner key.
+  - Actor/key identifies a ticket independently of payload; changed reuse conflicts.
+  - A shared connected-command ownership record serializes refreshes in scope.
+    Its timestamp is informational; expiry NEVER permits a competing engine.
+  - Signed engine-result preparation permits exact outer-head recovery without
+    reinvoking the engine. An explicit reconcile can publish a proved preparation.
+  - All downstream R2 puts/deletes use a request-scoped current-authorization
+    guard, including graph/MI08 current pointers and immutable publication.
+  - Ambiguous work without a verified durable suffix requires operator review;
+    no automatic forced unlock or success claim is available.
+  - Ticket preparation precedes immutable event and conditional head publication.
+    Preparation pins timestamp/state; interrupted writes recover the same event.
+  - Pause/resume/reconcile require dispatch expectedRevision and idempotencyKey.
+    Accepted exact retries return authoritative status; changed payload conflicts.
+  - Browser session storage retains only the bounded opaque pending command.
+    Network uncertainty keeps it recoverable. Definitive stale/invalid/denied/
+    disabled rejection clears that rejected command so the UI can read/rebase.
+  - A running claim is shown as outcome_unknown; a missing ticket has a distinct
+    validated unknown shape. Neither means processed, approved or verified.
+
+Bounds:
+  At most four failed attempts per ticket. Stable retry jitter uses 60-120,
+  300-600 and 1800-3600 second ranges; permanent/ambiguous failures need review.
+  Scheduler scans <=100 R2 objects and <=4 ticket heads per invocation and sends
+  <=1 opaque message. Signed cursors persist after both successful and empty scans.
+  Source admission retains the earlier 25-revision/day accounting; queue retries
+  do not re-admit an extraction job or spend a second source quota allocation.
+  Cases remain explicitly selected, <=2, with source/policy/review pins retained.
+  No new external fetch, publisher crawl, paid model or Cloudflare resource.
+  These application bounds are not a hard account-wide $5 Cloudflare invoice cap.
+
+Rollback and acceptance:
+  Keep all new flags absent/false. A later owner-approved rollback would stop
+  discretionary admission/dispatch while preserving lawful evidence, immutable
+  histories and independent authorized published reads. Do not delete objects
+  or force-release a live/ambiguous lease. Production configuration changes,
+  queue/cron parity checks, actual usage measurement, dependency-security review
+  and any deployment require a separate release decision.

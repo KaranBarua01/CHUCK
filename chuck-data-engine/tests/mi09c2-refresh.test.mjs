@@ -8,18 +8,19 @@ const source={sourceId:'cb_'+'2'.repeat(40),sourceHash:'3'.repeat(64),sourceVers
 const batch={schema:'CHUCK_MI09C_BATCH_HEAD/v1',batchId:'batch_'+'6'.repeat(40),actorId:actor.userId,revision:8,revisionHash:'7'.repeat(64),meta:{selectedSources:[{sourceId:source.sourceId,sourceHash:source.sourceHash,sourceVersion:source.sourceVersion}]},state:{phase:'completed',cursor:1,items:[source]}};
 const affected={caseId:'case_'+'8'.repeat(40),revision:3,revisionHash:'9'.repeat(64),profileId:null,previousAssessmentId:'asm_'+'a'.repeat(40),previousAssessmentHash:'b'.repeat(64),reasonCodes:['source_revision_changed','connected_graph_changed']};
 function fixture(){
- const e={CHUCK_CB_ARCHIVE:new R2Mock(),CHUCK_LYNX_WRITE_TOKEN:'fictional-mi09c2-controller-secret-000000000',MI09C_CONNECTED_ENABLED:'true'},graphSteps=['part_saved','published'],calls=[];
+ const e={CHUCK_CB_ARCHIVE:new R2Mock(),CHUCK_LYNX_WRITE_TOKEN:'fictional-mi09c2-controller-secret-000000000',MI09C_CONNECTED_ENABLED:'true'},graphSteps=['part_saved','published'],calls=[],progress={savedParts:0,folds:0,published:false};
  const options={
-  readBatch:async()=>structuredClone(batch),loadGraph:async()=>options.published?{pointer:{jobId:'cg_'+'c'.repeat(40),graphHash:'d'.repeat(64)},graph:{}}:null,
+  readBatch:async()=>structuredClone(batch),loadGraph:async()=>progress.published?{pointer:{jobId:'cg_'+'c'.repeat(40),graphHash:'d'.repeat(64)},graph:{}}:null,
   startGraph:async(_env,input)=>{calls.push(['graph-start',input]);return {status:'created',jobId:'cg_'+'c'.repeat(40)}},
-  advanceGraph:async()=>{const status=graphSteps.shift();calls.push(['graph-advance',status]);if(status==='published')options.published=true;return {status,...(status==='published'?{graphHash:'d'.repeat(64)}:{})}},
+  advanceGraph:async()=>{const status=graphSteps.shift();calls.push(['graph-advance',status]);if(status==='part_saved')progress.savedParts++;if(status==='fold_saved')progress.folds++;if(status==='published')progress.published=true;return {status,...(status==='published'?{graphHash:'d'.repeat(64)}:{})}},
+  graphStatus:async()=>({ok:true,jobId:'cg_'+'c'.repeat(40),savedParts:progress.savedParts,folds:progress.folds,published:progress.published}),
   invalidate:async(_env,_actor,input)=>{calls.push(['invalidate',input]);return [affected]},
   readCase:async()=>({ok:true,status:'current',caseId:affected.caseId,revision:affected.revision,revisionHash:affected.revisionHash}),
   startAssessment:async()=>({caseId:affected.caseId,jobId:'job_'+'e'.repeat(40),jobRevision:1,assessmentId:'asm_'+'f'.repeat(40),status:'running'}),
   advanceAssessment:async(_e,_a,_s,job)=>({...job,jobRevision:job.jobRevision+1,status:job.jobRevision===6?'published':'running'}),
   readAssessment:async()=>({caseId:affected.caseId,assessmentId:'asm_'+'f'.repeat(40),assessmentHash:'0'.repeat(64),verificationStatus:'unverified',reviewStatus:'pending'})
  };
- return {e,options,calls};
+ return {e,options,calls,progress};
 }
 const advance=async(s,current,n)=>advanceConnectedRefresh(s.e,actor,{refreshId:current.refreshId,expectedRevision:current.revision,idempotencyKey:'advance-'+String(n).padStart(3,'0')},s.options);
 
@@ -54,6 +55,68 @@ test('MI09C2 case selection is reviewer bounded and stale case pins cannot start
  await assert.rejects(selectConnectedRefreshCases(s.e,actor,{refreshId:current.refreshId,expectedRevision:current.revision,caseIds:[affected.caseId,affected.caseId],idempotencyKey:'duplicate-cases'},s.options),/INVALID/);
  s.options.readCase=async()=>({...await fixture().options.readCase(),revision:4});
  await assert.rejects(selectConnectedRefreshCases(s.e,actor,{refreshId:current.refreshId,expectedRevision:current.revision,caseIds:[affected.caseId],idempotencyKey:'stale-case'},s.options),/STALE_CASE/);
+});
+
+test('MI09C2 zero affected cases can explicitly complete without a case selection',async()=>{
+ const s=fixture();s.options.invalidate=async()=>[];let current=await startConnectedRefresh(s.e,actor,{batchId:batch.batchId,idempotencyKey:'zero-affected-start'},s.options);
+ for(let n=1;n<=5;n++)current=await advance(s,current,n);
+ assert.equal(current.phase,'case_batch_ready');assert.deepEqual(current.affectedCases,[]);
+ current=await advance(s,current,6);assert.equal(current.phase,'assessment_committed');
+ current=await advance(s,current,7);assert.equal(current.phase,'publication_committed');
+ current=await advance(s,current,8);assert.equal(current.phase,'completed');assert.deepEqual(current.publicationRefs,[]);
+});
+
+test('MI09C2 exact retry reconciles a graph checkpoint committed before the outer refresh CAS',async()=>{
+ const s=fixture();let current=await startConnectedRefresh(s.e,actor,{batchId:batch.batchId,idempotencyKey:'graph-reconcile-start'},s.options);
+ current=await advance(s,current,1);
+ const original=s.e.CHUCK_CB_ARCHIVE.beforePut;
+ let failHead=true;s.e.CHUCK_CB_ARCHIVE.beforePut=async(key,body,options)=>{
+  await original?.(key,body,options);
+  if(failHead&&key.endsWith('/head.json')&&options.onlyIf?.etagMatches){failHead=false;throw Error('INJECTED_OUTER_COMMIT_FAILURE')}
+ };
+ const command={refreshId:current.refreshId,expectedRevision:current.revision,idempotencyKey:'graph-reconcile-command'};
+ await assert.rejects(advanceConnectedRefresh(s.e,actor,command,s.options),/INJECTED_OUTER_COMMIT_FAILURE/);
+ assert.equal(s.progress.savedParts,1,JSON.stringify(s.calls));
+ s.options.now=new Date(Date.now()+121_000);
+ current=await advanceConnectedRefresh(s.e,actor,command,s.options);
+ assert.equal(current.phase,'graph_intent');assert.equal(current.graphCheckpoint,1);
+ assert.equal(s.calls.filter(([name])=>name==='graph-advance').length,1);
+});
+
+test('MI09C2 exact retry reuses an MI08 checkpoint committed before the outer refresh CAS',async()=>{
+ const s=fixture();let current=await startConnectedRefresh(s.e,actor,{batchId:batch.batchId,idempotencyKey:'assessment-reconcile-start'},s.options);
+ for(let n=1;n<=5;n++)current=await advance(s,current,n);
+ current=await selectConnectedRefreshCases(s.e,actor,{refreshId:current.refreshId,expectedRevision:current.revision,caseIds:[affected.caseId],idempotencyKey:'assessment-reconcile-select'},s.options);
+ current=await advance(s,current,6);
+ const engineReceipts=new Map();let checkpointCalls=0;
+ s.options.advanceAssessment=async(_env,_actor,_scope,job,innerKey)=>{
+  const prior=engineReceipts.get(innerKey);if(prior)return structuredClone(prior);
+  checkpointCalls++;const result={...job,jobRevision:job.jobRevision+1,status:'published'};
+  engineReceipts.set(innerKey,result);return structuredClone(result);
+ };
+ const original=s.e.CHUCK_CB_ARCHIVE.beforePut;let failHead=true;
+ s.e.CHUCK_CB_ARCHIVE.beforePut=async(key,body,options)=>{
+  await original?.(key,body,options);
+  if(failHead&&key.endsWith('/head.json')&&options.onlyIf?.etagMatches){failHead=false;throw Error('INJECTED_OUTER_COMMIT_FAILURE')}
+ };
+ const command={refreshId:current.refreshId,expectedRevision:current.revision,idempotencyKey:'assessment-reconcile-command'};
+ await assert.rejects(advanceConnectedRefresh(s.e,actor,command,s.options),/INJECTED_OUTER_COMMIT_FAILURE/);
+ assert.equal(engineReceipts.size,1);assert.equal(checkpointCalls,1);
+ s.options.now=new Date(Date.now()+121_000);
+ current=await advanceConnectedRefresh(s.e,actor,command,s.options);
+ assert.equal(current.phase,'assessment_committed');assert.equal(current.caseCursor,1);
+ assert.equal(engineReceipts.size,1);assert.equal(checkpointCalls,1);
+});
+
+test('MI09C2 concurrent engine commands for one refresh are serialized by a command lease',async()=>{
+ const s=fixture();let current=await startConnectedRefresh(s.e,actor,{batchId:batch.batchId,idempotencyKey:'concurrent-start'},s.options);
+ let entered,release;const engineEntered=new Promise(resolve=>{entered=resolve}),engineRelease=new Promise(resolve=>{release=resolve});
+ s.options.startGraph=async()=>{s.calls.push(['graph-start']);entered();await engineRelease;return {status:'created',jobId:'cg_'+'c'.repeat(40)}};
+ const first=advanceConnectedRefresh(s.e,actor,{refreshId:current.refreshId,expectedRevision:current.revision,idempotencyKey:'concurrent-command-a'},s.options);
+ await engineEntered;
+ await assert.rejects(advanceConnectedRefresh(s.e,actor,{refreshId:current.refreshId,expectedRevision:current.revision,idempotencyKey:'concurrent-command-b'},s.options),/MI09C_ACTIVE_LEASE/);
+ release();current=await first;assert.equal(current.phase,'graph_intent');
+ assert.equal(s.calls.filter(([name])=>name==='graph-start').length,1);
 });
 
 test('MI09C2 remains dark unless its dedicated flag is explicitly enabled',async()=>{

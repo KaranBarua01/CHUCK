@@ -20,11 +20,30 @@ import {serveLynxBremerRead} from './features/intelligence/lynxRead.js';
 import {serveLynxWorkspace} from './features/intelligence/workspaceGateway.js';
 import {serveSharedWorkspace} from './features/intelligence/sharedGateway.js';
 import {serveAssessmentWorkspace} from './features/intelligence/assessmentGateway.js';
+import {executeConnectedRefreshDispatch,dispatchDueConnectedRefreshes} from './features/intelligence/workspaceConnectedDispatch.js';
+import {readBoundedJson} from '../../shared/mi09-dispatch-contract/v1/bounded-json.mjs';
 
 export default {
   async fetch(request, env) {
     try {
       const url = new URL(request.url);
+      if(url.pathname==='/v1/internal/mi09/connected-refresh-dispatch'){
+        if(request.method!=='POST')return json({ok:false,error:'Method not allowed.'},405);
+        const expected=String(env.CHUCK_INTEL_BRIDGE_TOKEN||''),provided=String(request.headers.get('x-chuck-intel-secret')||'');
+        if(expected.length<32||!constantTimeSecret(provided,expected))return json({ok:false,error:'Unauthorized.'},403);
+        if((request.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()!=='application/json')return json({ok:false,error:'JSON required.'},415);
+        let input;try{input=await readBoundedJson(request,1024);}catch(error){return json({ok:false,error:'Invalid request.'},error?.message==='MI09_BODY_TOO_LARGE'?413:400);}
+        try{
+          const result=await executeConnectedRefreshDispatch(env,input);
+          if(result.retryable)return json({ok:false,code:'retry',retryAfterSeconds:result.retryAfterSeconds},503);
+          return json(result);
+        }catch(error){
+          const message=String(error?.message||'');
+          if(Number(error?.retryAfterSeconds)>0)return json({ok:false,code:'retry',retryAfterSeconds:Math.min(3600,Math.max(1,Math.ceil(Number(error.retryAfterSeconds))))},503);
+          if(/^(INVALID_|MI09C_DISPATCH_NOT_FOUND)/.test(message))return json({ok:false,error:'Invalid dispatch request.'},message==='MI09C_DISPATCH_NOT_FOUND'?404:400);
+          throw error;
+        }
+      }
       if (request.method === 'GET' && url.pathname === '/') {
         return json({ ok: true, service: 'chuck-data-engine', version: '3.9.99.8-two-worker' });
       }
@@ -368,11 +387,13 @@ export default {
   },
 
   async scheduled(_event, env) {
+    let dispatchFailure;
+    if(env.MI_SCHEDULED_DISPATCH_ENABLED==='true')try{await dispatchDueConnectedRefreshes(env);}catch(error){dispatchFailure=error;}
     // Never automatically expire Circleback source evidence. The legacy D1
     // extracted-facts cleanup is disabled unless explicitly opted in.
-    if (String(env.CHUCK_INTEL_AUTO_PRUNE_ENABLED||'') !== 'true') return;
-    if (String(env.CHUCK_INTEL_ENABLED||'').toLowerCase() !== 'true') return;
-    await pruneOldMeetings(env,{retentionDays:Number(env.CHUCK_INTEL_RETENTION_DAYS||0)});
+    if(String(env.CHUCK_INTEL_AUTO_PRUNE_ENABLED||'')==='true'&&String(env.CHUCK_INTEL_ENABLED||'').toLowerCase()==='true')
+      await pruneOldMeetings(env,{retentionDays:Number(env.CHUCK_INTEL_RETENTION_DAYS||0)});
+    if(dispatchFailure)throw Error('MI09C_SCHEDULE_DISPATCH_UNAVAILABLE');
   }
 };
 
@@ -401,4 +422,11 @@ function json(value, status = 200) {
 
 function safeMessage(error) {
   return String(error instanceof Error ? error.message : error || 'Unknown error').replace(/\s+/g, ' ').slice(0, 500);
+}
+
+function constantTimeSecret(left,right){
+  if(typeof left!=='string'||typeof right!=='string'||left.length<32||right.length<32||left.length>256||right.length>256)return false;
+  const a=new TextEncoder().encode(left),b=new TextEncoder().encode(right);let diff=a.length^b.length;
+  for(let i=0;i<Math.max(a.length,b.length);i++)diff|=(a[i]||0)^(b[i]||0);
+  return diff===0;
 }

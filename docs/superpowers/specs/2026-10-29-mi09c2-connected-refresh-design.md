@@ -22,8 +22,9 @@ deployment, or any Cloudflare write flag.
 - Every command re-reads the source batch anchor before work or publication.
 - Existing connected processing remains bounded to four source meetings per
   engine shard. Reassessment selection is bounded to two cases.
-- No checkpoint advances without an explicit reviewer request. There is no
-  polling, timer, retry loop, queue, or scheduled dispatch.
+- Every checkpoint advances only after an explicit reviewer command. The
+  optional 9C-3 queue path carries that approved command; it does not select
+  additional work or advance a second checkpoint.
 - Source rights, source revisions, case revisions, context, capabilities,
   rulebook, and assessment permissions are rechecked by their existing engines.
 - Processing completion never changes human verification. Refresh projections
@@ -66,6 +67,10 @@ retry or start a new refresh.
 - `workspaceGateway.js` exposes reviewer-only start, advance, case-selection,
   and status routes behind `MI09C_CONNECTED_ENABLED`. The flag is deliberately
   absent from Wrangler configuration.
+- `workspaceConnectedDispatch.js` stores signed dispatch tickets and an
+  actor-scoped refresh index in the existing private R2 bucket. Queue messages
+  contain only the opaque dispatch ID; the existing Automation consumer relays
+  that reference to the existing Data Engine service binding.
 
 ### LYNX
 
@@ -74,7 +79,8 @@ retry or start a new refresh.
 - A browser API performs no work on import and persists an in-flight command so
   an ambiguous response can be recovered with the same idempotency key.
 - A reviewer panel requires explicit start, advance, selection, and status
-  actions and labels processing separately from human verification.
+  actions, with optional dispatch/pause/resume/reconcile controls, and labels
+  processing separately from human verification.
 
 ## Failure handling
 
@@ -83,9 +89,40 @@ capability/context/rulebook, integrity failure, or publication race fails
 closed. The orchestrator does not replace the existing engines' error
 semantics and never treats an ambiguous call as permission to run a new one.
 
+## 9C-3 Controlled dispatch
+
+The dispatch path queues exactly one reviewer-approved refresh command with its
+original refresh revision and idempotency key. Automation relays only the
+opaque reference. Data Engine remains authoritative for rights, source and
+case revisions, leases, MI08 processing, and publication.
+
+- A dispatch makes at most four execution attempts total. Transient retries
+  use 1-2 minute, 5-10 minute, then 30-60 minute backoff ranges with
+  deterministic jitter from the dispatch ID. A larger upstream retry-after is
+  honored up to 60 minutes. Exhausted retries are quarantined. Non-transient
+  safety or integrity failures are quarantined immediately.
+- Reviewers can pause queued/retry-wait work, explicitly resume it, or
+  reconcile an ambiguous result against the durable connected-refresh command
+  receipt. A missing signed dispatch record is reported as an unknown outcome,
+  not as success.
+- A separate scheduled retry scan may enqueue one due retry per invocation.
+  It does not create approvals or advance refreshes itself.
+- `MI09C_QUEUE_DISPATCH_ENABLED` gates dispatch creation and controls;
+  `MI_SCHEDULED_DISPATCH_ENABLED` independently gates scheduled retry scans.
+  Both are absent from delivered Wrangler configuration. Existing connected
+  refresh and write/assessment gates remain required.
+- Rollback is to leave both new gates unset/false and use the explicit
+  checkpoint action or operator recovery path; do not remove or rewrite signed
+  R2 records or queue messages during rollback.
+
+Implementation status: local source and test changes only. No deployment,
+GitHub push/merge, production change, or activation has occurred. The new
+queue and scheduled gates remain disabled in delivered configuration.
+
 ## Compatibility and cost
 
 The design reuses the existing CHUCK data worker, R2 bucket, D1 source index,
 service binding, connected engine, and assessment engine. It adds no Worker,
-database, queue, bucket, paid model, or dependency. Existing Steps 1-5, Domain
-Engine, SDR Chat, Market Analytics, and MI06-MI09C-1 routes remain unchanged.
+database, bucket, paid model, or dependency. It uses the existing Automation
+queue rather than introducing a new queue. Existing Steps 1-5, Domain Engine,
+SDR Chat, Market Analytics, and MI06-MI09C-1 routes remain unchanged.
