@@ -20,9 +20,10 @@ export async function startConnectedRefresh(env,actor,input={},options={}){
 export async function advanceConnectedRefresh(env,actor,input={},options={}){
  gate(env);authorize(actor);command(input);const deps=dependencies(options),replay=await readConnectedRefreshCommand(env,actor,{refreshId:input.refreshId,idempotencyKey:input.idempotencyKey});if(replay){await releaseCommittedConnectedRefreshCommandLease(env,actor,{refreshId:input.refreshId,idempotencyKey:input.idempotencyKey});return replay;}
  const head=await readConnectedRefreshPrivate(env,actor,{refreshId:input.refreshId});if(!head)throw Error('MI09C2_REFRESH_NOT_FOUND');if(head.revision!==input.expectedRevision)throw Error('STALE_REVISION');
- const assertCurrent=async()=>{await options.assertAuthorized?.();await assertBatchAnchor(env,actor,head.meta,deps);};
+ let graphState=head.state;
+ const assertCurrent=async()=>{await options.assertAuthorized?.();await assertBatchAnchor(env,actor,head.meta,deps);await assertGraphAnchor(env,graphState,deps);};
  const prepared=await readPreparedConnectedRefreshCommand(env,actor,input);
- if(prepared){await assertCurrent();const recovered=await transitionConnectedRefresh(env,actor,{...input,state:prepared.state},{assertCurrent,now:prepared.recordedAt});await releaseCommittedConnectedRefreshCommandLease(env,actor,{refreshId:input.refreshId,idempotencyKey:input.idempotencyKey});return recovered;}
+ if(prepared){graphState=prepared.state;await assertCurrent();const recovered=await transitionConnectedRefresh(env,actor,{...input,state:prepared.state},{assertCurrent,now:prepared.recordedAt});await releaseCommittedConnectedRefreshCommandLease(env,actor,{refreshId:input.refreshId,idempotencyKey:input.idempotencyKey});return recovered;}
  if(options.recoverOnly)throw Error('MI09C2_DURABLE_COMMAND_UNAVAILABLE');
  const lease=await acquireConnectedRefreshCommandLease(env,actor,{refreshId:input.refreshId,expectedRevision:input.expectedRevision,idempotencyKey:input.idempotencyKey},{now:options.now}),next=structuredClone(head.state),inner=await innerKey(head.refreshId,input.idempotencyKey,head.revision);
  let engineStarted=false,committed=false,preparedDurable=false;
@@ -54,7 +55,7 @@ export async function advanceConnectedRefresh(env,actor,input={},options={}){
    const refs=[];for(const pin of next.selectedCases){const job=next.assessmentJobs.find(x=>x.caseId===pin.caseId);if(!job||job.status!=='published')throw Error('MI09C2_ASSESSMENT_INCOMPLETE');const ref=await deps.readAssessment(env,actor,CONNECTED_SCOPE,pin.caseId);if(ref.assessmentId!==job.assessmentId)throw Error('MI09C2_ASSESSMENT_PUBLICATION_INVALID');refs.push(ref);}next.publicationRefs=refs;next.phase='publication_committed';
   }else if(next.phase==='publication_committed'){next.phase='completed';next.processingStatus='processed';}
   else throw Error('MI09C2_REFRESH_COMPLETE');
-  await assertCurrent();await prepareConnectedRefreshCommand(env,actor,{...input,state:next},{now:options.now});preparedDurable=true;
+  graphState=next;await assertCurrent();await prepareConnectedRefreshCommand(env,actor,{...input,state:next},{now:options.now});preparedDurable=true;
   const result=await transitionConnectedRefresh(env,actor,{refreshId:input.refreshId,expectedRevision:input.expectedRevision,idempotencyKey:input.idempotencyKey,state:next},{assertCurrent,now:options.now});committed=true;return result;
  }catch(error){if(engineStarted&&!preparedDurable&&error&&typeof error==='object')error.mi09NeedsReconcile=true;throw error;}
  finally{if(committed||!engineStarted)await releaseConnectedRefreshCommandLease(env,actor,lease,{now:options.now});}
@@ -68,7 +69,7 @@ export async function selectConnectedRefreshCases(env,actor,input={},options={})
  const deps=dependencies(options),replay=await readConnectedRefreshCommand(env,actor,{refreshId:input.refreshId,idempotencyKey:input.idempotencyKey});if(replay)return replay;const head=await readConnectedRefreshPrivate(env,actor,{refreshId:input.refreshId});if(!head||head.revision!==input.expectedRevision)throw Error('STALE_REVISION');if(head.state.phase!=='case_batch_ready')throw Error('INVALID_MI09C2_CASE_SELECTION_PHASE');
  const selected=input.caseIds.map(id=>head.state.affectedCases.find(x=>x.caseId===id));if(selected.some(x=>!x))throw Error('INVALID_MI09C2_CASE_SELECTION');
  for(const pin of selected){const current=await deps.readCase(env,actor,{scope:CONNECTED_SCOPE,caseId:pin.caseId});if(current?.status!=='current'||current.revision!==pin.revision||current.revisionHash!==pin.revisionHash)throw Error('STALE_CASE_REVISION');}
- const next={...structuredClone(head.state),phase:'case_batch_running',selectedCases:selected};const assertCurrent=()=>assertBatchAnchor(env,actor,head.meta,deps);return transitionConnectedRefresh(env,actor,{refreshId:input.refreshId,expectedRevision:input.expectedRevision,idempotencyKey:input.idempotencyKey,state:next},{assertCurrent});
+ const next={...structuredClone(head.state),phase:'case_batch_running',selectedCases:selected};const assertCurrent=async()=>{await options.assertAuthorized?.();await assertBatchAnchor(env,actor,head.meta,deps);await assertGraphAnchor(env,head.state,deps);};return transitionConnectedRefresh(env,actor,{refreshId:input.refreshId,expectedRevision:input.expectedRevision,idempotencyKey:input.idempotencyKey,state:next},{assertCurrent});
 }
 
 export async function readConnectedRefreshStatus(env,actor,input={},_options={}){gate(env);authorize(actor);return readConnectedRefresh(env,actor,input);}
@@ -80,4 +81,10 @@ function command(input){if(!exact(input,['refreshId','expectedRevision','idempot
 async function completeBatch(env,actor,id,deps){const batch=await deps.readBatch(env,actor,{batchId:id});if(!batch||batch.batchId!==id||batch.actorId!==actor.userId||batch.state?.phase!=='completed'||batch.state.cursor!==batch.state.items?.length||!batch.state.items?.length||batch.state.items.length>5||batch.state.items.some(x=>x.phase!=='completed'))throw Error('MI09C2_BATCH_NOT_COMPLETED');return batch;}
 function sourcePins(batch){return batch.state.items.map(({sourceId,sourceHash,sourceVersion,jobId,workId,jobRevision,executionRevision})=>({sourceId,sourceHash,sourceVersion,jobId,workId,jobRevision,executionRevision})).sort((a,b)=>a.sourceId.localeCompare(b.sourceId));}
 async function assertBatchAnchor(env,actor,meta,deps){const current=await completeBatch(env,actor,meta.batch.batchId,deps);if(current.revision!==meta.batch.revision||current.revisionHash!==meta.batch.revisionHash||canonicalJson(sourcePins(current))!==canonicalJson(meta.sources))throw Error('STALE_MI09C2_BATCH');}
+async function assertGraphAnchor(env,state,deps){
+ if(state.graphHash===null)return;
+ const graph=await deps.loadGraph(env);
+ if(!HASH.test(String(state.graphHash))||!graph||graph.pointer?.graphHash!==state.graphHash||graph.pointer?.jobId!==state.graphJobId)
+  throw Error('STALE_MI09C2_GRAPH');
+}
 async function innerKey(refreshId,key,revision){return 'mi09c2-'+(await sha256(refreshId+':'+key+':'+revision)).slice(0,48);}

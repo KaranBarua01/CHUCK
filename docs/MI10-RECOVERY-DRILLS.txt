@@ -1,0 +1,97 @@
+MI10 local recovery evidence — 2026-10-29 — release HOLD
+
+All executed drills used local fictional fixtures. No production export,
+restore, queue replay, Worker rollback, deletion or feature activation occurred.
+Evidence logs: ../MI10_VERIFICATION_20261029 from Chuck repository root.
+
+Executed evidence, included in the final Data Engine run:
+- mi10-r2-runtime.test.mjs: actual Miniflare/workerd R2; failed head publish
+  leaves event absent from Overview; exact retry accepts one event; lost
+  post-head receipt still counts one accepted action; exact replay never
+  duplicates either count; Overview issues no put/delete and <=400 operations.
+- The second actual-R2 drill exports a complete fictional source-free case
+  namespace, rejects a tampered export before any target write, restores into
+  a separate disposable local bucket, preserves accepted case/receipt hashes,
+  denies a roleless reader and preserves exact retries without source changes.
+  It proves this bounded fixture, not full source/graph/key disaster recovery.
+- mi10-source-revocation.test.mjs: withdrawing a linked fictional source
+  removes case and event counts and does not return its question or ID.
+- mi10-workspace-overview.test.mjs: mid-read stale/revised case suppression,
+  complete pagination, bounded-work partition consistency, assessment-linked
+  records through the read-only archive wrapper and completion-time freshness.
+- workspace-cases.test.mjs: idempotent events, changed payload conflicts,
+  concurrent CAS, failed head, lost receipt, scope/dependency revocation and
+  unpublished preparation isolation. Immutable history remains authoritative.
+- mi09c2-refresh.test.mjs: zero affected cases, graph/MI08 commit-before-outer-
+  CAS recovery, concurrent command fencing and distinct connected gates.
+- mi09c3-approved-dispatch.test.mjs: opaque manual/batch tickets, duplicate
+  delivery executes once, target reservation, signed pause/resume and unknown
+  outcome reconciliation. Queue/connected dispatch suites cover bounded
+  retries, gate changes, quarantine and no forced running-claim takeover.
+- Actual MI07/MI08/MI09A/MI09C R2 runtime suites exercise storage CAS/recovery.
+- Automation queue retry and compatibility checks preserve unrelated queue
+  behavior. Ten existing Chromium suites preserve research/shared app flows.
+- Two MI10 Chromium suites cover no preload/polling/private persistence,
+  401/403 denial, stale/unavailable/malformed/oversize, keyboard/mobile,
+  navigation/back/reload and late-response clearing. Visibility transitions
+  are dispatched in the test; a real Access admin session revocation is not
+  claimed. Existing gateway tests cryptographically verify synthetic JWTs.
+
+Not executed / not implied by local recovery tests:
+- Full source/graph/rights/key backup export and independent restore. A bounded
+  source-free case backup drill passes; broader disaster recovery remains open.
+- Selection or restoration of a real approved Cloudflare Worker version.
+- Production R2/D1 disaster recovery or live queue/cron parity inspection.
+- Real owner-authorized rights/deletion workflow and business acceptance.
+- MI10 D1 index rebuild: not applicable; this implementation has no index.
+  An index remains an owner decision and would need its own scoped tests.
+- Real external fetch recovery: external HTTP collection remains deferred.
+
+Owner-approved backup/restore drill procedure (pending execution):
+1. Name recovery owner, exact fictional scope, source versions and separate
+   disposable destination. Approve a read-only inventory and restoration plan.
+2. Stop discretionary work in the disposable fixture. Inventory only the
+   selected signed heads and complete immutable dependency/receipt chains;
+   record hashes, schemas, policy/rulebook pins and record counts privately.
+3. Export into approved protected local storage; verify all hashes before
+   copying. Do not include keys/secrets or replace live heads. A failed hash
+   check stops the drill; preserve evidence for diagnosis.
+4. Restore into a newly authorized disposable target. Validate signatures
+   using approved key handling, source rights and current actor grants before
+   allowing reads. Never assume an old signature implies present permission.
+5. Compare current/stale/unavailable projections and exact receipt identities;
+   replay one proven exact command, deny a wrong-scope actor, revoke a source,
+   and prove no duplicate action/outcome or resurrection of revoked content.
+6. Record tested source hashes, destination, sanitized counts, fault cases,
+   measured duration, reviewer and approval. Cleanup is a separately scoped
+   decision; do not recursively delete a bucket/database or broad namespace.
+
+Approval matrix: CHUCK/LYNX source maintainers, Access administrator, source-
+rights and retention owner, capability/rulebook reviewer, outcome-verification
+owner, account/budget owner, incident/recovery/backup owner and business owner
+are all PENDING named acceptance. Local green tests do not approve these roles.
+
+Additional readiness evidence (2026-10-29):
+- mi09c3-approved-r2-runtime.test.mjs passes against native local workerd/R2:
+  competing direct advance is denied, outer ticket loss after the first batch
+  item is explicitly reconciled without processing again, and a second ticket
+  advances the next item. The complete multi-command drill recorded 637 gets
+  and 95 puts, two processor calls, and zero production resources touched.
+  These are whole-drill figures, not a per-request invoice or CPU estimate.
+- mi10-integrated-restore.test.mjs copies a fictional full fixture's archived
+  source objects and SQLite metadata, connected graph, strategic assessment,
+  signed external source rights, case and reported-outcome receipt into separate
+  local stores. Production readers verify identical case/event identities and
+  graph hash; exact retry does not duplicate the outcome. A separately supplied
+  wrong key is denied; source-version change and restored rights revocation
+  suppress derived cases; original stores remain unchanged.
+- That integrated test uses R2Mock and in-memory SQLite for independent dataset
+  restoration. Native R2 storage behavior is covered separately. It does not
+  test protected backup transport, real secret-store recovery/rotation, all
+  workload-ledger restoration, or a production disaster/Worker rollback.
+- Manual output suffix recovery after lease release and graph replacement
+  during invalidation/prepared recovery have explicit regression evidence.
+
+Current status and exact logs are in ../READINESS_20261029/READINESS_REPORT.txt
+relative to the Chuck repository root. Earlier acceptance evidence remains
+historical; no local fixture result is a live business approval.

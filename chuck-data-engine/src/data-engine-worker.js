@@ -21,6 +21,7 @@ import {serveLynxWorkspace} from './features/intelligence/workspaceGateway.js';
 import {serveSharedWorkspace} from './features/intelligence/sharedGateway.js';
 import {serveAssessmentWorkspace} from './features/intelligence/assessmentGateway.js';
 import {executeConnectedRefreshDispatch,dispatchDueConnectedRefreshes} from './features/intelligence/workspaceConnectedDispatch.js';
+import {executeApprovedWorkDispatch} from './features/intelligence/workspaceApprovedDispatch.js';
 import {readBoundedJson} from '../../shared/mi09-dispatch-contract/v1/bounded-json.mjs';
 
 export default {
@@ -41,6 +42,23 @@ export default {
           const message=String(error?.message||'');
           if(Number(error?.retryAfterSeconds)>0)return json({ok:false,code:'retry',retryAfterSeconds:Math.min(3600,Math.max(1,Math.ceil(Number(error.retryAfterSeconds))))},503);
           if(/^(INVALID_|MI09C_DISPATCH_NOT_FOUND)/.test(message))return json({ok:false,error:'Invalid dispatch request.'},message==='MI09C_DISPATCH_NOT_FOUND'?404:400);
+          throw error;
+        }
+      }
+      if(url.pathname==='/v1/internal/mi09/approved-work-dispatch'){
+        if(request.method!=='POST')return json({ok:false,error:'Method not allowed.'},405);
+        const expected=String(env.CHUCK_INTEL_BRIDGE_TOKEN||''),provided=String(request.headers.get('x-chuck-intel-secret')||'');
+        if(expected.length<32||!constantTimeSecret(provided,expected))return json({ok:false,error:'Unauthorized.'},403);
+        if((request.headers.get('content-type')||'').split(';')[0].trim().toLowerCase()!=='application/json')return json({ok:false,error:'JSON required.'},415);
+        let input;try{input=await readBoundedJson(request,1024);}catch(error){return json({ok:false,error:'Invalid request.'},error?.message==='MI09_BODY_TOO_LARGE'?413:400);}
+        try{
+          const result=await executeApprovedWorkDispatch(env,input);
+          if(result.retryable)return json({ok:false,code:'retry',retryAfterSeconds:result.retryAfterSeconds},503);
+          return json(result);
+        }catch(error){
+          const message=String(error?.message||'');
+          if(Number(error?.retryAfterSeconds)>0)return json({ok:false,code:'retry',retryAfterSeconds:Math.min(3600,Math.max(1,Math.ceil(Number(error.retryAfterSeconds))))},503);
+          if(/^(INVALID_|MI09_DISPATCH_NOT_FOUND)/.test(message))return json({ok:false,error:'Invalid dispatch request.'},message==='MI09_DISPATCH_NOT_FOUND'?404:400);
           throw error;
         }
       }

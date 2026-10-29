@@ -1,10 +1,10 @@
 MI09C3 CONNECTED-CHECKPOINT DISPATCH: OPERATING AND REVIEW NOTES
 2026-10-29 — source only, NOT DEPLOYED
 
-Scope: one explicitly approved continuation of a completed 9C1 batch's connected
-refresh. Existing manual extraction and selective-batch controls remain manual.
-This implements the incoming agent's connected-dispatch scope; it does not claim
-the broader handoff's generic manual/batch dispatch or automatic source discovery.
+Scope: one explicitly approved connected-refresh checkpoint, manual-refresh
+checkpoint, or selective-batch checkpoint. Each queue command carries one exact
+target revision and cannot authorize a second checkpoint. Automatic source
+discovery and schedule-driven manual/batch dispatch are not implemented.
 
 All production configuration is unchanged. Newly required server configuration
 is absent by default. No activation or production configuration change is part
@@ -12,8 +12,10 @@ of this delivery. Missing/false gates and missing operational approval deny work
 
 Gates:
   MI09C_CONNECTED_ENABLED: existing connected controller.
-  MI09C_QUEUE_DISPATCH_ENABLED: explicit queue admission/execution.
-  MI_SCHEDULED_DISPATCH_ENABLED: existing Data Engine cron drains approved tickets.
+  MI09C_QUEUE_DISPATCH_ENABLED: explicit queue admission/execution, default off.
+  MI09C_SELECTIVE_BATCH_ENABLED: independent batch-path gate, default off.
+  MI_SCHEDULED_DISPATCH_ENABLED: existing cron gate for connected-refresh scans
+    only; generic manual/batch tickets are delivered only from explicit queue sends.
   MI_WORKSPACE_WRITE_ENABLED: existing browser control permission gate.
   Existing read/assessment/workspace grants remain separate.
   CHUCK_INTEL_ENABLED, CHUCK_CB_EVIDENCE_ENABLED and automatic ingestion remain OFF.
@@ -29,8 +31,9 @@ Current operational approval:
   scopeKey is client_private:bremer. Allowed independent permission strings:
     source.review, assessment.run, dispatch.approve, dispatch.execute,
     dispatch.control.
-  An entry must explicitly have source.review and assessment.run as well as its
-  requested operational permission. This does not modify earlier v1 policies.
+  All dispatch entries require source.review plus the requested operational
+  permission. Connected refresh additionally requires assessment.run; manual
+  refresh and selective batch do not. This does not modify earlier v1 policies.
   Each ticket pins the exact policy hash/revision and expires no later than
   24 hours after its approval or the policy's expiry, whichever is earlier.
   Policy removal, revision changes, expiry or actor revocation deny execution.
@@ -40,17 +43,31 @@ Current operational approval:
 
 Queue and cron ownership:
   Existing queue: chuck-request-pipeline, consumed by Automation only.
-  Outer schema: chuck-request-pipeline-v1; exact type:
+  Outer schema: chuck-request-pipeline-v1;   Exact types:
     MI09C_CONNECTED_REFRESH_DISPATCH
+    MI09_APPROVED_WORK_DISPATCH
   Exact fields: schema, type, requestId, dispatchId; requestId == dispatchId.
   Queue messages contain no actors, permissions, source bodies, URLs or tokens.
   Automation calls its existing DATA_ENGINE binding with the existing bridge
   credential; Data Engine verifies the signed ticket and current approval.
-  Data Engine's existing 04:00 UTC cron is preserved. Its cleaner queue is not
-  repurposed. A dispatch failure does not prevent preexisting scheduled cleanup.
+  Data Engine's existing 04:00 UTC connected-refresh cron is unchanged. It does
+  not scan or enqueue generic manual/batch tickets. The cleaner queue is not
+  repurposed. A dispatch failure does not prevent scheduled cleanup.
   Existing queue batch/retry/concurrency settings are unchanged.
 
 Execution and recovery:
+  - Generic tickets are signed and revisioned in the existing private R2 bucket;
+    the ticket history uses atomic head CAS and retains bounded audit revisions.
+  - Manual and batch tickets pin target ID, expected ledger revisions, actor,
+    exact command idempotency key and approved policy hash/revision.
+  - A target reservation prevents parallel commands against the same manual job
+    or batch until the prior dispatch is durably completed.
+  - Manual execution delegates to MI09B's exact advance. Batch execution
+    delegates to the existing one-source `advanceSelectiveBatch` command.
+  - Explicit pause/resume applies only to queued/retry-wait tickets; a running
+    ticket is never stolen. Explicit reconciliation does not rerun processing.
+  - Generic ticket status is sanitized; `completed` means the queued command
+    settled, not human verification. A separate target phase remains visible.
   - One approved command, original expected revision, original inner key.
   - Actor/key identifies a ticket independently of payload; changed reuse conflicts.
   - A shared connected-command ownership record serializes refreshes in scope.
@@ -61,8 +78,9 @@ Execution and recovery:
     guard, including graph/MI08 current pointers and immutable publication.
   - Ambiguous work without a verified durable suffix requires operator review;
     no automatic forced unlock or success claim is available.
-  - Ticket preparation precedes immutable event and conditional head publication.
-    Preparation pins timestamp/state; interrupted writes recover the same event.
+  - Connected tickets use their existing prepared-event recovery contract.
+    Generic manual/batch tickets instead CAS one signed head containing a bounded
+    revision history; each state change is atomic with its history entry.
   - Pause/resume/reconcile require dispatch expectedRevision and idempotencyKey.
     Accepted exact retries return authoritative status; changed payload conflicts.
   - Browser session storage retains only the bounded opaque pending command.
@@ -89,3 +107,25 @@ Rollback and acceptance:
   or force-release a live/ambiguous lease. Production configuration changes,
   queue/cron parity checks, actual usage measurement, dependency-security review
   and any deployment require a separate release decision.
+
+Readiness hardening (2026-10-29):
+  - Direct manual/batch advancement now checks the same signed target reservation
+    used by generic queue admission. Active/paused reservations cannot be bypassed
+    with a competing manual command. Downstream writes recheck ownership.
+  - Only process-local registered execution options carry the running owner's
+    context. Browser/queue fields cannot manufacture it. Signing prefixes and
+    existing persisted schemas remain unchanged; no migration is required.
+  - A historical batch result is matched to the original command fingerprint.
+    After an outer ticket write loss, explicit reconciliation can settle that
+    exact receipt, even when the batch is ready for its next source. It does not
+    rerun the processor; a completed ticket permits the next pinned reservation.
+  - Manual suffix recovery proves the original actor-bound running receipt and
+    its expected revisions. It requires an inactive lease and an already durable
+    output/failure/pause suffix; recover-only mode rejects ready/running work.
+    Terminal target phase and queue settlement remain distinct from verification.
+  - Connected refresh revalidates the current graph hash AND graph job before
+    invalidation, publication, prepared recovery and subsequent transitions.
+    A replaced graph cannot yield a false completed zero-case refresh.
+  - Native R2 and integrated fictional restore drills pass. Protected backup/key
+    rotation, live source/config/queue/cron parity and operator acceptance remain
+    separate open gates. These local fixes do not authorize activation.

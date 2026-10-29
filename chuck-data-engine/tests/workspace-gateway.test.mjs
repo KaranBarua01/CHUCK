@@ -57,3 +57,23 @@ test('MI-06: an equal read/write credential disables both capabilities',async()=
  const e={...env(),CHUCK_LYNX_WRITE_ENABLED:'true',CHUCK_LYNX_READ_TOKEN:secret};
  assert.equal((await serveLynxWorkspace(req('cases',{}, {readToken:secret}),e)).status,404);
 });
+
+test('MI-10: authorized overview returns bounded aggregate counts, never case content or identifiers',async()=>{
+ const e={...env(),CHUCK_LYNX_WRITE_ENABLED:'true',CHUCK_CB_ARCHIVE:new R2Mock()};
+ const created=await dataWorker.fetch(req('case-create',{
+  question:'Fictional turbine validation?',hypothesis:'Needs review',market:'Fictional market',
+  application:'Fictional component',idempotencyKey:'mi10-overview-case'
+ }),e);
+ assert.equal(created.status,200);
+ const caseRecord=await created.json();
+ const response=await dataWorker.fetch(req('overview',{}, {role:'reader'}),e);
+ assert.equal(response.status,200);
+ assert.equal(response.headers.get('cache-control'),'private, no-store');
+ const result=await response.json();
+ assert.equal(result.schema,'CHUCK_MI10_WORKSPACE_OVERVIEW/v1');
+ assert.equal(result.status,'current');
+ assert.equal(result.metrics.find(x=>x.id==='visible_cases').value,1);
+ assert.equal(result.metrics.find(x=>x.id==='verified_outcomes').value,null);
+ assert.equal(JSON.stringify(result).includes(caseRecord.caseId),false);
+ assert.equal(JSON.stringify(result).includes('Fictional turbine validation?'),false);
+});

@@ -59,6 +59,16 @@ export async function recordManualExecution(env,actor,input={},options={}){
   return commit(env,bucket,actorId,input.jobId,keyHash,requestHash,previous,state,options.now);
 }
 
+/** Read one fully verified historical command receipt; never repair or execute. */
+export async function readManualExecutionReceipt(env,actor,input={}){
+ if(!plain(input)||!exact(input,['scope','jobId','idempotencyKey'])||!JOB.test(String(input.jobId||''))||
+  !IDEMPOTENCY.test(String(input.idempotencyKey||'')))throw Error('INVALID_MI09_MANUAL_READ');
+ const scope=scopeKey(input.scope),actorId=requireGrant(actor,input.scope,'source.review');
+ const saved=await loadManual(env,input.jobId);if(!saved||saved.head.scopeKey!==scope)return null;
+ const keyHash=await sha256(actorId+':'+input.idempotencyKey),commit=saved.head.commits.find(item=>item.keyHash===keyHash);
+ return commit?structuredClone(commit.receipt):null;
+}
+
 export async function readManualExecution(env,actor,input={}){
   if(!plain(input)||!exact(input,['scope','jobId'])||!JOB.test(String(input.jobId||'')))throw Error('INVALID_MI09_MANUAL_READ');
   const scope=scopeKey(input.scope);requireGrant(actor,input.scope,'source.review');

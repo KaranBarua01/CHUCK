@@ -1,0 +1,48 @@
+MI10 exact next release gates — 2026-10-29 — HOLD
+
+Local candidate: isolated dirty codex/mi06-09-gap-completion-20261029 trees.
+Use READINESS_20261029/SOURCE_INVENTORY.json for exact file hashes. Base HEADs
+alone do not contain the implementation. No integration action is approved.
+
+Completed local gates:
+- Dependency removal/stylesheet license preservation; npm+pnpm audits zero.
+- Declared pnpm12.3.4 frozen install, LYNX207tests and TypeScript/build.
+- Data Engine360tests, including reviewed reservation/receipt/graph fixes,
+  native R2 dispatch and integrated fictional restore; compatibility checks.
+- Changed Worker dry-runs and affected browser regression smokes.
+- Read-only active-version/service-binding/handler/gate/queue ownership baseline.
+
+Operational owner checklist (all approvals pending):
+1. CHUCK/LYNX maintainers approve the exact inventory and source commits, whole
+   shared-Worker route/assets delta and known-good rollback version. Existing
+   observed versions are recorded baseline IDs, not approved rollback actions.
+2. Access administrator approves issuer/audience, named identities, read vs
+   write credentials and least-privilege scope grants. Inspected Data Engine/
+   LYNX versions lack expected read/write secret bindings. Secret creation,
+   matching and deployment require separate explicit authorization; no values
+   belong in this checklist, chat, screenshot, ZIP or public log.
+3. Operational owner reviews existing live CHUCK_STRATEGY_PILOT_ENABLED=true
+   on Data Engine and Automation versus checked-in false. Preserve unrelated
+   services, keep new MI09 gates off, and approve any narrowly scoped change.
+   keep_vars does not make live settings equal checked-in settings.
+4. Confirm detailed live cron schedules, queue retries/concurrency and full
+   source/schema compatibility; queue ownership matches but is not the whole
+   schedule/retry contract. Never run triggers deploy as a read-only check.
+5. Rights/retention and capability/rulebook owners approve sources and factual
+   rules; outcome-verification owner defines evidence/dispute handling. A
+   reported order remains unverified unless independently established.
+6. Backup/incident owner approves protected export, key custody/rotation,
+   full workload-ledger restore, incident escalation and real rollback drill.
+   Expanded fictional restore evidence is not production disaster acceptance.
+7. Billing owner measures account-wide Workers/D1/R2/queue/logging and unrelated
+   workloads, approves headroom/thresholds and optional-work pause conditions.
+   Current actual cost is unknown; no hard $5 cap is claimed.
+8. Separately authorize an exact restricted deployment, then read-only pilot,
+   followed by a separately authorized write/recovery pilot if needed. Record
+   actual deployed IDs, scope, negative/unknown cases, reviewer and business
+   acceptance. No wider users/client enrollment or automatic ingestion follows
+   from a green test, private read pilot or source-only code review.
+
+A GO decision names the person/date, exact source and Worker versions, approved
+audience, flags, resource/config delta, measured workload, rollback evidence and
+known limitations. Until supplied, the decision stays HOLD.

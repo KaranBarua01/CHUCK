@@ -7,6 +7,7 @@ import {
   readWorkspaceLeaseStatus,readWorkspaceQuotaPreview,recordWorkspaceCheckpoint,releaseWorkspaceLease
 } from './workspaceCheckpoints.js';
 import {createManualExecution,readManualExecution,recordManualExecution} from './workspaceManualLedger.js';
+import {guardApprovedWorkTarget} from './workspaceApprovedReservation.js';
 
 const SCOPE=Object.freeze({visibility:'client_private',clientId:'bremer'});
 const POLICY_REVISION='mi-03-v1';
@@ -82,6 +83,8 @@ export async function advanceWorkspaceManualRefresh(env,actor,input={},options={
   commandInput(input,'ADVANCE');collectionMustBeOff(env);requireGrant(actor,SCOPE,'source.review');
   let manual=await currentManual(env,actor,input.jobId),job=await inspectWorkspaceJobExecution(env,actor,{scope:SCOPE,jobId:input.jobId});
   if(['completed','stale','needs_operator','quarantined'].includes(manual.phase))return statusBundle(manual,job,await readWorkspaceLeaseStatus(env,actor,{scope:SCOPE}));
+  if(options.recoverOnly&&!['output_committed','failure_committed','pause_pending'].includes(manual.phase))throw Error('MI09B_DURABLE_SUFFIX_UNAVAILABLE');
+  env=await guardApprovedWorkTarget(env,actor,'manual_refresh',input.jobId,options);
   if(manual.phase==='ready'){
     if(job.revision!==input.expectedJobRevision||manual.revision!==input.expectedExecutionRevision)throw Error('STALE_REVISION');
     const lease=await readWorkspaceLeaseStatus(env,actor,{scope:SCOPE});
@@ -91,11 +94,13 @@ export async function advanceWorkspaceManualRefresh(env,actor,input={},options={
       usage:addUsage(manual.usage,{r2Reads:2,r2Writes:2})},subkey(input.idempotencyKey,'manual-running'),options.now);
   }else if(manual.phase==='paused')throw Error('MI09B_RESUME_REQUIRED');
   if(manual.phase==='running'){
+    env=await guardApprovedWorkTarget(env,actor,'manual_refresh',input.jobId,options);
     const lease=await readWorkspaceLeaseStatus(env,actor,{scope:SCOPE});
     await acquireWorkspaceLease(env,actor,{scope:SCOPE,jobId:job.jobId,workId:job.workId,
       expectedRevision:lease.status==='active'?Math.max(0,lease.revision-1):lease.revision,idempotencyKey:subkey(input.idempotencyKey,'lease-acquire')},{now:options.now});
     try{
       await resolveSource(env,{meetingId:manual.sourceId,expectedSourceHash:manual.expectedSourceHash,sourceVersion:manual.sourceVersion},options);
+      env=await guardApprovedWorkTarget(env,actor,'manual_refresh',input.jobId,options);
       const processed=options.processSource?await options.processSource(env,{workspaceId:null,channelId:null,rootTs:null,expectedHash:manual.expectedSourceHash,meetingId:manual.sourceId}):
         await processResolvedArchivedSource(env,manual);
       await resolveSource(env,{meetingId:manual.sourceId,expectedSourceHash:manual.expectedSourceHash,sourceVersion:manual.sourceVersion},options);

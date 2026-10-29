@@ -4,6 +4,7 @@ import {requireGrant} from './workspaceSourceRights.js';
 import {SCOPE,POLICY_REVISION,requireSelectiveGate,verifyBatchPreview} from './workspaceChangeDiscovery.js';
 import {createBatch,deriveBatchId,readBatch,readPrivateBatch,transitionBatch,readBatchCommand} from './workspaceBatchLedger.js';
 import {readWorkspaceQuotaPreview,readWorkspaceLeaseStatus} from './workspaceCheckpoints.js';
+import {guardApprovedWorkTarget} from './workspaceApprovedReservation.js';
 import {previewWorkspaceManualRefresh,startWorkspaceManualRefresh,advanceWorkspaceManualRefresh,
  readWorkspaceManualRefreshStatus,resumeWorkspaceManualRefresh} from './workspaceManualRefresh.js';
 
@@ -42,6 +43,7 @@ export async function advanceSelectiveBatch(env,actor,input={},options={}){
   if(receipt)return receipt;
  }
  if(head.state.phase==='completed')return readBatch(env,actor,{batchId:head.batchId});
+ env=await guardApprovedWorkTarget(env,actor,'selective_batch',input.batchId,options);
  if(head.state.phase==='paused')throw Error('MI09C_BATCH_PAUSED');
  if(head.state.phase==='blocked')throw Error('MI09C_BATCH_NEEDS_OPERATOR');
  let state=head.state,item=state.items[state.cursor];
@@ -199,6 +201,15 @@ export async function reconcileSelectiveBatch(env,actor,input={},options={}){
   items:replace(state.items,state.cursor,changed)},options);
 }
 export async function readSelectiveBatchStatus(env,actor,input={}){return readBatch(env,actor,input);}
+/** Prove a historical command result without entering its processor. */
+export async function readSelectiveBatchAdvanceReceipt(env,actor,input={},receiptKey=deriveSubkey(input.idempotencyKey,'result')){
+ validateAdvance(input);actorGate(env,actor);
+ const head=await readPrivateBatch(env,actor,{batchId:input.batchId});if(!head)throw Error('MI09C_BATCH_NOT_FOUND');
+ const matching=head.state.items.find(item=>item.attemptKey===input.idempotencyKey);
+ if(!matching)return null;
+ if(matching.attemptFingerprint!==await sha256({schema:'MI09C_BATCH_ADVANCE_INPUT/v1',...input}))throw Error('IDEMPOTENCY_CONFLICT');
+ return readBatchCommand(env,actor,{batchId:input.batchId,idempotencyKey:receiptKey});
+}
 function stableStepKey(id,index,type){return 'mi09c1-'+type+'-'+id.slice(6)+'-'+String(index);}
 async function stableAdvanceKey(id,index,command){return 'mi09c1-a-'+id.slice(6)+'-'+String(index)+'-'+(await sha256(command)).slice(0,20);}
 function deriveSubkey(key,phase){return 'mi09c1-'+phase+'-'+key;}

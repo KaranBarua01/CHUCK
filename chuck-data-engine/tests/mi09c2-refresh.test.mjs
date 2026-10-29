@@ -123,3 +123,28 @@ test('MI09C2 remains dark unless its dedicated flag is explicitly enabled',async
  const s=fixture();delete s.e.MI09C_CONNECTED_ENABLED;await assert.rejects(startConnectedRefresh(s.e,actor,{batchId:batch.batchId,idempotencyKey:'flag-off'},s.options),/DISABLED/);
  assert.equal(s.e.CHUCK_CB_ARCHIVE.objects.size,0);
 });
+
+test('MI09C2 graph replacement during zero-case invalidation prevents stale checkpoint publication',async()=>{
+ const s=fixture();let current=await startConnectedRefresh(s.e,actor,{batchId:batch.batchId,idempotencyKey:'changed-graph-start'},s.options);
+ for(let n=1;n<=3;n++)current=await advance(s,current,n);
+ let replaced=false;const original=s.options.loadGraph;
+ s.options.loadGraph=async()=>replaced?{pointer:{jobId:'cg_'+'c'.repeat(40),graphHash:'e'.repeat(64)},graph:{}}:original();
+ s.options.invalidate=async()=>{replaced=true;return []};
+ await assert.rejects(advance(s,current,4),/STALE_MI09C2_GRAPH/);
+ const after=await readConnectedRefreshStatus(s.e,actor,{refreshId:current.refreshId},s.options);
+ assert.equal(after.revision,current.revision);assert.equal(after.phase,'graph_committed');
+});
+
+test('MI09C2 graph replacement blocks prepared recovery and later zero-case completion',async()=>{
+ const s=fixture();s.options.invalidate=async()=>[];
+ let current=await startConnectedRefresh(s.e,actor,{batchId:batch.batchId,idempotencyKey:'changed-graph-prepared'},s.options);
+ for(let n=1;n<=3;n++)current=await advance(s,current,n);
+ let fail=true;s.e.CHUCK_CB_ARCHIVE.beforePut=async(key,_body,options)=>{
+  if(fail&&key.endsWith('/head.json')&&options.onlyIf?.etagMatches){fail=false;throw Error('INJECTED_OUTER_FAILURE')}
+ };
+ const input={refreshId:current.refreshId,expectedRevision:current.revision,idempotencyKey:'graph-prepared-command'};
+ await assert.rejects(advanceConnectedRefresh(s.e,actor,input,s.options),/INJECTED_OUTER_FAILURE/);
+ s.e.CHUCK_CB_ARCHIVE.beforePut=null;s.options.loadGraph=async()=>({pointer:{jobId:'cg_'+'c'.repeat(40),graphHash:'e'.repeat(64)},graph:{}});
+ await assert.rejects(advanceConnectedRefresh(s.e,actor,input,s.options),/STALE_MI09C2_GRAPH/);
+ assert.equal((await readConnectedRefreshStatus(s.e,actor,{refreshId:current.refreshId},s.options)).revision,current.revision);
+});
