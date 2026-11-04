@@ -162,6 +162,12 @@ export async function fetchBremerSourceThread(env, identity, {fetchImpl = fetch}
     for (const raw of body.messages) {
       const ts = String(raw?.ts || '');
       if (!TS.test(ts)) throw new Error('CIRCLEBACK_MESSAGE_ID_MISSING');
+      // CHUCK's own receipt is operational metadata, not meeting evidence.
+      // Never let an acknowledgement create a fake source revision.
+      const ourBot=String(env.CHUCK_SLACK_BOT_USER_ID||'');
+      if (ourBot && String(raw.user||'')===ourBot &&
+        /^(?:CHUCK: Circleback summary received and archived|CHUCK Market Intelligence: processed and saved to DB)/.test(String(raw.text||'')) &&
+        /(?:Meeting ID|Intelligence ID): cb_[a-f0-9]{40}/.test(String(raw.text||''))) continue;
       const previous = messages.get(ts);
       if (previous && JSON.stringify(canonicalSlackMessageForHash(previous)) !== JSON.stringify(canonicalSlackMessageForHash(raw)))
         throw new Error('CIRCLEBACK_CONFLICTING_DUPLICATE_MESSAGE');
