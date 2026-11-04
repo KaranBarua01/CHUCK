@@ -263,7 +263,7 @@ test('Circleback replies remain eligible without parent title while other bots d
 test('confirmed intelligence posts once and edits existing confirmation',async()=>{
   const calls=[],posted=[];
   let confirmation='';
-  const env={...config,SLACK_BOT_TOKEN:'test-bot',DATA_ENGINE:{fetch:async request=>{
+  const env={...config,CHUCK_SLACK_BOT_USER_ID:'U0BQ8FXEX0E',SLACK_BOT_TOKEN:'test-bot',DATA_ENGINE:{fetch:async request=>{
     const path=new URL(request.url).pathname;
     calls.push(path);
     if(path.endsWith('/confirmation-state'))return Response.json({ok:true,messageTs:confirmation});
@@ -273,14 +273,15 @@ test('confirmed intelligence posts once and edits existing confirmation',async()
   const job={rootTs:root,channelId:channel},result={meetingId:'cb_'+'a'.repeat(40),clientId:'bremer',sourceMessages:3,status:'created'};
   const post=async (token,ch,text,options)=>{posted.push({token,ch,text,options});return {ok:true,ts:'1792077475.999999'};};
   const update=async(token,ch,ts,text)=>posted.push({updated:true,ts,text});
-  const first=await acknowledgeCircleback(env,job,result,{post,update});
+  const fetchImpl=async()=>Response.json({ok:true,messages:[],has_more:false,response_metadata:{next_cursor:''}});
+  const first=await acknowledgeCircleback(env,job,result,{post,update,fetchImpl});
   assert.equal(first.status,'created');
   assert.equal(posted[0].options.threadTs,root);
   assert.equal(confirmation,'1792077475.999999');
-  const same=await acknowledgeCircleback(env,job,{...result,status:'unchanged'},{post,update});
+  const same=await acknowledgeCircleback(env,job,{...result,status:'unchanged'},{post,update,fetchImpl});
   assert.equal(same.status,'unchanged');
   assert.equal(posted.length,1);
-  const edited=await acknowledgeCircleback(env,job,{...result,status:'updated'},{post,update});
+  const edited=await acknowledgeCircleback(env,job,{...result,status:'updated'},{post,update,fetchImpl});
   assert.equal(edited.status,'updated');
   assert.equal(posted.length,2);
   assert.equal(posted[1].updated,true);
