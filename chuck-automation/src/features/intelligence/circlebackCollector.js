@@ -364,7 +364,7 @@ async function findCirclebackReceipt(env,job,meetingId,{fetchImpl=fetch}={}) {
       if(String(msg.user||'')!==ourBot || String(msg.thread_ts||'')!==job.rootTs)continue;
       const content=String(msg.text||'');
       const receiptHeader=/^(?:CHUCK: Circleback summary received and archived|CHUCK Market Intelligence: processed and saved to DB)/.test(content);
-      if(receiptHeader && content.split('\\n').some(line=>
+      if(receiptHeader && content.split(String.fromCharCode(10)).some(line=>
         line==='Meeting ID: '+meetingId || line==='Intelligence ID: '+meetingId))
         return String(msg.ts||'');
     }
@@ -403,7 +403,7 @@ export async function acknowledgeCircleback(env,job,result,{
     return {status:'recovered',ts:existing};
   }
   const posted=await post(env.SLACK_BOT_TOKEN,job.channelId,text,{threadTs:job.rootTs});
-  if(!/^[0-9]{9,13}\\.[0-9]{1,9}$/.test(String(posted.ts||'')))
+  if(!/^[0-9]{9,13}[.][0-9]{1,9}$/.test(String(posted.ts||'')))
     throw new Error('CIRCLEBACK_CONFIRM_POST_ID_MISSING');
   await dataEngine(env,'confirmation-record',{meetingId:result.meetingId,messageTs:posted.ts});
   return {status:'created',ts:posted.ts};
