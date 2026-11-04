@@ -316,17 +316,25 @@ export async function runSingleBremerPilot(env,{rootTs,expectedHash='',mode='pre
   return {httpStatus:response.status,body};
 }
 
-export async function processCapture(job,env,{fetchImpl=fetch}={}) {
+export async function processCapture(job,env,{fetchImpl=fetch,acknowledge=acknowledgeCircleback}={}) {
   if(!isOn(env))return {ok:true,status:'disabled'};
   if(!job?.workspaceId||job.channelId!==String(env.CHUCK_INTEL_CHANNEL_ID||CHANNEL))throw new Error('CIRCLEBACK_CAPTURE_IDENTITY_INVALID');
   if (String(env.CHUCK_CB_EVIDENCE_ENABLED||'')==='true') {
     // Routing layer sends identifiers only; Data Engine retrieves full Slack
     // message objects directly and writes R2/D1. No meeting bodies traverse it.
-    return dataEngine(env,job.deletedRoot?'evidence-remove':'evidence-collect',{
+    const result=await dataEngine(env,job.deletedRoot?'evidence-remove':'evidence-collect',{
       workspaceId:job.workspaceId,channelId:job.channelId,rootTs:job.rootTs,
       jobId:String(job.jobId||job.workspaceId+':'+job.rootTs),
       runType:job.runType||'live'
     });
+    // Receipt is strictly post-commit: a failed R2/D1 archive never
+    // acknowledges successful storage. Historical backfills do not post.
+    if(!job.deletedRoot && job.runType==='live' &&
+      ['created','updated','unchanged'].includes(result.status) &&
+      String(env.CHUCK_INTEL_CONFIRM_ENABLED||'false').toLowerCase()==='true') {
+      await acknowledge(env,job,result);
+    }
+    return result;
   }
   if(job.deletedRoot){
     return dataEngine(env,'remove',{workspaceId:job.workspaceId,channelId:job.channelId,rootTs:job.rootTs});
@@ -341,24 +349,62 @@ export async function processCapture(job,env,{fetchImpl=fetch}={}) {
   }
   return result;
 }
-export async function acknowledgeCircleback(env,job,result,{post=postSlackMessage,update=updateSlackMessage}={}) {
-  if (!result.meetingId || !result.clientId) return {status:'skipped'};
-  const saved=await dataEngine(env,'confirmation-state',{meetingId:result.meetingId});
+// Reconcile an acknowledged-but-unrecorded Slack post after a queue retry.
+// Only our own configured bot's replies to this thread may count as receipts.
+// Read-only reconciliation is bounded and never inspects other channels.
+async function findCirclebackReceipt(env,job,meetingId,{fetchImpl=fetch}={}) {
+  const ourBot=String(env.CHUCK_SLACK_BOT_USER_ID||'');
+  if(!ourBot) throw new Error('CIRCLEBACK_CONFIRM_BOT_USER_ID_REQUIRED');
+  let cursor='';
+  for(let page=0;page<MAX_PAGES;page++){
+    const response=await slackApi(env,'conversations.replies',{
+      channel:job.channelId,ts:job.rootTs,limit:100,cursor
+    },{fetchImpl});
+    for(const msg of response.messages||[]){
+      if(String(msg.user||'')!==ourBot || String(msg.thread_ts||'')!==job.rootTs)continue;
+      const content=String(msg.text||'');
+      const receiptHeader=/^(?:CHUCK: Circleback summary received and archived|CHUCK Market Intelligence: processed and saved to DB)/.test(content);
+      if(receiptHeader && content.split('\\n').some(line=>
+        line==='Meeting ID: '+meetingId || line==='Intelligence ID: '+meetingId))
+        return String(msg.ts||'');
+    }
+    const next=String(response.response_metadata?.next_cursor||'');
+    if(!response.has_more && !next)return '';
+    if(!next || next===cursor)throw new Error('CIRCLEBACK_CONFIRM_RECONCILIATION_INCOMPLETE');
+    cursor=next;
+  }
+  throw new Error('CIRCLEBACK_CONFIRM_RECONCILIATION_PAGE_LIMIT');
+}
+export async function acknowledgeCircleback(env,job,result,{
+  post=postSlackMessage,update=updateSlackMessage,fetchImpl=fetch
+}={}) {
+  if(!result.meetingId || !result.clientId) return {status:'skipped'};
+  if(!env.SLACK_BOT_TOKEN)throw new Error('CIRCLEBACK_CONFIRM_BOT_TOKEN_MISSING');
   const text=[
-    'CHUCK Market Intelligence: processed and saved to DB',
+    'CHUCK: Circleback summary received and archived',
     'Client: '+result.clientId,
-    'Intelligence ID: '+result.meetingId,
+    'Meeting ID: '+result.meetingId,
     'Source thread: '+job.rootTs,
-    'Messages processed: '+Number(result.sourceMessages||0)
+    'Messages archived: '+Number(result.sourceMessages||0),
+    'Intelligence processing: separate; not confirmed by this receipt'
   ].join(String.fromCharCode(10));
+  const saved=await dataEngine(env,'confirmation-state',{meetingId:result.meetingId});
   if(saved.messageTs){
-    if(result.status==='unchanged')return {status:'unchanged'};
+    if(result.status==='unchanged')return {status:'unchanged',ts:saved.messageTs};
     await update(env.SLACK_BOT_TOKEN,job.channelId,saved.messageTs,text);
     return {status:'updated',ts:saved.messageTs};
   }
-  if(!env.SLACK_BOT_TOKEN)throw new Error('CIRCLEBACK_CONFIRM_BOT_TOKEN_MISSING');
+  // If Slack accepted a prior post but D1 confirmation-record failed, search
+  // our own thread before ever posting again. A read error fails closed.
+  const existing=await findCirclebackReceipt(env,job,result.meetingId,{fetchImpl});
+  if(existing) {
+    await update(env.SLACK_BOT_TOKEN,job.channelId,existing,text);
+    await dataEngine(env,'confirmation-record',{meetingId:result.meetingId,messageTs:existing});
+    return {status:'recovered',ts:existing};
+  }
   const posted=await post(env.SLACK_BOT_TOKEN,job.channelId,text,{threadTs:job.rootTs});
-  if(!String(posted.ts||'').match(new RegExp('^[0-9]{9,13}[.][0-9]{1,9}$')))throw new Error('CIRCLEBACK_CONFIRM_POST_ID_MISSING');
+  if(!/^[0-9]{9,13}\\.[0-9]{1,9}$/.test(String(posted.ts||'')))
+    throw new Error('CIRCLEBACK_CONFIRM_POST_ID_MISSING');
   await dataEngine(env,'confirmation-record',{meetingId:result.meetingId,messageTs:posted.ts});
   return {status:'created',ts:posted.ts};
 }
