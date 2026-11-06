@@ -13,7 +13,7 @@ Worker: `chuck-automation` (not `chuck-data-engine`).
 2. **Dependency security:** the latest `npm ci` job reports four high-severity advisories. Run `npm audit`, identify affected production versus development packages, and either remediate or record a reviewed risk exception before deployment. A green functional CI result does not resolve this warning.
 3. In a staging Worker with an **independent staging D1 database** and test Slack bot, verify the same complete workbook with a realistic number of records. The single atomic `D1Database.batch` has a Cloudflare execution deadline; an oversized real workbook can fail safely rather than publish partially. The code refuses above 2,000 normalized rows and a sudden source decrease below 60% of the last successful count.
 4. Verify that a manual `qfr refresh` publishes one successful D1 run, and `qfr status` shows a current last-success timestamp. Check that an interrupted refresh leaves the last published records untouched.
-4. Check `Focal Point Kelvin`, a one-match card, multiple-match choice, Call Summary, Full Card and Recording in a permitted personal Slack DM. Verify unauthorized user clicks and failures return no business details.
+5. Check `Focal Point Kelvin`, a one-match card, multiple-match choice, Call Summary, Full Card and Recording in a permitted personal Slack DM. Verify unauthorized user clicks and failures return no business details.
 6. Make a D1 recovery point/backup and record the active Cloudflare version ID before production deployment.
 7. Review permissions and security posture of the new `chuck_ai_usage_events` table (metadata only; no prompts or model answers).
 
