@@ -1,3 +1,4 @@
+import { runAuditedAI } from '../../ai/usageAudit.js';
 // ======================================================
 // CHUCK 3.3.0-alpha.2.5 - RESPONSE INTELLIGENCE
 // ======================================================
@@ -150,7 +151,7 @@ async function transformWithAI(mode, source, memory, transform, env, config) {
     lastScope: memory?.lastResult?.scope || null
   };
 
-  const response = await env.AI.run(config.aiModel, {
+  const response = await runAuditedAI(env,config.aiModel, {
     messages: [
       {
         role: "system",
@@ -171,7 +172,7 @@ async function transformWithAI(mode, source, memory, transform, env, config) {
     ],
     temperature: 0.1,
     max_tokens: mode === "explain" ? 1100 : mode === "deeper" ? 900 : 450
-  });
+  }, 'response-rewrite');
 
   const value = response?.response ?? response;
   const text = String(typeof value === "string" ? value : value?.response || value?.text || "").trim();

@@ -1,3 +1,4 @@
+import { runAuditedAI } from './usageAudit.js';
 // ======================================================
 // CHUCK 3.3.0-alpha.2.5 - EVIDENCE-BASED RESPONSE COMPOSER
 // ======================================================
@@ -490,7 +491,7 @@ async function composeReadWithAI(result, plan, env, config) {
 
   const safePayload = sanitizeAiPayload(payload);
 
-  const response = await env.AI.run(config.aiModel, {
+  const response = await runAuditedAI(env,config.aiModel, {
     messages: [
       {
         role: "system",
@@ -516,7 +517,7 @@ async function composeReadWithAI(result, plan, env, config) {
     ],
     temperature: 0.2,
     max_tokens: 220
-  });
+  }, 'business-composition');
 
   const text = String(response?.response || response || "").trim();
   const claimCheck = validateInterpretationClaims(text, plan, result);

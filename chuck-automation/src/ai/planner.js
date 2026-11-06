@@ -1,3 +1,4 @@
+import { runAuditedAI } from "./usageAudit.js";
 // ======================================================
 // CHUCK 3.9.11 HALF 1 - LIVE-STABILIZED BUSINESS PLANNER
 // ======================================================
@@ -1071,7 +1072,7 @@ async function classifyIntentWithAI(text, snapshot, env, config) {
   const knownAccounts = (snapshot.accounts || []).slice(0, 120);
   const knownPeople = (snapshot.people || []).map(person => person.sdrName).filter(Boolean).slice(0, 80);
 
-  const response = await env.AI.run(config.aiModel, {
+  const response = await runAuditedAI(env, config.aiModel, {
     messages: [
       {
         role: "system",
@@ -1101,7 +1102,7 @@ async function classifyIntentWithAI(text, snapshot, env, config) {
     },
     temperature: 0,
     max_tokens: 160
-  });
+  }, 'intent-classification');
 
   const value = response?.response ?? response;
   if (value && typeof value === "object") return value;

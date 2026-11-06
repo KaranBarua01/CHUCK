@@ -1,3 +1,4 @@
+import { runAuditedAI } from '../ai/usageAudit.js';
 // ======================================================
 // CHUCK 3.3.0-alpha.2.5.2 - READ-ONLY SELF-DIAGNOSTICS ENGINE
 // ======================================================
@@ -1024,14 +1025,14 @@ async function runDetailedSuite({ add, context, snapshot, config }) {
       return { status: "WARN", actual: "CHUCK_AI_ENABLED is false; AI semantic fallback is intentionally disabled." };
     }
     assert(context.env.AI, "Workers AI binding is unavailable.");
-    const response = await context.env.AI.run(config.aiModel, {
+    const response = await runAuditedAI(context.env,config.aiModel, {
       messages: [
         { role: "system", content: "This is a diagnostic. Reply with only OK." },
         { role: "user", content: "health" }
       ],
       temperature: 0,
       max_tokens: 8
-    });
+    }, 'diagnostics');
     assert(response, "Workers AI returned an empty response object.");
     return {
       actual: `Workers AI responded using ${config.aiModel}.`,

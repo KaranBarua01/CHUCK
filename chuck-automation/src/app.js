@@ -19,6 +19,7 @@ import {
 import { captureJobFromSlack, enqueueCapture, beginBackfill, checkCirclebackSlackAccess, checkCirclebackStorageBridge, checkCirclebackArchiveBridge, checkCirclebackProcessorBridge, runSingleBremerPilot,runConnectedPilot,runStrategicPilot } from './features/intelligence/circlebackCollector.js';
 
 import { handleSlackInteractionPayload } from "./integrations/slack/interactionRouter.js";
+import { handleMeetingFinderImmediateInteraction } from "./features/shared/meetingFinderInteractions.js";
 import { handleMappingAdminImmediateInteraction } from "./features/mapping-admin/interactions.js";
 import { handleCoeDataImmediateInteraction } from "./features/coe/data/interactions.js";
 
@@ -331,6 +332,13 @@ export async function handleRequest(request, env, ctx) {
       payload = JSON.parse(payloadText);
     } catch {
       return jsonResponse({ ok: false, error: "Invalid interaction payload" }, 400);
+    }
+
+    // Meeting modals need Slack views.open within the three-second trigger window.
+    // Handle these only after the existing verified Slack request signature.
+    const finderImmediate = await handleMeetingFinderImmediateInteraction(payload, env, ctx);
+    if (finderImmediate.handled) {
+      return jsonResponse(finderImmediate.responseBody || {});
     }
 
     const mappingImmediate = await handleMappingAdminImmediateInteraction(payload, env);

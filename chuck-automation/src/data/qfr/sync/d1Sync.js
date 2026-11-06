@@ -1,15 +1,16 @@
+import { acquireQfrRefreshLease, markQfrRefreshFailed } from './refreshLease.js';
 // ======================================================
 // CHUCK 3.9.97-ph1p0.6 - QFR -> D1 RECORD SYNC
 // ======================================================
-// Explicit qfr refresh only. This module consumes the already-normalized
-// Truth snapshot and UPSERTs current QFR rows by text Response ID. It never
-// deletes rows, so historical o* records remain outside the live refresh path.
+// Shared manual/scheduled QFR publication. UPSERT by Response ID in established
+// 40-row batches; the run is marked Success only after all batches finish.
+// Old/historical rows are retained but excluded by the current-run finder.
 // ======================================================
 
 const CT_ZONE = "America/Chicago";
 const IST_ZONE = "Asia/Kolkata";
-const BATCH_SIZE = 40;
 const ID_LOOKUP_SIZE = 80;
+const BATCH_SIZE = 40;
 
 const QBO_COLUMNS = Object.freeze([
   "record_type", "id", "email", "booked_date", "account",
@@ -55,23 +56,38 @@ export async function syncQfrSnapshotToD1(env, snapshot, options = {}) {
   const now = normalizeIsoTimestamp(options.now) || new Date().toISOString();
   const runId = clean(options.runId) || makeRunId(now);
   const meetingRowsSeen = Array.isArray(snapshot?.meetings)
-    ? snapshot.meetings.length
-    : Number(snapshot?.counts?.meetingRows || 0);
+    ? snapshot.meetings.length : Number(snapshot?.counts?.meetingRows || 0);
   const nonmeetingRowsSeen = Array.isArray(snapshot?.nonMeetingQbos)
-    ? snapshot.nonMeetingQbos.length
-    : Number(snapshot?.counts?.nonMeetingRows || 0);
+    ? snapshot.nonMeetingQbos.length : Number(snapshot?.counts?.nonMeetingRows || 0);
   const sourceRowsSeen = meetingRowsSeen + nonmeetingRowsSeen;
 
-  await db.prepare(`
-    INSERT INTO qfr_refresh_runs
-      (run_id, started_at, status, meeting_rows_seen, nonmeeting_rows_seen,
-       rows_inserted, rows_updated, rows_failed, error_message)
-    VALUES (?, ?, 'Running', ?, ?, 0, 0, 0, NULL)
-  `).bind(runId, now, meetingRowsSeen, nonmeetingRowsSeen).run();
+  if (!options.lockAcquired) {
+    const lease = await acquireQfrRefreshLease(env, { runId, now:Date.parse(now) });
+    if (!lease.acquired) return {runId,status:'Skipped',reason:lease.reason,
+      syncedRows:0,insertedRows:0,updatedRows:0,failedRows:0,meetingRowsSeen,nonmeetingRowsSeen};
+  }
 
   let rows = [];
   try {
     rows = normalizeQfrSnapshotRows(snapshot);
+    if (!rows.length) throw new Error('QFR refresh refused to publish an empty normalized snapshot.');
+
+    // Refuse an unexpected major collapse in source rows. A deliberate
+    // deletion/reclassification must be reviewed before publication.
+    const previous = await db.prepare(`
+      SELECT rows_inserted, rows_updated FROM qfr_refresh_runs
+      WHERE status = 'Success' AND run_id <> ?
+      ORDER BY completed_at DESC LIMIT 1
+    `).bind(runId).all();
+    const prior = rowsFrom(previous)[0];
+    const priorCount = Number(prior?.rows_inserted || 0)+Number(prior?.rows_updated || 0);
+    const configuredRatio = Number(env?.CHUCK_QFR_MIN_RETAINED_RATIO);
+    const minimumRatio = Number.isFinite(configuredRatio) && configuredRatio > 0 && configuredRatio <= 1
+      ? Math.max(0.25,configuredRatio) : 0.60;
+    if (priorCount >= 20 && rows.length < priorCount * minimumRatio) {
+      throw new Error(`QFR source row count fell from ${priorCount} to ${rows.length}; exceeded safety threshold.`);
+    }
+
     const existingIds = await loadExistingIds(db, rows.map(row => row.id));
     const insertedRows = rows.reduce((count, row) => count + (existingIds.has(row.id) ? 0 : 1), 0);
     const updatedRows = rows.length - insertedRows;
@@ -81,47 +97,31 @@ export async function syncQfrSnapshotToD1(env, snapshot, options = {}) {
       updated_at: now
     }));
 
+    // Preserve the existing 40-row write behavior. A failed later batch is
+    // recorded as Failed; the Meeting Finder rejects incomplete publication.
     for (const group of chunks(prepared, BATCH_SIZE)) {
-      if (typeof db.batch === "function") {
-        await db.batch(group);
-      } else {
-        for (const statement of group) await statement.run();
-      }
+      if (typeof db.batch === 'function') await db.batch(group);
+      else for (const statement of group) await statement.run();
     }
 
     const completedAt = normalizeIsoTimestamp(options.completedAt) || new Date().toISOString();
-    await db.prepare(`
+    const completed = await db.prepare(`
       UPDATE qfr_refresh_runs
       SET completed_at = ?, status = 'Success',
+          meeting_rows_seen = ?, nonmeeting_rows_seen = ?,
           rows_inserted = ?, rows_updated = ?, rows_failed = 0, error_message = NULL
-      WHERE run_id = ?
-    `).bind(completedAt, insertedRows, updatedRows, runId).run();
-
-    return {
-      runId,
-      status: "Success",
-      syncedRows: rows.length,
-      insertedRows,
-      updatedRows,
-      failedRows: 0,
-      meetingRowsSeen,
-      nonmeetingRowsSeen
-    };
-  } catch (error) {
-    const message = errorMessage(error);
-    try {
-      await db.prepare(`
-        UPDATE qfr_refresh_runs
-        SET completed_at = ?, status = 'Failed', rows_failed = ?, error_message = ?
-        WHERE run_id = ?
-      `).bind(new Date().toISOString(), rows.length || sourceRowsSeen, message.slice(0, 2000), runId).run();
-    } catch (statusError) {
-      console.error("Chuck QFR D1 sync could not record Failed refresh status", {
-        runId,
-        originalError: message,
-        statusError: errorMessage(statusError)
-      });
+      WHERE run_id = ? AND status = 'Running'
+    `).bind(completedAt, meetingRowsSeen, nonmeetingRowsSeen, insertedRows, updatedRows, runId).run();
+    if (Number(completed?.meta?.changes ?? 0) !== 1) {
+      throw new Error('QFR refresh run status was not updated; check D1 run lease.');
     }
+    console.log(JSON.stringify({event:'chuck_qfr_refresh',status:'Success',run_id:runId,
+      meeting_rows:meetingRowsSeen,nonmeeting_rows:nonmeetingRowsSeen,inserted:insertedRows,updated:updatedRows}));
+    return {runId,status:'Success',syncedRows:rows.length,
+      insertedRows,updatedRows,failedRows:0,meetingRowsSeen,nonmeetingRowsSeen};
+  } catch(error) {
+    await markQfrRefreshFailed(env,runId,error,{failedRows:rows.length || sourceRowsSeen});
+    console.error('QFR batched publication failed',{runId,error:errorMessage(error)});
     throw error;
   }
 }

@@ -11,9 +11,7 @@ import {
   reply
 } from "../../actions/slack/reply.js";
 
-import {
-  syncQfrSnapshotToD1
-} from "../qfr-record/d1Sync.js";
+import { refreshQfrToD1, readQfrRefreshHealth } from "../../scheduling/qfrReconciliation.js";
 
 export default {
   id: "qfr-health",
@@ -44,12 +42,22 @@ export default {
     }
 
     const forceRefresh = /\brefresh\b/i.test(context.text);
-    const snapshot = await getTruthSnapshot(context.env, {
-      forceRefresh
+    let snapshot, d1Sync = null;
+    if (forceRefresh) {
+      const outcome = await refreshQfrToD1(context.env,{mode:'manual'});
+      if (outcome.status === 'Skipped') {
+        await reply(context,'QFR refresh skipped: another refresh is running or this request was already claimed. No concurrent D1 write was attempted. Use `qfr status` to inspect the last run.');
+        return;
+      }
+      snapshot=outcome.snapshot;
+      d1Sync=outcome.d1Sync;
+    } else {
+      snapshot=await getTruthSnapshot(context.env);
+    }
+    const refreshHealth = await readQfrRefreshHealth(context.env).catch(error => {
+      console.warn('QFR refresh health query unavailable',String(error?.message||error).slice(0,150));
+      return null;
     });
-    const d1Sync = forceRefresh
-      ? await syncQfrSnapshotToD1(context.env, snapshot)
-      : null;
 
     await reply(
       context,
@@ -59,6 +67,10 @@ export default {
         `Phase: ${CHUCK_PHASE.number} — ${CHUCK_PHASE.name}`,
         `Phase status: ${CHUCK_PHASE.status}`,
         "",
+        refreshHealth ? `D1 last successful refresh: ${refreshHealth.lastSuccess?.completed_at || 'None'}` : 'D1 refresh health: unavailable',
+        refreshHealth ? `D1 sync freshness: ${refreshHealth.minutesSinceSuccess === null ? 'Unknown' : refreshHealth.minutesSinceSuccess+' minutes'} · ${refreshHealth.stale?'STALE':'CURRENT'}` : '',
+        refreshHealth?.activeRun ? `D1 active refresh: ${refreshHealth.activeRun.run_id}` : '',
+        refreshHealth?.lastFailure ? `D1 last failed refresh: ${refreshHealth.lastFailure.run_id} at ${refreshHealth.lastFailure.completed_at || 'NA'}` : '',
         `Workbook: ${snapshot.metadata?.name || "QBO Form Results.xlsx"}`,
         `Meeting rows: ${snapshot.counts.meetingRows}`,
         `Approved Meeting QBOs: ${snapshot.counts.approvedMeetingQbos}`,

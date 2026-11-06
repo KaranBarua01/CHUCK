@@ -8,6 +8,7 @@ import {
 
 
 import { handleRequestPipelineQueue } from "./infrastructure/requestPipeline.js";
+import { runScheduledQfrRefresh } from "./scheduling/qfrReconciliation.js";
 
 export {
   ConversationStateDO
@@ -44,6 +45,10 @@ export default {
         }
       );
     }
+  },
+
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runScheduledQfrRefresh(event, env));
   },
 
   async queue(batch, env, ctx) {
