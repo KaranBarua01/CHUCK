@@ -45,8 +45,9 @@ export async function readPublishedQfrRun(env, options = {}) {
   }
   const active = await rows(db, `
     SELECT run_id FROM qfr_refresh_runs
-    WHERE status = 'Running' AND started_at >= ? LIMIT 1
-  `, [new Date(now - ACTIVE_RUN_MS).toISOString()]);
+    WHERE status = 'Running' AND started_at >= ?
+      AND started_at > ? LIMIT 1
+  `, [new Date(now - ACTIVE_RUN_MS).toISOString(), String(run.completed_at)]);
   if (active.length) throw new MeetingFinderSourceError("A QFR refresh is in progress; the snapshot may be changing.");
   const expected = Number(run.rows_inserted || 0) + Number(run.rows_updated || 0);
   const count = await rows(db, "SELECT COUNT(*) AS n FROM qbo_records WHERE refresh_run_id = ?", [String(run.run_id)]);
