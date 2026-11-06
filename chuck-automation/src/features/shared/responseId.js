@@ -6,6 +6,7 @@
 // ======================================================
 
 import { loadD1RecordsByIds } from "../qbo-d1/operationalReader.js";
+import { isMeetingFinderClarificationReply, loadMeetingFinderPending, resolveMeetingFinderPendingReply } from "./meetingFinderDialogue.js";
 import { reply } from "../../actions/slack/reply.js";
 import { deliverFullRecord } from "../../actions/slack/logicalResponse.js";
 import {
@@ -27,8 +28,16 @@ export default {
   agentAccess: "read",
   exposeErrors: true,
 
-  match(context) {
-    return Boolean(extractResponseId(context.text) || extractAttendanceResponseId(context.text));
+  async match(context) {
+    const text=String(context?.text||'');
+    if (!(extractResponseId(text) || extractAttendanceResponseId(text))) return false;
+    // A Response ID from a currently pending, verified meeting choice must
+    // complete that selection. Unrelated standalone ID lookups keep this route.
+    if (isMeetingFinderClarificationReply(text)) {
+      const pending=await loadMeetingFinderPending(context);
+      if (pending && resolveMeetingFinderPendingReply(text,pending).status==='selected') return false;
+    }
+    return true;
   },
 
   async run(context) {

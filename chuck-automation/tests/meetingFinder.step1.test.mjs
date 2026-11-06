@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isMeetingLookupShape, parseMeetingDate, resolveMeetingLookup,
-  requestedMeetingDetail, meetingOptionLine, meetingTimeLabel
+  requestedMeetingDetail, meetingOptionLine, meetingTimeLabel, formatMeetingIdentityCard
 } from '../src/features/shared/meetingFinderCore.js';
 import { readMeetingsForDate, readKnownClientNames } from '../src/data/db/qbo/meetingFinder.js';
 
@@ -95,4 +95,15 @@ test('explicit relative date and possessive speech retain correct entity',()=>{
   assert.equal(isMeetingLookupShape('Focal Point Kelvin yesterday'),true);
   const found=resolveMeetingLookup("Kelvin's meeting for Focal Point today",rows);
   assert.deepEqual(found.matches.map(x=>x.id),['889','900']);
+});
+test('short-form client + prospect meeting request routes to verified finder',()=>{
+  assert.equal(isMeetingLookupShape('Find EVCO Orthofix meeting on 2026-11-11'),true);
+  assert.equal(isMeetingLookupShape('Find Corey Associates Gimbal Innovations meeting on 2026-11-16'),true);
+  assert.equal(isMeetingLookupShape('How many meetings for EVCO on 2026-11-11'),false);
+});
+
+test('initial meeting card contains only bold Response ID and two company names',()=>{
+  const actual=formatMeetingIdentityCard(rows[0]);
+  assert.equal(actual,'*Response ID: 889*\\nCompany Name: Focal Point\\nProspect Company: Kelvin Manufacturing'.replace(/\\n/g,'\n'));
+  assert.doesNotMatch(actual,/Contact:|Meeting date:|Time:|Status:|QFR-to-D1 refreshed:/i);
 });

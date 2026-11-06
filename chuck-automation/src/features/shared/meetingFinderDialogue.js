@@ -18,8 +18,13 @@ function key(context) {
 
 export function isMeetingFinderClarificationReply(text) {
   const value=String(text||'').trim();
-  if (!value || value.length>120 || value.split(/\s+/).length>6) return false;
-  if (/^(?:help|qfr|response|full record|meetings? today|hello|hi|reset|new question|how|why|what|who|where|compare|report|account team|line card)\b/i.test(value)) return false;
+  if (!value || value.length>220 || value.split(/\s+/).length>30 || /[\r\n]/.test(value)) return false;
+  if (/^(?:help|qfr|full record|meetings? today|hello|hi|reset|new question|how|why|what|who|where|compare|report|account team|line card)\b/i.test(value)) return false;
+  // Exact Response IDs and pasted option labels can select from a pending,
+  // requester-scoped meeting list. They never authorize an arbitrary record.
+  if (/^response\s*id\s*[:#=\-]?\s*\d{1,12}$/i.test(value)) return true;
+  if (/^\[?\d{1,12}\]?$/.test(value) || /^\[\d{1,12}\]\s+.+$/u.test(value)) return true;
+  if (/<>/.test(value) && /\p{L}/u.test(value)) return true;
   if (/^(?:cancel|never mind|none|the\s+)?(?:\d{1,2}(?:st|nd|rd|th)?(?:\s+one)?|first(?:\s+one)?|second(?:\s+one)?|third(?:\s+one)?|last(?:\s+one)?|none|cancel|never mind)$/i.test(value)) return true;
   return /^[\p{L}\p{N}][\p{L}\p{N}\s'.&-]{0,119}$/u.test(value);
 }
@@ -52,19 +57,49 @@ export async function clearMeetingFinderPending(context) {
   return deleteRuntimeValue(context.env,key(context)).catch(()=>false);
 }
 
+function meetingIdentityMatches(description,row) {
+  const wanted=normalizedName(description);
+  const identity=normalizedName([row.account,row.company_name,row.prospect_name].join(' '));
+  return Boolean(identity && wanted && (wanted===identity || wanted.startsWith(identity+' ')));
+}
+
 export function resolveMeetingFinderPendingReply(text,pending) {
-  const rows=pending?.rows||[];
-  const value=normalizedName(text).replace(/^the /,'').replace(/ one$/,'');
-  if (!value) return {status:'invalid'};
+  const rows=Array.isArray(pending?.rows)?pending.rows:[];
+  const raw=String(text||'').trim();
+  const value=normalizedName(raw).replace(/^the /,'').replace(/ one$/,'');
+  if (!value || !rows.length) return {status:'invalid'};
   if (['cancel','never mind','none'].includes(value)) return {status:'cancelled'};
+  const resolveHits=hits=>hits.length===1?{status:'selected',row:hits[0]}
+    : hits.length>1?{status:'ambiguous',count:hits.length}:{status:'invalid'};
+
+  // Explicit identity from the displayed choices: "Response ID 893",
+  // "[893]", or the full copied "[893] Client <> Company · Contact" line.
+  const explicit=raw.match(/^response\s*id\s*[:#=\-]?\s*(\d{1,12})$/i)
+    || raw.match(/^\[(\d{1,12})\](?:\s+(.+))?$/u);
+  if (explicit) {
+    const hits=rows.filter(row=>String(row.id)===explicit[1]);
+    const suffix=String(explicit[2]||'').trim();
+    return resolveHits(suffix?hits.filter(row=>meetingIdentityMatches(suffix,row)):hits);
+  }
+
+  // Bare numbers preserve numbered choices, but also allow exact IDs (893).
+  // If a number could mean two different rows, require explicit "Response ID".
+  if (/^\d{1,12}$/.test(raw)) {
+    const idx=Number(raw);
+    const ordinal=idx>=1 && idx<=rows.length?rows[idx-1]:null;
+    const byId=rows.filter(row=>String(row.id)===raw);
+    if (ordinal && byId.length===1 && ordinal.id!==byId[0].id) return {status:'ambiguous',count:2};
+    return ordinal?{status:'selected',row:ordinal}:resolveHits(byId);
+  }
   const names={first:1,second:2,third:3,last:rows.length};
   const idx=(value in names)?names[value]:Number(value.match(/^(\d{1,2})(?:st|nd|rd|th)?$/)?.[1]||0);
   if(idx>0) return idx<=rows.length?{status:'selected',row:rows[idx-1]}:{status:'invalid'};
+
+  // Exact pasted account / company / contact tuple beats broad name matching.
+  const identities=rows.filter(row=>meetingIdentityMatches(raw,row));
+  if (identities.length) return resolveHits(identities);
   const includesPhrase=(text,query)=>(' '+normalizedName(text)+' ').includes(' '+query+' ');
-  const hits=rows.filter(row=>includesPhrase(row.prospect_name,value)||includesPhrase(row.company_name,value));
-  if(hits.length===1)return {status:'selected',row:hits[0]};
-  if(hits.length>1)return {status:'ambiguous',count:hits.length};
-  return {status:'invalid'};
+  return resolveHits(rows.filter(row=>includesPhrase(row.prospect_name,value)||includesPhrase(row.company_name,value)));
 }
 
 export function isNovelMeetingLocator(text) {

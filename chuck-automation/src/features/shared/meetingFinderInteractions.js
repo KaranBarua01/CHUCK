@@ -3,7 +3,7 @@
 import { openSlackDM, openSlackModal, postSlackMessage } from '../../integrations/slack/client.js';
 import { readMeetingsForDateSnapshot } from '../../data/db/qbo/meetingFinder.js';
 import { buildFinderView, plain, FINDER_CLIENT, FINDER_PROSPECT, FINDER_RECORD, FINDER_SUBMIT } from './meetingFinderView.js';
-import { meetingTimeLabel } from './meetingFinderCore.js';
+import { formatMeetingIdentityCard } from './meetingFinderCore.js';
 import { readRuntimeValue, writeRuntimeValue, claimRuntimeKey } from '../../infrastructure/durableRuntimeState.js';
 import { loadD1RecordsByIds } from '../qbo-d1/operationalReader.js';
 import { findQfrRecord, buildCanonicalQfrRecord, renderCanonicalQfrRecord } from './records/canonical.js';
@@ -192,7 +192,7 @@ export async function sendFinderResult(env, session, id, kind = 'card', dedupeKe
     await notifyRequester(env,session,`Meeting ${id} could not be revalidated against the current QFR snapshot. Please run a new lookup.`);
     return;
   }
-  const label = `*Meeting found · Response ID ${id}*\nClient: ${chosen.account}\nProspect: ${chosen.company_name}\nContact: ${chosen.prospect_name || 'NA'}\nDate: ${session.date} CT · ${meetingTimeLabel(chosen)}`;
+  const label = formatMeetingIdentityCard(chosen);
   if (kind==='card') {
     const blocks = finderDetailBlocks(sessionTokenHint(session),id);
     // Sessions are identified from the caller's authenticated token, not this object.
