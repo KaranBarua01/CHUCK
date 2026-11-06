@@ -202,7 +202,8 @@ export async function sendFinderResult(env, session, id, kind = 'card', dedupeKe
   if (kind==='full') {
     const rendered = renderCanonicalQfrRecord(buildCanonicalQfrRecord(record,snapshot),{includeMachinePayload:false});
     const clipped=Array.from(rendered).slice(0,18000).join('');
-    await notifyRequester(env,session,`*Full meeting card · Response ID ${id}*\n${clipped}${rendered.length>18000?`\n[Large record truncated. Send \`full record ${id}\` to CHUCK in this DM for complete details.\`:''}`);
+    const fullSuffix = rendered.length > 18000 ? '\n[Large record truncated. Ask CHUCK in this DM for full record '+id+'.]' : '';
+    await notifyRequester(env,session,`*Full meeting card · Response ID ${id}*\n${clipped}${fullSuffix}`);
     return;
   }
   const value = kind==='summary' ? trim(record.callSummary) : trim(record.callRecording);
