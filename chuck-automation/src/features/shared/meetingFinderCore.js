@@ -28,6 +28,9 @@ export function isMeetingLookupShape(text) {
   if (/^(?:hi|hello|hey|good|thanks|thank you|how are|who are|what do|help|line card|account team|full record|qfr|meeting status check)\b/.test(value)) return false;
   if (/^(?:(?:meetings?|calls?)\s+(?:today|tomorrow|yesterday)|(?:today|tomorrow|yesterday)\s+(?:meetings?|calls?))$/.test(value)) return false;
   if (/\b(?:response id|call summary|meeting card|full card|recording|meeting details|find meeting|find the meeting|meeting with|meeting for|meeting at|meeting between)\b/.test(value)) return true;
+  // Short-form: "Find EVCO Orthofix meeting on 2026-11-11".
+  // Route to exact client+prospect lookup, not the generic QFR date list.
+  if (/^(?:find|fetch|get|show(?: me)?|locate|retrieve|pull up)\s+.+\s+(?:meeting|call)(?:\s+(?:on|for|at)\s+.+)?$/.test(value)) return true;
   // Client-scoped date listings must not fall through to unfiltered analytics.
   if (/^(?:show(?: me)?\s+)?(?:meetings?\s+(?:today|tomorrow|yesterday)\s+(?:for|at)|(?:today|tomorrow|yesterday)\s+meetings?\s+(?:for|at))\b/.test(value)) return true;
   // Naked client + prospect phrase, e.g. "Focal Point Kelvin". Match only if a real
@@ -147,4 +150,13 @@ export function meetingTimeLabel(row) {
 
 export function meetingOptionLine(row) {
   return `[${String(row.id)}] ${row.account || 'Client NA'} <> ${row.company_name || 'Company NA'} · ${row.prospect_name || 'Contact NA'} · ${meetingTimeLabel(row)} · ${row.canonical_status || 'Status NA'}`;
+}
+// User-facing identity only. Dates, status, contact, and evidence remain in
+// the verified D1 record and are available through the detail buttons.
+export function formatMeetingIdentityCard(row) {
+  return [
+    `*Response ID: ${String(row?.id || 'NA')}*`,
+    `Company Name: ${String(row?.account || 'NA')}`,
+    `Prospect Company: ${String(row?.company_name || 'NA')}`
+  ].join('\n');
 }

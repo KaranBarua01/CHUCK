@@ -13,7 +13,7 @@ import { findQfrRecord, buildCanonicalQfrRecord, renderCanonicalQfrRecord } from
 import { deliverFullRecord } from '../../actions/slack/logicalResponse.js';
 import {
   isMeetingLookupShape, parseMeetingDate, resolveMeetingLookup,
-  requestedMeetingDetail, meetingTimeLabel, meetingOptionLine
+  requestedMeetingDetail, meetingOptionLine, formatMeetingIdentityCard
 } from './meetingFinderCore.js';
 import {
   isMeetingFinderClarificationReply, loadMeetingFinderPending,
@@ -44,7 +44,7 @@ async function presentMatchedMeeting(context,current,row,date,text) {
   const detail=requestedMeetingDetail(text);
   if (detail==='card') {
     const blocks=await createMeetingFinderResultActions(context,sourceSnapshotForActions(current,date),row);
-    const msg=`${renderCompactCard(row,date,blocks.length>0)}\nQFR-to-D1 refreshed: ${current.completedAt}`;
+    const msg=renderCompactCard(row);
     await reply(context,msg,blocks.length?{blocks}:{});
     return;
   }
@@ -138,7 +138,7 @@ export default {
         return;
       }
       if (!isMeetingLookupShape(text)&&!isNovelMeetingLocator(text)) {
-        await reply(context,'I could not identify that choice. Reply with a number, a unique contact/company, or `cancel`.');
+        await reply(context,'I could not identify that choice. Reply with a number, Response ID, unique company/contact, or `cancel`.');
         return;
       }
     }
@@ -203,17 +203,8 @@ export default {
   }
 };
 
-export function renderCompactCard(row,date,hasActions=true) {
-  return [
-    `*Meeting found — Response ID ${row.id}*`,
-    `Client: ${row.account||'NA'}`,
-    `Prospect company: ${row.company_name||'NA'}`,
-    `Contact: ${row.prospect_name||'NA'}`,
-    `Meeting date: ${date} (CT calendar date)`,
-    `Meeting time: ${meetingTimeLabel(row)}`,
-    `Operational status: ${row.canonical_status||'Not recorded'}`,
-    hasActions ? 'Use the buttons below for call summary, full meeting card, or recording reference.' : `For details, ask CHUCK in a DM for full record ${row.id}.`
-  ].join('\n');
+export function renderCompactCard(row) {
+  return formatMeetingIdentityCard(row);
 }
 
 export function selectionMessage(date,_records,resolution) {
@@ -222,7 +213,7 @@ export function selectionMessage(date,_records,resolution) {
     `*${matches.length} matching meetings on ${date} (CT).* I will not guess the Response ID.`,
     ...matches.slice(0,MAX_OPTIONS).map(meetingOptionLine),
     ...(matches.length>MAX_OPTIONS?[`And ${matches.length-MAX_OPTIONS} more. Narrow the client or contact name.`]:[]),
-    matches.length<=80?'Select a numbered choice, a unique contact, or use the meeting selector below.':'Too many options for a safe selector; narrow your request.'
+    matches.length<=80?'Select a numbered choice, Response ID, full company/contact line, or use the meeting selector below.':'Too many options for a safe selector; narrow your request.'
   ].join('\n');
   return `No matching meeting on ${date} (CT). No unrelated records were returned.`;
 }

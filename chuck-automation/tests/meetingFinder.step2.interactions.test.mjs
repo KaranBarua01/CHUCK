@@ -13,6 +13,7 @@ import {
   resolveMeetingFinderPendingReply, interpretMeetingFinderFallback
 } from '../src/features/shared/meetingFinderDialogue.js';
 import { isMeetingLookupShape } from '../src/features/shared/meetingFinderCore.js';
+import responseIdLookup from '../src/features/shared/responseId.js';
 
 const date='2026-11-06';
 const rows=[
@@ -219,4 +220,35 @@ test('recognized Slack finder payload includes direct choice and modal submit',(
   assert.equal(isMeetingFinderInteraction(buttonPayload('unrelated','abc')),false);
   const blocks=finderDetailBlocks('token','889');
   assert.equal(blocks[0].elements[0].value,'token|889|summary');
+});
+
+test('pending choices allow pasted account/company/contact and exact Response IDs',async()=>{
+  const env=makeEnv(),context=makeContext(env);
+  const choices=[
+    {id:'971',account:'Synergeering',company_name:'Amphenol Aerospace',prospect_name:'Tami Selfridge'},
+    {id:'893',account:'Synergeering',company_name:'Vector',prospect_name:'Joel Carlin'}
+  ];
+  await saveMeetingFinderPending(context,{date,runId:'LIVE'},choices);
+  const pending=await loadMeetingFinderPending(context);
+  const expected=['893','893','893','893','893'];
+  const inputs=['second one','893','Response ID 893','Synergeering <> Vector · Joel Carlin','[893] Synergeering <> Vector · Joel Carlin · 12:00 PM CT · Pending'];
+  for(let i=0;i<inputs.length;i++){
+    assert.equal(isMeetingFinderClarificationReply(inputs[i]),true,inputs[i]);
+    assert.equal(resolveMeetingFinderPendingReply(inputs[i],pending).row?.id,expected[i],inputs[i]);
+  }
+  assert.equal(resolveMeetingFinderPendingReply('Response ID 777',pending).status,'invalid');
+  assert.equal(resolveMeetingFinderPendingReply('[893] Corey Associates <> Vector · Joel Carlin',pending).status,'invalid');
+  assert.equal(resolveMeetingFinderPendingReply('Synergeering <> Unknown · Joel Carlin',pending).status,'invalid');
+  assert.equal(await responseIdLookup.match({...context,text:'Response ID 893'}),false);
+  assert.equal(await responseIdLookup.match({...context,text:'Response ID 777'}),true);
+  assert.equal(await responseIdLookup.match({...makeContext(env,{userId:'U_OTHER'}),text:'Response ID 893'}),true);
+});
+
+test('bare numeric collision with an ordinal does not guess a response ID',()=>{
+  const choices={rows:[
+    {id:'2',account:'A',company_name:'Alpha',prospect_name:'Jay'},
+    {id:'8',account:'A',company_name:'Beta',prospect_name:'Dee'}
+  ]};
+  assert.equal(resolveMeetingFinderPendingReply('2',choices).status,'ambiguous');
+  assert.equal(resolveMeetingFinderPendingReply('Response ID 2',choices).row.id,'2');
 });
