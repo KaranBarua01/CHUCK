@@ -71,7 +71,8 @@ export function isNovelMeetingLocator(text) {
   const value=normalizedName(text);
   if (!value || value.length>230) return false;
   if (/\b(?:how many|trend|compare|report|qbo|rfq|nda|confirmed|confirmation|attendance|availability|slot)\b/.test(value)) return false;
-  return /\b(?:appointment|scheduled call|scheduled meeting|prospect call|meeting record|call record|call notes|pull up|bring up|locate the|retrieve the|meeting with|meeting involving)\b/.test(value);
+  return /\b(?:appointment|scheduled call|scheduled meeting|prospect call|meeting record|call record|call notes|meeting with|meeting involving)\b/.test(value) ||
+    (/\b(?:pull up|bring up|locate|retrieve)\b/.test(value) && /\b(?:meeting|appointment|recording|call summary)\b/.test(value));
 }
 
 function entityOnlyFromUser(extracted,original) {
