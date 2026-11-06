@@ -3,7 +3,7 @@ const CT="America/Chicago";
 const STOP=new Set("chuck please find fetch get give show tell me us what whats is was the a an for of from with and at on about to response id meeting meet meetings call calls details detail full card summary recording record today tomorrow yesterday in which could you want need can i do we had their its".split(" "));
 const days=["sunday","monday","tuesday","wednesday","thursday","friday","saturday"];
 const months=["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
-export function normalizedName(v){return String(v||"").replace(/[\u2019']/g,"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/&/g," and ").replace(/[^a-z0-9]+/g," ").trim().replace(/\s+/g," ");}
+export function normalizedName(v){return String(v||"").replace(/[\u2019']s\b/gi,"").replace(/[\u2019']/g,"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/&/g," and ").replace(/[^a-z0-9]+/g," ").trim().replace(/\s+/g," ");}
 function has(text,needle){return Boolean(needle)&&(" "+text+" ").includes(" "+needle+" ");}
 export function isMeetingLookupShape(text){
  const v=normalizedName(String(text||"").replace(/<@[A-Z0-9]+>/gi,""));
