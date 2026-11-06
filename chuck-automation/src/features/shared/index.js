@@ -10,6 +10,7 @@ import jarvis from './jarvis.js';
 import learning from './learning.js';
 import lineCard from './lineCard.js';
 import meetingOpsContext from './meetingOpsContext.js';
+import meetingFinder from './meetingFinder.js';
 import meetingStatusCheck from './meetingStatusCheck.js';
 import metaContext from './metaContext.js';
 import personDirectory from './personDirectory.js';
@@ -34,6 +35,7 @@ export const SHARED_FEATURES = Object.freeze([
   learning,
   lineCard,
   meetingOpsContext,
+  meetingFinder,
   meetingStatusCheck,
   metaContext,
   personDirectory,
