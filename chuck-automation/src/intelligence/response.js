@@ -1,3 +1,4 @@
+import { runAuditedAI } from '../ai/usageAudit.js';
 // ======================================================
 // CHUCK 3.9.8 - AUDIENCE-AWARE INTELLIGENCE PRESENTATION
 // ======================================================
@@ -315,14 +316,14 @@ function shouldAddAiInterpretation(plan, result) {
 async function aiInterpretation(context, plan, result, config) {
   const safe = { question: plan.question, objective: plan.objective, result: plan.mode === "composite" ? (result.pipelines || []).map(item => ({ label:item.label, rows:(item.rows||[]).slice(0,8) })) : (result.rows || []).slice(0,20), assumptions: plan.assumptions || [], warnings: result.warnings || [] };
   claimIntelligenceToolCall(context, "result-interpretation");
-  const response = await context.env.AI.run(config.aiModel, {
+  const response = await runAuditedAI(context.env,config.aiModel, {
     messages: [
       { role: "system", content: "You are Chuck explaining a deterministic InsideJob analysis. Write 1-2 concise sentences using only supplied numbers. Never invent causality, statistical significance, correlation or prediction unless the typed calculation explicitly computed it. Mention small sample size when material. Do not mention hidden reasoning." },
       { role: "user", content: JSON.stringify(safe) }
     ],
     temperature: 0.15,
     max_tokens: 140
-  });
+  }, 'intelligence-interpretation');
   const text = String(response?.response ?? response ?? "").trim();
   const claimCheck = validateInterpretationClaims(text, plan, result);
   if (!claimCheck.ok) return "";
