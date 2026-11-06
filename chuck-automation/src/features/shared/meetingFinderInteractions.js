@@ -230,7 +230,19 @@ export async function handleMeetingFinderImmediateInteraction(payload,env,ctx) {
   if (!isMeetingFinderInteraction(payload)) return {handled:false};
   const action=actionItem(payload),token=tokenFrom(payload,action);
   const session=await readSession(env,token,payload);
-  if (!session) return {handled:true,responseBody:{ok:true}};
+  if (!session) {
+    if (payload?.type === 'view_submission') {
+      // Keep the modal open long enough to explain expiration; never expose rows.
+      return {handled:true,responseBody:{
+        response_action:'update',
+        view:{type:'modal',callback_id:FINDER_SUBMIT,private_metadata:token,
+          title:plain('Meeting expired',24),close:plain('Close',24),
+          blocks:[{type:'section',text:{type:'mrkdwn',
+            text:'This selection has expired or is not authorized. Close this window and request a new meeting lookup.'}}]}
+      }};
+    }
+    return {handled:true,responseBody:{ok:true}};
+  }
   session.token=token;
 
   if (action?.action_id===FINDER_ACTION) {
