@@ -1,3 +1,4 @@
+import { runAuditedAI } from '../../ai/usageAudit.js';
 // ======================================================
 // CHUCK 3.3.0-alpha.2.5.2 - CONVERSATION UNDERSTANDING + DIALOGUE ENGINE
 // ======================================================
@@ -530,7 +531,7 @@ export async function classifySemanticTurnWithAI({
   const pending = compactPlanForModel(state.pendingClarification);
   const recent = state.recentTurns.slice(-4);
 
-  const response = await env.AI.run(model, {
+  const response = await runAuditedAI(env,model, {
     messages: [
       {
         role: "system",
@@ -592,7 +593,7 @@ export async function classifySemanticTurnWithAI({
     },
     temperature: 0,
     max_tokens: 260
-  });
+  }, 'semantic-conversation');
 
   const value = response?.response ?? response;
   const semantic = typeof value === "string" ? JSON.parse(value) : value;
