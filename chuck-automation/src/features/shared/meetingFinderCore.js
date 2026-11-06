@@ -32,7 +32,12 @@ export function isMeetingLookupShape(text) {
   if (/^(?:show(?: me)?\s+)?(?:meetings?\s+(?:today|tomorrow|yesterday)\s+(?:for|at)|(?:today|tomorrow|yesterday)\s+meetings?\s+(?:for|at))\b/.test(value)) return true;
   // Naked client + prospect phrase, e.g. "Focal Point Kelvin". Match only if a real
   // client is present in that date's records (checked later, not by grammar alone).
-  const raw = String(text || '').replace(/<@[A-Z0-9]+>/gi,' ').trim();
+  const raw = String(text || '').replace(/<@[A-Z0-9]+>/gi,' ').trim()
+    .replace(/\b(?:today|yesterday|tomorrow)\b/gi,' ')
+    .replace(/\b(?:on\s+)?\d{4}-\d{2}-\d{2}\b/gi,' ')
+    .replace(/\b(?:on\s+)?\d{1,2}\/\d{1,2}\/\d{4}\b/gi,' ')
+    .replace(/\b(?:on\s+)?(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:,?\s+\d{4})?\b/gi,' ')
+    .replace(/\s+/g,' ').trim();
   const pieces = value.split(' ');
   // Bare client + prospect must resemble a name; casual chat is not a lookup.
   return pieces.length >= 2 && pieces.length <= 9 &&
