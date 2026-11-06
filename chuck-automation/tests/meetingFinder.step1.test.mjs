@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isMeetingLookupShape, parseMeetingDate, resolveMeetingLookup,
-  requestedMeetingDetail, meetingOptionLine, meetingTimeLabel, formatMeetingIdentityCard
+  requestedMeetingDetail, meetingOptionLine, meetingTimeLabel, formatMeetingIdentityCard,
+  parseDelimitedMeetingPair
 } from '../src/features/shared/meetingFinderCore.js';
 import { readMeetingsForDate, readKnownClientNames } from '../src/data/db/qbo/meetingFinder.js';
 
@@ -106,4 +107,71 @@ test('initial meeting card contains only bold Response ID and two company names'
   const actual=formatMeetingIdentityCard(rows[0]);
   assert.equal(actual,'*Response ID: 889*\\nCompany Name: Focal Point\\nProspect Company: Kelvin Manufacturing'.replace(/\\n/g,'\n'));
   assert.doesNotMatch(actual,/Contact:|Meeting date:|Time:|Status:|QFR-to-D1 refreshed:/i);
+});
+
+test('client <> prospect reaches Meeting Finder with a Slack mention or shorthand', () => {
+  for (const text of [
+    '@Chuck Corey <> Aviat',
+    '<@U0BQ8FXEX0E> Corey <> Aviat',
+    'Corey<>Aviat',
+    'Find Corey <> Aviat meeting',
+    'Corey <> Aviat on 2026-11-03',
+    'Corey &lt;&gt; Aviat today'
+  ]) {
+    assert.equal(isMeetingLookupShape(text),true,text);
+    assert.deepEqual(parseDelimitedMeetingPair(text),{clientQuery:'corey',prospectQuery:'aviat'},text);
+  }
+  assert.deepEqual(parseDelimitedMeetingPair('Corey <>'),{clientQuery:'corey',prospectQuery:''});
+  assert.equal(parseDelimitedMeetingPair('Corey <> Aviat <> another'),null);
+  assert.equal(isMeetingLookupShape('How many Corey <> Aviat meetings?'),false);
+  assert.equal(parseMeetingDate('@Chuck Corey <> Aviat',now).date,'2026-11-06');
+  assert.equal(parseMeetingDate('Corey <> Aviat on 2026-11-03',now).date,'2026-11-03');
+  assert.equal(parseMeetingDate('Corey <> Aviat last month',now).understood,false);
+});
+
+test('directional pair uses today-scoped client and prospect, not reverse roles', () => {
+  const today = [
+    {id:'710',account:'Corey Associates',company_name:'Aviat Networks',prospect_name:'Mario Martinez'},
+    {id:'711',account:'Aviat Networks',company_name:'Corey Associates',prospect_name:'Chris James'},
+    {id:'712',account:'Corey Associates',company_name:'Different Prospect',prospect_name:'Aviat Smith'},
+    {id:'713',account:'Corey Associates',company_name:'Another Company',prospect_name:'Aviat Jones'},
+    {id:'714',account:'Focal Point',company_name:'Aviat Networks',prospect_name:'Paul Smith'}
+  ];
+  const forward=resolveMeetingLookup('@Chuck Corey <> Aviat',today,['Corey Associates','Aviat Networks']);
+  assert.deepEqual(forward.accountNames,['Corey Associates']);
+  assert.equal(forward.prospectQuery,'aviat');
+  assert.deepEqual(forward.matches.map(x=>x.id),['710']);
+  assert.equal(forward.pairRequested,true);
+  const reverse=resolveMeetingLookup('Aviat <> Corey',today,['Corey Associates','Aviat Networks']);
+  assert.deepEqual(reverse.matches.map(x=>x.id),['711']);
+  assert.deepEqual(resolveMeetingLookup('Corey Associates <> Aviat Networks',today).matches.map(x=>x.id),['710']);
+  assert.deepEqual(resolveMeetingLookup('Corey <> Aviat Smith',today).matches.map(x=>x.id),['712']);
+});
+
+test('ambiguous client abbreviations never choose an arbitrary account', () => {
+  const rows=[
+    {id:'201',account:'Corey Associates',company_name:'Aviat Networks'},
+    {id:'202',account:'Corey Metals',company_name:'Aviat Dynamics'}
+  ];
+  const ambiguous=resolveMeetingLookup('Corey <> Aviat',rows);
+  assert.deepEqual(ambiguous.accountNames,[]);
+  assert.deepEqual(ambiguous.matches,[]);
+  assert.deepEqual(ambiguous.ambiguousClientNames,['Corey Associates','Corey Metals']);
+  assert.deepEqual(resolveMeetingLookup('Corey Associates <> Aviat',rows).matches.map(x=>x.id),['201']);
+  const exact=resolveMeetingLookup('Corey <> Aviat',rows,['Corey']);
+  assert.deepEqual(exact.accountNames,['Corey']);
+  assert.deepEqual(exact.matches,[]);
+});
+
+test('one abbreviated prospect with multiple verified meetings returns choices',()=>{
+  const rows=[
+    {id:'51',account:'Corey Associates',company_name:'Aviat Networks'},
+    {id:'52',account:'Corey Associates',company_name:'Aviat Aviation'},
+    {id:'53',account:'Corey Associates',company_name:'Aviator Aerospace'},
+    {id:'54',account:'Aviat Networks',company_name:'Other Prospect'}
+  ];
+  const found=resolveMeetingLookup('Corey <> Aviat',rows);
+  assert.deepEqual(found.matches.map(x=>x.id),['51','52']);
+  assert.deepEqual(resolveMeetingLookup('Corey <> Missing',rows).matches,[]);
+  assert.deepEqual(resolveMeetingLookup('Corey <> Aviat',[],['Corey Associates']).matches,[]);
 });

@@ -172,6 +172,15 @@ export default {
       return;
     }
     const basis=sourceSnapshotForActions(current,parsedDate.date);
+    if (resolved.pairRequested && (!resolved.clientQuery || !resolved.prospectQuery)) {
+      await reply(context,'Please use `Client <> Prospect` with a company or contact on each side. CHUCK searches today in Central Time unless you specify a date.');
+      return;
+    }
+    if (resolved.ambiguousClientNames?.length) {
+      const names=resolved.ambiguousClientNames.slice(0,10).map(name=>`• ${name}`).join('\n');
+      await reply(context,`*Several clients match "${resolved.clientQuery}" on ${parsedDate.date} (CT):*\n${names}\nPlease use the full client name before I return a Response ID.`);
+      return;
+    }
     if (!resolved.accountNames.length && !resolved.prospectQuery) {
       await reply(context,'Please specify a client and prospect/company, or say `meetings today for <client>`.');
       return;
