@@ -39,12 +39,14 @@ export function buildFinderView(rows = [], token, client = '', prospect = '', se
   const selectedProspect = companies.includes(prospect) ? prospect : '';
   const meetings = rows.filter(row => row.account === selectedClient && row.company_name === selectedProspect);
   const tooMany = clients.length > OPTION_LIMIT || companies.length > OPTION_LIMIT || meetings.length > OPTION_LIMIT;
-  if (tooMany || clients.length === 0) {
+  const missingCompany = selectedClient && companies.length === 0;
+  if (tooMany || clients.length === 0 || missingCompany) {
     return {
       type: 'modal', callback_id: FINDER_SUBMIT, private_metadata: String(token),
       title: plain('Find meeting', 24), close: plain('Close', 24),
       blocks: [{ type: 'section', text: { type: 'mrkdwn', text: tooMany
         ? 'Too many matches. Close this window and narrow the client, company, or date.'
+        : missingCompany ? 'This client has no verified prospect company on this date.'
         : 'No meetings are available for the selected date.' } }]
     };
   }
