@@ -21,8 +21,10 @@ const unique = values => [...new Set(values.filter(Boolean))].sort((a,b)=>a.loca
 const trim = v => String(v ?? '').trim();
 const actionItem = payload => (payload?.actions || []).find(a => [FINDER_ACTION, FINDER_PICK, FINDER_DETAILS, FINDER_CLIENT, FINDER_PROSPECT].includes(a?.action_id));
 const selection = (payload, id) => trim(payload?.view?.state?.values?.[id]?.[id]?.selected_option?.value);
+// Accept both old button payloads and new static_select payloads.
+const actionValue = action => trim(action?.selected_option?.value || action?.value);
 const tokenFrom = (payload, action) => {
-  if (action?.action_id === FINDER_ACTION || action?.action_id === FINDER_PICK || action?.action_id === FINDER_DETAILS) return trim(action.value).split('|')[0];
+  if (action?.action_id === FINDER_ACTION || action?.action_id === FINDER_PICK || action?.action_id === FINDER_DETAILS) return actionValue(action).split('|')[0];
   return trim(payload?.view?.private_metadata);
 };
 
@@ -65,12 +67,36 @@ async function makeSession(context, snapshot, candidateRows, { requestedClient =
 export function finderDetailBlocks(token, id) {
   return [{
     type: 'actions',
-    elements: [
-      { type:'button', action_id:FINDER_DETAILS, text:plain('Call summary', 75), value:`${token}|${id}|summary` },
-      { type:'button', action_id:FINDER_DETAILS, text:plain('Full meeting card', 75), value:`${token}|${id}|full` },
-      { type:'button', action_id:FINDER_DETAILS, text:plain('Recording', 75), value:`${token}|${id}|recording` }
-    ]
+    elements: [{
+      type: 'static_select',
+      action_id: FINDER_DETAILS,
+      placeholder: plain('Choose detail', 75),
+      options: [
+        { text: plain('Call summary', 75), value:`${token}|${id}|summary` },
+        { text: plain('Full meeting card', 75), value:`${token}|${id}|full` },
+        { text: plain('Recording', 75), value:`${token}|${id}|recording` }
+      ]
+    }]
   }];
+}
+
+// When blocks are supplied, Slack uses top-level text for notifications.
+// Render the verified meeting identity in visible section blocks too.
+export function finderMessageBlocks(text, controls = []) {
+  if (!Array.isArray(controls) || !controls.length) return [];
+  const sections = [];
+  let remaining = String(text || '');
+  while (remaining.length) {
+    let end = Math.min(remaining.length, 2900);
+    if (end < remaining.length) {
+      const breakAt = remaining.lastIndexOf('\n', end);
+      if (breakAt > 0) end = breakAt + 1;
+    }
+    const content = remaining.slice(0, end).trim();
+    if (content) sections.push({ type:'section', text:{ type:'mrkdwn', text:content } });
+    remaining = remaining.slice(end);
+  }
+  return [...sections, ...controls];
 }
 
 export async function createMeetingFinderResultActions(context, snapshot, row) {
@@ -105,10 +131,15 @@ export async function createMeetingFinderChoiceActions(context, snapshot, candid
     const { token } = created;
     if (candidates.length <= 4) return [{
       type: 'actions',
-      elements: candidates.map((row, i) => ({
-        type:'button', action_id:FINDER_PICK, text:plain(`${i+1}. ${row.prospect_name || row.company_name || 'Meeting'}`,75),
-        value:`${token}|${row.id}|card`
-      }))
+      elements: [{
+        type:'static_select',
+        action_id:FINDER_PICK,
+        placeholder:plain('Choose meeting', 75),
+        options:candidates.map((row, n) => ({
+          text:plain(`${n+1}. ${row.company_name || 'Prospect NA'} · ${row.prospect_name || 'Contact NA'} · ID ${row.id}`,75),
+          value:`${token}|${row.id}|card`
+        }))
+      }]
     }];
     return [{
       type:'actions', elements:[{ type:'button',action_id:FINDER_ACTION,
@@ -142,7 +173,7 @@ export function modalSubmissionResponse(payload, session, token) {
 }
 
 function actionIdentity(payload, action) {
-  const value = trim(action?.value).split('|');
+  const value = actionValue(action).split('|');
   return { token:value[0], id:value[1], kind:value[2], actionTs:trim(action?.action_ts || payload?.action_ts || payload?.container?.message_ts) };
 }
 
@@ -196,7 +227,7 @@ export async function sendFinderResult(env, session, id, kind = 'card', dedupeKe
   if (kind==='card') {
     const blocks = finderDetailBlocks(sessionTokenHint(session),id);
     // Sessions are identified from the caller's authenticated token, not this object.
-    await notifyRequester(env,session,label,blocks.filter(Boolean));
+    await notifyRequester(env,session,label,finderMessageBlocks(label,blocks));
     return;
   }
   if (kind==='full') {

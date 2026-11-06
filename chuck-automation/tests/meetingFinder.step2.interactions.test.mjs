@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildFinderView, FINDER_CLIENT, FINDER_PROSPECT, FINDER_RECORD, FINDER_SUBMIT } from '../src/features/shared/meetingFinderView.js';
 import {
   FINDER_ACTION, FINDER_PICK, FINDER_DETAILS,
-  isMeetingFinderInteraction, validMeetingFinderSession, finderDetailBlocks,
+  isMeetingFinderInteraction, validMeetingFinderSession, finderDetailBlocks, finderMessageBlocks,
   createMeetingFinderResultActions, createMeetingFinderChoiceActions,
   handleMeetingFinderImmediateInteraction, modalSubmissionResponse
 } from '../src/features/shared/meetingFinderInteractions.js';
@@ -66,20 +66,38 @@ function stateFor(client,prospect,id) {
   ].map(([k,v])=>[k,{[k]:{selected_option:v?{value:v}:null}}]));
 }
 
-test('unique meeting action buttons include summary, full and recording',async()=>{
+test('one valid detail dropdown offers summary, full card and recording',async()=>{
   const env=makeEnv();
-  const blocks=await createMeetingFinderResultActions(makeContext(env),{date,runId:'LIVE'},rows[0]);
-  assert.equal(blocks[0].elements.length,3);
-  assert.deepEqual(blocks[0].elements.map(x=>x.action_id),[FINDER_DETAILS,FINDER_DETAILS,FINDER_DETAILS]);
-  assert.ok(blocks.every(b=>b.type==='actions'));
+  const actions=await createMeetingFinderResultActions(makeContext(env),{date,runId:'LIVE'},rows[0]);
+  assert.equal(actions.length,1);
+  assert.equal(actions[0].elements.length,1);
+  const select=actions[0].elements[0];
+  assert.equal(select.type,'static_select');
+  assert.equal(select.action_id,FINDER_DETAILS);
+  assert.equal(select.placeholder.text,'Choose detail');
+  assert.deepEqual(select.options.map(o=>o.text.text),['Call summary','Full meeting card','Recording']);
+  assert.deepEqual(select.options.map(o=>o.value.split('|').slice(1)),[
+    ['889','summary'],['889','full'],['889','recording']]);
+  const card='*Response ID: 889*\nCompany Name: Focal Point\nProspect Company: Kelvin Manufacturing';
+  const blocks=finderMessageBlocks(card,actions);
+  assert.equal(blocks[0].type,'section');
+  assert.equal(blocks[0].text.text,card);
+  assert.equal(blocks[1].type,'actions');
+  assert.deepEqual(finderMessageBlocks(card,[]),[]);
 });
 
-test('two matching records use numbered Slack buttons, never a guessed ID',async()=>{
+test('two matching meetings use one selector with explicit IDs',async()=>{
   const env=makeEnv();
   const blocks=await createMeetingFinderChoiceActions(makeContext(env),{date,runId:'LIVE'},rows.slice(0,2));
-  assert.deepEqual(blocks[0].elements.map(x=>x.action_id),[FINDER_PICK,FINDER_PICK]);
-  assert.match(blocks[0].elements[0].value,/\|889\|card$/);
-  assert.match(blocks[0].elements[1].value,/\|890\|card$/);
+  assert.equal(blocks[0].elements.length,1);
+  const select=blocks[0].elements[0];
+  assert.equal(select.type,'static_select');
+  assert.equal(select.action_id,FINDER_PICK);
+  assert.equal(select.placeholder.text,'Choose meeting');
+  assert.equal(select.options.length,2);
+  assert.match(select.options[0].value,/\|889\|card$/);
+  assert.match(select.options[1].value,/\|890\|card$/);
+  assert.match(select.options[1].text.text,/Sam/);
 });
 
 test('Slack option labels obey 75-character limit with long contacts',()=>{
@@ -219,7 +237,7 @@ test('recognized Slack finder payload includes direct choice and modal submit',(
   assert.equal(isMeetingFinderInteraction({type:'view_submission',view:{callback_id:FINDER_SUBMIT}}),true);
   assert.equal(isMeetingFinderInteraction(buttonPayload('unrelated','abc')),false);
   const blocks=finderDetailBlocks('token','889');
-  assert.equal(blocks[0].elements[0].value,'token|889|summary');
+  assert.equal(blocks[0].elements[0].options[0].value,'token|889|summary');
 });
 
 test('pending choices allow pasted account/company/contact and exact Response IDs',async()=>{
@@ -251,4 +269,75 @@ test('bare numeric collision with an ordinal does not guess a response ID',()=>{
   ]};
   assert.equal(resolveMeetingFinderPendingReply('2',choices).status,'ambiguous');
   assert.equal(resolveMeetingFinderPendingReply('Response ID 2',choices).row.id,'2');
+});
+
+test('real static_select actions resolve verified D1 details privately',async()=>{
+  const env=makeEnv(),queued=[],posted=[];
+  const sourceRow={...rows[0]};
+  env.CHUCK_DATA_DB={
+    prepare(sql){
+      return {
+        params:[],
+        bind(...args){this.params=args;return this;},
+        async all(){
+          if(sql.includes('FROM qfr_refresh_runs AS r')) return {results:[{
+            run_id:'LIVE',completed_at:new Date().toISOString(),rows_inserted:1,rows_updated:0
+          }]};
+          if(sql.includes("WHERE status = 'Running'")) return {results:[]};
+          if(sql.includes('COUNT(*) AS n')) return {results:[{n:1}]};
+          if(sql.includes("WHERE record_type = 'Meeting' AND actual_date = ?")) return {results:[sourceRow]};
+          throw new Error('Unexpected test SQL: '+sql.slice(0,70));
+        }
+      };
+    }
+  };
+  env.__CHUCK_TEST_TRUTH_SNAPSHOT={
+    allRecords:[{
+      id:'889',responseId:'889',kind:'Meeting',qboType:'Meeting',
+      actualDate:date,refreshRunId:'LIVE',account:'Focal Point',
+      company:'Kelvin Manufacturing',prospectName:'Alex',
+      callSummary:'Verified D1 call summary',callRecording:'Verified D1 recording'
+    }]
+  };
+  const oldFetch=globalThis.fetch;
+  globalThis.fetch=async(url,opts={})=>{
+    const request=String(url),body=JSON.parse(opts.body||'{}');
+    if(request.endsWith('/conversations.open')) {
+      return new Response(JSON.stringify({ok:true,channel:{id:'D_DM'}}),{status:200});
+    }
+    if(request.endsWith('/chat.postMessage')){
+      posted.push(body);
+      return new Response(JSON.stringify({ok:true,ts:String(posted.length)+'.1'}),{status:200});
+    }
+    throw new Error('Unexpected Slack API: '+request);
+  };
+  try {
+    const current={date,runId:'LIVE'};
+    const actions=await createMeetingFinderResultActions(makeContext(env),current,sourceRow);
+    const select=actions[0].elements[0];
+    for(const [idx,expected] of [[0,'Verified D1 call summary'],[2,'Verified D1 recording']]){
+      const payload=buttonPayload(FINDER_DETAILS,'');
+      payload.actions=[{type:'static_select',action_id:FINDER_DETAILS,
+        action_ts:'200.'+idx,selected_option:select.options[idx]}];
+      const result=await handleMeetingFinderImmediateInteraction(payload,env,{waitUntil:p=>queued.push(p)});
+      assert.equal(result.handled,true);
+      assert.equal(result.responseBody.ok,true);
+      assert.equal(queued.length,1);
+      await Promise.all(queued.splice(0));
+      assert.ok(posted.at(-1).text.includes(expected));
+      assert.equal(posted.at(-1).channel,'D_DM');
+    }
+    const choices=await createMeetingFinderChoiceActions(makeContext(env),current,[sourceRow]);
+    const choice=choices[0].elements[0];
+    const payload=buttonPayload(FINDER_PICK,'');
+    payload.actions=[{type:'static_select',action_id:FINDER_PICK,
+      action_ts:'300.1',selected_option:choice.options[0]}];
+    const result=await handleMeetingFinderImmediateInteraction(payload,env,{waitUntil:p=>queued.push(p)});
+    assert.equal(result.responseBody.ok,true);
+    await Promise.all(queued.splice(0));
+    assert.match(posted.at(-1).text,/Response ID: 889/);
+    assert.equal(posted.at(-1).blocks[0].type,'section');
+    assert.equal(posted.at(-1).blocks[0].text.text,posted.at(-1).text);
+    assert.equal(posted.at(-1).blocks[1].elements[0].type,'static_select');
+  } finally { globalThis.fetch=oldFetch; }
 });

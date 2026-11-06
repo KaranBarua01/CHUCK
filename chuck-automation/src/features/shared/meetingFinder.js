@@ -4,7 +4,8 @@ import { reply } from '../../actions/slack/reply.js';
 import {
   createMeetingFinderAction,
   createMeetingFinderChoiceActions,
-  createMeetingFinderResultActions
+  createMeetingFinderResultActions,
+  finderMessageBlocks
 } from './meetingFinderInteractions.js';
 import { isReservedStandaloneCommand, hasExplicitQboIntent, hasExplicitMeetingOpsIntent } from '../../core/commandPriority.js';
 import { readMeetingsForDateSnapshot, readKnownClientNames } from '../../data/db/qbo/meetingFinder.js';
@@ -45,7 +46,7 @@ async function presentMatchedMeeting(context,current,row,date,text) {
   if (detail==='card') {
     const blocks=await createMeetingFinderResultActions(context,sourceSnapshotForActions(current,date),row);
     const msg=renderCompactCard(row);
-    await reply(context,msg,blocks.length?{blocks}:{});
+    await reply(context,msg,blocks.length?{blocks:finderMessageBlocks(msg,blocks)}:{});
     return;
   }
   if (!context.isDM) {
@@ -186,7 +187,8 @@ export default {
       if (scoped.length && scoped.length<=80) {
         await saveMeetingFinderPending(context,basis,scoped,'no-exact-match').catch(()=>false);
       }
-      await reply(context,`No verified meeting matched *${account}${prospect}* on ${parsedDate.date} (CT). Latest QFR refresh: ${current.completedAt}. I did not substitute an unrelated meeting.${blocks.length?' You may select a different meeting for this client on the same date.':''}`,blocks.length?{blocks}:{});
+      const message=`No verified meeting matched *${account}${prospect}* on ${parsedDate.date} (CT). Latest QFR refresh: ${current.completedAt}. I did not substitute an unrelated meeting.${blocks.length?' You may select a different meeting for this client on the same date.':''}`;
+      await reply(context,message,blocks.length?{blocks:finderMessageBlocks(message,blocks)}:{});
       return;
     }
 
@@ -194,7 +196,7 @@ export default {
       if (resolved.matches.length<=80) await saveMeetingFinderPending(context,basis,resolved.matches).catch(()=>false);
       const blocks=await createMeetingFinderChoiceActions(context,basis,resolved.matches);
       const message=selectionMessage(parsedDate.date,current.rows,resolved);
-      await reply(context,message,blocks.length?{blocks}:{});
+      await reply(context,message,blocks.length?{blocks:finderMessageBlocks(message,blocks)}:{});
       return;
     }
 
