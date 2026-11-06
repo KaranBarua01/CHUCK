@@ -190,7 +190,7 @@ async function composeSocialReplyWithAI({ context, classified, profile, mode, so
     ],
     temperature: 0.55,
     max_tokens: 130
-  });
+  }, 'social-conversation');
 
   const value = String(response?.response || response || "").trim();
   if (!value) return "";
