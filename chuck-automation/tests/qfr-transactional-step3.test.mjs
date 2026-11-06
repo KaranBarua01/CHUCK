@@ -1,0 +1,197 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { acquireQfrRefreshLease, readQfrRefreshHealth } from '../src/data/qfr/sync/refreshLease.js';
+import { syncQfrSnapshotToD1 } from '../src/data/qfr/sync/d1Sync.js';
+import { refreshQfrToD1, runScheduledQfrRefresh, isScheduledQfrWindow, scheduledQfrRunId } from '../src/scheduling/qfrReconciliation.js';
+
+const now=Date.parse('2026-11-07T09:30:00.000Z');
+function snapshot(n=2) {
+  return {meetings:Array.from({length:n},(_,i)=>({
+    responseId:String(889+i),account:'Focal Point',company:'Kelvin Manufacturing',
+    prospectName:'Alex '+i,actualDate:'2026-11-06',bookedDate:'2026-11-05',
+    meetingMinutes:540+i*30,approved:'Yes',callSummary:'Test call '+i,
+    startEpoch:Date.parse('2026-11-06T15:00:00Z')+i*1800000
+  })),nonMeetingQbos:[],counts:{meetingRows:n,nonMeetingRows:0}};
+}
+
+class FakeD1 {
+  constructor() {this.state={runs:new Map(),qbo:new Map()};this.failBatchAfter=0;this.batchCalls=0;}
+  prepare(sql) {
+    const db=this;
+    return {
+      sql, params:[],
+      bind(...params){this.params=params;return this;},
+      async run(){return db.execute(this,db.state);},
+      async all(){return db.execute(this,db.state);},
+    };
+  }
+  async batch(statements) {
+    this.batchCalls++;
+    const staged=structuredClone(this.state);
+    const results=[];
+    for(let i=0;i<statements.length;i++){
+      if (this.failBatchAfter && i>=this.failBatchAfter) throw new Error('Injected D1 transactional failure');
+      results.push(this.execute(statements[i],staged));
+    }
+    this.state=staged;
+    return results;
+  }
+  execute(stmt,state) {
+    const sql=stmt.sql,params=stmt.params||[];
+    if (/INSERT INTO qfr_refresh_runs/i.test(sql)) {
+      const [id,startedAt,staleBefore]=params;
+      const duplicate=state.runs.has(id);
+      const busy=[...state.runs.values()].some(r=>r.status==='Running'&&r.started_at>staleBefore);
+      if(duplicate||busy)return {meta:{changes:0}};
+      state.runs.set(id,{run_id:id,status:'Running',started_at:startedAt,
+        rows_inserted:0,rows_updated:0});
+      return {meta:{changes:1}};
+    }
+    if(/SELECT rows_inserted, rows_updated FROM qfr_refresh_runs/i.test(sql)) {
+      const results=[...state.runs.values()].filter(x=>x.status==='Success'&&x.run_id!==params[0]);
+      results.sort((a,b)=>String(b.completed_at).localeCompare(String(a.completed_at)));
+      return {results:results.slice(0,1)};
+    }
+    if(/SELECT id FROM qbo_records WHERE id IN/i.test(sql)) {
+      return {results:params.filter(id=>state.qbo.has(id)).map(id=>({id}))};
+    }
+    if(/INSERT INTO qbo_records/i.test(sql)) {
+      const columns=sql.match(/INSERT INTO qbo_records\s*\(([^)]+)\)/i)?.[1].split(',').map(s=>s.trim());
+      assert.ok(columns && columns.length===params.length);
+      const row=Object.fromEntries(columns.map((col,i)=>[col,params[i]]));
+      state.qbo.set(row.id,row);
+      return {meta:{changes:1}};
+    }
+    if(/UPDATE qfr_refresh_runs/i.test(sql) && /status = 'Success'/i.test(sql)) {
+      const [completedAt,meetings,nonmeetings,inserted,updated,id]=params;
+      const row=state.runs.get(id);
+      if (!row || row.status!=='Running') return {meta:{changes:0}};
+      Object.assign(row,{status:'Success',completed_at:completedAt,
+        meeting_rows_seen:meetings,nonmeeting_rows_seen:nonmeetings,
+        rows_inserted:inserted,rows_updated:updated,rows_failed:0,error_message:null});
+      return {meta:{changes:1}};
+    }
+    if(/UPDATE qfr_refresh_runs/i.test(sql) && /status = 'Failed'/i.test(sql)) {
+      const [completedAt,failed,message,id]=params;
+      const row=state.runs.get(id);
+      if (row && row.status==='Running')
+        Object.assign(row,{status:'Failed',completed_at:completedAt,rows_failed:failed,error_message:message});
+      return {meta:{changes:row?1:0}};
+    }
+    if(/FROM qfr_refresh_runs/i.test(sql)&&/ORDER BY completed_at DESC LIMIT 1/i.test(sql)) {
+      const rs=[...state.runs.values()].filter(r=>r.status==='Success').sort((a,b)=>String(b.completed_at).localeCompare(String(a.completed_at)));
+      return {results:rs.slice(0,1)};
+    }
+    if(/FROM qfr_refresh_runs/i.test(sql)&&/ORDER BY started_at DESC LIMIT 1/i.test(sql)) {
+      const failed=/status = 'Failed'/i.test(sql);
+      const rs=[...state.runs.values()].filter(r=>r.status===(failed?'Failed':'Running')).sort((a,b)=>String(b.started_at).localeCompare(String(a.started_at)));
+      return {results:rs.slice(0,1)};
+    }
+    throw new Error('Unexpected fake D1 query: '+sql.slice(0,120));
+  }
+}
+function env(db,enabled='true') {
+  return {CHUCK_DATA_DB:db,CHUCK_QFR_SCHEDULED_REFRESH_ENABLED:enabled};
+}
+
+test('28 half-hour Cron slots are inside configured IST window',()=>{
+  const dates=[];
+  for(let h=0;h<24;h++)for(const m of [0,30]) {
+    const epoch=Date.parse('2026-11-07T00:00:00Z')+(h*60+m)*60000;
+    if(isScheduledQfrWindow(epoch)) dates.push(epoch);
+  }
+  assert.equal(dates.length,28);
+  assert.equal(new Date(dates[0]).toISOString(),'2026-11-07T09:30:00.000Z');
+  assert.equal(new Date(dates.at(-1)).toISOString(),'2026-11-07T23:00:00.000Z');
+  assert.equal(scheduledQfrRunId(dates[0]),'SCHEDULE_202611070930');
+});
+
+test('atomic QFR publication updates all records and success marker together',async()=>{
+  const db=new FakeD1();
+  const result=await syncQfrSnapshotToD1(env(db),snapshot(),{runId:'TEST_ATOMIC'});
+  assert.equal(result.status,'Success');
+  assert.equal(result.syncedRows,2);
+  assert.equal(db.batchCalls,1);
+  assert.equal(db.state.qbo.get('889').refresh_run_id,'TEST_ATOMIC');
+  assert.equal(db.state.runs.get('TEST_ATOMIC').status,'Success');
+});
+
+test('failed publication rolls back ALL rows; last published records stay unchanged',async()=>{
+  const db=new FakeD1();
+  await syncQfrSnapshotToD1(env(db),snapshot(),{runId:'EARLIER'});
+  const initial=structuredClone(db.state.qbo);
+  db.failBatchAfter=1;
+  await assert.rejects(syncQfrSnapshotToD1(env(db),snapshot(),{runId:'INTERRUPTED'}),/Injected D1/);
+  assert.deepEqual(db.state.qbo,initial);
+  assert.equal(db.state.runs.get('INTERRUPTED').status,'Failed');
+  assert.equal(db.state.runs.get('EARLIER').status,'Success');
+});
+
+test('an active manual writer stops the scheduled writer from acquiring a second lease',async()=>{
+  const db=new FakeD1();
+  const lease=await acquireQfrRefreshLease(env(db),{runId:'MANUAL',now});
+  assert.equal(lease.acquired,true);
+  const result=await runScheduledQfrRefresh({scheduledTime:now},env(db),{
+    getTruthSnapshot:async()=>{throw new Error('Should not download source while busy');}
+  });
+  assert.equal(result.status,'Skipped');
+  assert.equal(db.batchCalls,0);
+});
+
+test('repeated run ID is idempotent, even after success',async()=>{
+  const db=new FakeD1();
+  const first=await syncQfrSnapshotToD1(env(db),snapshot(),{runId:'SAME'});
+  assert.equal(first.status,'Success');
+  const second=await syncQfrSnapshotToD1(env(db),snapshot(),{runId:'SAME'});
+  assert.equal(second.status,'Skipped');
+  assert.equal(db.batchCalls,1);
+});
+
+test('unexpected source row collapse is blocked before publishing',async()=>{
+  const db=new FakeD1();
+  await syncQfrSnapshotToD1(env(db),snapshot(25),{runId:'BASELINE'});
+  await assert.rejects(syncQfrSnapshotToD1(env(db),snapshot(2),{runId:'COLLAPSE'}),/source row count fell/);
+  assert.equal(db.state.runs.get('COLLAPSE').status,'Failed');
+  assert.equal(db.state.qbo.get('889').refresh_run_id,'BASELINE');
+});
+
+test('duplicated Response IDs are rejected without modifying published D1 records',async()=>{
+  const db=new FakeD1();
+  await syncQfrSnapshotToD1(env(db),snapshot(),{runId:'BASE'});
+  const duplicated=snapshot();
+  duplicated.meetings[1].responseId='889';
+  await assert.rejects(syncQfrSnapshotToD1(env(db),duplicated,{runId:'DUPE'}),/Duplicate QFR Response ID/);
+  assert.equal(db.state.runs.get('DUPE').status,'Failed');
+  assert.equal(db.state.qbo.get('889').refresh_run_id,'BASE');
+});
+
+test('scheduled refresh downloads only after acquiring lease and publishes using same run',async()=>{
+  const db=new FakeD1();
+  let called=0;
+  const result=await runScheduledQfrRefresh({scheduledTime:now},env(db),{
+    getTruthSnapshot:async(_env,opts)=>{called++;assert.equal(opts.forceRefresh,true);return snapshot();}
+  });
+  assert.equal(result.status,'Success');
+  assert.equal(called,1);
+  assert.equal(db.state.qbo.get('889').refresh_run_id,'SCHEDULE_202611070930');
+  assert.equal(db.state.runs.get('SCHEDULE_202611070930').status,'Success');
+});
+
+test('source failure marks the lease failed and sends an isolated alert',async()=>{
+  const db=new FakeD1();
+  let alerts=0;
+  await assert.rejects(refreshQfrToD1(env(db),{runId:'FAIL_SOURCE'},{
+    getTruthSnapshot:async()=>{throw new Error('Mock SharePoint unavailable');},
+    notifyFailure:async()=>{alerts++;}
+  }),/Mock SharePoint unavailable/);
+  assert.equal(alerts,1);
+  assert.equal(db.state.runs.get('FAIL_SOURCE').status,'Failed');
+});
+
+test('health reporting includes a successful run and recent failures',async()=>{
+  const db=new FakeD1();
+  await syncQfrSnapshotToD1(env(db),snapshot(),{runId:'HEALTH'});
+  const status=await readQfrRefreshHealth(env(db));
+  assert.equal(status.lastSuccess.run_id,'HEALTH');
+  assert.equal(status.lastFailure,null);
+});
