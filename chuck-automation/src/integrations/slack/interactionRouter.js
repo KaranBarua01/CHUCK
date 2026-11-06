@@ -1,3 +1,4 @@
+import { handleMeetingFinderInteraction } from "../../features/shared/meetingFinderInteractions.js";
 import { handleMeetingStatusInteraction } from "../../features/meetingStatusCheck.js";
 import { handleCleanerInteraction } from "../../features/coe-cleaner/review.js";
 import { handleResponseActionInteraction } from "./responseActions.js";
@@ -11,6 +12,7 @@ export async function handleSlackInteractionPayload(payload, env, hooks = {}) {
   const reuseHandler = hooks.handleCoeReuseInteraction || handleCoeReuseInteraction;
   const outreachHandler = hooks.handleOutreachInteraction || handleOutreachInteraction;
 
+  if (await (hooks.handleMeetingFinderInteraction || handleMeetingFinderInteraction)(payload, env)) return true;
   let handled = await meetingHandler(payload, env);
   if (!handled) handled = await cleanerHandler(payload, env);
   if (!handled) handled = await reuseHandler(payload, env);

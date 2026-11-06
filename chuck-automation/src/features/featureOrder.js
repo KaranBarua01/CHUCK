@@ -15,6 +15,7 @@ export const FEATURE_ORDER = Object.freeze([
   'coe-cleaner',
   'coe-reuse',
   'response-id-lookup',
+  'meeting-finder',
   'account-list',
   'person-directory',
   'db-upsert',
