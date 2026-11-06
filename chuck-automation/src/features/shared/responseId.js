@@ -227,6 +227,8 @@ export function extractResponseId(text) {
   match = value.match(
     /\bresponse\s*id\s*(?:is|=|:|#|-)?\s*([a-z0-9_-]{1,80})\b/i
   );
+  // 'response ID for Kelvin' is a named meeting lookup, not Response ID 'for'.
+  if (match && /^(?:for|of|from|with|the|meeting|call|client|prospect)$/i.test(match[1])) return "";
   return match ? String(match[1]) : "";
 }
 
