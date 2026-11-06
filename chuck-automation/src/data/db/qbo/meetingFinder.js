@@ -1,34 +1,104 @@
-// Fast, bounded, date-scoped D1 reader for the deterministic Meeting Finder.
+// Current published-QFR D1 meeting lookup. Never read historical or partial refreshes.
 const MAX_DAILY_MEETINGS = 500;
+const MAX_CLIENTS = 500;
+const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const ACTIVE_RUN_MS = 30 * 60 * 1000;
 
-export async function readMeetingsForDate(env, date) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) throw new Error('Invalid meeting date.');
+export class MeetingFinderSourceError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "MeetingFinderSourceError";
+    this.code = "QFR_SNAPSHOT_UNVERIFIED";
+  }
+}
+
+function dbFrom(env) {
   const db = env?.CHUCK_DATA_DB;
-  if (!db || typeof db.prepare !== 'function') throw new Error('CHUCK_DATA_DB binding is not available.');
-  const result = await db.prepare(`
+  if (!db || typeof db.prepare !== "function") throw new MeetingFinderSourceError("CHUCK_DATA_DB binding is unavailable.");
+  return db;
+}
+
+async function rows(db, sql, params = []) {
+  const query = db.prepare(sql);
+  const result = await (params.length ? query.bind(...params) : query).all();
+  return Array.isArray(result?.results) ? result.results : Array.isArray(result) ? result : [];
+}
+
+// Read-only verification; writers acquire a separate D1 refresh lock in Step 3.
+export async function readPublishedQfrRun(env, options = {}) {
+  const db = dbFrom(env);
+  const now = Number.isFinite(options.now) ? options.now : Date.now();
+  const runs = await rows(db, `
+    SELECT run_id, completed_at, rows_inserted, rows_updated
+    FROM qfr_refresh_runs AS r
+    WHERE r.status = 'Success'
+      AND (COALESCE(r.rows_inserted, 0) + COALESCE(r.rows_updated, 0)) > 0
+      AND EXISTS (SELECT 1 FROM qbo_records AS q WHERE q.refresh_run_id = r.run_id)
+    ORDER BY r.completed_at DESC, r.started_at DESC
+    LIMIT 1
+  `);
+  const run = runs[0];
+  if (!run?.run_id) throw new MeetingFinderSourceError("No successful current QFR-to-D1 snapshot exists.");
+  const completed = Date.parse(String(run.completed_at || ""));
+  if (!Number.isFinite(completed) || completed > now + 60_000 || now - completed > MAX_AGE_MS) {
+    throw new MeetingFinderSourceError("The latest QFR-to-D1 snapshot is not recent enough to verify.");
+  }
+  const active = await rows(db, `
+    SELECT run_id FROM qfr_refresh_runs
+    WHERE status = 'Running' AND started_at >= ? LIMIT 1
+  `, [new Date(now - ACTIVE_RUN_MS).toISOString()]);
+  if (active.length) throw new MeetingFinderSourceError("A QFR refresh is in progress; the snapshot may be changing.");
+  const expected = Number(run.rows_inserted || 0) + Number(run.rows_updated || 0);
+  const count = await rows(db, "SELECT COUNT(*) AS n FROM qbo_records WHERE refresh_run_id = ?", [String(run.run_id)]);
+  if (!Number.isSafeInteger(expected) || expected <= 0 || Number(count[0]?.n) !== expected) {
+    throw new MeetingFinderSourceError("QFR snapshot is incomplete or was superseded by an interrupted refresh.");
+  }
+  return { runId: String(run.run_id), completedAt: String(run.completed_at), expectedRows: expected };
+}
+
+async function assertStillPublished(env, original, options = {}) {
+  const current = await readPublishedQfrRun(env, options);
+  if (current.runId !== original.runId || current.expectedRows !== original.expectedRows) {
+    throw new MeetingFinderSourceError("QFR snapshot changed during lookup. Please retry.");
+  }
+}
+
+function validDate(date) {
+  const [year, month, day] = date.split("-").map(Number);
+  const value = new Date(Date.UTC(year, month - 1, day));
+  return value.getUTCFullYear() === year && value.getUTCMonth() === month - 1 && value.getUTCDate() === day;
+}
+
+export async function readMeetingsForDateSnapshot(env, date, options = {}) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || "")) || !validDate(date)) throw new Error("Invalid meeting date.");
+  const current = await readPublishedQfrRun(env, options);
+  const found = await rows(dbFrom(env), `
     SELECT id, account, company_name, prospect_name, actual_date, meeting_time,
            time_zone, meeting_datetime_ct, canonical_status, is_rescheduled
     FROM qbo_records
-    WHERE record_type = 'Meeting' AND actual_date = ?
-    ORDER BY meeting_time ASC, id ASC
+    WHERE record_type = 'Meeting' AND actual_date = ? AND refresh_run_id = ?
+    ORDER BY meeting_datetime_ct ASC, id ASC
     LIMIT ?
-  `).bind(date, MAX_DAILY_MEETINGS + 1).all();
-  const rows = Array.isArray(result?.results) ? result.results : Array.isArray(result) ? result : [];
-  if (rows.length > MAX_DAILY_MEETINGS) throw new Error('Too many meetings on this date for a safe complete lookup.');
-  return rows;
+  `, [date, current.runId, MAX_DAILY_MEETINGS + 1]);
+  if (found.length > MAX_DAILY_MEETINGS) throw new MeetingFinderSourceError("Daily meeting count exceeds the safe lookup limit.");
+  await assertStillPublished(env, current, options);
+  return { rows: found, ...current };
 }
 
-export async function readKnownClientNames(env) {
-  const db = env?.CHUCK_DATA_DB;
-  if (!db || typeof db.prepare !== 'function') throw new Error('CHUCK_DATA_DB binding is not available.');
-  const result = await db.prepare(`
-    SELECT DISTINCT account
-    FROM qbo_records
-    WHERE record_type = 'Meeting' AND account IS NOT NULL AND TRIM(account) <> ''
-    ORDER BY account COLLATE NOCASE ASC
-    LIMIT 501
-  `).all();
-  const rows = Array.isArray(result?.results) ? result.results : Array.isArray(result) ? result : [];
-  if (rows.length > 500) throw new Error('Client directory exceeded the safe lookup limit.');
-  return rows.map(row => String(row.account || '').trim()).filter(Boolean);
+export async function readMeetingsForDate(env, date, options = {}) {
+  return (await readMeetingsForDateSnapshot(env, date, options)).rows;
+}
+
+export async function readKnownClientNames(env, options = {}) {
+  const current = await readPublishedQfrRun(env, options);
+  const found = await rows(dbFrom(env), `
+    SELECT account FROM (
+      SELECT account FROM qbo_records WHERE refresh_run_id = ? AND account IS NOT NULL AND TRIM(account) <> ''
+      UNION
+      SELECT account FROM account_team_mapping WHERE active = 1 AND account IS NOT NULL AND TRIM(account) <> ''
+    ) ORDER BY account COLLATE NOCASE ASC LIMIT ?
+  `, [current.runId, MAX_CLIENTS + 1]);
+  if (found.length > MAX_CLIENTS) throw new MeetingFinderSourceError("Client directory exceeds the safe lookup limit.");
+  await assertStillPublished(env, current, options);
+  return found.map(r => String(r.account || "").trim()).filter(Boolean);
 }
