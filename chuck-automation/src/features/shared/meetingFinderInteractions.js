@@ -1,86 +1,269 @@
-// Read-only, requester-bound Slack meeting selection. No AI, SQL, or untrusted ID selection.
-import { openSlackModal } from '../../integrations/slack/client.js';
-import { readMeetingsForDate } from '../../data/db/qbo/meetingFinder.js';
-import { buildFinderView } from './meetingFinderView.js';
+// Requester-bound Slack meeting actions. Only data from a verified QFR/D1
+// snapshot may leave the worker. Detailed records are delivered by private DM.
+import { openSlackDM, openSlackModal, postSlackMessage } from '../../integrations/slack/client.js';
+import { readMeetingsForDateSnapshot } from '../../data/db/qbo/meetingFinder.js';
+import { buildFinderView, plain, FINDER_CLIENT, FINDER_PROSPECT, FINDER_RECORD, FINDER_SUBMIT } from './meetingFinderView.js';
 import { meetingTimeLabel } from './meetingFinderCore.js';
-import { readRuntimeValue, writeRuntimeValue } from '../../infrastructure/durableRuntimeState.js';
+import { readRuntimeValue, writeRuntimeValue, claimRuntimeKey } from '../../infrastructure/durableRuntimeState.js';
 import { loadD1RecordsByIds } from '../qbo-d1/operationalReader.js';
 import { findQfrRecord, buildCanonicalQfrRecord, renderCanonicalQfrRecord } from './records/canonical.js';
 
 export const FINDER_ACTION = 'chuck_meeting_finder_select';
-export const FINDER_CLIENT = 'chuck_meeting_finder_client';
-export const FINDER_PROSPECT = 'chuck_meeting_finder_prospect';
-export const FINDER_RECORD = 'chuck_meeting_finder_record';
-export const FINDER_SUBMIT = 'chuck_meeting_finder_submit';
+export const FINDER_PICK = 'chuck_meeting_finder_pick';
 export const FINDER_DETAILS = 'chuck_meeting_finder_detail';
-const TTL = 900;
-const MAX_OPTIONS = 100;
+const TTL_SECONDS = 900;
+const MAX_SESSION_ROWS = 100;
+const stateKey = token => `meeting-finder:v3:${token}`;
+const detailKinds = new Set(['summary','full','recording','card']);
+const now = () => Date.now();
 
-const plain = text => ({type:'plain_text',text:String(text).slice(0,150)});
 const unique = values => [...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b));
-const stateKey = token => `meeting-finder:v2:${token}`;
-const newToken = () => crypto.randomUUID();
+const trim = v => String(v ?? '').trim();
+const actionItem = payload => (payload?.actions || []).find(a => [FINDER_ACTION, FINDER_PICK, FINDER_DETAILS, FINDER_CLIENT, FINDER_PROSPECT].includes(a?.action_id));
+const selection = (payload, id) => trim(payload?.view?.state?.values?.[id]?.[id]?.selected_option?.value);
+const tokenFrom = (payload, action) => {
+  if (action?.action_id === FINDER_ACTION || action?.action_id === FINDER_PICK || action?.action_id === FINDER_DETAILS) return trim(action.value).split('|')[0];
+  return trim(payload?.view?.private_metadata);
+};
 
-export async function createMeetingFinderAction(context, date, requestedClient = '') {
-  const token = newToken();
-  const data = {date,requestedClient,requesterId:String(context.userId||context.actorId||''),channelId:String(context.channelId||''),workspaceId:String(context.teamId||context.workspaceId||''),createdAt:Date.now()};
-  if (!data.requesterId || !data.channelId) return [];
-  await writeRuntimeValue(context.env,stateKey(token),data,TTL);
-  return [{type:'actions',elements:[{type:'button',action_id:FINDER_ACTION,text:plain('Select meeting'),value:token}]}];
+export function isMeetingFinderInteraction(payload) {
+  return Boolean(actionItem(payload) || (payload?.type === 'view_submission' && payload?.view?.callback_id === FINDER_SUBMIT));
 }
 
-
-function selection(payload,id){return String(payload?.view?.state?.values?.[id]?.[id]?.selected_option?.value||'');}
-function actor(payload){return {userId:String(payload?.user?.id||''),channelId:String(payload?.channel?.id||payload?.container?.channel_id||''),workspaceId:String(payload?.team?.id||payload?.team?.team_id||'')};}
-function valid(data,who){return Boolean(data&&Date.now()-data.createdAt<TTL*1000&&data.requesterId===who.userId&&(!who.channelId||data.channelId===who.channelId)&&(!who.workspaceId||!data.workspaceId||data.workspaceId===who.workspaceId));}
-async function api(env,method,body){const response=await fetch(`https://slack.com/api/${method}`,{method:'POST',headers:{Authorization:`Bearer ${env.SLACK_BOT_TOKEN}`,'Content-Type':'application/json'},body:JSON.stringify(body)});const data=await response.json();if(!response.ok||!data.ok)throw new Error(`${method}: ${data.error||response.status}`);return data;}
-async function notify(env,data,text,blocks){await api(env,'chat.postMessage',{channel:data.channelId,text, ...(blocks?.length?{blocks}:{} )});}
-
-export async function handleMeetingFinderInteraction(payload,env){
-  const action = (payload?.actions||[]).find(a=>a.action_id===FINDER_ACTION||a.action_id===FINDER_CLIENT||a.action_id===FINDER_PROSPECT||a.action_id===FINDER_DETAILS);
-  const isSubmission = payload?.type==='view_submission'&&payload?.view?.callback_id===FINDER_SUBMIT;
-  if(!action&&!isSubmission)return false;
-  const token = action?.action_id===FINDER_ACTION?String(action.value||''):(action?.action_id===FINDER_DETAILS?String(action.block_id||'').replace('chuck_meeting_finder_session_',''):String(payload?.view?.private_metadata||''));
-  const data = token?await readRuntimeValue(env,stateKey(token)).catch(()=>null):null;
-  if(!valid(data,actor(payload)))return true;
-  if(action?.action_id===FINDER_DETAILS){
-    const [id,kind]=String(action.value||'').split('|');
-    if(!['summary','full','recording'].includes(kind))return true;
-    const rows=await readMeetingsForDate(env,data.date);
-    if(!rows.some(row=>String(row.id)===id))return true;
-    const snapshot=await loadD1RecordsByIds(env,[id]);
-    const record=findQfrRecord(snapshot,id);
-    if(!record||record.kind!=='Meeting'||record.actualDate!==data.date)return true;
-    if(kind==='full')await notify(env,data,renderCanonicalQfrRecord(buildCanonicalQfrRecord(record,snapshot)));
-    else await notify(env,data,`*${kind==='summary'?'Call summary':'Recording'} · Response ID ${id}*\n${String(kind==='summary'?record.callSummary||'':record.callRecording||'').slice(0,24000)||'Not recorded in D1.'}`);
-    return true;
-  }
-  const rows=await readMeetingsForDate(env,data.date);
-  if(action?.action_id===FINDER_ACTION){
-    const client=unique(rows.map(row=>String(row.account||'').trim())).includes(data.requestedClient)?data.requestedClient:'';
-    await openSlackModal(env.SLACK_BOT_TOKEN,payload.trigger_id,buildFinderView(rows,token,client));
-    return true;
-  }
-  if(action?.action_id===FINDER_CLIENT||action?.action_id===FINDER_PROSPECT){
-    const client=action.action_id===FINDER_CLIENT?String(action.selected_option?.value||''):selection(payload,FINDER_CLIENT);
-    const prospect=action.action_id===FINDER_PROSPECT?String(action.selected_option?.value||''):'';
-    await api(env,'views.update',{view_id:payload.view.id,hash:payload.view.hash,view:buildFinderView(rows,token,client,prospect)});
-    return true;
-  }
-  if(isSubmission){
-    const client=selection(payload,FINDER_CLIENT),company=selection(payload,FINDER_PROSPECT),id=selection(payload,FINDER_RECORD);
-    const hit=rows.find(row=>String(row.id)===id&&row.account===client&&row.company_name===company);
-    if(!hit){await notify(env,data,'Meeting selection was incomplete or changed. Please reopen the finder.');return true;}
-    const snapshot=await loadD1RecordsByIds(env,[id]);
-    const record=findQfrRecord(snapshot,id);
-    if(!record||record.kind!=='Meeting'||record.actualDate!==data.date){await notify(env,data,'Meeting no longer matches the selected date in D1. No Response ID was returned.');return true;}
-    const details=[];
-    for(const [kind,label] of [['summary','Call summary'],['full','Full meeting card'],['recording','Recording']]){
-      details.push({type:'button',action_id:FINDER_DETAILS,text:plain(label),value:`${id}|${kind}`});
-    }
-    // Detail buttons are bound to the same requester via the parent session token in block_id.
-    await notify(env,data,`*Meeting found · Response ID ${id}*\nClient: ${client}\nProspect: ${company}\nContact: ${hit.prospect_name||'NA'}\nDate: ${data.date} CT · ${meetingTimeLabel(hit)}`, [{type:'section',text:{type:'mrkdwn',text:`*Meeting found · Response ID ${id}*\n${client} <> ${company}\n${hit.prospect_name||'Contact NA'} · ${data.date} · ${meetingTimeLabel(hit)}`}},{type:'actions',block_id:`chuck_meeting_finder_session_${token}`,elements:details}]);
-    return true;
-  }
+export function validMeetingFinderSession(data, payload, timestamp = now()) {
+  if (!data || !payload?.user?.id || data.requesterId !== trim(payload.user.id)) return false;
+  if (!Number.isFinite(data.createdAt) || timestamp - data.createdAt > TTL_SECONDS * 1000 || timestamp < data.createdAt) return false;
+  const team = trim(payload?.team?.id || payload?.team?.team_id);
+  if (team && data.teamId && data.teamId !== team) return false;
+  const channel = trim(payload?.channel?.id || payload?.container?.channel_id);
+  if (channel && data.channelId && data.channelId !== channel) return false;
   return true;
+}
+
+async function makeSession(context, snapshot, candidateRows, { requestedClient = '' } = {}) {
+  const requesterId = trim(context?.userId || context?.actorId);
+  const channelId = trim(context?.channelId);
+  if (!requesterId || !channelId || !snapshot?.runId) return null;
+  if (!candidateRows.length || candidateRows.length > MAX_SESSION_ROWS) return null;
+  const token = crypto.randomUUID();
+  const session = {
+    requesterId, channelId, teamId: trim(context?.teamId),
+    date: trim(snapshot.date || candidateRows[0].actual_date),
+    runId: trim(snapshot.runId),
+    requestedClient,
+    rows: candidateRows.map(row => ({
+      id: trim(row.id), account: trim(row.account), company_name: trim(row.company_name),
+      prospect_name: trim(row.prospect_name), meeting_datetime_ct: trim(row.meeting_datetime_ct),
+      meeting_time: trim(row.meeting_time), time_zone: trim(row.time_zone)
+    })),
+    createdAt: now()
+  };
+  const saved = await writeRuntimeValue(context.env, stateKey(token), session, TTL_SECONDS);
+  return saved ? { token, session } : null;
+}
+
+export function finderDetailBlocks(token, id) {
+  return [{
+    type: 'actions',
+    elements: [
+      { type:'button', action_id:FINDER_DETAILS, text:plain('Call summary', 75), value:`${token}|${id}|summary` },
+      { type:'button', action_id:FINDER_DETAILS, text:plain('Full meeting card', 75), value:`${token}|${id}|full` },
+      { type:'button', action_id:FINDER_DETAILS, text:plain('Recording', 75), value:`${token}|${id}|recording` }
+    ]
+  }];
+}
+
+export async function createMeetingFinderResultActions(context, snapshot, row) {
+  try {
+    const created = await makeSession(context, snapshot, [row], {requestedClient:trim(row.account)});
+    return created ? finderDetailBlocks(created.token, trim(row.id)) : [];
+  } catch (error) {
+    console.warn('Meeting action session unavailable', String(error?.message || error).slice(0, 200));
+    return [];
+  }
+}
+
+export async function createMeetingFinderAction(context, date, requestedClient = '', scopedRows = [], runId = '') {
+  try {
+    const rows = scopedRows.filter(row => !requestedClient || trim(row.account) === requestedClient);
+    const created = await makeSession(context, {date,runId}, rows, {requestedClient});
+    if (!created) return [];
+    return [{
+      type:'actions', elements:[{type:'button',action_id:FINDER_ACTION,
+        text:plain('Select meeting', 75), value:created.token}]
+    }];
+  } catch (error) {
+    console.warn('Meeting selector session unavailable', String(error?.message || error).slice(0, 200));
+    return [];
+  }
+}
+
+export async function createMeetingFinderChoiceActions(context, snapshot, candidates) {
+  try {
+    const created = await makeSession(context, snapshot, candidates);
+    if (!created) return [];
+    const { token } = created;
+    if (candidates.length <= 4) return [{
+      type: 'actions',
+      elements: candidates.map((row, i) => ({
+        type:'button', action_id:FINDER_PICK, text:plain(`${i+1}. ${row.prospect_name || row.company_name || 'Meeting'}`,75),
+        value:`${token}|${row.id}|card`
+      }))
+    }];
+    return [{
+      type:'actions', elements:[{ type:'button',action_id:FINDER_ACTION,
+        text:plain('Select meeting',75), value:token }]
+    }];
+  } catch (error) {
+    console.warn('Meeting choice session unavailable', String(error?.message || error).slice(0,200));
+    return [];
+  }
+}
+
+async function readSession(env, token, payload) {
+  if (!/^[0-9a-f-]{36}$/i.test(token)) return null;
+  const session = await readRuntimeValue(env,stateKey(token)).catch(()=>null);
+  return validMeetingFinderSession(session,payload) ? session : null;
+}
+
+export function modalSubmissionResponse(payload, session, token) {
+  const rows = Array.isArray(session?.rows) ? session.rows : [];
+  const client = selection(payload,FINDER_CLIENT);
+  const prospect = selection(payload,FINDER_PROSPECT);
+  const id = selection(payload,FINDER_RECORD);
+  const clients = unique(rows.map(row=>row.account));
+  if (!clients.includes(client)) return {response_action:'errors', errors:{[FINDER_CLIENT]:'Select a valid client.'}};
+  const companies = unique(rows.filter(row=>row.account===client).map(row=>row.company_name));
+  if (!companies.includes(prospect)) return {response_action:'update',view:buildFinderView(rows,token,client)};
+  if (!rows.some(row=>row.id===id && row.account===client && row.company_name===prospect)) {
+    return {response_action:'update',view:buildFinderView(rows,token,client,prospect)};
+  }
+  return { selectedId:id };
+}
+
+function actionIdentity(payload, action) {
+  const value = trim(action?.value).split('|');
+  return { token:value[0], id:value[1], kind:value[2], actionTs:trim(action?.action_ts || payload?.action_ts || payload?.container?.message_ts) };
+}
+
+async function slackApi(env, method, body) {
+  const response = await fetch(`https://slack.com/api/${method}`, {
+    method:'POST',
+    headers:{Authorization:`Bearer ${env.SLACK_BOT_TOKEN}`,'Content-Type':'application/json'},
+    body:JSON.stringify(body)
+  });
+  const result = await response.json();
+  if (!response.ok || !result.ok) throw new Error(`${method}: ${result.error || response.status}`);
+  return result;
+}
+
+async function notifyRequester(env, session, text, blocks = []) {
+  const channel = await openSlackDM(env.SLACK_BOT_TOKEN,session.requesterId);
+  await postSlackMessage(env.SLACK_BOT_TOKEN,channel,text,{...(blocks.length?{blocks}:{})});
+}
+
+function schedule(ctx, promise) {
+  if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(promise);
+  else promise.catch(error=>console.error('Finder action failed',String(error?.message||error).slice(0,200)));
+}
+
+export async function sendFinderResult(env, session, id, kind = 'card', dedupeKey = '') {
+  if (!detailKinds.has(kind)) return;
+  const chosen = (session.rows||[]).find(row=>row.id===id);
+  if (!chosen) return;
+  if (dedupeKey) {
+    const claim = await claimRuntimeKey(env,`finder-action:${dedupeKey}`,TTL_SECONDS);
+    if (!claim) throw new Error('Finder idempotency store unavailable');
+    if (claim.duplicate) return;
+  }
+  let current, record, snapshot;
+  try {
+    current = await readMeetingsForDateSnapshot(env, session.date);
+    if (current.runId !== session.runId) throw new Error('The QFR snapshot changed');
+    const fresh = current.rows.find(row=>trim(row.id)===id &&
+      trim(row.account)===chosen.account && trim(row.company_name)===chosen.company_name);
+    if (!fresh) throw new Error('The meeting is not in the current date and account scope');
+    snapshot = await loadD1RecordsByIds(env,[id]);
+    record = findQfrRecord(snapshot,id);
+    if (!record || record.kind!=='Meeting' || trim(record.actualDate)!==session.date ||
+        trim(record.refreshRunId)!==session.runId) throw new Error('Response ID failed exact D1 revalidation');
+  } catch (error) {
+    console.warn('Finder rejected stale record', {id,reason:String(error?.message||error).slice(0,150)});
+    await notifyRequester(env,session,`Meeting ${id} could not be revalidated against the current QFR snapshot. Please run a new lookup.`);
+    return;
+  }
+  const label = `*Meeting found · Response ID ${id}*\nClient: ${chosen.account}\nProspect: ${chosen.company_name}\nContact: ${chosen.prospect_name || 'NA'}\nDate: ${session.date} CT · ${meetingTimeLabel(chosen)}`;
+  if (kind==='card') {
+    const blocks = finderDetailBlocks(sessionTokenHint(session),id);
+    // Sessions are identified from the caller's authenticated token, not this object.
+    await notifyRequester(env,session,label,blocks.filter(Boolean));
+    return;
+  }
+  if (kind==='full') {
+    const rendered = renderCanonicalQfrRecord(buildCanonicalQfrRecord(record,snapshot),{includeMachinePayload:false});
+    const clipped=Array.from(rendered).slice(0,18000).join('');
+    await notifyRequester(env,session,`*Full meeting card · Response ID ${id}*\n${clipped}${rendered.length>18000?`\n[Large record truncated. Send \`full record ${id}\` to CHUCK in this DM for complete details.\`:''}`);
+    return;
+  }
+  const value = kind==='summary' ? trim(record.callSummary) : trim(record.callRecording);
+  const heading = kind==='summary'?'Call summary':'Recording reference';
+  const clipped=Array.from(value).slice(0,18000).join('');
+  await notifyRequester(env,session,`*${heading} · Response ID ${id}*\n${clipped||'Not recorded in QFR/D1.'}${value.length>18000?'\n[Truncated.]':''}`);
+}
+
+function sessionTokenHint(session) { return trim(session.token); }
+
+async function updateFinderModal(env,payload,action,session,token) {
+  const rows=session.rows||[];
+  const client = action.action_id===FINDER_CLIENT
+    ? trim(action?.selected_option?.value) : selection(payload,FINDER_CLIENT);
+  const prospect = action.action_id===FINDER_PROSPECT
+    ? trim(action?.selected_option?.value) : '';
+  const view = buildFinderView(rows,token,client,prospect);
+  await slackApi(env,'views.update',{view_id:payload?.view?.id,hash:payload?.view?.hash,view});
+}
+
+// Called directly by /slack/interactions AFTER signature verification.
+// Modal open stays in the immediate HTTP path; long D1 reads run after ack.
+export async function handleMeetingFinderImmediateInteraction(payload,env,ctx) {
+  if (!isMeetingFinderInteraction(payload)) return {handled:false};
+  const action=actionItem(payload),token=tokenFrom(payload,action);
+  const session=await readSession(env,token,payload);
+  if (!session) return {handled:true,responseBody:{ok:true}};
+  session.token=token;
+
+  if (action?.action_id===FINDER_ACTION) {
+    // No D1 query before views.open: the original response cached scoped rows.
+    const view=buildFinderView(session.rows,token,session.requestedClient||'');
+    await openSlackModal(env.SLACK_BOT_TOKEN,payload.trigger_id,view);
+    return {handled:true,responseBody:{ok:true}};
+  }
+
+  if (action?.action_id===FINDER_CLIENT||action?.action_id===FINDER_PROSPECT) {
+    schedule(ctx,updateFinderModal(env,payload,action,session,token));
+    return {handled:true,responseBody:{ok:true}};
+  }
+
+  if (payload?.type==='view_submission'&&payload?.view?.callback_id===FINDER_SUBMIT) {
+    const state=modalSubmissionResponse(payload,session,token);
+    if (!state.selectedId) return {handled:true,responseBody:state};
+    const key=`submit:${token}:${trim(payload?.view?.id)}:${trim(payload?.view?.hash)}`;
+    schedule(ctx,sendFinderResult(env,session,state.selectedId,'card',key));
+    return {handled:true,responseBody:{}};
+  }
+
+  if (action?.action_id===FINDER_PICK||action?.action_id===FINDER_DETAILS) {
+    const {id,kind,actionTs}=actionIdentity(payload,action);
+    if (!session.rows.some(row=>row.id===id)||!detailKinds.has(kind)) return {handled:true,responseBody:{ok:true}};
+    const key=`action:${token}:${id}:${kind}:${actionTs}`;
+    schedule(ctx,sendFinderResult(env,session,id,kind,key));
+    return {handled:true,responseBody:{ok:true}};
+  }
+  return {handled:true,responseBody:{ok:true}};
+}
+
+// Compatibility for tests/direct routing without a request context.
+export async function handleMeetingFinderInteraction(payload,env,ctx) {
+  const result=await handleMeetingFinderImmediateInteraction(payload,env,ctx);
+  return result.handled;
 }
