@@ -1,3 +1,4 @@
+import { runAuditedAI } from '../ai/usageAudit.js';
 import { resolveCanonicalAccountOwnership } from "../identity/ownership.js";
 // ======================================================
 // CHUCK 3.9.6 - SEMANTIC / NOVEL ANALYSIS PLANNER
@@ -588,7 +589,7 @@ async function planWithWorkersAI(context, snapshot, memory, options = {}) {
   };
 
   claimIntelligenceToolCall(context, options.repairPlan ? "plan-repair" : "semantic-planner");
-  const response = await context.env.AI.run(config.aiModel, {
+  const response = await runAuditedAI(context.env,config.aiModel, {
     messages: [
       {
         role: "system",
@@ -616,7 +617,7 @@ async function planWithWorkersAI(context, snapshot, memory, options = {}) {
     },
     temperature: 0,
     max_tokens: options.maxTokens || 1800
-  });
+  }, options.repairPlan?'intelligence-plan-repair':'intelligence-planner');
 
   const raw = response?.response ?? response;
   const object = typeof raw === "string" ? JSON.parse(raw) : raw;
