@@ -12,6 +12,10 @@
 
   "ai": { "binding": "AI" },
 
+  "triggers": {
+    "crons": ["30 9 * * *", "0,30 10-22 * * *", "0 23 * * *"]
+  },
+
   "services": [
     {
       "binding": "DATA_ENGINE",
@@ -49,6 +53,7 @@
     "CHUCK_INTEL_BOT_USER_ID": "U0B4Q20EP71",
     "CHUCK_INTEL_SLACK_DELAY_SECONDS": "75",
     "CHUCK_AI_ENABLED": "true",
+    "CHUCK_QFR_SCHEDULED_REFRESH_ENABLED": "false",
     "CHUCK_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     "CHUCK_CONVERSATION_TTL_SECONDS": "21600",
     "CHUCK_MAX_EVIDENCE_ROWS": "25",
