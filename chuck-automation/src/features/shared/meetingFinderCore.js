@@ -26,7 +26,10 @@ export function isMeetingLookupShape(text) {
   if (!value || value.length > 180) return false;
   if (/\b(?:how many|count|totals?|aggregate|compare|versus|vs|trend|performance|rate|leaderboard|rank|why|qbos?|rfqs?|ndas?|report|all meetings|every meeting|this month|last month|this week|last week|confirm|confirmation|reminder|invited|accepted)\b/.test(value)) return false;
   if (/^(?:hi|hello|hey|good|thanks|thank you|how are|who are|what do|help|line card|account team|full record|qfr|meeting status check)\b/.test(value)) return false;
+  if (/^(?:(?:meetings?|calls?)\s+(?:today|tomorrow|yesterday)|(?:today|tomorrow|yesterday)\s+(?:meetings?|calls?))$/.test(value)) return false;
   if (/\b(?:response id|call summary|meeting card|full card|recording|meeting details|find meeting|find the meeting|meeting with|meeting for|meeting at|meeting between)\b/.test(value)) return true;
+  // Client-scoped date listings must not fall through to unfiltered analytics.
+  if (/^(?:show(?: me)?\s+)?(?:meetings?\s+(?:today|tomorrow|yesterday)\s+(?:for|at)|(?:today|tomorrow|yesterday)\s+meetings?\s+(?:for|at))\b/.test(value)) return true;
   // Naked client + prospect phrase, e.g. "Focal Point Kelvin". Match only if a real
   // client is present in that date's records (checked later, not by grammar alone).
   return value.split(' ').length >= 2 && value.split(' ').length <= 9 && !/\b(?:show|analysis|analyze|status|which|who|what|where|when)\b/.test(value);
@@ -64,7 +67,7 @@ export function parseMeetingDate(text, now = Date.now()) {
     return { date: addDays(today, offset), explicit: true, understood: true };
   }
   // Do not silently substitute today for a date expression we cannot parse.
-  if (/\b(?:last|next|ago|earlier|previous|date|week|month|year)\b/.test(value)) return { date: '', explicit: true, understood: false };
+  if (/\b(?:last|next|ago|earlier|previous|date|week|month|year)\b/.test(value) || /\b\d{1,2}\/\d{1,2}\/\d{2}\b/.test(String(text || ''))) return { date: '', explicit: true, understood: false };
   return { date: today, explicit: false, understood: true };
 }
 
