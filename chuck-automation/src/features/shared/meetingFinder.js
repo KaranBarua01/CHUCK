@@ -155,7 +155,7 @@ export default {
       current=await readMeetingsForDateSnapshot(context.env,parsedDate.date);
       resolved=resolveMeetingLookup(text,current.rows);
       const novel=isNovelMeetingLocator(text);
-      if (!resolved.accountNames.length || novel) {
+      if (!resolved.accountNames.length || resolved.pairRequested || novel) {
         clients=await readKnownClientNames(context.env);
         resolved=resolveMeetingLookup(text,current.rows,clients);
       }

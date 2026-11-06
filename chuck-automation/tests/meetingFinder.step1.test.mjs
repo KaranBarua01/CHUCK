@@ -6,6 +6,7 @@ import {
   parseDelimitedMeetingPair
 } from '../src/features/shared/meetingFinderCore.js';
 import { readMeetingsForDate, readKnownClientNames } from '../src/data/db/qbo/meetingFinder.js';
+import meetingFinder from '../src/features/shared/meetingFinder.js';
 
 const rows = [
   {id:'889',account:'Focal Point',company_name:'Kelvin Manufacturing',prospect_name:'Kelvin Ross',actual_date:'2026-11-06',meeting_datetime_ct:'2026-11-06T14:30:00',canonical_status:'Scheduled'},
@@ -174,4 +175,11 @@ test('one abbreviated prospect with multiple verified meetings returns choices',
   assert.deepEqual(found.matches.map(x=>x.id),['51','52']);
   assert.deepEqual(resolveMeetingLookup('Corey <> Missing',rows).matches,[]);
   assert.deepEqual(resolveMeetingLookup('Corey <> Aviat',[],['Corey Associates']).matches,[]);
+});
+
+test('the deployed feature router accepts explicit company-pair messages',async()=>{
+  assert.equal(await meetingFinder.match({text:'<@U0BQ8FXEX0E> Corey <> Aviat'}),true);
+  assert.equal(await meetingFinder.match({text:'@Chuck Corey <> Aviat'}),true);
+  assert.equal(await meetingFinder.match({text:'Corey <> Aviat on 2026-11-03'}),true);
+  assert.equal(await meetingFinder.match({text:'How many meetings for Corey this month?'}),false);
 });
