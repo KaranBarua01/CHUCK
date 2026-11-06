@@ -1102,7 +1102,7 @@ async function classifyIntentWithAI(text, snapshot, env, config) {
     },
     temperature: 0,
     max_tokens: 160
-  });
+  }, 'intent-classification');
 
   const value = response?.response ?? response;
   if (value && typeof value === "object") return value;
