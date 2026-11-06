@@ -1,3 +1,4 @@
+import { runAuditedAI } from "../ai/usageAudit.js";
 // ======================================================
 // CHUCK 3.3.0-alpha.2.5 - SOCIAL CONVERSATION + PERSONALITY
 // ======================================================
@@ -168,7 +169,7 @@ async function composeSocialReplyWithAI({ context, classified, profile, mode, so
   const text = sanitizeSocialText(context.text);
   if (!text) return "";
 
-  const response = await context.env.AI.run(config.aiModel, {
+  const response = await runAuditedAI(context.env, config.aiModel, {
     messages: [
       {
         role: "system",
