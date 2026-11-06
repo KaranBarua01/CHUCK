@@ -134,6 +134,11 @@ test('verified button opens modal before any QFR/D1 lookup and unauthorized user
     const denied=await handleMeetingFinderImmediateInteraction(buttonPayload(FINDER_ACTION,token,'U_OTHER'),env,{});
     assert.equal(denied.handled,true);
     assert.equal(calls.length,0);
+    const expired={type:'view_submission',user:{id:'U_REQUESTER'},team:{id:'T_TEAM'},view:{
+      callback_id:FINDER_SUBMIT,private_metadata:'invalid-token',state:{values:{}}}};
+    const expiredResponse=await handleMeetingFinderImmediateInteraction(expired,env,{});
+    assert.equal(expiredResponse.responseBody.response_action,'update');
+    assert.equal(expiredResponse.responseBody.view.submit,undefined);
     const ok=await handleMeetingFinderImmediateInteraction(buttonPayload(FINDER_ACTION,token),env,{});
     assert.equal(ok.handled,true);
     assert.equal(calls.length,1);
@@ -170,6 +175,7 @@ test('only direct meeting wording activates AI; ordinary social chat is untouche
   assert.equal(isMeetingLookupShape('I love you'),false);
   assert.equal(isMeetingLookupShape('Focal Point Kelvin'),true);
   assert.equal(isMeetingLookupShape('Focal Point Kelvin yesterday'),true);
+  assert.equal(isMeetingLookupShape('Focal Point Kelvin last Friday'),true);
   assert.equal(isNovelMeetingLocator('Could you locate the appointment with Kelvin from Focal Point?'),true);
   assert.equal(isNovelMeetingLocator('Pull up the quarterly revenue report'),false);
   assert.equal(isMeetingFinderClarificationReply('the second one'),true);
