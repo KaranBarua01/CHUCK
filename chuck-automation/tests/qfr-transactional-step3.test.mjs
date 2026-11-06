@@ -15,7 +15,7 @@ function snapshot(n=2) {
 }
 
 class FakeD1 {
-  constructor() {this.state={runs:new Map(),qbo:new Map()};this.failBatchAfter=0;this.batchCalls=0;}
+  constructor() {this.state={runs:new Map(),qbo:new Map()};this.failBatchAfter=0;this.failOnBatchCall=0;this.batchCalls=0;}
   prepare(sql) {
     const db=this;
     return {
@@ -27,6 +27,7 @@ class FakeD1 {
   }
   async batch(statements) {
     this.batchCalls++;
+    if (this.failOnBatchCall && this.batchCalls===this.failOnBatchCall) throw new Error('Injected D1 later-batch failure');
     const staged=structuredClone(this.state);
     const results=[];
     for(let i=0;i<statements.length;i++){
@@ -106,25 +107,37 @@ test('28 half-hour Cron slots are inside configured IST window',()=>{
   assert.equal(scheduledQfrRunId(dates[0]),'SCHEDULE_202611070930');
 });
 
-test('atomic QFR publication updates all records and success marker together',async()=>{
+test('existing 40-row QFR batching is preserved and success is marked after all batches',async()=>{
   const db=new FakeD1();
-  const result=await syncQfrSnapshotToD1(env(db),snapshot(),{runId:'TEST_ATOMIC'});
+  const result=await syncQfrSnapshotToD1(env(db),snapshot(85),{runId:'TEST_BATCHED'});
   assert.equal(result.status,'Success');
-  assert.equal(result.syncedRows,2);
-  assert.equal(db.batchCalls,1);
-  assert.equal(db.state.qbo.get('889').refresh_run_id,'TEST_ATOMIC');
-  assert.equal(db.state.runs.get('TEST_ATOMIC').status,'Success');
+  assert.equal(result.syncedRows,85);
+  assert.equal(db.batchCalls,3);
+  assert.equal(db.state.qbo.get('889').refresh_run_id,'TEST_BATCHED');
+  assert.equal(db.state.qbo.get('973').refresh_run_id,'TEST_BATCHED');
+  assert.equal(db.state.runs.get('TEST_BATCHED').status,'Success');
 });
 
-test('failed publication rolls back ALL rows; last published records stay unchanged',async()=>{
+test('no artificial 2,000-row cap: 2,001 QFR rows synchronize in batches',async()=>{
   const db=new FakeD1();
-  await syncQfrSnapshotToD1(env(db),snapshot(),{runId:'EARLIER'});
-  const initial=structuredClone(db.state.qbo);
-  db.failBatchAfter=1;
-  await assert.rejects(syncQfrSnapshotToD1(env(db),snapshot(),{runId:'INTERRUPTED'}),/Injected D1/);
-  assert.deepEqual(db.state.qbo,initial);
+  const result=await syncQfrSnapshotToD1(env(db),snapshot(2001),{runId:'LARGE'});
+  assert.equal(result.status,'Success');
+  assert.equal(result.syncedRows,2001);
+  assert.equal(db.batchCalls,51);
+  assert.equal(db.state.qbo.size,2001);
+  assert.equal(db.state.runs.get('LARGE').status,'Success');
+});
+
+test('later-batch failure records Failed without publishing a Success marker',async()=>{
+  const db=new FakeD1();
+  await syncQfrSnapshotToD1(env(db),snapshot(85),{runId:'EARLIER'});
+  db.failOnBatchCall=db.batchCalls+2;
+  await assert.rejects(syncQfrSnapshotToD1(env(db),snapshot(85),{runId:'INTERRUPTED'}),/Injected D1 later-batch failure/);
   assert.equal(db.state.runs.get('INTERRUPTED').status,'Failed');
   assert.equal(db.state.runs.get('EARLIER').status,'Success');
+  // The first batch can commit, but the run never becomes published.
+  assert.equal(db.state.qbo.get('889').refresh_run_id,'INTERRUPTED');
+  assert.equal(db.state.qbo.get('929').refresh_run_id,'EARLIER');
 });
 
 test('an active manual writer stops the scheduled writer from acquiring a second lease',async()=>{

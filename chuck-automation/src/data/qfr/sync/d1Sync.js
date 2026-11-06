@@ -2,14 +2,15 @@ import { acquireQfrRefreshLease, markQfrRefreshFailed } from './refreshLease.js'
 // ======================================================
 // CHUCK 3.9.97-ph1p0.6 - QFR -> D1 RECORD SYNC
 // ======================================================
-// Shared manual/scheduled transactional QFR publication. UPSERT by Response ID;
-// one atomic D1 batch ensures no reader observes a partially published run.
+// Shared manual/scheduled QFR publication. UPSERT by Response ID in established
+// 40-row batches; the run is marked Success only after all batches finish.
 // Old/historical rows are retained but excluded by the current-run finder.
 // ======================================================
 
 const CT_ZONE = "America/Chicago";
 const IST_ZONE = "Asia/Kolkata";
 const ID_LOOKUP_SIZE = 80;
+const BATCH_SIZE = 40;
 
 const QBO_COLUMNS = Object.freeze([
   "record_type", "id", "email", "booked_date", "account",
@@ -68,15 +69,8 @@ export async function syncQfrSnapshotToD1(env, snapshot, options = {}) {
 
   let rows = [];
   try {
-    // A single atomic D1 batch is required: chunked commits can leave an
-    // internally inconsistent operational truth after a partial failure.
-    if (typeof db.batch !== 'function') throw new Error('Atomic D1 batch support is required for QFR synchronization.');
     rows = normalizeQfrSnapshotRows(snapshot);
     if (!rows.length) throw new Error('QFR refresh refused to publish an empty normalized snapshot.');
-    const MAX_ATOMIC_ROWS = 2000;
-    if (rows.length > MAX_ATOMIC_ROWS) {
-      throw new Error(`QFR refresh has ${rows.length} rows; exceeds the 2000-row atomic publication safety limit.`);
-    }
 
     // Refuse an unexpected major collapse in source rows. A deliberate
     // deletion/reclassification must be reviewed before publication.
@@ -103,19 +97,22 @@ export async function syncQfrSnapshotToD1(env, snapshot, options = {}) {
       updated_at: now
     }));
 
+    // Preserve the existing 40-row write behavior. A failed later batch is
+    // recorded as Failed; the Meeting Finder rejects incomplete publication.
+    for (const group of chunks(prepared, BATCH_SIZE)) {
+      if (typeof db.batch === 'function') await db.batch(group);
+      else for (const statement of group) await statement.run();
+    }
+
     const completedAt = normalizeIsoTimestamp(options.completedAt) || new Date().toISOString();
-    // UPDATE and UPSERTS commit together or all roll back together.
-    // No reader can observe any partially published run.
-    prepared.push(db.prepare(`
+    const completed = await db.prepare(`
       UPDATE qfr_refresh_runs
       SET completed_at = ?, status = 'Success',
           meeting_rows_seen = ?, nonmeeting_rows_seen = ?,
           rows_inserted = ?, rows_updated = ?, rows_failed = 0, error_message = NULL
       WHERE run_id = ? AND status = 'Running'
-    `).bind(completedAt, meetingRowsSeen, nonmeetingRowsSeen, insertedRows, updatedRows, runId));
-    const results = await db.batch(prepared);
-    const lastResult = Array.isArray(results) ? results[results.length - 1] : null;
-    if (lastResult && Number(lastResult.meta?.changes ?? 1) !== 1) {
+    `).bind(completedAt, meetingRowsSeen, nonmeetingRowsSeen, insertedRows, updatedRows, runId).run();
+    if (Number(completed?.meta?.changes ?? 0) !== 1) {
       throw new Error('QFR refresh run status was not updated; check D1 run lease.');
     }
     console.log(JSON.stringify({event:'chuck_qfr_refresh',status:'Success',run_id:runId,
@@ -124,7 +121,7 @@ export async function syncQfrSnapshotToD1(env, snapshot, options = {}) {
       insertedRows,updatedRows,failedRows:0,meetingRowsSeen,nonmeetingRowsSeen};
   } catch(error) {
     await markQfrRefreshFailed(env,runId,error,{failedRows:rows.length || sourceRowsSeen});
-    console.error('QFR transactional publication failed',{runId,error:errorMessage(error)});
+    console.error('QFR batched publication failed',{runId,error:errorMessage(error)});
     throw error;
   }
 }

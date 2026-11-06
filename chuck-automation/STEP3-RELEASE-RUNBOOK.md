@@ -6,13 +6,13 @@ Worker: `chuck-automation` (not `chuck-data-engine`).
 ## What the release contains
 - Step 1: deterministic Central Time meeting lookups from a completed QFR-to-D1 snapshot.
 - Step 2: requester-authorized Slack meeting cards, buttons, choices and a bounded, opt-in semantic fallback.
-- Step 3: 28 daily UTC Cron slots representing 3:00 PM–4:30 AM IST, a shared manual/scheduled D1 lease, an all-or-nothing snapshot transaction, QFR health and error alerts, audited Workers AI entrypoints, and `ai usage` reports.
+- Step 3: 28 daily UTC Cron slots representing 3:00 PM–4:30 AM IST, a shared manual/scheduled D1 lease, the existing 40-row QFR UPSERT batching, QFR health and error alerts, audited Workers AI entrypoints, and `ai usage` reports.
 
 ## Readiness gates — do NOT deploy before these pass
 1. The exact integration commit passes all four `Chuck CI` jobs, including `node scripts/check-ai-audit.mjs` and Step 1–3 tests.
 2. **Dependency security:** the latest `npm ci` job reports four high-severity advisories. Run `npm audit`, identify affected production versus development packages, and either remediate or record a reviewed risk exception before deployment. A green functional CI result does not resolve this warning.
-3. In a staging Worker with an **independent staging D1 database** and test Slack bot, verify the same complete workbook with a realistic number of records. The single atomic `D1Database.batch` has a Cloudflare execution deadline; an oversized real workbook can fail safely rather than publish partially. The code refuses above 2,000 normalized rows and a sudden source decrease below 60% of the last successful count.
-4. Verify that a manual `qfr refresh` publishes one successful D1 run, and `qfr status` shows a current last-success timestamp. Check that an interrupted refresh leaves the last published records untouched.
+3. In a staging Worker with an **independent staging D1 database** and test Slack bot, verify the same complete workbook with a realistic number of records. The existing 40-row QFR batch process is retained with no new total-record cap. A failed later batch can leave partial writes, so the Meeting Finder must reject incomplete refreshes. An unexpected source decrease below 60% of the last successful count is still blocked.
+4. Verify that a manual `qfr refresh` publishes one successful D1 run, and `qfr status` shows a current last-success timestamp. Check that an interrupted refresh is marked Failed, does not become the published run, and makes the finder fail closed if the previous published membership was partially overwritten.
 5. Check `Focal Point Kelvin`, a one-match card, multiple-match choice, Call Summary, Full Card and Recording in a permitted personal Slack DM. Verify unauthorized user clicks and failures return no business details.
 6. Make a D1 recovery point/backup and record the active Cloudflare version ID before production deployment.
 7. Review permissions and security posture of the new `chuck_ai_usage_events` table (metadata only; no prompts or model answers).
@@ -40,8 +40,8 @@ Worker: `chuck-automation` (not `chuck-data-engine`).
 - Worker structured logs: `chuck_qfr_refresh`, `chuck_qfr_reconciliation`, `chuck_qfr_refresh_lease`, `chuck_ai_invocation`, `chuck_ai_ledger_write_failed`.
 - Transient SharePoint failures do not change the last committed records. The next scheduled 30-minute slot has a distinct run ID and can retry after the previous lease expires.
 - If new code fails in production, disable the scheduler flag immediately and roll back to the recorded previous Cloudflare Worker version. A Worker rollback does not roll back D1 data.
-- The QFR sync retains historical `qbo_records` rows; the meeting finder only returns records stamped with the latest verified successful run. Global historical analytics has a separate retention/data-membership policy and is **not** rewritten by this release.
+- The QFR sync retains historical `qbo_records` rows; the meeting finder only returns records stamped with the latest verified successful run. This internal run marker already existed before the release; users locate records by Response ID. Global historical analytics has a separate retention/data-membership policy and is **not** rewritten by this release.
 
 ## Explicit limits
-- A full staging test of Cloudflare D1 transactional latency and real Slack buttons is mandatory. GitHub CI alone does not prove production latency, secrets, permissions, SharePoint connectivity or Slack API delivery.
+- Focused integration testing of the existing scheduled QFR synchronization and real Slack buttons is required. GitHub CI alone does not prove production latency, secrets, permissions, SharePoint connectivity or Slack API delivery.
 - This repository workflow cannot deploy until a user-controlled Cloudflare credential and protected GitHub production environment are available. No API tokens or passwords should be shared in ChatGPT.
