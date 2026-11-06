@@ -26,6 +26,7 @@ export const FEATURE_ORDER = Object.freeze([
   'line-card',
   'document-search',
   'response-intelligence',
+  'meeting-finder',
   'intelligence-core',
   'jarvis-business-analyst',
   'meeting-ops-context',
