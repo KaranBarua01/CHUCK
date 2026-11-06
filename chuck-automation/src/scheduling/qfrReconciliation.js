@@ -1,72 +1,87 @@
-// Scheduled QFR reconciliation. No Workers AI calls or QFR workbook writes.
-import { getTruthSnapshot } from "../brains/truth/reader.js";
-import { syncQfrSnapshotToD1 } from "../data/qfr/sync/d1Sync.js";
+// QFR -> D1 reconciliation. Scheduled and manual refreshes acquire ONE
+// D1-backed lease before SharePoint download and transactional publication.
+import { getTruthSnapshot } from '../brains/truth/reader.js';
+import { syncQfrSnapshotToD1 } from '../data/qfr/sync/d1Sync.js';
+import { acquireQfrRefreshLease, markQfrRefreshFailed, readQfrRefreshHealth } from '../data/qfr/sync/refreshLease.js';
+import { postSlackMessage } from '../integrations/slack/client.js';
 
 export const QFR_SCHEDULE_CRONS = Object.freeze([
-  "30 9 * * *", "0,30 10-22 * * *", "0 23 * * *"
+  '30 9 * * *', '0,30 10-22 * * *', '0 23 * * *'
 ]);
 
 export function isScheduledQfrWindow(epoch) {
   const date = new Date(epoch);
   if (!Number.isFinite(date.getTime())) return false;
   const minutes = date.getUTCHours() * 60 + date.getUTCMinutes();
-  // 15:00 IST = 09:30 UTC; final run 04:30 IST = 23:00 UTC.
+  // 15:00 IST = 09:30 UTC; 04:30 IST next day = 23:00 UTC.
   return minutes >= 570 && minutes <= 1380 && minutes % 30 === 0;
 }
 
-export async function runScheduledQfrRefresh(event, env, dependencies = {}) {
-  if (String(env?.CHUCK_QFR_SCHEDULED_REFRESH_ENABLED || "").toLowerCase() !== "true") {
-    return { status: "disabled" };
-  }
-  const scheduledTime = Number(event?.scheduledTime);
-  if (!isScheduledQfrWindow(scheduledTime)) return { status: "outside-window" };
-  const db = env?.CHUCK_DATA_DB;
-  if (!db?.prepare) throw new Error("CHUCK_DATA_DB binding is required for scheduled QFR refresh.");
+export function scheduledQfrRunId(scheduledTime) {
+  if (!isScheduledQfrWindow(scheduledTime)) throw new Error('Invalid scheduled QFR slot.');
+  return 'SCHEDULE_' + new Date(scheduledTime).toISOString().slice(0,16).replace(/[^0-9]/g,'');
+}
 
-  const slot = new Date(scheduledTime).toISOString().slice(0, 16);
-  const runId = "SCHEDULE_" + slot.replace(/[^0-9]/g, "");
-  const now = new Date().toISOString();
-  // The unique run_id makes a duplicate Cron delivery harmless. A running
-  // refresh from the previous 25 minutes blocks overlapping scheduled work.
-  const lock = await db.prepare(`
-    INSERT INTO qfr_refresh_runs
-      (run_id, started_at, status, meeting_rows_seen, nonmeeting_rows_seen,
-       rows_inserted, rows_updated, rows_failed, error_message)
-    SELECT ?, ?, 'Running', 0, 0, 0, 0, 0, NULL
-    WHERE NOT EXISTS (
-      SELECT 1 FROM qfr_refresh_runs
-      WHERE status = 'Running' AND started_at > ?
-    )
-    ON CONFLICT(run_id) DO NOTHING
-  `).bind(runId, now, new Date(Date.now() - 25 * 60 * 1000).toISOString()).run();
-  if (Number(lock?.meta?.changes || 0) !== 1) {
-    console.log("Chuck scheduled QFR refresh skipped", { runId, reason: "duplicate-or-running" });
-    return { status: "skipped", runId };
+export async function notifyQfrRefreshFailure(env, runId, error) {
+  const channel=String(env?.CHUCK_QFR_ALERT_CHANNEL_ID || '').trim();
+  if (!channel || !env?.SLACK_BOT_TOKEN) {
+    console.warn('QFR alert channel is not configured; failure is recorded in D1 and Worker logs.',{runId});
+    return {delivered:false,reason:'not-configured'};
   }
   try {
-    const load = dependencies.getTruthSnapshot || getTruthSnapshot;
-    const sync = dependencies.syncQfrSnapshotToD1 || syncQfrSnapshotToD1;
-    const snapshot = await load(env, { forceRefresh: true });
-    const result = await sync(env, snapshot);
-    await db.prepare(`
-      UPDATE qfr_refresh_runs SET completed_at = ?, status = 'Success',
-        meeting_rows_seen = ?, nonmeeting_rows_seen = ?,
-        rows_inserted = ?, rows_updated = ?, rows_failed = 0
-      WHERE run_id = ?
-    `).bind(new Date().toISOString(), Number(result.meetingRowsSeen || 0),
-      Number(result.nonmeetingRowsSeen || 0), Number(result.insertedRows || 0),
-      Number(result.updatedRows || 0), runId).run();
-    console.log("Chuck scheduled QFR refresh succeeded", { runId, ...result });
-    return { status: "Success", runId, ...result };
-  } catch (error) {
-    const message = String(error?.message || error || "Unknown refresh error").slice(0, 2000);
-    await db.prepare(`
-      UPDATE qfr_refresh_runs SET completed_at = ?, status = 'Failed', error_message = ?
-      WHERE run_id = ?
-    `).bind(new Date().toISOString(), message, runId).run().catch(recordError => {
-      console.error("Unable to persist scheduled refresh failure", recordError);
-    });
-    console.error("Chuck scheduled QFR refresh failed", { runId, error: message });
+    // No SharePoint contents, business data, token details or workbook rows.
+    await postSlackMessage(env.SLACK_BOT_TOKEN,channel,
+      `*CHUCK QFR refresh failed*\nRun: ${runId}\nReason: ${String(error?.message || error).slice(0,200)}\nUse \`qfr status\` and \`qfr refresh\` after investigating.`);
+    return {delivered:true};
+  } catch(alertError) {
+    console.error('QFR failure alert could not be sent',{runId,reason:String(alertError?.message||alertError).slice(0,200)});
+    return {delivered:false,reason:'slack-failed'};
+  }
+}
+
+export async function refreshQfrToD1(env, options = {}, dependencies = {}) {
+  const mode = options.mode === 'scheduled' ? 'scheduled' : 'manual';
+  const runId = String(options.runId || (
+    'MANUAL_'+new Date().toISOString().replace(/[^0-9]/g,'').slice(0,17)+'_'+crypto.randomUUID().slice(0,8)
+  ));
+  const lease = await (dependencies.acquireLease || acquireQfrRefreshLease)(env,{runId,now:options.now ?? Date.now()});
+  if (!lease.acquired) return {
+    runId,status:'Skipped',reason:lease.reason,
+    snapshot:null,d1Sync:null
+  };
+
+  try {
+    const load=dependencies.getTruthSnapshot || getTruthSnapshot;
+    const sync=dependencies.syncQfrSnapshotToD1 || syncQfrSnapshotToD1;
+    const snapshot=await load(env,{forceRefresh:true});
+    const d1Sync=await sync(env,snapshot,{runId,lockAcquired:true});
+    if (d1Sync?.status !== 'Success') {
+      throw new Error(`QFR D1 publication returned ${String(d1Sync?.status || 'unknown')}.`);
+    }
+    console.log(JSON.stringify({
+      event:'chuck_qfr_reconciliation',run_id:runId,mode,status:'Success',
+      synced_rows:Number(d1Sync.syncedRows || 0)
+    }));
+    return {runId,status:'Success',snapshot,d1Sync};
+  } catch(error) {
+    await markQfrRefreshFailed(env,runId,error);
+    console.error(JSON.stringify({
+      event:'chuck_qfr_reconciliation',run_id:runId,mode,status:'Failed',
+      reason:String(error?.message||error).slice(0,300)
+    }));
+    await (dependencies.notifyFailure || notifyQfrRefreshFailure)(env,runId,error);
     throw error;
   }
 }
+
+export async function runScheduledQfrRefresh(event, env, dependencies = {}) {
+  if (String(env?.CHUCK_QFR_SCHEDULED_REFRESH_ENABLED || '').toLowerCase() !== 'true') {
+    return {status:'disabled'};
+  }
+  const epoch=Number(event?.scheduledTime);
+  if (!isScheduledQfrWindow(epoch)) return {status:'outside-window'};
+  const runId=scheduledQfrRunId(epoch);
+  return refreshQfrToD1(env,{mode:'scheduled',runId},dependencies);
+}
+
+export { readQfrRefreshHealth };
