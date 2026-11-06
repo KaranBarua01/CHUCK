@@ -44,7 +44,7 @@ async function presentMatchedMeeting(context,current,row,date,text) {
   const detail=requestedMeetingDetail(text);
   if (detail==='card') {
     const blocks=await createMeetingFinderResultActions(context,sourceSnapshotForActions(current,date),row);
-    const msg=`${renderCompactCard(row,date)}\nQFR-to-D1 refreshed: ${current.completedAt}`;
+    const msg=`${renderCompactCard(row,date,blocks.length>0)}\nQFR-to-D1 refreshed: ${current.completedAt}`;
     await reply(context,msg,blocks.length?{blocks}:{});
     return;
   }
@@ -186,7 +186,7 @@ export default {
       if (scoped.length && scoped.length<=80) {
         await saveMeetingFinderPending(context,basis,scoped,'no-exact-match').catch(()=>false);
       }
-      await reply(context,`No verified meeting matched *${account}${prospect}* on ${parsedDate.date} (CT). Latest QFR refresh: ${current.completedAt}. I did not substitute an unrelated meeting.${scoped.length?' You can select a different meeting for this client on the same date.':''}`,blocks.length?{blocks}:{});
+      await reply(context,`No verified meeting matched *${account}${prospect}* on ${parsedDate.date} (CT). Latest QFR refresh: ${current.completedAt}. I did not substitute an unrelated meeting.${blocks.length?' You may select a different meeting for this client on the same date.':''}`,blocks.length?{blocks}:{});
       return;
     }
 
@@ -203,7 +203,7 @@ export default {
   }
 };
 
-export function renderCompactCard(row,date) {
+export function renderCompactCard(row,date,hasActions=true) {
   return [
     `*Meeting found — Response ID ${row.id}*`,
     `Client: ${row.account||'NA'}`,
@@ -212,7 +212,7 @@ export function renderCompactCard(row,date) {
     `Meeting date: ${date} (CT calendar date)`,
     `Meeting time: ${meetingTimeLabel(row)}`,
     `Operational status: ${row.canonical_status||'Not recorded'}`,
-    `Use the buttons below for call summary, full meeting card, or recording reference.`
+    hasActions ? 'Use the buttons below for call summary, full meeting card, or recording reference.' : `For details, ask CHUCK in a DM for full record ${row.id}.`
   ].join('\n');
 }
 
