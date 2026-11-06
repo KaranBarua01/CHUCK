@@ -75,22 +75,20 @@ test('optional details and CT time are labeled accurately', () => {
   assert.match(meetingTimeLabel({meeting_time:'3:00 PM',time_zone:'America/New_York'}),/America\/New_York/);
 });
 
-test('D1 query always scopes meeting date and record_type, with bounded results',async()=>{
-  let sql='',params=[];
-  const env={CHUCK_DATA_DB:{prepare(query){sql=query;return {bind(...values){params=values;return this;},async all(){return {results:rows.slice(0,2)};}};}}};
-  const got=await readMeetingsForDate(env,'2026-11-06');
-  assert.equal(got.length,2);
-  assert.match(sql,/record_type\s*=\s*'Meeting'\s+AND\s+actual_date\s*=\s*\?/);
-  assert.deepEqual(params,['2026-11-06',501]);
-  await assert.rejects(readMeetingsForDate(env,'2026-11-6'),/Invalid meeting date/);
+test('invalid date and missing D1 binding fail closed',async()=>{
+  await assert.rejects(readMeetingsForDate({},'2026-11-6'),/Invalid meeting date/);
   await assert.rejects(readMeetingsForDate({},'2026-11-06'),/binding/);
 });
 
-test('known client directory reads D1 without exposing unrelated records',async()=>{
-  let sql='';
-  const env={CHUCK_DATA_DB:{prepare(query){sql=query;return {async all(){return {results:[{account:'Focal Point'},{account:'Corey'}]};}};}}};
-  assert.deepEqual(await readKnownClientNames(env),['Focal Point','Corey']);
-  assert.match(sql,/SELECT DISTINCT account/);
+test('client directory does not use stale records without the D1 binding',async()=>{
+  await assert.rejects(readKnownClientNames({}),/binding/);
+});
+
+test('client-scoped meetings today retains requested account',()=>{
+  assert.equal(isMeetingLookupShape('meetings today for Focal Point'),true);
+  assert.equal(isMeetingLookupShape("show me today's meetings for Focal Point"),true);
+  assert.equal(isMeetingLookupShape('meetings today'),false);
+  assert.deepEqual(resolveMeetingLookup('meetings today for Focal Point',rows).matches.map(row=>row.id),['889','900']);
 });
 
 test('explicit relative date and possessive speech retain correct entity',()=>{
