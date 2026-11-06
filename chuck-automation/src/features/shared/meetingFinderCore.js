@@ -32,7 +32,12 @@ export function isMeetingLookupShape(text) {
   if (/^(?:show(?: me)?\s+)?(?:meetings?\s+(?:today|tomorrow|yesterday)\s+(?:for|at)|(?:today|tomorrow|yesterday)\s+meetings?\s+(?:for|at))\b/.test(value)) return true;
   // Naked client + prospect phrase, e.g. "Focal Point Kelvin". Match only if a real
   // client is present in that date's records (checked later, not by grammar alone).
-  return value.split(' ').length >= 2 && value.split(' ').length <= 9 && !/\b(?:show|analysis|analyze|status|which|who|what|where|when)\b/.test(value);
+  const raw = String(text || '').replace(/<@[A-Z0-9]+>/gi,' ').trim();
+  const pieces = value.split(' ');
+  // Bare client + prospect must resemble a name; casual chat is not a lookup.
+  return pieces.length >= 2 && pieces.length <= 9 &&
+    !/\b(?:show|analysis|analyze|status|which|who|what|where|when|i|you|we|they|love|like|hate|want|need|thanks|please|can|could|would)\b/.test(value) &&
+    /^(?:[A-Z][\p{L}\p{N}&.'-]*)(?:\s+[A-Z][\p{L}\p{N}&.'-]*){1,8}$/u.test(raw);
 }
 
 export function parseMeetingDate(text, now = Date.now()) {
