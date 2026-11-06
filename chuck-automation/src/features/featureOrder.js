@@ -3,6 +3,7 @@ export const FEATURE_ORDER = Object.freeze([
   'meta-context-no-action',
   'self-diagnostics',
   'qfr-health',
+  'ai-usage',
   'meeting-status-check',
   'why-this-answer',
   'result-followup',
