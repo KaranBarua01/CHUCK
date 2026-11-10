@@ -9,12 +9,12 @@ const folderId = "example-folder-id";
 const fileId = "example-item-id";
 const filename = "CHUCK_UPLOAD_PROBE_11111111-1111-4111-8111-111111111111.txt";
 const body = "CHUCK app-only SharePoint upload verification. No customer data.\n";
-const env = { MS_TENANT_ID: "mock-tenant", MS_CLIENT_ID: "mock-client", MS_CLIENT_SECRET: "mock-secret" };
+const env = { MS_TENANT_ID: "mock-tenant", MS_CLIENT_ID: "mock-client", MS_CLIENT_SECRET: "mock-secret", QFR_SITE_ID: siteId };
 const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
 const requests = [];
 const graphFetch = async (url, options = {}) => {
   requests.push({ url, ...options });
-  if (url.includes("/sites/insidejobsales.sharepoint.com:/sites/Coe-Form?")) return json({
+  if (url.includes("/sites/example-site-id?")) return json({
     id: siteId, webUrl: "https://insidejobsales.sharepoint.com/sites/Coe-Form"
   });
   if (url.includes("/drive/root:/1_General/Call%20recordings?")) return json({
@@ -46,7 +46,7 @@ try {
 
   requests.length = 0;
   await assert.rejects(() => runSharePointUploadProbe(env, async (url, opts) => {
-    if (url.includes("insidejobsales.sharepoint.com:/sites/Coe-Form?")) return json({
+    if (url.includes("/sites/example-site-id?")) return json({
       id: siteId, webUrl: "https://insidejobsales.sharepoint.com/sites/OTHER"
     });
     return graphFetch(url, opts);
