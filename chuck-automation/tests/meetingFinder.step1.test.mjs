@@ -183,3 +183,49 @@ test('the deployed feature router accepts explicit company-pair messages',async(
   assert.equal(await meetingFinder.match({text:'Corey <> Aviat on 2026-11-03'}),true);
   assert.equal(await meetingFinder.match({text:'How many meetings for Corey this month?'}),false);
 });
+
+
+test('Corey / Tisch real-world Slack wording resolves Response ID 950 without AI', () => {
+  const todayRows = [{
+    id:'950',account:'Corey Associates',company_name:'TISCH Environmental',
+    prospect_name:'Ben Lockwood',actual_date:'2026-11-10'
+  }];
+  const clients = ['Corey Associates','Focal Point'];
+  for (const phrase of [
+    '@Chuck Corey - Tisch Environmental - Response ID',
+    '<@U0BQ8FXEX0E> Corey Tisch Environmental',
+    'Corey Tisch Environmental',
+    'Corey Associates <> TISCH Environmental',
+    'Find corey tisch environmental meeting on 2026-11-10'
+  ]) {
+    const result = resolveMeetingLookup(phrase,todayRows,clients);
+    assert.deepEqual(result.matches.map(row => row.id),['950'],phrase);
+    assert.deepEqual(result.accountNames,['Corey Associates'],phrase);
+    assert.equal(isMeetingLookupShape(phrase),true,phrase);
+  }
+  // Normalization is case-insensitive even when front-door routing requires
+  // meeting wording for uncapitalized messages.
+  assert.deepEqual(resolveMeetingLookup('corey tisch environmental',todayRows,clients).matches.map(row=>row.id),['950']);
+});
+
+test('abbreviation is ambiguous if directory contains multiple Corey clients',()=>{
+  const todayRows=[{id:'950',account:'Corey Associates',company_name:'TISCH Environmental'}];
+  const clients=['Corey Associates','Corey Manufacturing'];
+  const result=resolveMeetingLookup('Corey Tisch Environmental',todayRows,clients);
+  assert.deepEqual(result.matches,[]);
+  assert.deepEqual(result.ambiguousClientNames,clients);
+  assert.equal(result.needsDirectory,true);
+  // Exact full name must take precedence over every abbreviation.
+  assert.deepEqual(resolveMeetingLookup('Corey Associates Tisch Environmental',todayRows,clients).matches.map(x=>x.id),['950']);
+});
+
+test('fuzzy prefix never invents a meeting or returns a different client',()=>{
+  const rows=[
+    {id:'950',account:'Corey Associates',company_name:'TISCH Environmental'},
+    {id:'951',account:'Focal Point',company_name:'Tischler Tools'}
+  ];
+  assert.deepEqual(resolveMeetingLookup('Corey Tisch',rows).matches.map(row=>row.id),['950']);
+  assert.deepEqual(resolveMeetingLookup('Corey Missing Company',rows).matches,[]);
+  assert.deepEqual(resolveMeetingLookup('Corey <> Tischler',rows).matches,[]);
+  assert.equal(resolveMeetingLookup('Corey Missing Company',rows).needsDirectory,true);
+});
