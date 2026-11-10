@@ -223,10 +223,10 @@ test('AI interpreter uses existing conversation engine only for safe user-suppli
   const interpreted=await interpretMeetingFinderFallback(context,['Focal Point'],classifier);
   assert.equal(interpreted.query,'focal point kelvin');
   assert.equal(invoked,1);
-  const invented=await interpretMeetingFinderFallback(context,['Focal Point'],
+  const invented=await interpretMeetingFinderFallback(makeContext(makeEnv(),{text:context.text}),['Focal Point'],
     async()=>({confidence:0.95,partial:{intent:'meeting_search',followUpEntityText:'Magic Metals Kelvin'}}));
   assert.equal(invented,null);
-  const irrelevant=await interpretMeetingFinderFallback(context,['Focal Point'],
+  const irrelevant=await interpretMeetingFinderFallback(makeContext(makeEnv(),{text:context.text}),['Focal Point'],
     async()=>({confidence:0.99,partial:{intent:'qbo_compare',followUpEntityText:'Focal Point Kelvin'}}));
   assert.equal(irrelevant,null);
   assert.equal(await interpretMeetingFinderFallback({...context,env:{CHUCK_AI_ENABLED:'false'}},[],classifier),null);
@@ -340,4 +340,23 @@ test('real static_select actions resolve verified D1 details privately',async()=
     assert.equal(posted.at(-1).blocks[0].text.text,posted.at(-1).text);
     assert.equal(posted.at(-1).blocks[1].elements[0].type,'static_select');
   } finally { globalThis.fetch=oldFetch; }
+});
+
+
+test('AI fallback cache saves repeated requests and scopes interpretation to requester and directory',async()=>{
+  const env=makeEnv();
+  const context=makeContext(env,{text:'Could you locate the appointment for Kelvin from Focal Point?'});
+  let calls=0;
+  const classifier=async()=>{
+    calls++;
+    return {confidence:0.92,partial:{intent:'meeting_search',followUpEntityText:'Focal Point Kelvin'}};
+  };
+  const first=await interpretMeetingFinderFallback(context,['Focal Point'],classifier);
+  const second=await interpretMeetingFinderFallback(context,['Focal Point'],classifier);
+  assert.deepEqual(second,first);
+  assert.equal(calls,1,'repeat should reuse cached interpretation');
+  await interpretMeetingFinderFallback(context,['Focal Point','Corey Associates'],classifier);
+  assert.equal(calls,2,'changed directory should bypass prior cache');
+  await interpretMeetingFinderFallback(makeContext(env,{text:context.text,userId:'U_OTHER'}),['Focal Point'],classifier);
+  assert.equal(calls,3,'different Slack requester should have an isolated cache');
 });
