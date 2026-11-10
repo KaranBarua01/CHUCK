@@ -22,14 +22,14 @@ function containsPhrase(haystack, needle) {
 }
 
 export function isMeetingLookupShape(text) {
-  const value = normalizedName(String(text || '').replace(/<@[A-Z0-9]+>/gi, ' '));
+  const value = normalizedName(String(text || '').replace(/<@[A-Z0-9]+(?:\|[^>]+)?>/gi, ' ').replace(/^\s*@chuck\b/i, ' '));
   if (!value || value.length > 180) return false;
   if (/\b(?:how many|count|totals?|aggregate|compare|versus|vs|trend|performance|rate|leaderboard|rank|why|qbos?|rfqs?|ndas?|report|all meetings|every meeting|this month|last month|this week|last week|confirm|confirmation|reminder|invited|accepted)\b/.test(value)) return false;
   if (/^(?:hi|hello|hey|good|thanks|thank you|how are|who are|what do|help|line card|account team|full record|qfr|meeting status check)\b/.test(value)) return false;
   if (/^(?:(?:meetings?|calls?)\s+(?:today|tomorrow|yesterday)|(?:today|tomorrow|yesterday)\s+(?:meetings?|calls?))$/.test(value)) return false;
   // Explicit client <> prospect syntax is role-directed; unlike unstructured
   // names it does not need capitalization or an AI call to be recognized.
-  if (parseDelimitedMeetingPair(text)) return true;
+  if (parseDelimitedMeetingPair(text) || parseHyphenMeetingPair(text)) return true;
   if (/\b(?:response id|call summary|meeting card|full card|recording|meeting details|find meeting|find the meeting|meeting with|meeting for|meeting at|meeting between)\b/.test(value)) return true;
   // Short-form: "Find EVCO Orthofix meeting on 2026-11-11".
   // Route to exact client+prospect lookup, not the generic QFR date list.
@@ -38,7 +38,7 @@ export function isMeetingLookupShape(text) {
   if (/^(?:show(?: me)?\s+)?(?:meetings?\s+(?:today|tomorrow|yesterday)\s+(?:for|at)|(?:today|tomorrow|yesterday)\s+meetings?\s+(?:for|at))\b/.test(value)) return true;
   // Naked client + prospect phrase, e.g. "Focal Point Kelvin". Match only if a real
   // client is present in that date's records (checked later, not by grammar alone).
-  const raw = String(text || '').replace(/<@[A-Z0-9]+>/gi,' ').trim()
+  const raw = String(text || '').replace(/<@[A-Z0-9]+(?:\|[^>]+)?>/gi, ' ').replace(/^\s*@chuck\b/i, ' ').trim()
     .replace(/\b(?:today|yesterday|tomorrow)\b/gi,' ')
     .replace(/\b(?:(?:last|next|this|on)\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/gi,' ')
     .replace(/\b(?:on\s+)?\d{4}-\d{2}-\d{2}\b/gi,' ')
@@ -97,7 +97,7 @@ export function requestedMeetingDetail(text) {
 }
 
 function stripKnownPhrases(text) {
-  let value = normalizedName(String(text || '').replace(/<@[A-Z0-9]+>/gi, ' '));
+  let value = normalizedName(String(text || '').replace(/<@[A-Z0-9]+(?:\|[^>]+)?>/gi, ' ').replace(/^\s*@chuck\b/i, ' '));
   value = value.replace(/\b\d{4}\s+\d{2}\s+\d{2}\b/g, ' ');
   value = value.replace(/\b\d{1,2}\s+\d{1,2}\s+\d{4}\b/g, ' ');
   value = value.replace(/\b(?:last|next|this)\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/g, ' ');
@@ -144,6 +144,21 @@ export function parseDelimitedMeetingPair(text) {
   return { clientQuery, prospectQuery };
 }
 
+// In conversational Slack lookups, a spaced dash also separates Client - Prospect.
+// Do not split hyphens inside company names (e.g. TISCH-ENV) or multi-dash prose.
+export function parseHyphenMeetingPair(text) {
+  const raw = String(text || '')
+    .replace(/<@[A-Z0-9]+(?:\|[^>]+)?>/gi, ' ')
+    .replace(/^\s*@chuck\b/i, ' ')
+    .trim();
+  const sides = raw.split(/\s+[-\u2013\u2014]\s+/u);
+  if (sides.length !== 2 || raw.length > 230 ||
+      sides.some(side => !/\p{L}/u.test(side))) return null;
+  const clientQuery = cleanMeetingPairSide(sides[0], true);
+  const prospectQuery = cleanMeetingPairSide(sides[1], false);
+  return clientQuery && prospectQuery ? {clientQuery,prospectQuery} : null;
+}
+
 const uniqueNames = names => {
   const found = new Map();
   for (const name of names) {
@@ -170,13 +185,9 @@ function scopedClientMatch(query, records, knownClients) {
     ? { matches: exact, ambiguous: [] }
     : { matches: [], ambiguous: exact };
 
-  // The requested CT date limits abbreviation resolution. When multiple
-  // active clients share a prefix, force clarification instead of guessing.
-  const activePrefix = active.filter(startsWithWords);
-  if (activePrefix.length) return activePrefix.length === 1
-    ? { matches: activePrefix, ambiguous: [] }
-    : { matches: [], ambiguous: activePrefix };
-
+  // A prefix must be unique across the canonical client directory, not
+  // merely the clients scheduled on this one day. Otherwise we could return
+  // a different client's meeting when the intended account has no booking.
   const knownPrefix = directory.filter(startsWithWords);
   return knownPrefix.length === 1
     ? { matches: knownPrefix, ambiguous: [] }
@@ -200,21 +211,43 @@ function directionalProspectMatches(query, records) {
   return [];
 }
 
+// Resolve clients from the actual D1/known-client directory, never from AI guesses.
+// Full names win over abbreviations (including a real "Corey" account).
 function matchAccountNames(text, records) {
-  const clients = [...new Set(records.map(row => String(row.account || '').trim()).filter(Boolean))];
-  const exact = clients.filter(name => containsPhrase(text, normalizedName(name)));
-  if (exact.length) {
-    const longest = Math.max(...exact.map(name => normalizedName(name).length));
-    return exact.filter(name => normalizedName(name).length === longest);
+  const clients = uniqueNames(records.map(row => row.account));
+  const full = clients.filter(name => containsPhrase(text, normalizedName(name)));
+  if (full.length) {
+    const longest = Math.max(...full.map(name => normalizedName(name).length));
+    return { names: full.filter(name => normalizedName(name).length === longest),
+      ambiguous: [], consumed: '', needsDirectory: false, stage: 'full' };
   }
-  // Treat "Focalpoint" as "Focal Point" only when the compressed alias is unique.
-  const tokens = text.split(' ');
+
+  const tokens = text.split(' ').filter(Boolean);
   const compact = clients.filter(name => tokens.includes(normalizedName(name).replace(/\s+/g, '')));
-  return compact.length === 1 ? compact : [];
+  if (compact.length) return {
+    names: compact.length === 1 ? compact : [],
+    ambiguous: compact.length > 1 ? compact : [],
+    consumed: compact.length === 1 ? normalizedName(compact[0]).replace(/\s+/g, '') : '',
+    needsDirectory: true, stage: 'compact'
+  };
+
+  // An unstructured name starts with the client after harmless command words.
+  // Abbreviations must match a complete first word, never partial characters.
+  const lead = tokens.find(token => !REMOVABLE.has(token));
+  if (!lead || lead.length < 3) return {
+    names: [], ambiguous: [], consumed: '', needsDirectory: false, stage: 'none'
+  };
+  const prefixes = clients.filter(name => normalizedName(name).startsWith(lead + ' '));
+  return {
+    names: prefixes.length === 1 ? prefixes : [],
+    ambiguous: prefixes.length > 1 ? prefixes : [],
+    consumed: prefixes.length === 1 ? lead : '',
+    needsDirectory: prefixes.length > 0, stage: prefixes.length ? 'abbreviation' : 'none'
+  };
 }
 
 export function resolveMeetingLookup(text, records = [], knownClients = []) {
-  const pair = parseDelimitedMeetingPair(text);
+  const pair = parseDelimitedMeetingPair(text) || parseHyphenMeetingPair(text);
   if (pair) {
     const client = scopedClientMatch(pair.clientQuery, records, knownClients);
     const scoped = client.matches.length === 1
@@ -226,26 +259,41 @@ export function resolveMeetingLookup(text, records = [], knownClients = []) {
       matches: pair.prospectQuery ? directionalProspectMatches(pair.prospectQuery, scoped) : [],
       clientQuery: pair.clientQuery,
       ambiguousClientNames: client.ambiguous,
-      pairRequested: true
+      pairRequested: true,
+      needsDirectory: true,
+      matchStage: 'explicit-pair'
     };
   }
+
   const original = stripKnownPhrases(text);
-  const accountNames = matchAccountNames(original, [...records, ...knownClients.map(account => ({ account }))]);
+  const resolved = matchAccountNames(original, [...records, ...knownClients.map(account => ({ account }))]);
+  if (resolved.ambiguous.length) return {
+    accountNames: [], prospectQuery: '', matches: [],
+    ambiguousClientNames: resolved.ambiguous, clientQuery: resolved.consumed || original,
+    needsDirectory: resolved.needsDirectory, matchStage: resolved.stage
+  };
+
+  const accountNames = resolved.names;
   let remainder = original;
   for (const account of accountNames) {
     const name = normalizedName(account);
-    remainder = (` ${remainder} `).replace(` ${name} `, ' ').trim();
+    const consumed = resolved.consumed || name;
+    remainder = (' ' + remainder + ' ').replace(' ' + consumed + ' ', ' ').trim();
     const compact = name.replace(/\s+/g, '');
-    remainder = (` ${remainder} `).replace(` ${compact} `, ' ').trim();
+    remainder = (' ' + remainder + ' ').replace(' ' + compact + ' ', ' ').trim();
   }
   const prospectQuery = remainder.split(' ').filter(token => token && !REMOVABLE.has(token) && !/^\d+$/.test(token)).join(' ');
   const scoped = accountNames.length
     ? records.filter(row => accountNames.includes(String(row.account || '').trim()))
     : records;
   const matches = prospectQuery
-    ? scoped.filter(row => containsPhrase(normalizedName(row.company_name), prospectQuery) || containsPhrase(normalizedName(row.prospect_name), prospectQuery))
+    ? directionalProspectMatches(prospectQuery, scoped)
     : accountNames.length ? scoped : [];
-  return { accountNames, prospectQuery, matches };
+  return {
+    accountNames, prospectQuery, matches,
+    ambiguousClientNames: [], needsDirectory: resolved.needsDirectory,
+    matchStage: resolved.stage
+  };
 }
 
 export function meetingTimeLabel(row) {

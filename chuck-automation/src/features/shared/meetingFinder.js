@@ -155,11 +155,14 @@ export default {
       current=await readMeetingsForDateSnapshot(context.env,parsedDate.date);
       resolved=resolveMeetingLookup(text,current.rows);
       const novel=isNovelMeetingLocator(text);
-      if (!resolved.accountNames.length || resolved.pairRequested || novel) {
+      // Abbreviations must be checked against the complete client directory,
+      // not just clients that happen to have meetings on this CT date.
+      if (!resolved.accountNames.length || resolved.pairRequested || resolved.needsDirectory || novel) {
         clients=await readKnownClientNames(context.env);
         resolved=resolveMeetingLookup(text,current.rows,clients);
       }
-      if (novel && !resolved.matches.length) {
+      // Do not spend AI on a known ambiguous client: require human clarification.
+      if (novel && !resolved.matches.length && !resolved.ambiguousClientNames?.length) {
         const semantic=await interpretMeetingFinderFallback(context,clients);
         if (semantic?.query) {
           const interpreted=resolveMeetingLookup(semantic.query,current.rows,clients);
