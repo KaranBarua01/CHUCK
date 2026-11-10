@@ -53,7 +53,9 @@ export default {
 export async function runSharePointUploadProbe(env, fetchImpl = fetch) {
   const token = await getMicrosoftAppToken(env);
   const headers = { Authorization: "Bearer " + token };
-  const siteUrl = "https://graph.microsoft.com/v1.0/sites/" + SITE_HOST + ":" + SITE_PATH + "?$select=id,displayName,webUrl";
+  const configuredSiteId = String(env?.QFR_SITE_ID || "").trim();
+  if (!configuredSiteId) throw probeError("configured-site-id-missing");
+  const siteUrl = "https://graph.microsoft.com/v1.0/sites/" + encodeURIComponent(configuredSiteId) + "?$select=id,displayName,webUrl";
   const siteResponse = await fetchImpl(siteUrl, { headers });
   if (!siteResponse.ok) throw probeError("site-lookup", siteResponse.status);
   const site = await siteResponse.json();
