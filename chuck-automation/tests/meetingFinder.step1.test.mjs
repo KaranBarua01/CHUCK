@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   isMeetingLookupShape, parseMeetingDate, resolveMeetingLookup,
   requestedMeetingDetail, meetingOptionLine, meetingTimeLabel, formatMeetingIdentityCard,
-  parseDelimitedMeetingPair
+  parseDelimitedMeetingPair, parseHyphenMeetingPair
 } from '../src/features/shared/meetingFinderCore.js';
 import { readMeetingsForDate, readKnownClientNames } from '../src/data/db/qbo/meetingFinder.js';
 import meetingFinder from '../src/features/shared/meetingFinder.js';
@@ -196,6 +196,8 @@ test('Corey / Tisch real-world Slack wording resolves Response ID 950 without AI
     '<@U0BQ8FXEX0E> Corey Tisch Environmental',
     '<@U0BQ8FXEX0E|Chuck> Corey Tisch Environmental',
     '@Chuck Corey Tisch Environmental',
+    'Corey - Tisch Environmental',
+    'corey - tisch environmental',
     'Corey Tisch Environmental',
     'Corey Associates <> TISCH Environmental',
     'Find corey tisch environmental meeting on 2026-11-10'
@@ -230,4 +232,16 @@ test('fuzzy prefix never invents a meeting or returns a different client',()=>{
   assert.deepEqual(resolveMeetingLookup('Corey Missing Company',rows).matches,[]);
   assert.deepEqual(resolveMeetingLookup('Corey <> Tischler',rows).matches,[]);
   assert.equal(resolveMeetingLookup('Corey Missing Company',rows).needsDirectory,true);
+});
+
+
+test('spaced dash is a directional meeting pair without splitting company hyphens',()=>{
+  assert.deepEqual(parseHyphenMeetingPair('Corey - Tisch Environmental'),
+    {clientQuery:'corey',prospectQuery:'tisch environmental'});
+  assert.deepEqual(parseHyphenMeetingPair('<@U0BQ8FXEX0E|Chuck> Corey - Tisch Environmental'),
+    {clientQuery:'corey',prospectQuery:'tisch environmental'});
+  assert.equal(parseHyphenMeetingPair('Corey - Tisch - more'),null);
+  assert.equal(parseHyphenMeetingPair('Corey-Tisch Environmental'),null);
+  assert.equal(parseHyphenMeetingPair('TISCH-ENV'),null);
+  assert.equal(isMeetingLookupShape('corey - tisch environmental'),true);
 });
