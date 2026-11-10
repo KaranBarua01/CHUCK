@@ -200,17 +200,39 @@ function directionalProspectMatches(query, records) {
   return [];
 }
 
+// Resolve clients from the actual D1/known-client directory, never from AI guesses.
+// Full names win over abbreviations (including a real "Corey" account).
 function matchAccountNames(text, records) {
-  const clients = [...new Set(records.map(row => String(row.account || '').trim()).filter(Boolean))];
-  const exact = clients.filter(name => containsPhrase(text, normalizedName(name)));
-  if (exact.length) {
-    const longest = Math.max(...exact.map(name => normalizedName(name).length));
-    return exact.filter(name => normalizedName(name).length === longest);
+  const clients = uniqueNames(records.map(row => row.account));
+  const full = clients.filter(name => containsPhrase(text, normalizedName(name)));
+  if (full.length) {
+    const longest = Math.max(...full.map(name => normalizedName(name).length));
+    return { names: full.filter(name => normalizedName(name).length === longest),
+      ambiguous: [], consumed: '', needsDirectory: false, stage: 'full' };
   }
-  // Treat "Focalpoint" as "Focal Point" only when the compressed alias is unique.
-  const tokens = text.split(' ');
+
+  const tokens = text.split(' ').filter(Boolean);
   const compact = clients.filter(name => tokens.includes(normalizedName(name).replace(/\s+/g, '')));
-  return compact.length === 1 ? compact : [];
+  if (compact.length) return {
+    names: compact.length === 1 ? compact : [],
+    ambiguous: compact.length > 1 ? compact : [],
+    consumed: compact.length === 1 ? normalizedName(compact[0]).replace(/\s+/g, '') : '',
+    needsDirectory: true, stage: 'compact'
+  };
+
+  // An unstructured name starts with the client after harmless command words.
+  // Abbreviations must match a complete first word, never partial characters.
+  const lead = tokens.find(token => !REMOVABLE.has(token));
+  if (!lead || lead.length < 3) return {
+    names: [], ambiguous: [], consumed: '', needsDirectory: false, stage: 'none'
+  };
+  const prefixes = clients.filter(name => normalizedName(name).startsWith(lead + ' '));
+  return {
+    names: prefixes.length === 1 ? prefixes : [],
+    ambiguous: prefixes.length > 1 ? prefixes : [],
+    consumed: prefixes.length === 1 ? lead : '',
+    needsDirectory: prefixes.length > 0, stage: prefixes.length ? 'abbreviation' : 'none'
+  };
 }
 
 export function resolveMeetingLookup(text, records = [], knownClients = []) {
@@ -226,26 +248,41 @@ export function resolveMeetingLookup(text, records = [], knownClients = []) {
       matches: pair.prospectQuery ? directionalProspectMatches(pair.prospectQuery, scoped) : [],
       clientQuery: pair.clientQuery,
       ambiguousClientNames: client.ambiguous,
-      pairRequested: true
+      pairRequested: true,
+      needsDirectory: true,
+      matchStage: 'explicit-pair'
     };
   }
+
   const original = stripKnownPhrases(text);
-  const accountNames = matchAccountNames(original, [...records, ...knownClients.map(account => ({ account }))]);
+  const resolved = matchAccountNames(original, [...records, ...knownClients.map(account => ({ account }))]);
+  if (resolved.ambiguous.length) return {
+    accountNames: [], prospectQuery: '', matches: [],
+    ambiguousClientNames: resolved.ambiguous, clientQuery: resolved.consumed || original,
+    needsDirectory: resolved.needsDirectory, matchStage: resolved.stage
+  };
+
+  const accountNames = resolved.names;
   let remainder = original;
   for (const account of accountNames) {
     const name = normalizedName(account);
-    remainder = (` ${remainder} `).replace(` ${name} `, ' ').trim();
+    const consumed = resolved.consumed || name;
+    remainder = (' ' + remainder + ' ').replace(' ' + consumed + ' ', ' ').trim();
     const compact = name.replace(/\s+/g, '');
-    remainder = (` ${remainder} `).replace(` ${compact} `, ' ').trim();
+    remainder = (' ' + remainder + ' ').replace(' ' + compact + ' ', ' ').trim();
   }
   const prospectQuery = remainder.split(' ').filter(token => token && !REMOVABLE.has(token) && !/^\d+$/.test(token)).join(' ');
   const scoped = accountNames.length
     ? records.filter(row => accountNames.includes(String(row.account || '').trim()))
     : records;
   const matches = prospectQuery
-    ? scoped.filter(row => containsPhrase(normalizedName(row.company_name), prospectQuery) || containsPhrase(normalizedName(row.prospect_name), prospectQuery))
+    ? directionalProspectMatches(prospectQuery, scoped)
     : accountNames.length ? scoped : [];
-  return { accountNames, prospectQuery, matches };
+  return {
+    accountNames, prospectQuery, matches,
+    ambiguousClientNames: [], needsDirectory: resolved.needsDirectory,
+    matchStage: resolved.stage
+  };
 }
 
 export function meetingTimeLabel(row) {
