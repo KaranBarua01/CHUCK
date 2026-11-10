@@ -142,7 +142,7 @@ test('later-batch failure records Failed without publishing a Success marker',as
 
 test('an active manual writer stops the scheduled writer from acquiring a second lease',async()=>{
   const db=new FakeD1();
-  const lease=await acquireQfrRefreshLease(env(db),{runId:'MANUAL',now});
+  const lease=await acquireQfrRefreshLease(env(db),{runId:'MANUAL',now:Date.now()});
   assert.equal(lease.acquired,true);
   const result=await runScheduledQfrRefresh({scheduledTime:now},env(db),{
     getTruthSnapshot:async()=>{throw new Error('Should not download source while busy');}
