@@ -194,6 +194,8 @@ test('Corey / Tisch real-world Slack wording resolves Response ID 950 without AI
   for (const phrase of [
     '@Chuck Corey - Tisch Environmental - Response ID',
     '<@U0BQ8FXEX0E> Corey Tisch Environmental',
+    '<@U0BQ8FXEX0E|Chuck> Corey Tisch Environmental',
+    '@Chuck Corey Tisch Environmental',
     'Corey Tisch Environmental',
     'Corey Associates <> TISCH Environmental',
     'Find corey tisch environmental meeting on 2026-11-10'
