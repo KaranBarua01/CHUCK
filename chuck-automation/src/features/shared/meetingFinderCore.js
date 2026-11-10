@@ -22,7 +22,7 @@ function containsPhrase(haystack, needle) {
 }
 
 export function isMeetingLookupShape(text) {
-  const value = normalizedName(String(text || '').replace(/<@[A-Z0-9]+>/gi, ' '));
+  const value = normalizedName(String(text || '').replace(/<@[A-Z0-9]+(?:\|[^>]+)?>/gi, ' ').replace(/^\s*@chuck\b/i, ' '));
   if (!value || value.length > 180) return false;
   if (/\b(?:how many|count|totals?|aggregate|compare|versus|vs|trend|performance|rate|leaderboard|rank|why|qbos?|rfqs?|ndas?|report|all meetings|every meeting|this month|last month|this week|last week|confirm|confirmation|reminder|invited|accepted)\b/.test(value)) return false;
   if (/^(?:hi|hello|hey|good|thanks|thank you|how are|who are|what do|help|line card|account team|full record|qfr|meeting status check)\b/.test(value)) return false;
@@ -38,7 +38,7 @@ export function isMeetingLookupShape(text) {
   if (/^(?:show(?: me)?\s+)?(?:meetings?\s+(?:today|tomorrow|yesterday)\s+(?:for|at)|(?:today|tomorrow|yesterday)\s+meetings?\s+(?:for|at))\b/.test(value)) return true;
   // Naked client + prospect phrase, e.g. "Focal Point Kelvin". Match only if a real
   // client is present in that date's records (checked later, not by grammar alone).
-  const raw = String(text || '').replace(/<@[A-Z0-9]+>/gi,' ').trim()
+  const raw = String(text || '').replace(/<@[A-Z0-9]+(?:\|[^>]+)?>/gi, ' ').replace(/^\s*@chuck\b/i, ' ').trim()
     .replace(/\b(?:today|yesterday|tomorrow)\b/gi,' ')
     .replace(/\b(?:(?:last|next|this|on)\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/gi,' ')
     .replace(/\b(?:on\s+)?\d{4}-\d{2}-\d{2}\b/gi,' ')
@@ -97,7 +97,7 @@ export function requestedMeetingDetail(text) {
 }
 
 function stripKnownPhrases(text) {
-  let value = normalizedName(String(text || '').replace(/<@[A-Z0-9]+>/gi, ' '));
+  let value = normalizedName(String(text || '').replace(/<@[A-Z0-9]+(?:\|[^>]+)?>/gi, ' ').replace(/^\s*@chuck\b/i, ' '));
   value = value.replace(/\b\d{4}\s+\d{2}\s+\d{2}\b/g, ' ');
   value = value.replace(/\b\d{1,2}\s+\d{1,2}\s+\d{4}\b/g, ' ');
   value = value.replace(/\b(?:last|next|this)\s+(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/g, ' ');
