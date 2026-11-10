@@ -29,7 +29,7 @@ export function isMeetingLookupShape(text) {
   if (/^(?:(?:meetings?|calls?)\s+(?:today|tomorrow|yesterday)|(?:today|tomorrow|yesterday)\s+(?:meetings?|calls?))$/.test(value)) return false;
   // Explicit client <> prospect syntax is role-directed; unlike unstructured
   // names it does not need capitalization or an AI call to be recognized.
-  if (parseDelimitedMeetingPair(text)) return true;
+  if (parseDelimitedMeetingPair(text) || parseHyphenMeetingPair(text)) return true;
   if (/\b(?:response id|call summary|meeting card|full card|recording|meeting details|find meeting|find the meeting|meeting with|meeting for|meeting at|meeting between)\b/.test(value)) return true;
   // Short-form: "Find EVCO Orthofix meeting on 2026-11-11".
   // Route to exact client+prospect lookup, not the generic QFR date list.
@@ -144,6 +144,21 @@ export function parseDelimitedMeetingPair(text) {
   return { clientQuery, prospectQuery };
 }
 
+// In conversational Slack lookups, a spaced dash also separates Client - Prospect.
+// Do not split hyphens inside company names (e.g. TISCH-ENV) or multi-dash prose.
+export function parseHyphenMeetingPair(text) {
+  const raw = String(text || '')
+    .replace(/<@[A-Z0-9]+(?:\|[^>]+)?>/gi, ' ')
+    .replace(/^\s*@chuck\b/i, ' ')
+    .trim();
+  const sides = raw.split(/\s+[-\u2013\u2014]\s+/u);
+  if (sides.length !== 2 || raw.length > 230 ||
+      sides.some(side => !/\p{L}/u.test(side))) return null;
+  const clientQuery = cleanMeetingPairSide(sides[0], true);
+  const prospectQuery = cleanMeetingPairSide(sides[1], false);
+  return clientQuery && prospectQuery ? {clientQuery,prospectQuery} : null;
+}
+
 const uniqueNames = names => {
   const found = new Map();
   for (const name of names) {
@@ -236,7 +251,7 @@ function matchAccountNames(text, records) {
 }
 
 export function resolveMeetingLookup(text, records = [], knownClients = []) {
-  const pair = parseDelimitedMeetingPair(text);
+  const pair = parseDelimitedMeetingPair(text) || parseHyphenMeetingPair(text);
   if (pair) {
     const client = scopedClientMatch(pair.clientQuery, records, knownClients);
     const scoped = client.matches.length === 1
