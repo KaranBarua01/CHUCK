@@ -161,7 +161,8 @@ export default {
         clients=await readKnownClientNames(context.env);
         resolved=resolveMeetingLookup(text,current.rows,clients);
       }
-      if (novel && !resolved.matches.length) {
+      // Do not spend AI on a known ambiguous client: require human clarification.
+      if (novel && !resolved.matches.length && !resolved.ambiguousClientNames?.length) {
         const semantic=await interpretMeetingFinderFallback(context,clients);
         if (semantic?.query) {
           const interpreted=resolveMeetingLookup(semantic.query,current.rows,clients);
