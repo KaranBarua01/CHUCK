@@ -2,6 +2,7 @@ export const FEATURE_ORDER = Object.freeze([
   'help',
   'meta-context-no-action',
   'self-diagnostics',
+  'sharepoint-upload-probe',
   'qfr-health',
   'ai-usage',
   'meeting-status-check',
