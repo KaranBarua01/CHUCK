@@ -119,26 +119,59 @@ function entityOnlyFromUser(extracted,original) {
   return candidate;
 }
 
+// Cache interpretations (never IDs or data) for repeated requests from one user.
+// The directory fingerprint prevents reusing an AI parse after mappings change.
+const SEMANTIC_CACHE_SECONDS = 600;
+function semanticCacheIdentity(context, knownClients, model) {
+  if (!context?.userId || !context?.channelId) return null;
+  const input = normalizedName(context.text);
+  if (!input) return null;
+  const directory = knownClients.map(normalizedName).sort().join('|');
+  const scope = [context.teamId || '', context.channelId, context.userId, input, directory, model].join('\u001f');
+  let hash = 2166136261;
+  for (let i = 0; i < scope.length; i++) {
+    hash ^= scope.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return { key: 'meeting-finder:semantic:v1:' + (hash >>> 0).toString(36),
+    input, directory, model };
+}
+
 export async function interpretMeetingFinderFallback(context, knownClients, classify = classifySemanticTurnWithAI) {
-  const config=getQfrConfig(context.env);
+  const config = getQfrConfig(context.env);
   if (!config.aiEnabled || !context.env?.AI) return null;
-  const started=Date.now();
+
+  const directory = Array.isArray(knownClients) ? knownClients : [];
+  const identity = semanticCacheIdentity(context, directory, String(config.aiModel || ''));
+  const cached = identity ? await readRuntimeValue(context.env, identity.key).catch(() => null) : null;
+  if (cached && cached.input === identity.input &&
+      cached.directory === identity.directory && cached.model === identity.model) {
+    console.log(JSON.stringify({event:'meeting_finder_semantic_fallback',status:'cache_hit'}));
+    return cached.result || null;
+  }
+
+  const started = Date.now();
   try {
-    const semantic=await classify({
-      text:context.text,
-      rawText:context.text,
-      snapshot:{accounts:knownClients,people:[]},
-      memory:{},
-      env:context.env,
-      model:config.aiModel
+    // Exactly one bounded Workers AI classification attempt per cache miss.
+    // AI can only rephrase user-supplied entities; D1 must verify the result.
+    const semantic = await classify({
+      text: context.text,
+      rawText: context.text,
+      snapshot: {accounts:directory,people:[]},
+      memory: {},
+      env: context.env,
+      model: config.aiModel
     });
-    const confidence=Number(semantic?.confidence||0);
-    const intent=String(semantic?.partial?.intent||'');
-    const entityText=entityOnlyFromUser(semantic?.partial?.followUpEntityText||'',context.text);
-    console.log(JSON.stringify({event:'meeting_finder_semantic_fallback',status:'complete',intent,confidence,latency_ms:Date.now()-started}));
-    return intent==='meeting_search' && confidence>=0.65 && entityText
+    const confidence = Number(semantic?.confidence || 0);
+    const intent = String(semantic?.partial?.intent || '');
+    const entityText = entityOnlyFromUser(semantic?.partial?.followUpEntityText || '', context.text);
+    const result = intent === 'meeting_search' && confidence >= 0.65 && entityText
       ? {query:entityText,source:'existing-conversation-engine',confidence}
       : null;
+    if (identity) await writeRuntimeValue(context.env, identity.key, {...identity,result},SEMANTIC_CACHE_SECONDS).catch(() => false);
+    console.log(JSON.stringify({event:'meeting_finder_semantic_fallback',status:'complete',
+      intent,confidence,latency_ms:Date.now()-started}));
+    return result;
   } catch(error) {
     console.warn('Meeting finder semantic fallback unavailable',String(error?.message||error).slice(0,180));
     return null;
