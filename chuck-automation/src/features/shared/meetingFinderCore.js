@@ -185,13 +185,9 @@ function scopedClientMatch(query, records, knownClients) {
     ? { matches: exact, ambiguous: [] }
     : { matches: [], ambiguous: exact };
 
-  // The requested CT date limits abbreviation resolution. When multiple
-  // active clients share a prefix, force clarification instead of guessing.
-  const activePrefix = active.filter(startsWithWords);
-  if (activePrefix.length) return activePrefix.length === 1
-    ? { matches: activePrefix, ambiguous: [] }
-    : { matches: [], ambiguous: activePrefix };
-
+  // A prefix must be unique across the canonical client directory, not
+  // merely the clients scheduled on this one day. Otherwise we could return
+  // a different client's meeting when the intended account has no booking.
   const knownPrefix = directory.filter(startsWithWords);
   return knownPrefix.length === 1
     ? { matches: knownPrefix, ambiguous: [] }
