@@ -218,6 +218,9 @@ test('abbreviation is ambiguous if directory contains multiple Corey clients',()
   const result=resolveMeetingLookup('Corey Tisch Environmental',todayRows,clients);
   assert.deepEqual(result.matches,[]);
   assert.deepEqual(result.ambiguousClientNames,clients);
+  const dash=resolveMeetingLookup('Corey - Tisch Environmental',todayRows,clients);
+  assert.deepEqual(dash.matches,[]);
+  assert.deepEqual(dash.ambiguousClientNames,clients);
   assert.equal(result.needsDirectory,true);
   // Exact full name must take precedence over every abbreviation.
   assert.deepEqual(resolveMeetingLookup('Corey Associates Tisch Environmental',todayRows,clients).matches.map(x=>x.id),['950']);
