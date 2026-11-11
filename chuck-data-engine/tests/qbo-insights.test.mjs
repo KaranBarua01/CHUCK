@@ -50,6 +50,8 @@ test('ATL can see own detailed rows and comparative totals but cannot see other-
  assert.equal(s.people.length,1)
  assert.equal(s.people[0].name,'Ava Example')
  assert.equal(s.crossClusters.find(c=>c.atl==='ATL South').eligibleQbos,1)
+ assert.deepEqual(s.crossClusterDaily.filter(c=>c.atl==='ATL South').map(c=>[c.date,c.eligibleQbos]),[['2026-11-05',1]])
+ assert.ok(s.crossClusterDaily.every(c=>!('client' in c)&&!('email' in c)&&!('responseIds' in c)))
  assert(!JSON.stringify(s).includes('Client B'))
  assert(!JSON.stringify(s).includes('Ben Example'))
  const unauthorized=await readInsightsRecord(h.env,{scope:{role:'atl',atl:'ATL North'},id:'four'})
