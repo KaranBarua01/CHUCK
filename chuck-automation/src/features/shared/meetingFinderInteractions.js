@@ -160,7 +160,7 @@ async function readSession(env, token, payload) {
 
 export function modalSubmissionResponse(payload, session, token) {
   const rows = Array.isArray(session?.rows) ? session.rows : [];
-  if (session?.loading || session?.error || !session?.runId) return {response_action:'update',view:buildFinderView([],token,'','','',{date:session?.date,loading:session?.loading,error:session?.error||'Meeting data is unavailable. Choose a date or reopen this form.'})};
+  if (session?.loading || session?.error) return {response_action:'update',view:buildFinderView([],token,'','','',{date:session?.date,loading:session?.loading,error:session?.error||'Meeting data is unavailable. Choose a date or reopen this form.'})};
   const client = selection(payload,FINDER_CLIENT);
   const prospect = selection(payload,FINDER_PROSPECT);
   const id = selection(payload,FINDER_RECORD);
