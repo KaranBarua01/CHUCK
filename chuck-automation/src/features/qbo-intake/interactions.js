@@ -7,6 +7,11 @@ import { savePendingQboIntake } from './store.js';
 const clean=v=>String(v??'').trim();
 const stateKey=token=>'qbo-intake:v1:'+token;
 export const qboIntakeEnabled=env=>String(env?.CHUCK_QBO_INTAKE_ENABLED||'').toLowerCase()==='true';
+export const qboIntakeChannelAllowed=(env,channelId)=>Boolean(
+  qboIntakeEnabled(env) &&
+  clean(env?.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID) &&
+  clean(channelId)===clean(env?.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID)
+);
 const slackApi=async(env,method,payload)=>{
   const response=await fetch('https://slack.com/api/'+method,{
     method:'POST',headers:{Authorization:'Bearer '+env.SLACK_BOT_TOKEN,'Content-Type':'application/json'},
@@ -33,6 +38,8 @@ export async function openQboIntakeSlashCommand(params,env,ctx){
   const userId=clean(params.get('user_id')),teamId=clean(params.get('team_id')),
     channelId=clean(params.get('channel_id')),triggerId=clean(params.get('trigger_id'));
   if(!userId||!channelId||!triggerId)return {ok:false,error:'Missing signed Slack request identity.'};
+  if(!qboIntakeChannelAllowed(env,channelId))
+    return {ok:false,error:'QBO pilot is restricted to the private CHUCK QBO test channel.'};
   const token=crypto.randomUUID();
   const session={userId,teamId,channelId,createdAt:Date.now(),ready:false};
   if(!await writeRuntimeValue(env,stateKey(token),session,QBO_INTAKE_TTL_SECONDS))
@@ -65,6 +72,8 @@ export async function handleQboIntakeImmediateInteraction(payload,env,ctx) {
   const token=clean(payload?.view?.private_metadata);
   const session=token?await readRuntimeValue(env,stateKey(token)):null;
   const userId=clean(payload?.user?.id);
+  if(!qboIntakeChannelAllowed(env,session?.channelId))
+    return {handled:true,responseBody:formError('account','The QBO pilot is not authorized from this channel.')};
   if(!session?.ready||userId!==session.userId||Date.now()-session.createdAt>QBO_INTAKE_TTL_SECONDS*1000||
     (session.teamId&&payload?.team?.id&&session.teamId!==payload.team.id))
     return {handled:true,responseBody:formError('account','Your QBO session expired or is not authorized. Please reopen /qbo-form.')};

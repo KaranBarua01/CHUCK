@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {buildQboIntakeView,buildQboIntakeLoadingView,parseQboIntakeValues,validateQboIntakeValues} from '../src/features/qbo-intake/modalView.js';
-import {qboIntakeEnabled,loadAuthorizedQboFormData,handleQboIntakeImmediateInteraction} from '../src/features/qbo-intake/interactions.js';
+import {qboIntakeEnabled,qboIntakeChannelAllowed,loadAuthorizedQboFormData,handleQboIntakeImmediateInteraction} from '../src/features/qbo-intake/interactions.js';
 import {savePendingQboIntake} from '../src/features/qbo-intake/store.js';
 
 const s = value=>({value});
@@ -43,6 +43,10 @@ test('submission parses values, validates meeting dates, rejects inactive accoun
 test('feature flag fails closed, unrelated interactions remain unhandled',async()=>{
   assert.equal(qboIntakeEnabled({}),false);
   assert.equal(qboIntakeEnabled({CHUCK_QBO_INTAKE_ENABLED:'true'}),true);
+  assert.equal(qboIntakeChannelAllowed({CHUCK_QBO_INTAKE_ENABLED:'true',CHUCK_QBO_INTAKE_TEST_CHANNEL_ID:'C_TEST'},'C_TEST'),true);
+  assert.equal(qboIntakeChannelAllowed({CHUCK_QBO_INTAKE_ENABLED:'true',CHUCK_QBO_INTAKE_TEST_CHANNEL_ID:'C_TEST'},'C_OTHER'),false);
+  assert.equal(qboIntakeChannelAllowed({CHUCK_QBO_INTAKE_ENABLED:'false',CHUCK_QBO_INTAKE_TEST_CHANNEL_ID:'C_TEST'},'C_TEST'),false);
+  assert.equal(qboIntakeChannelAllowed({CHUCK_QBO_INTAKE_ENABLED:'true'},'C_TEST'),false);
   assert.deepEqual(await handleQboIntakeImmediateInteraction({type:'block_actions'},{}),{handled:false});
   const blocked=await handleQboIntakeImmediateInteraction({
     type:'view_submission',view:{callback_id:'chuck_qbo_intake_submit_v1'}
