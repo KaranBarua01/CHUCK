@@ -47,6 +47,11 @@ jobs:
         working-directory: chuck-data-engine
         run: node --test tests/lynx-source-pagination.test.mjs tests/lynx-source-pagination-unit.test.mjs
 
+      - name: CHUCK private read-only QBO audit tests
+        if: matrix.worker == 'chuck-data-engine'
+        working-directory: chuck-data-engine
+        run: node --test tests/qbo-insights-private-read.test.mjs tests/qbo-insights.test.mjs
+
       - name: Wrangler dry-run
         working-directory: ${{ matrix.worker }}
         run: npm run dry-run
