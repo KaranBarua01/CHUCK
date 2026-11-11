@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFinderView, FINDER_CLIENT, FINDER_PROSPECT, FINDER_RECORD, FINDER_SUBMIT } from '../src/features/shared/meetingFinderView.js';
+import { buildFinderView, FINDER_CLIENT, FINDER_PROSPECT, FINDER_RECORD, FINDER_SUBMIT, FINDER_DATE_CHANGE, FINDER_DATE_PICK } from '../src/features/shared/meetingFinderView.js';
 import {
   FINDER_ACTION, FINDER_PICK, FINDER_DETAILS,
   isMeetingFinderInteraction, validMeetingFinderSession, finderDetailBlocks, finderMessageBlocks,
   createMeetingFinderResultActions, createMeetingFinderChoiceActions,
-  handleMeetingFinderImmediateInteraction, modalSubmissionResponse
+  handleMeetingFinderImmediateInteraction, modalSubmissionResponse, openFindMeetingSlashCommand
 } from '../src/features/shared/meetingFinderInteractions.js';
 import {
   isMeetingFinderClarificationReply, isNovelMeetingLocator,
@@ -14,6 +14,7 @@ import {
 } from '../src/features/shared/meetingFinderDialogue.js';
 import { isMeetingLookupShape } from '../src/features/shared/meetingFinderCore.js';
 import responseIdLookup from '../src/features/shared/responseId.js';
+import { todayKeyInZone, addDays } from '../src/core/dateTime.js';
 
 const date='2026-11-06';
 const rows=[
@@ -340,4 +341,128 @@ test('real static_select actions resolve verified D1 details privately',async()=
     assert.equal(posted.at(-1).blocks[0].text.text,posted.at(-1).text);
     assert.equal(posted.at(-1).blocks[1].elements[0].type,'static_select');
   } finally { globalThis.fetch=oldFetch; }
+});
+
+
+test('Find meeting slash opens today in CT and changing date reloads verified dropdowns',async()=>{
+  const env=makeEnv(),queued=[],calls=[],readDates=[];
+  const today=todayKeyInZone('America/Chicago',Date.now());
+  const tomorrow=addDays(today,1);
+  const emptyDate=addDays(today,2);
+  const source=[
+    {id:'950',account:'Corey Associates',company_name:'TISCH Environmental',
+      prospect_name:'Ben Lockwood',actual_date:today,meeting_datetime_ct:today+'T10:30:00'},
+    {id:'964',account:'EVCO',company_name:'Orthofix',
+      prospect_name:'Morgan Parker',actual_date:tomorrow,meeting_datetime_ct:tomorrow+'T10:00:00'}
+  ];
+  env.CHUCK_DATA_DB={
+    prepare(sql){
+      return {params:[],bind(...args){this.params=args;return this;},
+        async all(){
+          if(sql.includes('FROM qfr_refresh_runs AS r')) return {results:[{
+            run_id:'LIVE',completed_at:new Date().toISOString(),rows_inserted:2,rows_updated:0
+          }]};
+          if(sql.includes("WHERE status = 'Running'")) return {results:[]};
+          if(sql.includes('COUNT(*) AS n')) return {results:[{n:2}]};
+          if(sql.includes("WHERE record_type = 'Meeting' AND actual_date = ?")){
+            readDates.push(this.params[0]);
+            return {results:source.filter(row=>row.actual_date===this.params[0])};
+          }
+          throw new Error('Unexpected test SQL: '+sql.slice(0,90));
+        }
+      };
+    }
+  };
+  const oldFetch=globalThis.fetch;
+  globalThis.fetch=async(url,opts={})=>{
+    const method=String(url).split('/').at(-1);
+    const body=JSON.parse(opts.body||'{}');
+    calls.push({method,body});
+    if(method==='views.open') return new Response(JSON.stringify({
+      ok:true,view:{id:'V_FINDER_TEST',hash:'H0'}
+    }),{status:200});
+    if(method==='views.update') return new Response(JSON.stringify({ok:true}),{status:200});
+    throw new Error('Unexpected Slack API '+String(url));
+  };
+  const context={waitUntil:p=>queued.push(p)};
+  try {
+    const form=new URLSearchParams({command:'/find-meeting',user_id:'U_REQUESTER',
+      channel_id:'D_DM',team_id:'T_TEAM',trigger_id:'trigger-123'});
+    const opened=await openFindMeetingSlashCommand(form,env,context);
+    assert.equal(opened.ok,true);
+    assert.equal(readDates.length,0,'opening modal should not wait on D1');
+    const openCall=calls.find(call=>call.method==='views.open');
+    assert.ok(openCall);
+    const token=openCall.body.view.private_metadata;
+    assert.match(token,/^[0-9a-f-]{36}$/i);
+    assert.equal(openCall.body.view.blocks[0].accessory.action_id,FINDER_DATE_CHANGE);
+    assert.ok(openCall.body.view.blocks[0].text.text.includes(today));
+    assert.equal(openCall.body.view.submit,undefined,'loading cannot submit an old record');
+    await Promise.all(queued.splice(0));
+    assert.deepEqual(readDates,[today]);
+    const latest=()=>calls.filter(call=>call.method==='views.update').at(-1).body.view;
+    let view=latest();
+    assert.equal(view.blocks[0].accessory.action_id,FINDER_DATE_CHANGE);
+    assert.ok(view.blocks.some(block=>block.block_id===FINDER_CLIENT));
+    assert.deepEqual(view.blocks.find(block=>block.block_id===FINDER_CLIENT).element.options.map(x=>x.value),['Corey Associates']);
+    const interact=(actionId,action,values={})=>{
+      const payload=buttonPayload(actionId,'');
+      payload.actions=[{action_id:actionId,action_ts:'200.1',...action}];
+      payload.view={id:'V_FINDER_TEST',hash:'H0',private_metadata:token,state:{values}};
+      return payload;
+    };
+    const show=await handleMeetingFinderImmediateInteraction(interact(FINDER_DATE_CHANGE,{}),env,context);
+    assert.equal(show.handled,true);
+    await Promise.all(queued.splice(0));
+    view=latest();
+    assert.equal(view.blocks[0].accessory.type,'datepicker');
+    assert.equal(view.blocks[0].accessory.initial_date,today);
+
+    const changed=await handleMeetingFinderImmediateInteraction(
+      interact(FINDER_DATE_PICK,{selected_date:tomorrow}),env,context);
+    assert.equal(changed.handled,true);
+    await Promise.all(queued.splice(0));
+    assert.deepEqual(readDates,[today,tomorrow]);
+    view=latest();
+    assert.ok(view.blocks[0].text.text.includes(tomorrow));
+    assert.deepEqual(view.blocks.find(block=>block.block_id===FINDER_CLIENT).element.options.map(x=>x.value),['EVCO']);
+    assert.equal(view.blocks.some(block=>JSON.stringify(block).includes('Corey Associates')),false);
+
+    await handleMeetingFinderImmediateInteraction(interact(FINDER_CLIENT,
+      {selected_option:{value:'EVCO'}}),env,context);
+    await Promise.all(queued.splice(0));
+    view=latest();
+    assert.deepEqual(view.blocks.find(block=>block.block_id===FINDER_PROSPECT).element.options.map(x=>x.value),['Orthofix']);
+
+    const beforeDenied=calls.length;
+    await handleMeetingFinderImmediateInteraction({
+      ...interact(FINDER_DATE_PICK,{selected_date:emptyDate}),user:{id:'U_OTHER'}
+    },env,context);
+    await Promise.all(queued.splice(0));
+    assert.equal(calls.length,beforeDenied,'other users cannot change requester modal');
+    assert.deepEqual(readDates,[today,tomorrow]);
+
+    await handleMeetingFinderImmediateInteraction(interact(FINDER_DATE_PICK,
+      {selected_date:'2026-02-30'}),env,context);
+    await Promise.all(queued.splice(0));
+    assert.deepEqual(readDates,[today,tomorrow],'invalid calendar date is rejected');
+    await handleMeetingFinderImmediateInteraction(interact(FINDER_DATE_PICK,
+      {selected_date:emptyDate}),env,context);
+    await Promise.all(queued.splice(0));
+    view=latest();
+    assert.ok(view.blocks[0].text.text.includes(emptyDate));
+    assert.equal(view.blocks[0].accessory.action_id,FINDER_DATE_CHANGE);
+    assert.equal(view.blocks.some(block=>block.block_id===FINDER_CLIENT),false);
+    assert.equal(view.submit,undefined);
+    assert.deepEqual(readDates,[today,tomorrow,emptyDate]);
+  } finally {globalThis.fetch=oldFetch;}
+});
+
+test('Find meeting date header stays usable with zero meetings and existing options remain',()=>{
+  const empty=buildFinderView([],'session','','','',{date:'2026-11-11'});
+  assert.equal(empty.blocks[0].accessory.action_id,FINDER_DATE_CHANGE);
+  assert.equal(empty.submit,undefined);
+  const current=buildFinderView(rows,'session','Focal Point','','',{date:'2026-11-06'});
+  assert.equal(current.blocks.find(block=>block.block_id===FINDER_CLIENT).element.initial_option.value,'Focal Point');
+  assert.ok(current.blocks.some(block=>block.block_id===FINDER_PROSPECT));
 });
