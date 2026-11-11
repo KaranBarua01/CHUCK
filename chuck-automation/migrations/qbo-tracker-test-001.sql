@@ -1,16 +1,87 @@
--- QBO TEST TRACKER: no changes to QFR-owned qbo_records.
--- Apply qbo-intake-001.sql first. This file intentionally copies ZERO production rows.
--- Mirroring uses CREATE TABLE AS SELECT to take the EXACT live qbo_records column names/types.
--- It does NOT copy the source table's primary keys, defaults, or indexes; add an explicit unique ID here.
-CREATE TABLE IF NOT EXISTS qbo_tracker_test AS
-SELECT * FROM qbo_records WHERE 0;
+-- QBO TEST TRACKER: use the source qbo_records DDL as inspected in D1 Studio.
+-- Run qbo-intake-001.sql first. NO production QBO rows are copied or deleted.
+-- Snapshot of the qbo_records production schema inspected 2026-11-12:
+-- 51 columns; id TEXT PRIMARY KEY NOT NULL; original checks/defaults; eight named
+-- indexes plus the automatic PK index. Review live sqlite_schema again before
+-- executing if production DDL or indexes subsequently change.
+-- If a legacy CTAS qbo_tracker_test was manually created, STOP. IF NOT EXISTS
+-- will not upgrade it; validate its sqlite_schema before treating it as usable.
+CREATE TABLE IF NOT EXISTS qbo_tracker_test (
+  record_type TEXT NOT NULL CHECK (record_type IN ('Meeting','NonMeeting')),
+  id TEXT PRIMARY KEY NOT NULL,
+  email TEXT,
+  booked_date TEXT,
+  account TEXT,
+  prospect_name TEXT,
+  prospect_email TEXT,
+  job_title TEXT,
+  phone_number TEXT,
+  company_name TEXT,
+  os_update TEXT,
+  source TEXT,
+  qbo TEXT NOT NULL CHECK (qbo IN ('Meeting','NDA','RFQ')),
+  actual_date TEXT,
+  meeting_time TEXT,
+  time_zone TEXT,
+  material TEXT,
+  volume TEXT,
+  commodity_offered TEXT,
+  specific_part TEXT,
+  urgency TEXT,
+  call_summary TEXT,
+  call_recording TEXT,
+  sdr_rating REAL,
+  atl TEXT,
+  team_lead TEXT,
+  tl_rating REAL,
+  approved TEXT,
+  client_invited TEXT,
+  invite_accepted TEXT,
+  verdict TEXT,
+  event TEXT,
+  qt_msop TEXT,
+  slack_update TEXT,
+  meeting_datetime_ist TEXT,
+  meeting_datetime_ct TEXT,
+  canonical_status TEXT,
+  achievement_date TEXT,
+  month_key TEXT,
+  week_start TEXT,
+  slot_ct TEXT,
+  is_approved INTEGER NOT NULL DEFAULT 0 CHECK (is_approved IN (0,1)),
+  is_show INTEGER NOT NULL DEFAULT 0 CHECK (is_show IN (0,1)),
+  is_no_show INTEGER NOT NULL DEFAULT 0 CHECK (is_no_show IN (0,1)),
+  is_cancelled INTEGER NOT NULL DEFAULT 0 CHECK (is_cancelled IN (0,1)),
+  is_rescheduled INTEGER NOT NULL DEFAULT 0 CHECK (is_rescheduled IN (0,1)),
+  is_confirmed INTEGER NOT NULL DEFAULT 0 CHECK (is_confirmed IN (0,1)),
+  lead_days INTEGER,
+  rating_gap REAL,
+  refresh_run_id TEXT,
+  updated_at TEXT NOT NULL,
+  CHECK (
+    (record_type='Meeting' AND qbo='Meeting')
+    OR (record_type='NonMeeting' AND qbo IN ('NDA','RFQ'))
+  )
+);
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_qbo_tracker_test_id
-  ON qbo_tracker_test(id);
+-- Reproduce the eight explicit production indexes with isolated test names.
+-- The id PRIMARY KEY automatically creates sqlite_autoindex_qbo_tracker_test_1.
 CREATE INDEX IF NOT EXISTS idx_qbo_tracker_test_account_date
-  ON qbo_tracker_test(account, booked_date);
-CREATE INDEX IF NOT EXISTS idx_qbo_tracker_test_approval
-  ON qbo_tracker_test(approved, qbo);
+  ON qbo_tracker_test(account, achievement_date, qbo, canonical_status);
+CREATE INDEX IF NOT EXISTS idx_qbo_tracker_test_achievement_date
+  ON qbo_tracker_test(achievement_date);
+CREATE INDEX IF NOT EXISTS idx_qbo_tracker_test_actual_date_status
+  ON qbo_tracker_test(actual_date, canonical_status);
+CREATE INDEX IF NOT EXISTS idx_qbo_tracker_test_booked_date_type
+  ON qbo_tracker_test(booked_date, qbo);
+CREATE INDEX IF NOT EXISTS idx_qbo_tracker_test_date_commodity
+  ON qbo_tracker_test(achievement_date, commodity_offered, qbo);
+CREATE INDEX IF NOT EXISTS idx_qbo_tracker_test_date_slot_status
+  ON qbo_tracker_test(achievement_date, slot_ct, canonical_status);
+CREATE INDEX IF NOT EXISTS idx_qbo_tracker_test_date_source
+  ON qbo_tracker_test(achievement_date, source, qbo);
+CREATE INDEX IF NOT EXISTS idx_qbo_tracker_test_date_type_status
+  ON qbo_tracker_test(achievement_date, qbo, canonical_status);
 
 -- Only one direction: new intake -> test tracker. No writes to qbo_records.
 -- QFR refresh_run_id is a TEST marker, never a QFR run identity.
