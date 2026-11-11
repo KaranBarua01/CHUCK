@@ -15,7 +15,7 @@ if(!intake.includes('CREATE TABLE IF NOT EXISTS qbo_intake_submissions')||
 const cfg={
   name:'chuck-qbo-tracker-one-shot-dev',
   main:'src/qbo-tracker-one-shot-dev.js',
-  compatibility_date:'2026-11-01',
+  compatibility_date:'2026-08-17',
   workers_dev:false,
   preview_urls:false,
   d1_databases:[{
