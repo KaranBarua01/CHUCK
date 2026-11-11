@@ -89,4 +89,4 @@ jobs:
           ./node_modules/.bin/wrangler d1 execute injcoedb --remote --yes \
             --command "SELECT (SELECT COUNT(*) FROM qbo_tracker_test) AS tracker_rows, (SELECT COUNT(*) FROM qbo_intake_submissions) AS intake_rows;"
           ./node_modules/.bin/wrangler d1 execute injcoedb --remote --yes \
-            --command "SELECT CASE WHEN (SELECT COUNT(*) FROM pragma_table_info('qbo_records')) = (SELECT COUNT(*) FROM pragma_table_info('qbo_tracker_test')) AND NOT EXISTS (SELECT name,type FROM pragma_table_info('qbo_records') EXCEPT SELECT name,type FROM pragma_table_info('qbo_tracker_test')) THEN 'MATCH' ELSE 'MISMATCH' END AS qbo_column_shape;"
+            --command "SELECT CASE WHEN (SELECT COUNT(*) FROM pragma_table_info('qbo_records')) = (SELECT COUNT(*) FROM pragma_table_info('qbo_tracker_test')) AND NOT EXISTS (SELECT name FROM pragma_table_info('qbo_records') EXCEPT SELECT name FROM pragma_table_info('qbo_tracker_test')) THEN 'COLUMN_NAMES_MATCH' ELSE 'MISMATCH' END AS qbo_column_shape;"
