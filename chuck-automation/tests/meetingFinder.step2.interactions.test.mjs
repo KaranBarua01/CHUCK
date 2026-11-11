@@ -340,6 +340,38 @@ test('real static_select actions resolve verified D1 details privately',async()=
     assert.equal(posted.at(-1).blocks[0].type,'section');
     assert.equal(posted.at(-1).blocks[0].text.text,posted.at(-1).text);
     assert.equal(posted.at(-1).blocks[1].elements[0].type,'static_select');
+
+    // A modal submitted from a real channel must post the verified identity
+    // card to that same channel, not force the requester into a bot DM.
+    const originChannel='C_MEETING_CONFIRMATIONS';
+    const channelContext=makeContext(env,{channelId:originChannel});
+    const inChannel=await createMeetingFinderChoiceActions(channelContext,current,[sourceRow]);
+    const originToken=inChannel[0].elements[0].options[0].value.split('|')[0];
+    const publicSubmit={
+      type:'view_submission',user:{id:'U_REQUESTER'},team:{id:'T_TEAM'},
+      channel:{id:originChannel},
+      view:{
+        id:'V_ORIGIN',hash:'H_ORIGIN',callback_id:FINDER_SUBMIT,
+        private_metadata:originToken,
+        state:{values:stateFor('Focal Point','Kelvin Manufacturing','889')}
+      }
+    };
+    const before=posted.length;
+    const submitted=await handleMeetingFinderImmediateInteraction(publicSubmit,env,
+      {waitUntil:p=>queued.push(p)});
+    assert.equal(submitted.handled,true);
+    assert.deepEqual(submitted.responseBody,{});
+    await Promise.all(queued.splice(0));
+    assert.equal(posted.length,before+1);
+    assert.equal(posted.at(-1).channel,originChannel);
+    assert.match(posted.at(-1).text,/Response ID: 889/);
+    assert.match(posted.at(-1).text,/Company Name: Focal Point/);
+    assert.match(posted.at(-1).text,/Prospect Company: Kelvin Manufacturing/);
+    assert.doesNotMatch(posted.at(-1).text,/Verified D1 call summary|Verified D1 recording/);
+    assert.equal(posted.at(-1).blocks[1].elements[0].type,'static_select');
+    // The earlier full/recording requests still went only to the private DM.
+    assert.equal(posted[0].channel,'D_DM');
+    assert.equal(posted[1].channel,'D_DM');
   } finally { globalThis.fetch=oldFetch; }
 });
 
