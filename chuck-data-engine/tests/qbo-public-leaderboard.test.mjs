@@ -98,3 +98,26 @@ test('deny unsupported methods and input values; no D1 query before validation',
  assert.equal(h.sql.length,0)
  h.db.close()
 })
+
+test('named SDR receiving RFQ has a numeric RFQ count and overall conservation',async()=>{
+ const h=setup()
+ h.db.exec("INSERT INTO qbo_records VALUES('rfq-named','NonMeeting','RFQ','ava@private.invalid','Karan P','TL','2026-11-11','2026-11-11',NULL,NULL,NULL,NULL)")
+ const v=await readPublicLeaderboard(h.env,{nowMs:NOW})
+ assert.equal(v.mtd.total,5)
+ assert.equal(v.mtd.rfqs,2)
+ assert.equal(v.sdr.find(x=>x.name==='Ava Example').rfqs,1)
+ assert.equal(v.atl.reduce((n,x)=>n+x.qbos,0)+v.mapping.unattributedAtlQbos,v.mtd.total)
+ assert.equal(v.sdr.reduce((n,x)=>n+x.qbos,0)+v.mapping.unmappedSdrQbos,v.mtd.total)
+ h.db.close()
+})
+test('two different SDR emails with the same verified name are ranked separately',async()=>{
+ const h=setup()
+ h.db.exec([
+  "INSERT INTO sdr_reporting_mapping VALUES('4','Ava Example','other@private.invalid','Karan P','TL',1)",
+  "INSERT INTO qbo_records VALUES('other-person','Meeting','Meeting','other@private.invalid','Karan P','TL','2026-11-11','2026-11-11','Yes',NULL,NULL,NULL)"
+ ].join(';'))
+ const v=await readPublicLeaderboard(h.env,{nowMs:NOW})
+ assert.equal(v.sdr.filter(x=>x.name==='Ava Example').length,2)
+ assert.equal(v.sdr.filter(x=>x.name==='Ava Example').reduce((n,x)=>n+x.qbos,0),2)
+ h.db.close()
+})
