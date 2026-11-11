@@ -39,10 +39,16 @@ test('CHUCK audit returns only anonymous counts, mapping sizes and schema; never
  assert.equal(a.qbo.rfqs,1);
  assert.equal(a.qbo.missingEmail,1);
  assert.equal(a.qbo.missingAtl,1);
+ assert.equal(a.qbo.missingAchievementDate,0);
+ assert.equal(a.qbo.historicalRows,0);
+ assert.equal(a.qbo.rejectedMeetings,1);
+ assert.equal(a.qbo.pendingMeetings,0);
  assert.equal(a.refresh.publishedRows,3);
  assert.equal(a.refresh.lastSuccess.status,'Success');
  assert.deepEqual(a.mappings,{people:1,reportingMappings:1,accountMappings:1});
  assert.deepEqual(a.months.map(x=>[x.month,x.total]),[['2026-11',3]]);
+ assert.equal(a.months[0].approvedMeetings,1);
+ assert.equal(a.months[0].eligibleQbos,2);
  assert(a.schema.qbo_records.some(x=>x.name==='achievement_date'));
  assert(h.queries.every(x=>/^\s*SELECT\b/i.test(x)));
  const serialized=JSON.stringify(a);
