@@ -78,6 +78,7 @@ export async function servePrivateInsights(request,env){
   const raw=await request.text()
   if(raw.length>1024)throw Error('Too large')
   input=JSON.parse(raw)
+  if(input&&input.scope&&input.scope.role==='guest')return response({ok:false,error:'Access denied'},403)
   if(!input||typeof input!=='object'||Array.isArray(input)||!scopeOk(input.scope)||
     !['snapshot','record'].includes(input.mode)||
     Object.keys(input).some(k=>!['mode','scope','id','start','end','asOf'].includes(k)))throw Error('Invalid shape')
