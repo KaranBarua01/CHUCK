@@ -86,6 +86,7 @@ jobs:
               -X POST 'http://127.0.0.1:8879/preflight' \
               -H "x-qbo-tracker-token: $token" || true)"
             if [ "$code" = "200" ]; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then break; fi
             sleep 2
           done
           if [ "$code" != "200" ]; then
@@ -95,7 +96,7 @@ jobs:
           const path=process.env.RUNNER_TEMP+'/qbo-tracker-one-shot.log';
           const content=fs.existsSync(path)?fs.readFileSync(path,'utf8'):'';
           const rows=content.split(/\r?\n/).filter(s=>/error|failed|permission|binding|denied/i.test(s)).slice(-8);
-          for(const line of rows)console.log(line.replace(/[A-Za-z0-9_\\-.]{32,}/g,'[REDACTED]').slice(0,260));
+          for(const line of rows)console.log(line.replace(/[A-Za-z0-9_.-]{32,}/g,'[REDACTED]').slice(0,260));
           NODE
             exit 1
           fi
