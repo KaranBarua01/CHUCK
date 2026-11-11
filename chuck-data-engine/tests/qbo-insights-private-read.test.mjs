@@ -41,6 +41,10 @@ test('CHUCK audit returns only anonymous counts, mapping sizes and schema; never
  assert.equal(a.qbo.missingAtl,1);
  assert.equal(a.qbo.missingAchievementDate,0);
  assert.equal(a.qbo.historicalRows,0);
+ assert.equal(a.qbo.missingDateWithBookedDate,0);
+ assert.equal(a.qbo.missingDateWithActualOnly,0);
+ assert.equal(a.qbo.missingAllDates,0);
+ assert.equal(a.qbo.historicalMissingEmail,0);
  assert.equal(a.qbo.rejectedMeetings,1);
  assert.equal(a.qbo.pendingMeetings,0);
  assert.equal(a.refresh.publishedRows,3);
