@@ -19,6 +19,7 @@ import {startStrategyJob,advanceStrategyJob,strategyJobStatus,readStrategyMemory
 import {serveLynxBremerRead} from './features/intelligence/lynxRead.js';
 import {servePrivateQboAudit} from './features/management/qboAudit.js';
 import {servePrivateInsights} from './features/management/qboInsights.js';
+import {servePublicLeaderboard} from './features/management/publicLeaderboard.js';
 
 export default {
   async fetch(request, env) {
@@ -27,6 +28,9 @@ export default {
       if (request.method === 'GET' && url.pathname === '/') {
         return json({ ok: true, service: 'chuck-data-engine', version: '3.9.99.8-two-worker' });
       }
+      // Public aggregate-only QBO leaderboard; no private D1 row details.
+      if(url.pathname === '/v1/public/qbo-leaderboard')
+        return servePublicLeaderboard(request,env);
       // CHUCK-owned, read-only D1 aggregate audit. Token + flag required.
       if(url.pathname === '/v1/private/qbo-insights')
         return servePrivateInsights(request,env);
