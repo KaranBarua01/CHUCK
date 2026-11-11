@@ -9,7 +9,7 @@ if(!intake.includes('CREATE TABLE IF NOT EXISTS qbo_intake_submissions')||
    !tracker.includes('CREATE TABLE IF NOT EXISTS qbo_tracker_test AS')||
    !tracker.includes('SELECT * FROM qbo_records WHERE 0;')||
    !tracker.includes('CREATE VIEW IF NOT EXISTS qbo_tracker_test_enriched')||
-   /\\b(?:INSERT INTO|UPDATE|DELETE FROM|DROP TABLE|ALTER TABLE)\\s+qbo_records\\b/i.test(intake+'\\n'+tracker)) {
+   /\b(?:INSERT INTO|UPDATE|DELETE FROM|DROP TABLE|ALTER TABLE)\s+qbo_records\b/i.test(intake+'\n'+tracker)) {
   throw new Error('Migration contains unexpected QBO operations: refused.');
 }
 const cfg={
@@ -25,11 +25,10 @@ const cfg={
     remote:true
   }]
 };
-fs.writeFileSync('wrangler.qbo-tracker-one-shot.jsonc',JSON.stringify(cfg,null,2)+'\\n',{mode:0o600});
+fs.writeFileSync('wrangler.qbo-tracker-one-shot.jsonc',JSON.stringify(cfg,null,2)+'\n',{mode:0o600});
 const worker=`
 const INTAKE_SQL=${JSON.stringify(intake)};
 const TRACKER_SQL=${JSON.stringify(tracker)};
-const dbTables=['qbo_records','account_team_mapping','sdr_reporting_mapping'];
 const safeJson=(object,status=200)=>new Response(JSON.stringify(object),{status,headers:{'content-type':'application/json'}});
 function affinity(declaration) {
   const kind=String(declaration||'').toUpperCase();
