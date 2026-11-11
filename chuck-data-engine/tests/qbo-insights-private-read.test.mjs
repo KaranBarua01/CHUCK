@@ -17,7 +17,8 @@ function fixture(){
  "INSERT INTO qfr_refresh_runs VALUES('secret-run','Success','2026-11-10T10:00:00Z','2026-11-10T10:01:00Z',2,1,3,0,0,'secret-error')",
  "INSERT INTO qbo_records VALUES('A','Meeting','Meeting','private@example.com','Client Sensitive','ATL A','TL A','2026-11-03','Yes',1,1,0,0,0,'2026-11-04','Secret conversation','secret-run')",
  "INSERT INTO qbo_records VALUES('B','Meeting','Meeting',NULL,'Client Sensitive','ATL A','TL A','2026-11-05','No',0,0,1,0,0,'2026-11-06','Confidential buyer notes','secret-run')",
- "INSERT INTO qbo_records VALUES('C','NonMeeting','RFQ','private2@example.com','Client Sensitive',NULL,NULL,'2026-11-06',NULL,0,0,0,0,0,NULL,NULL,'secret-run')"
+ "INSERT INTO qbo_records VALUES('C','NonMeeting','RFQ','private2@example.com','Client Sensitive',NULL,NULL,'2026-11-06',NULL,0,0,0,0,0,NULL,NULL,'secret-run')",
+ "ALTER TABLE qbo_records ADD COLUMN booked_date TEXT"
  ].join(';'));
  const queries=[];
  const db={prepare(sql){queries.push(sql);const stmt=sqlite.prepare(sql);return{bind(...v){return{all:async()=>({results:stmt.all(...v)})}}}}};
