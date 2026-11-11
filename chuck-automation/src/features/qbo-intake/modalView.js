@@ -73,12 +73,12 @@ export function validateQboIntakeValues(values,activeAccounts) {
   if(!['Meeting','NDA','RFQ'].includes(values.qbo_type))errors.qbo_type='Choose a valid QBO type.';
   for(const key of ['company_name','prospect_name','prospect_email','job_title','call_summary'])
     if(!values[key])errors[key]='This field is required.';
-  if(values.prospect_email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(values.prospect_email))
+  if(values.prospect_email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.prospect_email))
     errors.prospect_email='Enter a valid email address.';
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(values.booked_date))errors.booked_date='Select a valid booking date.';
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(values.booked_date))errors.booked_date='Select a valid booking date.';
   if(values.qbo_type==='Meeting'){
-    if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(values.actual_date))errors.actual_date='Meeting date is required.';
-    if(!/^\\d{2}:\\d{2}$/.test(values.meeting_time))errors.meeting_time='Meeting time is required.';
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(values.actual_date))errors.actual_date='Meeting date is required.';
+    if(!/^\d{2}:\d{2}$/.test(values.meeting_time))errors.meeting_time='Meeting time is required.';
     if(!values.time_zone || values.time_zone==='Other')errors.time_zone='Select a supported time zone.';
   }
   if(values.call_recording_file_id && !/^F[A-Z0-9]{6,}$/.test(values.call_recording_file_id))
