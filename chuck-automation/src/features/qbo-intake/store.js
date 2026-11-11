@@ -1,0 +1,45 @@
+import { getMappingDb } from '../../data/db/organization/store.js';
+
+const columns=[
+  'submission_id','response_id','submission_key','slack_team_id','source_channel_id',
+  'sdr_member_id','atl_member_id','tl_member_id','account','qbo_type',
+  'company_name','prospect_name','prospect_email','job_title','phone_number',
+  'booked_date','actual_date','meeting_time','time_zone','material','volume',
+  'commodity_offered','specific_part','urgency','call_summary',
+  'call_recording_file_id','sdr_rating','created_at','updated_at'
+];
+export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,values,mapping}) {
+  const db=getMappingDb(env);
+  if(typeof db.batch!=='function')throw new Error('QBO intake requires transactional D1 batch support.');
+  if(!userId||!viewId||!mapping?.atl_member_id||!mapping?.tl_member_id)throw new Error('Invalid requester or reporting mapping.');
+  const duplicate=await db.prepare('SELECT submission_id, response_id FROM qbo_intake_submissions WHERE submission_key = ? LIMIT 1')
+    .bind(viewId).first();
+  if(duplicate)return { ...duplicate,duplicate:true };
+  const submissionId=crypto.randomUUID();
+  // CHQ is a CHUCK intake identifier, NOT an official QFR Response ID.
+  const responseId='CHQ-'+submissionId;
+  const now=new Date().toISOString();
+  const record={
+    submission_id:submissionId,response_id:responseId,submission_key:viewId,
+    slack_team_id:teamId||null,source_channel_id:channelId||null,
+    sdr_member_id:userId,atl_member_id:mapping.atl_member_id,tl_member_id:mapping.tl_member_id,
+    ...values,created_at:now,updated_at:now
+  };
+  const placeholders=columns.map(()=>'?').join(',');
+  const statements=[
+    db.prepare('INSERT INTO qbo_intake_submissions ('+columns.join(',')+') VALUES ('+placeholders+')')
+      .bind(...columns.map(key=>record[key]??null)),
+    db.prepare('INSERT INTO qbo_intake_events (event_id,submission_id,event_type,actor_member_id,happened_at,details_json) VALUES (?,?,?,?,?,?)')
+      .bind(crypto.randomUUID(),submissionId,'SUBMITTED',userId,now,JSON.stringify({version:1,approval_status:'PENDING'}))
+  ];
+  try{
+    await db.batch(statements);
+  }catch(error){
+    // Slack may retry a submission, so use unique view ID as the idempotency key.
+    const existing=await db.prepare('SELECT submission_id, response_id FROM qbo_intake_submissions WHERE submission_key = ? LIMIT 1')
+      .bind(viewId).first();
+    if(existing)return {...existing,duplicate:true};
+    throw error;
+  }
+  return {submission_id:submissionId,response_id:responseId,duplicate:false};
+}
