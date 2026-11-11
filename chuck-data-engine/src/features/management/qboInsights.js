@@ -34,13 +34,22 @@ export async function readInsightsSnapshot(env,{start,end,asOf,scope}){
  const people=list.filter(r=>scope.role!=='atl'||text(r.atl_name).toLowerCase()===text(scope.atl).toLowerCase())
   .map(r=>({id:r.sdr_member_id,name:r.sdr_name,email:r.sdr_email,atl:r.atl_name,teamLead:r.tl_name,active:true}))
  const qualified=filtered.filter(eligible)
- const clusters=new Map()
+ const clusters=new Map(),daily=new Map()
  for(const r of unique.filter(eligible)){
   const name=text(r.atl)
   if(!name)continue
   const key=name.toLowerCase(),v=clusters.get(key)||{atl:name,eligibleQbos:0}
   v.eligibleQbos++
   clusters.set(key,v)
+  const date=preview(r).achievement_date
+  if(!date)continue
+  const dailyKey=key+':'+date
+  const entry=daily.get(dailyKey)||{atl:name,date,eligibleQbos:0,meetings:0,ndas:0,rfqs:0}
+  entry.eligibleQbos++
+  if(qboType(r)==='Meeting')entry.meetings++
+  else if(qboType(r)==='NDA')entry.ndas++
+  else if(qboType(r)==='RFQ')entry.rfqs++
+  daily.set(dailyKey,entry)
  }
  return {ok:true,schema:'CHUCK_QBO_INSIGHTS/v1',source:'CHUCK_DATA_DB',asOf,start,end,
   records:filtered.map(preview),people,
@@ -51,6 +60,7 @@ export async function readInsightsSnapshot(env,{start,end,asOf,scope}){
    rejected:filtered.filter(r=>qboType(r)==='Meeting'&&text(r.approved).toLowerCase()==='no').length,
    pending:filtered.filter(r=>qboType(r)==='Meeting'&&!['yes','no'].includes(text(r.approved).toLowerCase())).length},
   crossClusters:[...clusters.values()].sort((a,b)=>b.eligibleQbos-a.eligibleQbos||a.atl.localeCompare(b.atl)),
+  crossClusterDaily:[...daily.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.atl.localeCompare(b.atl)),
   mapping:{unattributedAtlQbos:unique.filter(r=>eligible(r)&&!text(r.atl)).length,
    knownUnmappedSdrs:filtered.filter(r=>!text(r.email)).length},
   dataQuality:{recordLimitReached:all.length>=15000,legacyBookedDateFallback:filtered.some(r=>preview(r).dateRecovered)},
