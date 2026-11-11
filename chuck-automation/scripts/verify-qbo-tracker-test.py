@@ -24,7 +24,7 @@ def main():
     marker = "CREATE TABLE IF NOT EXISTS qbo_tracker_test ("
     assert migration.count(marker) == 1
     first = migration.index(marker)
-    end = migration.index("\\n);", first) + 3
+    end = migration.index("\n);", first) + 3
     source_ddl = migration[first:end].replace("qbo_tracker_test", "qbo_records", 1)
     db.executescript(source_ddl)
     assert [x[1] for x in db.execute("PRAGMA table_info(qbo_records)")] == SOURCE_COLS
@@ -38,18 +38,6 @@ def main():
     db.execute("INSERT INTO account_team_mapping VALUES ('Bremer',1)")
     db.executescript((ROOT / "migrations/qbo-intake-001.sql").read_text())
     db.executescript((ROOT / "migrations/qbo-tracker-test-001.sql").read_text())
-
-    def affinity(declaration):
-        kind = str(declaration or "").upper()
-        if "INT" in kind:
-            return "INTEGER"
-        if any(token in kind for token in ("CHAR", "CLOB", "TEXT")):
-            return "TEXT"
-        if kind == "" or "BLOB" in kind:
-            return "BLOB"
-        if any(token in kind for token in ("REAL", "FLOA", "DOUB")):
-            return "REAL"
-        return "NUMERIC"
 
     original = [tuple(x) for x in db.execute("PRAGMA table_info(qbo_records)")]
     tracker = [tuple(x) for x in db.execute("PRAGMA table_info(qbo_tracker_test)")]
