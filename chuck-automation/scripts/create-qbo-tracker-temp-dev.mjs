@@ -11,7 +11,7 @@ if(linkStatements.length!==3||
    !linkStatements[0].includes('CREATE TRIGGER IF NOT EXISTS trg_qbo_intake_test_mirror_insert')||
    !linkStatements[1].startsWith('CREATE TRIGGER IF NOT EXISTS trg_qbo_intake_test_mirror_status')||
    !linkStatements[2].startsWith('CREATE VIEW IF NOT EXISTS qbo_tracker_test_enriched')||
-   /\\b(?:DROP|ALTER|DELETE|UPDATE|INSERT)\\s+qbo_records\\b/i.test(links))throw Error('Unsafe or missing smoke test linkage SQL');
+   /\b(?:DROP|ALTER|DELETE|UPDATE|INSERT)\s+qbo_records\b/i.test(links))throw Error('Unsafe or missing smoke test linkage SQL');
 if(!intake.includes('CREATE TABLE IF NOT EXISTS qbo_intake_submissions')||
    !tracker.includes('CREATE TABLE IF NOT EXISTS qbo_tracker_test (')||
    !tracker.includes('id TEXT PRIMARY KEY NOT NULL')||
@@ -141,7 +141,7 @@ export default {
     if(approved?.is_approved!==1||approved?.approved!=='Yes')
       return safeJson({ok:false,reason:'Test approval did not mirror'},503);
     await db.prepare("UPDATE qbo_intake_submissions SET approval_status='PENDING', updated_at='2026-11-12T00:00:02Z' WHERE response_id=?").bind(knownId).run();
-    const final=await db.prepare("SELECT id,approval_status,account FROM qbo_tracker_test_enriched JOIN qbo_intake_submissions ON qbo_tracker_test_enriched.id=qbo_intake_submissions.response_id WHERE id=?").bind(knownId).first();
+    const final=await db.prepare("SELECT qbo_tracker_test_enriched.id AS id, qbo_intake_submissions.approval_status AS approval_status, qbo_tracker_test_enriched.account AS account FROM qbo_tracker_test_enriched JOIN qbo_intake_submissions ON qbo_tracker_test_enriched.id=qbo_intake_submissions.response_id WHERE qbo_tracker_test_enriched.id=?").bind(knownId).first();
     if(!final||final.id!==knownId||final.approval_status!=='PENDING'||final.account!=='CHUCK_SYNTHETIC_TEST')
       return safeJson({ok:false,reason:'Enriched view or pending reset failed'},503);
     return safeJson({ok:true,database:'injcoedb',test_id:knownId,
