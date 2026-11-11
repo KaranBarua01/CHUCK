@@ -1,0 +1,95 @@
+/** CHUCK-only D1 reader. Source-owned ATL is never inferred from current mappings. */
+const HEADERS={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
+const response=(x,status=200)=>Response.json(x,{status,headers:HEADERS})
+const text=x=>String(x??'').trim()
+function validDate(x){if(typeof x!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x))return false;const d=new Date(x+'T00:00:00Z');return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===x}
+function scopeOk(s){return s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).every(k=>['role','atl'].includes(k))&&
+ (['admin','tl'].includes(s.role)?!s.atl:s.role==='atl'&&typeof s.atl==='string'&&s.atl.trim().length>=2&&s.atl.length<=90)}
+function allowed(s,r){return s.role!=='atl'||text(s.atl).toLowerCase()===text(r.atl).toLowerCase()}
+function rangeOk(p){return validDate(p.start)&&validDate(p.end)&&validDate(p.asOf)&&p.start<=p.end&&p.end<=p.asOf&&
+ (Date.parse(p.end)-Date.parse(p.start))/86400000<=731}
+async function query(env,sql,params=[]){
+ if(!/^\s*SELECT\b/.test(sql)||!env?.CHUCK_DATA_DB?.prepare)throw Error('D1 unavailable')
+ const res=await env.CHUCK_DATA_DB.prepare(sql).bind(...params).all()
+ return res?.results||[]
+}
+const qboType=r=>r.record_type==='Meeting'?'Meeting':text(r.qbo).toUpperCase()
+const eligible=r=>qboType(r)==='Meeting'?text(r.approved).toLowerCase()==='yes':['NDA','RFQ'].includes(qboType(r))
+function preview(r){
+ const date=validDate(r.achievement_date)?r.achievement_date:validDate(r.booked_date)?r.booked_date:null
+ return {id:r.id,email:r.email||null,account:r.account||null,atl:r.atl||null,team_lead:r.team_lead||null,
+  achievement_date:date,dateRecovered:!validDate(r.achievement_date)&&!!date,booked_date:r.booked_date||null,
+  actual_date:r.actual_date||null,qbo:qboType(r),record_type:r.record_type,
+  approved:r.approved??null,verdict:r.verdict??null,event:r.event??null,
+  company_name:r.company_name||null,prospect_name:r.prospect_name||null,job_title:r.job_title||null,
+  updated_at:r.updated_at||null}
+}
+const QUERY='SELECT id,record_type,qbo,email,account,atl,team_lead,achievement_date,booked_date,actual_date,approved,is_approved,verdict,event,company_name,prospect_name,job_title,updated_at FROM qbo_records WHERE COALESCE(NULLIF(TRIM(achievement_date),\'\'),NULLIF(TRIM(booked_date),\'\')) BETWEEN ? AND ? ORDER BY id LIMIT 15000'
+export async function readInsightsSnapshot(env,{start,end,asOf,scope}){
+ if(!rangeOk({start,end,asOf})||!scopeOk(scope))throw Error('Invalid scope or period')
+ const all=await query(env,QUERY,[start,end])
+ const unique=[...new Map(all.map(r=>[r.id,r])).values()]
+ const filtered=unique.filter(r=>allowed(scope,r))
+ const list=await query(env,'SELECT sdr_member_id,sdr_name,sdr_email,atl_name,tl_name FROM sdr_reporting_mapping WHERE active=1 ORDER BY sdr_name LIMIT 500')
+ const people=list.filter(r=>scope.role!=='atl'||text(r.atl_name).toLowerCase()===text(scope.atl).toLowerCase())
+  .map(r=>({id:r.sdr_member_id,name:r.sdr_name,email:r.sdr_email,atl:r.atl_name,teamLead:r.tl_name,active:true}))
+ const qualified=filtered.filter(eligible)
+ const clusters=new Map()
+ for(const r of unique.filter(eligible)){
+  const name=text(r.atl)
+  if(!name)continue
+  const key=name.toLowerCase(),v=clusters.get(key)||{atl:name,eligibleQbos:0}
+  v.eligibleQbos++
+  clusters.set(key,v)
+ }
+ return {ok:true,schema:'CHUCK_QBO_INSIGHTS/v1',source:'CHUCK_DATA_DB',asOf,start,end,
+  records:filtered.map(preview),people,
+  eligible:{total:qualified.length,meetings:qualified.filter(r=>qboType(r)==='Meeting').length,
+   ndas:qualified.filter(r=>qboType(r)==='NDA').length,rfqs:qualified.filter(r=>qboType(r)==='RFQ').length},
+  approvals:{
+   approved:filtered.filter(r=>qboType(r)==='Meeting'&&text(r.approved).toLowerCase()==='yes').length,
+   rejected:filtered.filter(r=>qboType(r)==='Meeting'&&text(r.approved).toLowerCase()==='no').length,
+   pending:filtered.filter(r=>qboType(r)==='Meeting'&&!['yes','no'].includes(text(r.approved).toLowerCase())).length},
+  crossClusters:[...clusters.values()].sort((a,b)=>b.eligibleQbos-a.eligibleQbos||a.atl.localeCompare(b.atl)),
+  mapping:{unattributedAtlQbos:unique.filter(r=>eligible(r)&&!text(r.atl)).length,
+   knownUnmappedSdrs:filtered.filter(r=>!text(r.email)).length},
+  dataQuality:{recordLimitReached:all.length>=15000,legacyBookedDateFallback:filtered.some(r=>preview(r).dateRecovered)},
+  privacy:{scope:scope.role,ownAtl:scope.role==='atl'?scope.atl:null,crossClusterAggregatesOnly:true}}
+}
+export async function readInsightsRecord(env,{scope,id}){
+ if(!scopeOk(scope)||typeof id!=='string'||!id||id.length>120)return null
+ const rows=await query(env,'SELECT id,record_type,qbo,email,account,atl,team_lead,achievement_date,booked_date,actual_date,approved,verdict,event,company_name,prospect_name,job_title,call_summary,updated_at FROM qbo_records WHERE id=? LIMIT 1',[id])
+ const r=rows[0]
+ return r&&allowed(scope,r)?{...preview(r),call_summary:r.call_summary||null}:null
+}
+function equal(a,b){
+ if(typeof a!=='string'||typeof b!=='string'||a.length<32||b.length<32||a.length>256||b.length>256)return false
+ const x=new TextEncoder().encode(a),y=new TextEncoder().encode(b)
+ let diff=x.length^y.length
+ for(let i=0;i<Math.max(x.length,y.length);i++)diff|=(x[i]||0)^(y[i]||0)
+ return diff===0
+}
+export async function servePrivateInsights(request,env){
+ if(env?.CHUCK_QBO_INSIGHTS_ENABLED!=='true'||!equal(request.headers.get('x-chuck-insights-token'),env?.CHUCK_QBO_INSIGHTS_TOKEN))
+  return response({ok:false,error:'Not found'},404)
+ if(request.method!=='POST')return response({ok:false,error:'Method not allowed'},405)
+ let input
+ try{
+  const raw=await request.text()
+  if(raw.length>1024)throw Error('Too large')
+  input=JSON.parse(raw)
+  if(!input||typeof input!=='object'||Array.isArray(input)||!scopeOk(input.scope)||
+    !['snapshot','record'].includes(input.mode)||
+    Object.keys(input).some(k=>!['mode','scope','id','start','end','asOf'].includes(k)))throw Error('Invalid shape')
+  if(input.mode==='snapshot'&&(!rangeOk(input)||'id' in input))throw Error('Invalid dates')
+  if(input.mode==='record'&&(typeof input.id!=='string'||!input.id||input.id.length>120||
+    ['start','end','asOf'].some(k=>k in input)))throw Error('Invalid ID')
+ }catch{return response({ok:false,error:'Invalid request'},400)}
+ try{
+  if(input.mode==='record'){
+   const record=await readInsightsRecord(env,input)
+   return record?response({ok:true,record}):response({ok:false,error:'Not found'},404)
+  }
+  return response(await readInsightsSnapshot(env,input))
+ }catch{return response({ok:false,error:'CHUCK Insights unavailable'},503)}
+}
