@@ -125,10 +125,11 @@ jobs:
           if(process.env.QBO_TRACKER_COMMAND==='/qbo-tracker-test STATUS'){
             console.log(JSON.stringify({database:d.database,objects:d.objects||[]},null,2));
           } else {
-            if(!d.shape_match||!d.mapping_view_exists)throw Error('Schema verification failure');
+            if(!d.shape_match||!d.indexes_match||!d.constraints_present||!d.mapping_view_exists)throw Error('Schema verification failure');
             if(d.tracker_rows!==0||d.intake_rows!==0)throw Error('Test tracker must start with zero data; check for prior imports.');
             console.log(JSON.stringify({database:d.database,table:'qbo_tracker_test',columns:d.columns,
               tracker_rows:d.tracker_rows,intake_rows:d.intake_rows,shape_match:d.shape_match,
+              indexes_match:d.indexes_match,constraints_present:d.constraints_present,
               mapping_view_exists:d.mapping_view_exists},null,2));
           }
           NODE

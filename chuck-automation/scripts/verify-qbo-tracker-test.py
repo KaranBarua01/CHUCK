@@ -18,9 +18,20 @@ SOURCE_COLS = (
 def main():
     db = sqlite3.connect(":memory:")
     db.execute("PRAGMA foreign_keys=ON")
-    fields = [f"{name} {'INTEGER' if name == 'is_approved' else 'TEXT'}" for name in SOURCE_COLS if name != "id"]
-    db.execute("CREATE TABLE qbo_records (id TEXT PRIMARY KEY, " + ", ".join(fields) + ")")
-    db.execute("INSERT INTO qbo_records (id,account) VALUES ('LEGACY-RECORD','ExistingClient')")
+    # Build the production-structure fixture from the checked-in canonical DDL
+    # and independently verify the expected 51-column source contract below.
+    migration = (ROOT / "migrations/qbo-tracker-test-001.sql").read_text()
+    marker = "CREATE TABLE IF NOT EXISTS qbo_tracker_test ("
+    assert migration.count(marker) == 1
+    first = migration.index(marker)
+    end = migration.index("\n);", first) + 3
+    source_ddl = migration[first:end].replace("qbo_tracker_test", "qbo_records", 1)
+    db.executescript(source_ddl)
+    assert [x[1] for x in db.execute("PRAGMA table_info(qbo_records)")] == SOURCE_COLS
+    db.execute("""
+        INSERT INTO qbo_records (id,record_type,qbo,account,updated_at)
+        VALUES ('LEGACY-RECORD','Meeting','Meeting','ExistingClient','2026-11-11T09:00:00Z')
+    """)
     db.execute("CREATE TABLE sdr_reporting_mapping (sdr_member_id TEXT PRIMARY KEY, sdr_email TEXT, sdr_name TEXT, atl_name TEXT, tl_name TEXT, active INTEGER)")
     db.execute("CREATE TABLE account_team_mapping (account TEXT PRIMARY KEY,active INTEGER)")
     db.execute("INSERT INTO sdr_reporting_mapping VALUES ('U_SDR','sdr@sample.invalid','Test SDR','ATL Test','TL Test',1)")
@@ -28,22 +39,45 @@ def main():
     db.executescript((ROOT / "migrations/qbo-intake-001.sql").read_text())
     db.executescript((ROOT / "migrations/qbo-tracker-test-001.sql").read_text())
 
-    def affinity(declaration):
-        kind = str(declaration or "").upper()
-        if "INT" in kind:
-            return "INTEGER"
-        if any(token in kind for token in ("CHAR", "CLOB", "TEXT")):
-            return "TEXT"
-        if kind == "" or "BLOB" in kind:
-            return "BLOB"
-        if any(token in kind for token in ("REAL", "FLOA", "DOUB")):
-            return "REAL"
-        return "NUMERIC"
-
-    original = [(x[1], affinity(x[2])) for x in db.execute("PRAGMA table_info(qbo_records)")]
-    tracker = [(x[1], affinity(x[2])) for x in db.execute("PRAGMA table_info(qbo_tracker_test)")]
-    # SQLite CTAS normalizes INTEGER to INT and VARCHAR to TEXT: effective affinities match.
+    original = [tuple(x) for x in db.execute("PRAGMA table_info(qbo_records)")]
+    tracker = [tuple(x) for x in db.execute("PRAGMA table_info(qbo_tracker_test)")]
+    # Exact type strings, NOT NULL, defaults and PK are preserved by a true DDL clone.
     assert original == tracker, (original, tracker)
+    assert len(tracker) == 51
+    assert len([x for x in tracker if x[5] == 1]) == 1
+    assert next(x for x in tracker if x[1] == "id")[3] == 1
+    assert all(next(x for x in tracker if x[1] == field)[4] == "0"
+               for field in ("is_approved", "is_show", "is_no_show",
+                             "is_cancelled", "is_rescheduled", "is_confirmed"))
+
+    expected_indexes = {
+        "account_date": ("account", "achievement_date", "qbo", "canonical_status"),
+        "achievement_date": ("achievement_date",),
+        "actual_date_status": ("actual_date", "canonical_status"),
+        "booked_date_type": ("booked_date", "qbo"),
+        "date_commodity": ("achievement_date", "commodity_offered", "qbo"),
+        "date_slot_status": ("achievement_date", "slot_ct", "canonical_status"),
+        "date_source": ("achievement_date", "source", "qbo"),
+        "date_type_status": ("achievement_date", "qbo", "canonical_status")
+    }
+    indexes = list(db.execute("PRAGMA index_list(qbo_tracker_test)"))
+    assert len(indexes) == 9, indexes  # 8 named + autoindex for id PK
+    assert sum(x[3] == "pk" for x in indexes) == 1
+    for suffix, columns in expected_indexes.items():
+        index_name = "idx_qbo_tracker_test_" + suffix
+        assert any(x[1] == index_name for x in indexes), index_name
+        found = tuple(row[2] for row in db.execute(f'PRAGMA index_info("{index_name}")'))
+        assert found == columns, (index_name, found)
+
+    def rejects(sql):
+        try:
+            db.execute(sql)
+            raise AssertionError("Expected integrity failure, got successful insert")
+        except sqlite3.IntegrityError:
+            pass
+    rejects("INSERT INTO qbo_tracker_test (record_type,id,qbo,updated_at) VALUES ('Meeting','BAD-1','NDA','2026-11-11')")
+    rejects("INSERT INTO qbo_tracker_test (record_type,id,qbo,updated_at,is_approved) VALUES ('Meeting','BAD-2','Meeting','2026-11-11',2)")
+    rejects("INSERT INTO qbo_tracker_test (record_type,id,qbo,updated_at) VALUES ('Meeting','BAD-3','Meeting',NULL)")
     assert db.execute("SELECT COUNT(*) FROM qbo_records").fetchone()[0] == 1
     assert db.execute("SELECT COUNT(*) FROM qbo_tracker_test").fetchone()[0] == 0
 
@@ -80,7 +114,7 @@ def main():
     db.executescript((ROOT / "migrations/qbo-intake-001.sql").read_text())
     db.executescript((ROOT / "migrations/qbo-tracker-test-001.sql").read_text())
     assert db.execute("SELECT COUNT(*) FROM qbo_tracker_test").fetchone()[0] == 1
-    print("PASS: same QBO column shape, zero-row initial clone, isolated test mirroring, mapping view, approval sync, repeat-safe DDL.")
+    print("PASS: exact 51-column DDL, PK, NOT NULL, defaults, CHECKs, 8 named indexes + PK autoindex; zero-copy; isolated mirror, mapping view, approval sync, repeat-safe DDL.")
 
 if __name__ == "__main__":
     main()
