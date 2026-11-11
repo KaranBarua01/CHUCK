@@ -24,7 +24,7 @@ function setup(){
   "INSERT INTO qfr_refresh_runs VALUES('Success','2026-11-12T05:15:00Z','2026-11-12T05:20:00Z')"
  ].join(';'))
  const sql=[]
- const env={CHUCK_DATA_DB:{prepare(query){
+ const env={CHUCK_PUBLIC_QBO_LEADERBOARD_ENABLED:'true',CHUCK_DATA_DB:{prepare(query){
   sql.push(query)
   const stmt=db.prepare(query)
   return {bind(...values){return {all:async()=>({results:stmt.all(...values)})}}}
