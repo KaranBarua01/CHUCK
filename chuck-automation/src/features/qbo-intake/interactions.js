@@ -1,0 +1,98 @@
+import { openSlackModal, postSlackEphemeral } from '../../integrations/slack/client.js';
+import { listAccountMappings, getAccountMapping, getSdrMapping } from '../../data/db/organization/store.js';
+import { readRuntimeValue,writeRuntimeValue } from '../../infrastructure/durableRuntimeState.js';
+import { QBO_INTAKE_CALLBACK,QBO_INTAKE_TTL_SECONDS,buildQboIntakeView,buildQboIntakeLoadingView,parseQboIntakeValues,validateQboIntakeValues } from './modalView.js';
+import { savePendingQboIntake } from './store.js';
+
+const clean=v=>String(v??'').trim();
+const stateKey=token=>'qbo-intake:v1:'+token;
+export const qboIntakeEnabled=env=>String(env?.CHUCK_QBO_INTAKE_ENABLED||'').toLowerCase()==='true';
+const slackApi=async(env,method,payload)=>{
+  const response=await fetch('https://slack.com/api/'+method,{
+    method:'POST',headers:{Authorization:'Bearer '+env.SLACK_BOT_TOKEN,'Content-Type':'application/json'},
+    body:JSON.stringify(payload)
+  });
+  const data=await response.json();
+  if(!response.ok||!data.ok)throw new Error('Slack '+method+' failed: '+clean(data.error).slice(0,80));
+  return data;
+};
+export async function loadAuthorizedQboFormData(env,userId){
+  const [sdr,accounts]=await Promise.all([
+    getSdrMapping(env,userId),
+    listAccountMappings(env,{activeOnly:true})
+  ]);
+  if(!sdr||sdr.active!==1||!sdr.atl_member_id||!sdr.tl_member_id)
+    throw new Error('Active SDR to ATL to TL mapping is required.');
+  const options=[...new Set(accounts.filter(row=>row.active===1).map(row=>clean(row.account)).filter(Boolean))];
+  options.sort((a,b)=>a.localeCompare(b));
+  if(options.length===0||options.length>100)throw new Error('Active-client list missing or exceeds Slack modal limit.');
+  return {sdr,accounts:options};
+}
+export async function openQboIntakeSlashCommand(params,env,ctx){
+  if(!qboIntakeEnabled(env))return {ok:false,error:'QBO intake pilot is not enabled.'};
+  const userId=clean(params.get('user_id')),teamId=clean(params.get('team_id')),
+    channelId=clean(params.get('channel_id')),triggerId=clean(params.get('trigger_id'));
+  if(!userId||!channelId||!triggerId)return {ok:false,error:'Missing signed Slack request identity.'};
+  const token=crypto.randomUUID();
+  const session={userId,teamId,channelId,createdAt:Date.now(),ready:false};
+  if(!await writeRuntimeValue(env,stateKey(token),session,QBO_INTAKE_TTL_SECONDS))
+    return {ok:false,error:'CHUCK session storage unavailable.'};
+  const opened=await openSlackModal(env.SLACK_BOT_TOKEN,triggerId,buildQboIntakeLoadingView(token));
+  const viewId=clean(opened?.view?.id);
+  if(!viewId)return {ok:false,error:'Slack did not open the QBO modal.'};
+  ctx?.waitUntil?.(prepareQboIntakeModal(env,token,viewId).catch(error=>{
+    console.warn('QBO modal preparation failed',clean(error?.message).slice(0,120));
+  }));
+  return {ok:true};
+}
+async function prepareQboIntakeModal(env,token,viewId) {
+  const session=await readRuntimeValue(env,stateKey(token));
+  if(!session)return;
+  try{
+    const data=await loadAuthorizedQboFormData(env,session.userId);
+    await writeRuntimeValue(env,stateKey(token),{...session,ready:true,accounts:data.accounts},QBO_INTAKE_TTL_SECONDS);
+    await slackApi(env,'views.update',{view_id:viewId,view:buildQboIntakeView(token,data.accounts)});
+  }catch(error){
+    await slackApi(env,'views.update',{view_id:viewId,
+      view:buildQboIntakeLoadingView(token,'QBO intake unavailable: '+clean(error?.message).slice(0,160))});
+  }
+}
+const formError=(field,message)=>({response_action:'errors',errors:{[field]:message}});
+export async function handleQboIntakeImmediateInteraction(payload,env,ctx) {
+  if(payload?.type!=='view_submission'||payload?.view?.callback_id!==QBO_INTAKE_CALLBACK)
+    return {handled:false};
+  if(!qboIntakeEnabled(env))return {handled:true,responseBody:formError('account','QBO intake is currently disabled.')};
+  const token=clean(payload?.view?.private_metadata);
+  const session=token?await readRuntimeValue(env,stateKey(token)):null;
+  const userId=clean(payload?.user?.id);
+  if(!session?.ready||userId!==session.userId||Date.now()-session.createdAt>QBO_INTAKE_TTL_SECONDS*1000||
+    (session.teamId&&payload?.team?.id&&session.teamId!==payload.team.id))
+    return {handled:true,responseBody:formError('account','Your QBO session expired or is not authorized. Please reopen /qbo-form.')};
+  const values=parseQboIntakeValues(payload?.view?.state?.values);
+  const errors=validateQboIntakeValues(values,session.accounts||[]);
+  if(Object.keys(errors).length)return {handled:true,responseBody:{response_action:'errors',errors}};
+  let live;
+  try{
+    live=await loadAuthorizedQboFormData(env,userId);
+    const account=await getAccountMapping(env,values.account);
+    if(!account||account.active!==1||!live.accounts.includes(values.account))
+      return {handled:true,responseBody:formError('account','This client is no longer active.')};
+  }catch{
+    return {handled:true,responseBody:formError('account','Account or reporting mappings could not be verified. Retry the submission.')};
+  }
+  try{
+    const saved=await savePendingQboIntake(env,{
+      userId,teamId:session.teamId,channelId:session.channelId,
+      viewId:clean(payload?.view?.id),values,mapping:live.sdr
+    });
+    // This is ONLY a pending intake receipt. No approval routing or QFR changes.
+    const notify=postSlackEphemeral(env.SLACK_BOT_TOKEN,session.channelId,userId,
+      'QBO intake saved as *'+saved.response_id+'* (Pending). No ATL approval request has been sent yet.')
+      .catch(error=>console.warn('QBO intake receipt failed',clean(error?.message).slice(0,100)));
+    if(ctx?.waitUntil)ctx.waitUntil(notify);
+    return {handled:true,responseBody:{response_action:'clear'}};
+  }catch(error){
+    console.warn('QBO intake persistence failed',clean(error?.message).slice(0,120));
+    return {handled:true,responseBody:formError('account','QBO intake could not be saved. Please retry; no QFR data was changed.')};
+  }
+}
