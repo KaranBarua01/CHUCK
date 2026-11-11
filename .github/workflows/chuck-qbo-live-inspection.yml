@@ -7,6 +7,7 @@ on:
       - ".github/workflows/chuck-qbo-live-inspection.yml"
       - "chuck-data-engine/wrangler.qbo-audit-dev.jsonc"
       - "chuck-data-engine/src/features/management/qboAudit.js"
+      - "chuck-data-engine/tests/qbo-insights-private-read.test.mjs"
   workflow_dispatch:
 
 permissions:
