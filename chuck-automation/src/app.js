@@ -22,6 +22,7 @@ import { handleSlackInteractionPayload } from "./integrations/slack/interactionR
 import { handleMeetingFinderImmediateInteraction, openFindMeetingSlashCommand } from "./features/shared/meetingFinderInteractions.js";
 import { handleMappingAdminImmediateInteraction } from "./features/mapping-admin/interactions.js";
 import { handleCoeDataImmediateInteraction } from "./features/coe/data/interactions.js";
+import { openQboIntakeSlashCommand, handleQboIntakeImmediateInteraction } from "./features/qbo-intake/interactions.js";
 
 import {
   enqueueSlackEvent,
@@ -315,11 +316,14 @@ export async function handleRequest(request, env, ctx) {
     const valid = await verifySlackRequest(request,env.SLACK_SIGNING_SECRET,rawBody);
     if (!valid) return new Response("Invalid Slack signature",{status:401});
     const params = new URLSearchParams(rawBody);
-    if (params.get('command') !== '/find-meeting') {
+    const command = params.get('command');
+    if (command !== '/find-meeting' && command !== '/qbo-form') {
       return jsonResponse({response_type:'ephemeral',text:'Unknown Slack command.'},200);
     }
     try {
-      const result = await openFindMeetingSlashCommand(params,env,ctx);
+      const result = command === '/qbo-form'
+        ? await openQboIntakeSlashCommand(params,env,ctx)
+        : await openFindMeetingSlashCommand(params,env,ctx);
       if (!result.ok) return jsonResponse({response_type:'ephemeral',text:result.error},200);
       return new Response('',{status:200});
     } catch (error) {
@@ -360,6 +364,11 @@ export async function handleRequest(request, env, ctx) {
     const finderImmediate = await handleMeetingFinderImmediateInteraction(payload, env, ctx);
     if (finderImmediate.handled) {
       return jsonResponse(finderImmediate.responseBody || {});
+    }
+
+    const qboImmediate = await handleQboIntakeImmediateInteraction(payload, env, ctx);
+    if (qboImmediate.handled) {
+      return jsonResponse(qboImmediate.responseBody || {});
     }
 
     const mappingImmediate = await handleMappingAdminImmediateInteraction(payload, env);
