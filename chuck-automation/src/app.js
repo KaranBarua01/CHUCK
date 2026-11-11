@@ -19,7 +19,7 @@ import {
 import { captureJobFromSlack, enqueueCapture, beginBackfill, checkCirclebackSlackAccess, checkCirclebackStorageBridge, checkCirclebackArchiveBridge, checkCirclebackProcessorBridge, runSingleBremerPilot,runConnectedPilot,runStrategicPilot } from './features/intelligence/circlebackCollector.js';
 
 import { handleSlackInteractionPayload } from "./integrations/slack/interactionRouter.js";
-import { handleMeetingFinderImmediateInteraction } from "./features/shared/meetingFinderInteractions.js";
+import { handleMeetingFinderImmediateInteraction, openFindMeetingSlashCommand } from "./features/shared/meetingFinderInteractions.js";
 import { handleMappingAdminImmediateInteraction } from "./features/mapping-admin/interactions.js";
 import { handleCoeDataImmediateInteraction } from "./features/coe/data/interactions.js";
 
@@ -307,6 +307,27 @@ export async function handleRequest(request, env, ctx) {
     );
   }
 
+
+  // Slack slash command: /find-meeting. Verify Slack's signed form request before
+  // opening a requester-bound modal; no QFR/D1 read blocks the trigger window.
+  if (request.method === "POST" && url.pathname === "/slack/commands") {
+    const rawBody = await request.text();
+    const valid = await verifySlackRequest(request,env.SLACK_SIGNING_SECRET,rawBody);
+    if (!valid) return new Response("Invalid Slack signature",{status:401});
+    const params = new URLSearchParams(rawBody);
+    if (params.get('command') !== '/find-meeting') {
+      return jsonResponse({response_type:'ephemeral',text:'Unknown Slack command.'},200);
+    }
+    try {
+      const result = await openFindMeetingSlashCommand(params,env,ctx);
+      if (!result.ok) return jsonResponse({response_type:'ephemeral',text:result.error},200);
+      return new Response('',{status:200});
+    } catch (error) {
+      console.error('Find meeting slash command failed',String(error?.message||error).slice(0,160));
+      return jsonResponse({response_type:'ephemeral',
+        text:'Find Meeting is temporarily unavailable. Please retry shortly.'},200);
+    }
+  }
 
   if (request.method === "POST" && url.pathname === "/slack/interactions") {
     const rawBody = await request.text();

@@ -2,8 +2,9 @@
 // snapshot may leave the worker. Detailed records are delivered by private DM.
 import { openSlackDM, openSlackModal, postSlackMessage } from '../../integrations/slack/client.js';
 import { readMeetingsForDateSnapshot } from '../../data/db/qbo/meetingFinder.js';
-import { buildFinderView, plain, FINDER_CLIENT, FINDER_PROSPECT, FINDER_RECORD, FINDER_SUBMIT } from './meetingFinderView.js';
-import { formatMeetingIdentityCard } from './meetingFinderCore.js';
+import { buildFinderView, plain, FINDER_CLIENT, FINDER_PROSPECT, FINDER_RECORD, FINDER_SUBMIT, FINDER_DATE_CHANGE, FINDER_DATE_PICK } from './meetingFinderView.js';
+import { formatMeetingIdentityCard, MEETING_TIME_ZONE } from './meetingFinderCore.js';
+import { todayKeyInZone, parseDateKey } from '../../core/dateTime.js';
 import { readRuntimeValue, writeRuntimeValue, claimRuntimeKey } from '../../infrastructure/durableRuntimeState.js';
 import { loadD1RecordsByIds } from '../qbo-d1/operationalReader.js';
 import { findQfrRecord, buildCanonicalQfrRecord, renderCanonicalQfrRecord } from './records/canonical.js';
@@ -19,7 +20,7 @@ const now = () => Date.now();
 
 const unique = values => [...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b));
 const trim = v => String(v ?? '').trim();
-const actionItem = payload => (payload?.actions || []).find(a => [FINDER_ACTION, FINDER_PICK, FINDER_DETAILS, FINDER_CLIENT, FINDER_PROSPECT].includes(a?.action_id));
+const actionItem = payload => (payload?.actions || []).find(a => [FINDER_ACTION, FINDER_PICK, FINDER_DETAILS, FINDER_CLIENT, FINDER_PROSPECT, FINDER_DATE_CHANGE, FINDER_DATE_PICK].includes(a?.action_id));
 const selection = (payload, id) => trim(payload?.view?.state?.values?.[id]?.[id]?.selected_option?.value);
 // Accept both old button payloads and new static_select payloads.
 const actionValue = action => trim(action?.selected_option?.value || action?.value);
@@ -159,6 +160,7 @@ async function readSession(env, token, payload) {
 
 export function modalSubmissionResponse(payload, session, token) {
   const rows = Array.isArray(session?.rows) ? session.rows : [];
+  if (session?.loading || session?.error) return {response_action:'update',view:buildFinderView([],token,'','','',{date:session?.date,loading:session?.loading,error:session?.error||'Meeting data is unavailable. Choose a date or reopen this form.'})};
   const client = selection(payload,FINDER_CLIENT);
   const prospect = selection(payload,FINDER_PROSPECT);
   const id = selection(payload,FINDER_RECORD);
@@ -251,8 +253,90 @@ async function updateFinderModal(env,payload,action,session,token) {
     ? trim(action?.selected_option?.value) : selection(payload,FINDER_CLIENT);
   const prospect = action.action_id===FINDER_PROSPECT
     ? trim(action?.selected_option?.value) : '';
-  const view = buildFinderView(rows,token,client,prospect);
+  const view = buildFinderView(rows,token,client,prospect,'',{date:session.date,loading:session.loading,error:session.error});
   await slackApi(env,'views.update',{view_id:payload?.view?.id,hash:payload?.view?.hash,view});
+}
+
+// One Slash Command session starts on the current calendar day in America/Chicago.
+// Opening a new modal never inherits a date chosen in a previous session.
+function remainingSessionSeconds(session) {
+  return Math.max(1, Math.ceil((TTL_SECONDS * 1000 - (now() - Number(session.createdAt || 0))) / 1000));
+}
+
+function safeSessionRows(rows) {
+  if (rows.length > MAX_SESSION_ROWS) throw new Error('TOO_MANY_MEETINGS');
+  return rows.map(row => ({
+    id:trim(row.id),account:trim(row.account),company_name:trim(row.company_name),
+    prospect_name:trim(row.prospect_name),meeting_datetime_ct:trim(row.meeting_datetime_ct),
+    meeting_time:trim(row.meeting_time),time_zone:trim(row.time_zone)
+  }));
+}
+
+async function finishFinderDateLoad(env, token, date, nonce, viewId) {
+  let rows = [], runId = '', error = '';
+  try {
+    const snapshot = await readMeetingsForDateSnapshot(env,date);
+    rows = safeSessionRows(snapshot.rows);
+    runId = trim(snapshot.runId);
+  } catch (failure) {
+    console.warn('Meeting finder date verification unavailable', {
+      date, reason:trim(failure?.code || failure?.message).slice(0,120)
+    });
+    error = failure?.message === 'TOO_MANY_MEETINGS'
+      ? 'This date has more meetings than the safe dropdown limit. Use a narrower lookup.'
+      : 'The QFR/D1 snapshot could not be verified for this date. No unverified meetings are shown.';
+  }
+  const latest = await readRuntimeValue(env,stateKey(token));
+  // Ignore an older database request that finishes after another date was chosen.
+  if (!latest || latest.nonce !== nonce || latest.date !== date ||
+      now() - Number(latest.createdAt||0) >= TTL_SECONDS * 1000) return;
+  const updated = {...latest, rows, runId, loading:false, error, requestedClient:''};
+  const stored = await writeRuntimeValue(env,stateKey(token),updated,remainingSessionSeconds(updated));
+  if (!stored) throw new Error('Unable to persist verified meeting dropdown');
+  const view = buildFinderView(updated.rows,token,'','','',{date,loading:false,error});
+  await slackApi(env,'views.update',{view_id:viewId,view});
+}
+
+async function switchFinderDate(env,payload,session,token,date,ctx) {
+  const nonce = crypto.randomUUID();
+  const pending = {...session,date,rows:[],runId:'',requestedClient:'',loading:true,error:'',nonce};
+  const saved = await writeRuntimeValue(env,stateKey(token),pending,remainingSessionSeconds(pending));
+  if (!saved) throw new Error('Meeting date change unavailable');
+  const viewId = trim(payload?.view?.id);
+  if (!viewId) throw new Error('Missing Slack modal view ID for date change');
+  schedule(ctx,(async()=>{
+    // Replace stale dropdowns with the loading state before reading another date.
+    await slackApi(env,'views.update',{
+      view_id:viewId,hash:payload?.view?.hash,
+      view:buildFinderView([],token,'','','',{date,loading:true})
+    }).catch(error=>console.warn('Meeting date loading view update failed',trim(error?.message).slice(0,120)));
+    await finishFinderDateLoad(env,token,date,nonce,viewId);
+  })());
+}
+
+export async function openFindMeetingSlashCommand(params, env, ctx) {
+  if (trim(params?.get('command')) !== '/find-meeting') return {ok:false,error:'Unknown Slack command.'};
+  const requesterId = trim(params.get('user_id'));
+  const channelId = trim(params.get('channel_id'));
+  const teamId = trim(params.get('team_id'));
+  const triggerId = trim(params.get('trigger_id'));
+  if (!requesterId || !channelId || !triggerId) return {ok:false,error:'Missing Slack command identity.'};
+  const date = todayKeyInZone(MEETING_TIME_ZONE,now());
+  const token = crypto.randomUUID();
+  const nonce = crypto.randomUUID();
+  const session = {
+    requesterId,channelId,teamId,date,runId:'',rows:[],requestedClient:'',
+    createdAt:now(),loading:true,error:'',nonce
+  };
+  const saved = await writeRuntimeValue(env,stateKey(token),session,TTL_SECONDS);
+  if (!saved) return {ok:false,error:'Meeting Finder storage is temporarily unavailable.'};
+  // Slack trigger_id is short-lived. Open the modal immediately, not after D1 reads.
+  const opened = await openSlackModal(env.SLACK_BOT_TOKEN,triggerId,
+    buildFinderView([],token,'','','',{date,loading:true}));
+  const viewId = trim(opened?.view?.id);
+  if (!viewId) throw new Error('Slack did not return the new modal ID');
+  schedule(ctx,finishFinderDateLoad(env,token,date,nonce,viewId));
+  return {ok:true};
 }
 
 // Called directly by /slack/interactions AFTER signature verification.
@@ -278,8 +362,27 @@ export async function handleMeetingFinderImmediateInteraction(payload,env,ctx) {
 
   if (action?.action_id===FINDER_ACTION) {
     // No D1 query before views.open: the original response cached scoped rows.
-    const view=buildFinderView(session.rows,token,session.requestedClient||'');
+    const view=buildFinderView(session.rows,token,session.requestedClient||'','','',{date:session.date,loading:session.loading,error:session.error});
     await openSlackModal(env.SLACK_BOT_TOKEN,payload.trigger_id,view);
+    return {handled:true,responseBody:{ok:true}};
+  }
+
+  if (action?.action_id === FINDER_DATE_CHANGE) {
+    const view = buildFinderView(session.rows,token,
+      selection(payload,FINDER_CLIENT),selection(payload,FINDER_PROSPECT),'',
+      {date:session.date,datePickerVisible:true,loading:session.loading,error:session.error});
+    schedule(ctx,slackApi(env,'views.update',{
+      view_id:payload?.view?.id,hash:payload?.view?.hash,view
+    }));
+    return {handled:true,responseBody:{ok:true}};
+  }
+
+  if (action?.action_id === FINDER_DATE_PICK) {
+    const selectedDate = trim(action?.selected_date);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(selectedDate) || !parseDateKey(selectedDate)) {
+      return {handled:true,responseBody:{ok:true}};
+    }
+    await switchFinderDate(env,payload,session,token,selectedDate,ctx);
     return {handled:true,responseBody:{ok:true}};
   }
 
