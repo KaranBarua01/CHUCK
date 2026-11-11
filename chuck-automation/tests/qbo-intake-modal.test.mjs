@@ -83,3 +83,39 @@ test('pending record saves to independent intake tables with a unique view id',a
   assert.ok(sqls[1].args.includes('SUBMITTED'));
   assert.ok(!String(sqls[0]).includes('qbo_records'));
 });
+
+test('private QBO pilot tester resolves manager chain without changing COE organization mappings',async()=>{
+  const USER='U0AVDCE4CNB',ATL='U0B0T2WAKDF',TL='U0AVCMQ7UK1',CHANNEL='C0CGFMA9E4E';
+  const people={
+    [USER]:{member_id:USER,name:'Karan',email:null,team:'COE',role:'COE_ATL',manager_member_id:'U_COE_TL',active:1},
+    [ATL]:{member_id:ATL,name:'Karan P',email:'atl@example.invalid',team:'SDR',role:'ATL',manager_member_id:TL,active:1},
+    [TL]:{member_id:TL,name:'Pranil P',email:'tl@example.invalid',team:'SDR',role:'TL',manager_member_id:null,active:1}
+  };
+  let writes=0;
+  const env={CHUCK_QBO_INTAKE_ENABLED:'true',
+    CHUCK_QBO_INTAKE_TEST_CHANNEL_ID:CHANNEL,
+    CHUCK_QBO_PILOT_TESTER_ID:USER,
+    CHUCK_QBO_PILOT_ATL_ID:ATL,
+    CHUCK_QBO_PILOT_TL_ID:TL,
+    CHUCK_DATA_DB:{
+      prepare(sql){let args=[];return{
+        bind(...v){args=v;return this},
+        async first(){
+          if(sql.includes('FROM sdr_reporting_mapping'))return null;
+          if(sql.includes('FROM org_people'))return people[args[0]]||null;
+          return null;
+        },
+        async all(){return{results:[{account:'Bremer',active:1}]}}
+      }},
+      batch(){writes++;throw Error('No writes should occur')}}
+  };
+  const value=await loadAuthorizedQboFormData(env,USER,CHANNEL);
+  assert.equal(value.sdr.atl_member_id,ATL);
+  assert.equal(value.sdr.tl_member_id,TL);
+  assert.equal(value.sdr.active,1);
+  assert.equal(writes,0);
+  await assert.rejects(loadAuthorizedQboFormData(env,USER,'C_OTHER'),/Active SDR/);
+  await assert.rejects(loadAuthorizedQboFormData(env,'U_OTHER',CHANNEL),/Active SDR/);
+  people[ATL].manager_member_id='U_OTHER_TL';
+  await assert.rejects(loadAuthorizedQboFormData(env,USER,CHANNEL),/no longer active or valid/);
+});
