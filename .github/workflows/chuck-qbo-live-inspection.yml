@@ -5,6 +5,7 @@ on:
       - feat/qbo-insights-private-read
     paths:
       - ".github/workflows/chuck-qbo-live-inspection.yml"
+      - "chuck-data-engine/wrangler.qbo-audit-dev.jsonc"
   workflow_dispatch:
 
 permissions:
