@@ -28,9 +28,21 @@ def main():
     db.executescript((ROOT / "migrations/qbo-intake-001.sql").read_text())
     db.executescript((ROOT / "migrations/qbo-tracker-test-001.sql").read_text())
 
-    original = [(x[1], x[2]) for x in db.execute("PRAGMA table_info(qbo_records)")]
-    tracker = [(x[1], x[2]) for x in db.execute("PRAGMA table_info(qbo_tracker_test)")]
-    # Same column names and declared affinities; CREATE TABLE AS SELECT does not copy PKs.
+    def affinity(declaration):
+        kind = str(declaration or "").upper()
+        if "INT" in kind:
+            return "INTEGER"
+        if any(token in kind for token in ("CHAR", "CLOB", "TEXT")):
+            return "TEXT"
+        if kind == "" or "BLOB" in kind:
+            return "BLOB"
+        if any(token in kind for token in ("REAL", "FLOA", "DOUB")):
+            return "REAL"
+        return "NUMERIC"
+
+    original = [(x[1], affinity(x[2])) for x in db.execute("PRAGMA table_info(qbo_records)")]
+    tracker = [(x[1], affinity(x[2])) for x in db.execute("PRAGMA table_info(qbo_tracker_test)")]
+    # SQLite CTAS normalizes INTEGER to INT and VARCHAR to TEXT: effective affinities match.
     assert original == tracker, (original, tracker)
     assert db.execute("SELECT COUNT(*) FROM qbo_records").fetchone()[0] == 1
     assert db.execute("SELECT COUNT(*) FROM qbo_tracker_test").fetchone()[0] == 0
