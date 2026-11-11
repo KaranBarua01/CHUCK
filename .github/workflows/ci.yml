@@ -50,7 +50,7 @@ jobs:
       - name: CHUCK private read-only QBO audit tests
         if: matrix.worker == 'chuck-data-engine'
         working-directory: chuck-data-engine
-        run: node --test tests/qbo-insights-private-read.test.mjs
+        run: node --test tests/qbo-insights-private-read.test.mjs tests/qbo-insights.test.mjs
 
       - name: Wrangler dry-run
         working-directory: ${{ matrix.worker }}
