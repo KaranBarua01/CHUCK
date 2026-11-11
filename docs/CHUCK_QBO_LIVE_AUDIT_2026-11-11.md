@@ -2,7 +2,7 @@
 
 **Database:** injcoedb, bound only inside CHUCK as CHUCK_DATA_DB.  
 **Method:** temporary CHUCK-local development Worker with remote D1 binding; no production Worker deployed; only fixed SELECT statements.  
-**Evidence:** [successful comprehensive audit run](https://github.com/KaranBarua01/CHUCK/actions/runs/43007127616), [successful historical-date diagnostic run](https://github.com/KaranBarua01/CHUCK/actions/runs/43007127616).  
+**Evidence:** [first successful live QBO audit](https://github.com/KaranBarua01/CHUCK/actions/runs/43006285498), [successful historical-date and approval check](https://github.com/KaranBarua01/CHUCK/actions/runs/43006671000), [successful date-recovery check](https://github.com/KaranBarua01/CHUCK/actions/runs/43007127616).  
 **Captured as of:** 2026-11-11. The latest successful QFR refresh was 2026-11-10 15:37:22 UTC.
 **Privacy:** logs contain schema names and anonymous counts only. No employee/client names, contact information, recordings or call-summary contents were returned.
 
