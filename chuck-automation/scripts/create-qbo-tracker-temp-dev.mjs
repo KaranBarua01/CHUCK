@@ -95,6 +95,25 @@ export default {
     ).all();
     return safeJson({ok:true,database:'injcoedb',objects:(result.results||[]).map(row=>({type:row.type,name:row.name}))});
    }
+   if(pathname==='/self-mapping-status'){
+    // OWNER-ONLY READ: fixed member IDs, no arbitrary request parameters.
+    const actor='U0AVDCE4CNB', atlId='U0B0T2WAKDF', tlId='U0AVCMQ7UK1';
+    const ids=[actor,atlId,tlId];
+    const people=(await db.prepare(
+      "SELECT member_id,name,email,team,role,manager_member_id,active FROM org_people WHERE member_id IN (?,?,?)"
+    ).bind(...ids).all()).results||[];
+    const reporting=await db.prepare(
+      "SELECT sdr_member_id,sdr_name,sdr_email,atl_member_id,atl_name,tl_member_id,tl_name,active FROM sdr_reporting_mapping WHERE sdr_member_id=?"
+    ).bind(actor).first();
+    const subordinates=(await db.prepare(
+      "SELECT member_id,name,role,active FROM org_people WHERE manager_member_id=? AND active=1"
+    ).bind(actor).all()).results||[];
+    const linkedAccounts=(await db.prepare(
+      "SELECT account,coe_member_id,sdr_member_id,apm_member_id,pm_member_id,active FROM account_team_mapping WHERE active=1 AND (coe_member_id=? OR sdr_member_id=? OR apm_member_id=? OR pm_member_id=?)"
+    ).bind(actor,actor,actor,actor).all()).results||[];
+    return safeJson({ok:true,database:'injcoedb',purpose:'qbo-self-mapping-read-only',
+      people,reporting,subordinates,linkedAccounts});
+   }
    if(pathname==='/link-smoke'){
     // Fixed one-time synthetic smoke test. Only QBO intake/test tables are written.
     const needed=['qbo_intake_submissions','qbo_intake_events','qbo_tracker_test'];
