@@ -75,7 +75,43 @@ jobs:
             sleep 2
           done
           if [ "$result" != "200" ]; then
-            echo "Temporary CHUCK dev-binding audit could not connect to live D1 (HTTP $result). No data was modified."
+            echo "CHUCK temporary dev binding unavailable (HTTP $result). No data modified."
+            node --input-type=module <<'NODE'
+          import fs from 'node:fs'
+          const file=process.env.RUNNER_TEMP+'/qbo-dev.log'
+          let log=''
+          try{log=fs.readFileSync(file,'utf8')}catch{}
+          const relevant=log.split(/\r?\n/).filter(l=>/error|permission|unsupported|authorization|binding|failure|failed|refused|log in|cloudflare/i.test(l)).slice(-14)
+          for(const line of relevant){
+            console.log('Sanitized preview diagnostic: '+
+              line.replace(/[A-Za-z0-9_\-.]{32,}/g,'[redacted]').slice(0,280))
+          }
+          if(!relevant.length)console.log('No actionable Wrangler preview diagnostics were emitted.')
+          NODE
+            echo "Checking CHUCK-owned D1 SELECT authorization through Wrangler (no writes)."
+            set +e
+            ./node_modules/.bin/wrangler d1 execute injcoedb --remote --config wrangler.qbo-audit-dev.jsonc \
+              --command "SELECT COUNT(*) AS total_rows, COUNT(DISTINCT id) AS response_ids, MIN(achievement_date) AS earliest, MAX(achievement_date) AS latest FROM qbo_records" \
+              --json > "$RUNNER_TEMP/qbo-direct.json" 2> "$RUNNER_TEMP/qbo-direct-error.log"
+            direct_result=$?
+            set -e
+            if [ "$direct_result" -eq 0 ]; then
+              node --input-type=module <<'NODE'
+          import fs from 'node:fs'
+          const report=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/qbo-direct.json','utf8'))
+          const rows=Array.isArray(report)?report[0]?.results||report[0]?.result||[]:[]
+          console.log('CHUCK_QBO_DIRECT_READ_START')
+          console.log(JSON.stringify(rows,null,2))
+          console.log('CHUCK_QBO_DIRECT_READ_END')
+          NODE
+              exit 0
+            fi
+            node --input-type=module <<'NODE'
+          import fs from 'node:fs'
+          const lines=fs.readFileSync(process.env.RUNNER_TEMP+'/qbo-direct-error.log','utf8').split(/\r?\n/)
+          const matched=lines.filter(l=>/error|forbidden|authorization|permission|scope|denied|invalid|failed/i.test(l)).slice(-10)
+          for(const l of matched)console.log('D1 SELECT authorization: '+l.replace(/[A-Za-z0-9_\-.]{32,}/g,'[redacted]').slice(0,260))
+          NODE
             exit 1
           fi
           node --input-type=module <<'NODE'
