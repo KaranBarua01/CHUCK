@@ -6,7 +6,7 @@ const root=process.cwd();
 const intake=fs.readFileSync(path.join(root,'migrations/qbo-intake-001.sql'),'utf8');
 const tracker=fs.readFileSync(path.join(root,'migrations/qbo-tracker-test-001.sql'),'utf8');
 const links=fs.readFileSync(path.join(root,'migrations/qbo-intake-links-002.sql'),'utf8');
-const linkStatements=links.split('-- NEXT_SQL --').map(x=>x.trim()).filter(Boolean);
+const linkStatements=links.split('-- NEXT_SQL --').map(x=>x.split('\n').filter(line=>!line.trim().startsWith('--')).join('\n').trim()).filter(Boolean);
 if(linkStatements.length!==3||
    !linkStatements[0].includes('CREATE TRIGGER IF NOT EXISTS trg_qbo_intake_test_mirror_insert')||
    !linkStatements[1].startsWith('CREATE TRIGGER IF NOT EXISTS trg_qbo_intake_test_mirror_status')||
@@ -116,7 +116,7 @@ export default {
       if(Number(rowCount?.n||0)!==0||Number(testCount?.n||0)!==0)
         return safeJson({ok:false,reason:'Existing intake/test data requires manual review; refused synthetic insert'},409);
     }
-    for(const sql of LINKS_SQL)await db.exec(sql);
+    for(const sql of LINKS_SQL)await db.prepare(sql).run();
     const names=(await db.prepare("SELECT name FROM sqlite_master WHERE name IN ('trg_qbo_intake_test_mirror_insert','trg_qbo_intake_test_mirror_status','qbo_tracker_test_enriched')").all()).results||[];
     if(names.length!==3)return safeJson({ok:false,reason:'Test linkage incomplete'},503);
     if(!existing){
