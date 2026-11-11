@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/chuck-qbo-live-inspection.yml"
       - "chuck-data-engine/wrangler.qbo-audit-dev.jsonc"
+      - "chuck-data-engine/src/features/management/qboAudit.js"
   workflow_dispatch:
 
 permissions:
