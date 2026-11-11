@@ -6,8 +6,10 @@ const root=process.cwd();
 const intake=fs.readFileSync(path.join(root,'migrations/qbo-intake-001.sql'),'utf8');
 const tracker=fs.readFileSync(path.join(root,'migrations/qbo-tracker-test-001.sql'),'utf8');
 if(!intake.includes('CREATE TABLE IF NOT EXISTS qbo_intake_submissions')||
-   !tracker.includes('CREATE TABLE IF NOT EXISTS qbo_tracker_test AS')||
-   !tracker.includes('SELECT * FROM qbo_records WHERE 0;')||
+   !tracker.includes('CREATE TABLE IF NOT EXISTS qbo_tracker_test (')||
+   !tracker.includes('id TEXT PRIMARY KEY NOT NULL')||
+   !tracker.includes("CHECK (record_type IN ('Meeting','NonMeeting'))")||
+   !tracker.includes('idx_qbo_tracker_test_date_type_status')||
    !tracker.includes('CREATE VIEW IF NOT EXISTS qbo_tracker_test_enriched')||
    /\b(?:INSERT INTO|UPDATE|DELETE FROM|DROP TABLE|ALTER TABLE)\s+qbo_records\b/i.test(intake+'\n'+tracker)) {
   throw new Error('Migration contains unexpected QBO operations: refused.');
@@ -30,23 +32,32 @@ const worker=`
 const INTAKE_SQL=${JSON.stringify(intake)};
 const TRACKER_SQL=${JSON.stringify(tracker)};
 const safeJson=(object,status=200)=>new Response(JSON.stringify(object),{status,headers:{'content-type':'application/json'}});
-function affinity(declaration) {
-  const kind=String(declaration||'').toUpperCase();
-  if(kind.includes('INT'))return 'INTEGER';
-  if(['CHAR','CLOB','TEXT'].some(x=>kind.includes(x)))return 'TEXT';
-  if(!kind||kind.includes('BLOB'))return 'BLOB';
-  if(['REAL','FLOA','DOUB'].some(x=>kind.includes(x)))return 'REAL';
-  return 'NUMERIC';
-}
 async function inspect(db) {
   const original=(await db.prepare('PRAGMA table_info(qbo_records)').all()).results||[];
   const tracker=(await db.prepare('PRAGMA table_info(qbo_tracker_test)').all()).results||[];
-  const matches=original.length>0 && original.length===tracker.length &&
-    original.every((x,i)=>x.name===tracker[i]?.name && affinity(x.type)===affinity(tracker[i]?.type));
+  const keys=['name','type','notnull','dflt_value','pk'];
+  const matches=original.length===51&&tracker.length===51&&
+    original.every((x,i)=>keys.every(k=>x[k]===tracker[i]?.[k]));
+  const sourceIndex=(await db.prepare("SELECT name,sql FROM sqlite_master WHERE type='index' AND tbl_name='qbo_records' AND sql IS NOT NULL").all()).results||[];
+  const trackerIndex=(await db.prepare("SELECT name,sql FROM sqlite_master WHERE type='index' AND tbl_name='qbo_tracker_test' AND sql IS NOT NULL").all()).results||[];
+  // Compare the eight known production index definitions with the test equivalents.
+  const indexed=sourceIndex.length===8&&trackerIndex.length===8&&sourceIndex.every(source=>
+    trackerIndex.some(target=>
+      target.name===source.name.replace(/^idx_qbo_/,'idx_qbo_tracker_test_')&&
+      String(target.sql||'').replaceAll('qbo_tracker_test','qbo_records')
+        .replaceAll('idx_qbo_tracker_test_','idx_qbo_')
+        .replace(/\\s+/g,' ').trim().toLowerCase() ===
+      String(source.sql||'').replace(/\\s+/g,' ').trim().toLowerCase()
+    )
+  );
+  const table=(await db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='qbo_tracker_test'").first());
+  const validated=String(table?.sql||'').includes('PRIMARY KEY NOT NULL')&&
+    String(table?.sql||'').includes('CHECK')&&String(table?.sql||'').includes('DEFAULT 0');
   const stage=await db.prepare('SELECT COUNT(*) AS count FROM qbo_tracker_test').first();
   const intake=await db.prepare('SELECT COUNT(*) AS count FROM qbo_intake_submissions').first();
-  const view=(await db.prepare("SELECT name FROM sqlite_master WHERE type='view' AND name='qbo_tracker_test_enriched'").first());
-  return {shape_match:matches,columns:tracker.length,tracker_rows:Number(stage?.count||0),intake_rows:Number(intake?.count||0),mapping_view_exists:Boolean(view)};
+  const view=await db.prepare("SELECT name FROM sqlite_master WHERE type='view' AND name='qbo_tracker_test_enriched'").first();
+  return {shape_match:matches,indexes_match:indexed,constraints_present:validated,
+    columns:tracker.length,tracker_rows:Number(stage?.count||0),intake_rows:Number(intake?.count||0),mapping_view_exists:Boolean(view)};
 }
 export default {
  async fetch(request,env){
@@ -80,7 +91,7 @@ export default {
     await db.exec(INTAKE_SQL);
     await db.exec(TRACKER_SQL);
     const result=await inspect(db);
-    if(!result.shape_match||!result.mapping_view_exists)
+    if(!result.shape_match||!result.indexes_match||!result.constraints_present||!result.mapping_view_exists)
       return safeJson({ok:false,reason:'Tracker verification mismatch',...result},503);
     return safeJson({ok:true,database:'injcoedb',...result});
    }
