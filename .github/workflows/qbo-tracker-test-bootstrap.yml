@@ -56,7 +56,10 @@ jobs:
 
       - name: Generate temporary localhost-only D1 Worker (not deployed)
         working-directory: chuck-automation
-        run: node scripts/create-qbo-tracker-temp-dev.mjs
+        run: |
+          node --check scripts/create-qbo-tracker-temp-dev.mjs
+          node scripts/create-qbo-tracker-temp-dev.mjs
+          node --check src/qbo-tracker-one-shot-dev.js
 
       - name: Apply fixed additive migration through existing CHUCK D1 binding
         working-directory: chuck-automation
