@@ -17,6 +17,7 @@
     "CHUCK_STRATEGY_PILOT_ENABLED": "false",
     "CHUCK_LYNX_READ_ENABLED": "false",
     "CHUCK_QBO_AUDIT_ENABLED": "false",
+    "CHUCK_QBO_INSIGHTS_ENABLED": "false",
     "CHUCK_INTEL_PROCESS_ENABLED": "false"
   },
 
