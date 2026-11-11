@@ -40,16 +40,17 @@ async function inspect(db) {
     original.every((x,i)=>keys.every(k=>x[k]===tracker[i]?.[k]));
   const sourceIndex=(await db.prepare("SELECT name,sql FROM sqlite_master WHERE type='index' AND tbl_name='qbo_records' AND sql IS NOT NULL").all()).results||[];
   const trackerIndex=(await db.prepare("SELECT name,sql FROM sqlite_master WHERE type='index' AND tbl_name='qbo_tracker_test' AND sql IS NOT NULL").all()).results||[];
-  // Compare the eight known production index definitions with the test equivalents.
-  const indexed=sourceIndex.length===8&&trackerIndex.length===8&&sourceIndex.every(source=>
-    trackerIndex.some(target=>
-      target.name===source.name.replace(/^idx_qbo_/,'idx_qbo_tracker_test_')&&
-      String(target.sql||'').replaceAll('qbo_tracker_test','qbo_records')
-        .replaceAll('idx_qbo_tracker_test_','idx_qbo_')
-        .replace(/\\s+/g,' ').trim().toLowerCase() ===
-      String(source.sql||'').replace(/\\s+/g,' ').trim().toLowerCase()
-    )
-  );
+  // Validate all eight production index column sequences without relying on
+  // differences in CREATE INDEX whitespace or IF NOT EXISTS spelling.
+  const indexed=sourceIndex.length===8&&trackerIndex.length===8&&
+    (await Promise.all(sourceIndex.map(async source=>{
+      const expected=source.name.replace(/^idx_qbo_/,'idx_qbo_tracker_test_');
+      if(!trackerIndex.some(target=>target.name===expected))return false;
+      const oldCols=(await db.prepare('SELECT name FROM pragma_index_info(?) ORDER BY seqno').bind(source.name).all()).results||[];
+      const newCols=(await db.prepare('SELECT name FROM pragma_index_info(?) ORDER BY seqno').bind(expected).all()).results||[];
+      return oldCols.length>0&&oldCols.length===newCols.length&&
+        oldCols.every((row,i)=>row.name!==null&&row.name===newCols[i].name);
+    }))).every(Boolean);
   const table=(await db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='qbo_tracker_test'").first());
   const validated=String(table?.sql||'').includes('PRIMARY KEY NOT NULL')&&
     String(table?.sql||'').includes('CHECK')&&String(table?.sql||'').includes('DEFAULT 0');
