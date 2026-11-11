@@ -53,40 +53,71 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN"
           grep -Eq '"database_name"[[:space:]]*:[[:space:]]*"injcoedb"' chuck-automation/wrangler.jsonc
           grep -Eq '"database_id"[[:space:]]*:[[:space:]]*"c1de84d1-1068-44e5-a59a-39a22cba4a84"' chuck-automation/wrangler.jsonc
-      - name: Read-only preflight on operational D1
+
+      - name: Generate temporary localhost-only D1 Worker (not deployed)
         working-directory: chuck-automation
+        run: node scripts/create-qbo-tracker-temp-dev.mjs
+
+      - name: Apply fixed additive migration through existing CHUCK D1 binding
+        working-directory: chuck-automation
+        shell: bash
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -euo pipefail
-          ./node_modules/.bin/wrangler d1 execute injcoedb --remote --yes \
-            --command "SELECT record_type,id,account,qbo,approved,is_approved,refresh_run_id FROM qbo_records WHERE 0;"
-          ./node_modules/.bin/wrangler d1 execute injcoedb --remote --yes \
-            --command "SELECT account,active FROM account_team_mapping WHERE 0;"
-          ./node_modules/.bin/wrangler d1 execute injcoedb --remote --yes \
-            --command "SELECT sdr_member_id,atl_member_id,tl_member_id FROM sdr_reporting_mapping WHERE 0;"
-      - name: Create isolated QBO intake and tracker objects (never touch production qbo_records)
-        working-directory: chuck-automation
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: |
-          set -euo pipefail
-          ./node_modules/.bin/wrangler d1 execute injcoedb --remote --yes \
-            --file migrations/qbo-intake-001.sql
-          ./node_modules/.bin/wrangler d1 execute injcoedb --remote --yes \
-            --file migrations/qbo-tracker-test-001.sql
-      - name: Verify tracker schema, view, and zero production data copied
-        working-directory: chuck-automation
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: |
-          set -euo pipefail
-          ./node_modules/.bin/wrangler d1 execute injcoedb --remote --yes \
-            --command "SELECT name,type FROM sqlite_master WHERE name IN ('qbo_tracker_test','qbo_tracker_test_enriched','qbo_intake_submissions','qbo_intake_events') ORDER BY name;"
-          ./node_modules/.bin/wrangler d1 execute injcoedb --remote --yes \
-            --command "SELECT (SELECT COUNT(*) FROM qbo_tracker_test) AS tracker_rows, (SELECT COUNT(*) FROM qbo_intake_submissions) AS intake_rows;"
-          ./node_modules/.bin/wrangler d1 execute injcoedb --remote --yes \
-            --command "SELECT CASE WHEN (SELECT COUNT(*) FROM pragma_table_info('qbo_records')) = (SELECT COUNT(*) FROM pragma_table_info('qbo_tracker_test')) AND NOT EXISTS (SELECT name FROM pragma_table_info('qbo_records') EXCEPT SELECT name FROM pragma_table_info('qbo_tracker_test')) THEN 'COLUMN_NAMES_MATCH' ELSE 'MISMATCH' END AS qbo_column_shape;"
+          token="$(node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))")"
+          printf 'QBO_TEMP_TOKEN="%s"\n' "$token" > .dev.vars
+          chmod 600 .dev.vars
+          cleanup() {
+            kill "$pid" 2>/dev/null || true
+            rm -f .dev.vars src/qbo-tracker-one-shot-dev.js wrangler.qbo-tracker-one-shot.jsonc
+          }
+          trap cleanup EXIT
+          ./node_modules/.bin/wrangler dev --config wrangler.qbo-tracker-one-shot.jsonc \
+            --ip 127.0.0.1 --port 8879 --log-level error > "$RUNNER_TEMP/qbo-tracker-one-shot.log" 2>&1 &
+          pid=$!
+          code="000"
+          for i in $(seq 1 30); do
+            code="$(curl -s --max-time 6 -o "$RUNNER_TEMP/qbo-preflight.json" -w '%{http_code}' \
+              -X POST 'http://127.0.0.1:8879/preflight' \
+              -H "x-qbo-tracker-token: $token" || true)"
+            if [ "$code" = "200" ]; then break; fi
+            sleep 2
+          done
+          if [ "$code" != "200" ]; then
+            echo "Temporary CHUCK D1 binding preflight unavailable (HTTP $code). No migration attempted."
+            node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const path=process.env.RUNNER_TEMP+'/qbo-tracker-one-shot.log';
+          const content=fs.existsSync(path)?fs.readFileSync(path,'utf8'):'';
+          const rows=content.split(/\r?\n/).filter(s=>/error|failed|permission|binding|denied/i.test(s)).slice(-8);
+          for(const line of rows)console.log(line.replace(/[A-Za-z0-9_\\-.]{32,}/g,'[REDACTED]').slice(0,260));
+          NODE
+            exit 1
+          fi
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const value=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/qbo-preflight.json','utf8'));
+          if(value.ok!==true || value.database!=='injcoedb' || value.preflight!=='ready')
+            throw Error('Failed preflight identity');
+          console.log('Verified production mapping tables and QBO table without reading any rows.');
+          NODE
+          result="$(curl -s --max-time 100 -o "$RUNNER_TEMP/qbo-applied.json" -w '%{http_code}' \
+            -X POST 'http://127.0.0.1:8879/apply' \
+            -H "x-qbo-tracker-token: $token" || true)"
+          if [ "$result" != "200" ]; then
+            echo "Migration did not verify (HTTP $result); see protected logs."
+            cat "$RUNNER_TEMP/qbo-applied.json" 2>/dev/null || true
+            exit 1
+          fi
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const d=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/qbo-applied.json','utf8'));
+          if(!d.ok||d.database!=='injcoedb'||!d.shape_match||!d.mapping_view_exists)throw Error('Schema verification failure');
+          if(d.tracker_rows!==0||d.intake_rows!==0)throw Error('Test tracker must start with zero data; check for prior imports.');
+          console.log(JSON.stringify({database:d.database,table:'qbo_tracker_test',columns:d.columns,
+            tracker_rows:d.tracker_rows,intake_rows:d.intake_rows,shape_match:d.shape_match,
+            mapping_view_exists:d.mapping_view_exists},null,2));
+          NODE
+          echo 'Created empty QBO tracker and mapped view using CHUCK_DATA_DB; production qbo_records untouched.' >> "$GITHUB_STEP_SUMMARY"
