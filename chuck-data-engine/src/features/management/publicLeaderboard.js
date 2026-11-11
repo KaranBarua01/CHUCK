@@ -114,10 +114,11 @@ export async function readPublicLeaderboard(env,{nowMs=Date.now()}={}){
    a.qbos++;a[kind]++
   }
   // Names are verified by roster; its CURRENT ATL never assigns an old QBO.
-  const name=nameByEmail.get(key(row.email))
+  const sdrKey=key(row.email),name=nameByEmail.get(sdrKey)
   if(!name){unmappedSdrQbos++;continue}
-  let p=sdr.get(key(name))
-  if(!p){p={name,qbos:0,meetings:0,ndas:0,_sourceAtls:new Set()};sdr.set(key(name),p)}
+  // Distinct SDRs with identical display names never merge into one rank.
+  let p=sdr.get(sdrKey)
+  if(!p){p={name,qbos:0,meetings:0,ndas:0,rfqs:0,_sourceAtls:new Set()};sdr.set(sdrKey,p)}
   p.qbos++;p[kind]++
   if(atlName)p._sourceAtls.add(atlName)
  }
