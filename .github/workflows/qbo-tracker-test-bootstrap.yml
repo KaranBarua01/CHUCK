@@ -1,0 +1,92 @@
+name: QBO Tracker Test - One-time Bootstrap
+
+# Deliberately restricted to a single exact command on the existing owner control issue.
+# Does NOT deploy a Worker, alter QFR reporting, or execute arbitrary user-supplied SQL.
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: chuck-qbo-tracker-test-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  create-qbo-tracker-test:
+    if: >-
+      github.event.issue.number == 5 &&
+      !github.event.issue.pull_request &&
+      github.event.repository.private == true &&
+      github.actor == 'KaranBarua01' &&
+      github.event.comment.user.login == 'KaranBarua01' &&
+      github.event.comment.author_association == 'OWNER' &&
+      github.event.comment.body == '/qbo-tracker-test CREATE'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Enforce main branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_NAME" = "main"
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install existing Wrangler
+        working-directory: chuck-automation
+        run: npm ci
+      - name: Verify migration against synthetic SQLite
+        working-directory: chuck-automation
+        run: python3 scripts/verify-qbo-tracker-test.py
+      - name: Verify explicit database identity and existing cloud credentials
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$CLOUDFLARE_API_TOKEN"
+          grep -Eq '"database_name"[[:space:]]*:[[:space:]]*"injcoedb"' chuck-automation/wrangler.jsonc
+          grep -Eq '"database_id"[[:space:]]*:[[:space:]]*"c1de84d1-1068-44e5-a59a-39a22cba4a84"' chuck-automation/wrangler.jsonc
+      - name: Read-only preflight on operational D1
+        working-directory: chuck-automation
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/wrangler d1 execute injcoedb --remote --yes \
+            --command "SELECT record_type,id,account,qbo,approved,is_approved,refresh_run_id FROM qbo_records WHERE 0;"
+          ./node_modules/.bin/wrangler d1 execute injcoedb --remote --yes \
+            --command "SELECT account,active FROM account_team_mapping WHERE 0;"
+          ./node_modules/.bin/wrangler d1 execute injcoedb --remote --yes \
+            --command "SELECT sdr_member_id,atl_member_id,tl_member_id FROM sdr_reporting_mapping WHERE 0;"
+      - name: Create isolated QBO intake and tracker objects (never touch production qbo_records)
+        working-directory: chuck-automation
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/wrangler d1 execute injcoedb --remote --yes \
+            --file migrations/qbo-intake-001.sql
+          ./node_modules/.bin/wrangler d1 execute injcoedb --remote --yes \
+            --file migrations/qbo-tracker-test-001.sql
+      - name: Verify tracker schema, view, and zero production data copied
+        working-directory: chuck-automation
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          ./node_modules/.bin/wrangler d1 execute injcoedb --remote --yes \
+            --command "SELECT name,type FROM sqlite_master WHERE name IN ('qbo_tracker_test','qbo_tracker_test_enriched','qbo_intake_submissions','qbo_intake_events') ORDER BY name;"
+          ./node_modules/.bin/wrangler d1 execute injcoedb --remote --yes \
+            --command "SELECT (SELECT COUNT(*) FROM qbo_tracker_test) AS tracker_rows, (SELECT COUNT(*) FROM qbo_intake_submissions) AS intake_rows;"
+          ./node_modules/.bin/wrangler d1 execute injcoedb --remote --yes \
+            --command "SELECT CASE WHEN (SELECT COUNT(*) FROM pragma_table_info('qbo_records')) = (SELECT COUNT(*) FROM pragma_table_info('qbo_tracker_test')) AND NOT EXISTS (SELECT name,type FROM pragma_table_info('qbo_records') EXCEPT SELECT name,type FROM pragma_table_info('qbo_tracker_test')) THEN 'MATCH' ELSE 'MISMATCH' END AS qbo_column_shape;"
