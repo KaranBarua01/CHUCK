@@ -1,5 +1,5 @@
 import { openSlackModal, postSlackEphemeral } from '../../integrations/slack/client.js';
-import { listAccountMappings, getAccountMapping, getSdrMapping } from '../../data/db/organization/store.js';
+import { listAccountMappings, getAccountMapping, getSdrMapping, getOrgPerson } from '../../data/db/organization/store.js';
 import { readRuntimeValue,writeRuntimeValue } from '../../infrastructure/durableRuntimeState.js';
 import { QBO_INTAKE_CALLBACK,QBO_INTAKE_TTL_SECONDS,buildQboIntakeView,buildQboIntakeLoadingView,parseQboIntakeValues,validateQboIntakeValues } from './modalView.js';
 import { savePendingQboIntake } from './store.js';
@@ -21,11 +21,33 @@ const slackApi=async(env,method,payload)=>{
   if(!response.ok||!data.ok)throw new Error('Slack '+method+' failed: '+clean(data.error).slice(0,80));
   return data;
 };
-export async function loadAuthorizedQboFormData(env,userId){
-  const [sdr,accounts]=await Promise.all([
+// Pilot-only identity: does NOT mutate org_people or sdr_reporting_mapping.
+// This enables one COE ATL to validate the QBO modal without orphaning COE reports.
+async function scopedQboTestMapping(env,userId,channelId){
+  if(!qboIntakeChannelAllowed(env,channelId)||
+     clean(env?.CHUCK_QBO_PILOT_TESTER_ID)!==clean(userId)||
+     !clean(env?.CHUCK_QBO_PILOT_TESTER_ID))return null;
+  const atlId=clean(env?.CHUCK_QBO_PILOT_ATL_ID);
+  const tlId=clean(env?.CHUCK_QBO_PILOT_TL_ID);
+  if(!atlId||!tlId)return null;
+  const [tester,atl,tl]=await Promise.all([
+    getOrgPerson(env,userId),getOrgPerson(env,atlId),getOrgPerson(env,tlId)
+  ]);
+  if(!tester||tester.active!==1||tester.role!=='COE_ATL'||
+     !atl||atl.active!==1||atl.role!=='ATL'||
+     !tl||tl.active!==1||tl.role!=='TL'||atl.manager_member_id!==tl.member_id)
+    throw new Error('Pilot user or reporting chain is no longer active or valid.');
+  return {sdr_member_id:userId,sdr_name:tester.name,sdr_email:tester.email,
+    atl_member_id:atl.member_id,atl_name:atl.name,atl_email:atl.email,
+    tl_member_id:tl.member_id,tl_name:tl.name,tl_email:tl.email,active:1};
+}
+export async function loadAuthorizedQboFormData(env,userId,channelId=''){
+  const [existing,accounts]=await Promise.all([
     getSdrMapping(env,userId),
     listAccountMappings(env,{activeOnly:true})
   ]);
+  const sdr=existing?.active===1 ? existing :
+    await scopedQboTestMapping(env,userId,channelId);
   if(!sdr||sdr.active!==1||!sdr.atl_member_id||!sdr.tl_member_id)
     throw new Error('Active SDR to ATL to TL mapping is required.');
   const options=[...new Set(accounts.filter(row=>row.active===1).map(row=>clean(row.account)).filter(Boolean))];
@@ -56,7 +78,7 @@ async function prepareQboIntakeModal(env,token,viewId) {
   const session=await readRuntimeValue(env,stateKey(token));
   if(!session)return;
   try{
-    const data=await loadAuthorizedQboFormData(env,session.userId);
+    const data=await loadAuthorizedQboFormData(env,session.userId,session.channelId);
     await writeRuntimeValue(env,stateKey(token),{...session,ready:true,accounts:data.accounts},QBO_INTAKE_TTL_SECONDS);
     await slackApi(env,'views.update',{view_id:viewId,view:buildQboIntakeView(token,data.accounts)});
   }catch(error){
@@ -82,7 +104,7 @@ export async function handleQboIntakeImmediateInteraction(payload,env,ctx) {
   if(Object.keys(errors).length)return {handled:true,responseBody:{response_action:'errors',errors}};
   let live;
   try{
-    live=await loadAuthorizedQboFormData(env,userId);
+    live=await loadAuthorizedQboFormData(env,userId,session.channelId);
     const account=await getAccountMapping(env,values.account);
     if(!account||account.active!==1||!live.accounts.includes(values.account))
       return {handled:true,responseBody:formError('account','This client is no longer active.')};
