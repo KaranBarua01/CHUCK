@@ -23,7 +23,7 @@ jobs:
       github.actor == 'KaranBarua01' &&
       github.event.comment.user.login == 'KaranBarua01' &&
       github.event.comment.author_association == 'OWNER' &&
-      github.event.comment.body == '/qbo-tracker-test CREATE'
+      (github.event.comment.body == '/qbo-tracker-test CREATE' || github.event.comment.body == '/qbo-tracker-test STATUS')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -61,12 +61,13 @@ jobs:
           node scripts/create-qbo-tracker-temp-dev.mjs
           node --check src/qbo-tracker-one-shot-dev.js
 
-      - name: Apply fixed additive migration through existing CHUCK D1 binding
+      - name: Inspect or apply fixed QBO schema via localhost CHUCK D1 binding
         working-directory: chuck-automation
         shell: bash
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          QBO_TRACKER_COMMAND: ${{ github.event.comment.body }}
         run: |
           set -euo pipefail
           token="$(node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))")"
@@ -107,8 +108,10 @@ jobs:
             throw Error('Failed preflight identity');
           console.log('Verified production mapping tables and QBO table without reading any rows.');
           NODE
+          path="/apply"
+          if [ "$QBO_TRACKER_COMMAND" = "/qbo-tracker-test STATUS" ]; then path="/status"; fi
           result="$(curl -s --max-time 100 -o "$RUNNER_TEMP/qbo-applied.json" -w '%{http_code}' \
-            -X POST 'http://127.0.0.1:8879/apply' \
+            -X POST "http://127.0.0.1:8879$path" \
             -H "x-qbo-tracker-token: $token" || true)"
           if [ "$result" != "200" ]; then
             echo "Migration did not verify (HTTP $result); see protected logs."
@@ -118,10 +121,19 @@ jobs:
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           const d=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/qbo-applied.json','utf8'));
-          if(!d.ok||d.database!=='injcoedb'||!d.shape_match||!d.mapping_view_exists)throw Error('Schema verification failure');
-          if(d.tracker_rows!==0||d.intake_rows!==0)throw Error('Test tracker must start with zero data; check for prior imports.');
-          console.log(JSON.stringify({database:d.database,table:'qbo_tracker_test',columns:d.columns,
-            tracker_rows:d.tracker_rows,intake_rows:d.intake_rows,shape_match:d.shape_match,
-            mapping_view_exists:d.mapping_view_exists},null,2));
+          if(!d.ok||d.database!=='injcoedb')throw Error('QBO schema response failed');
+          if(process.env.QBO_TRACKER_COMMAND==='/qbo-tracker-test STATUS'){
+            console.log(JSON.stringify({database:d.database,objects:d.objects||[]},null,2));
+          } else {
+            if(!d.shape_match||!d.mapping_view_exists)throw Error('Schema verification failure');
+            if(d.tracker_rows!==0||d.intake_rows!==0)throw Error('Test tracker must start with zero data; check for prior imports.');
+            console.log(JSON.stringify({database:d.database,table:'qbo_tracker_test',columns:d.columns,
+              tracker_rows:d.tracker_rows,intake_rows:d.intake_rows,shape_match:d.shape_match,
+              mapping_view_exists:d.mapping_view_exists},null,2));
+          }
           NODE
-          echo 'Created empty QBO tracker and mapped view using CHUCK_DATA_DB; production qbo_records untouched.' >> "$GITHUB_STEP_SUMMARY"
+          if [ "$QBO_TRACKER_COMMAND" = "/qbo-tracker-test STATUS" ]; then
+            echo 'QBO test objects inventoried read-only; no SQL write attempted.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Created/verified QBO test objects using CHUCK_DATA_DB; production qbo_records untouched.' >> "$GITHUB_STEP_SUMMARY"
+          fi

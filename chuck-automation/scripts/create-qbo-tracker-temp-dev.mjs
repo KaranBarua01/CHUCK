@@ -66,6 +66,15 @@ export default {
     ]);
     return safeJson({ok:true,database:'injcoedb',preflight:'ready'});
    }
+   if(pathname==='/status'){
+    const result=await db.prepare(
+      "SELECT type,name FROM sqlite_master WHERE name IN ("+
+      "'qbo_intake_submissions','qbo_intake_events','qbo_tracker_test',"+
+      "'qbo_tracker_test_enriched','trg_qbo_intake_test_mirror_insert',"+
+      "'trg_qbo_intake_test_mirror_status') ORDER BY name"
+    ).all();
+    return safeJson({ok:true,database:'injcoedb',objects:(result.results||[]).map(row=>({type:row.type,name:row.name}))});
+   }
    if(pathname==='/apply'){
     // Apply only the two source-controlled additive migrations. There is no SQL input.
     await db.exec(INTAKE_SQL);
