@@ -5,16 +5,20 @@ import { syncQfrSnapshotToD1 } from '../data/qfr/sync/d1Sync.js';
 import { acquireQfrRefreshLease, markQfrRefreshFailed, readQfrRefreshHealth } from '../data/qfr/sync/refreshLease.js';
 import { postSlackMessage } from '../integrations/slack/client.js';
 
+// Four bounded QFR refreshes per day, at 15:00, 19:00, 23:00 and
+// 03:00 IST (UTC 09:30, 13:30, 17:30 and 21:30).
+// This prevents the 24h Meeting Finder freshness gate from expiring under
+// normal operation without running 28 expensive SharePoint downloads per day.
 export const QFR_SCHEDULE_CRONS = Object.freeze([
-  '30 9 * * *', '0,30 10-22 * * *', '0 23 * * *'
+  '30 9,13,17,21 * * *'
 ]);
+const SCHEDULED_UTC_MINUTES = new Set([570,810,1050,1290]);
 
 export function isScheduledQfrWindow(epoch) {
   const date = new Date(epoch);
   if (!Number.isFinite(date.getTime())) return false;
   const minutes = date.getUTCHours() * 60 + date.getUTCMinutes();
-  // 15:00 IST = 09:30 UTC; 04:30 IST next day = 23:00 UTC.
-  return minutes >= 570 && minutes <= 1380 && minutes % 30 === 0;
+  return SCHEDULED_UTC_MINUTES.has(minutes);
 }
 
 export function scheduledQfrRunId(scheduledTime) {
