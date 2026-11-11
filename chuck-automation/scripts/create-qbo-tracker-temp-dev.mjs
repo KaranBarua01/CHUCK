@@ -5,6 +5,13 @@ import path from 'node:path';
 const root=process.cwd();
 const intake=fs.readFileSync(path.join(root,'migrations/qbo-intake-001.sql'),'utf8');
 const tracker=fs.readFileSync(path.join(root,'migrations/qbo-tracker-test-001.sql'),'utf8');
+const links=fs.readFileSync(path.join(root,'migrations/qbo-intake-links-002.sql'),'utf8');
+const linkStatements=links.split('-- NEXT_SQL --').map(x=>x.trim()).filter(Boolean);
+if(linkStatements.length!==3||
+   !linkStatements[0].includes('CREATE TRIGGER IF NOT EXISTS trg_qbo_intake_test_mirror_insert')||
+   !linkStatements[1].startsWith('CREATE TRIGGER IF NOT EXISTS trg_qbo_intake_test_mirror_status')||
+   !linkStatements[2].startsWith('CREATE VIEW IF NOT EXISTS qbo_tracker_test_enriched')||
+   /\\b(?:DROP|ALTER|DELETE|UPDATE|INSERT)\\s+qbo_records\\b/i.test(links))throw Error('Unsafe or missing smoke test linkage SQL');
 if(!intake.includes('CREATE TABLE IF NOT EXISTS qbo_intake_submissions')||
    !tracker.includes('CREATE TABLE IF NOT EXISTS qbo_tracker_test (')||
    !tracker.includes('id TEXT PRIMARY KEY NOT NULL')||
@@ -29,6 +36,7 @@ const cfg={
 };
 fs.writeFileSync('wrangler.qbo-tracker-one-shot.jsonc',JSON.stringify(cfg,null,2)+'\n',{mode:0o600});
 const worker=`
+const LINKS_SQL=${JSON.stringify(linkStatements)};
 const INTAKE_SQL=${JSON.stringify(intake)};
 const TRACKER_SQL=${JSON.stringify(tracker)};
 const safeJson=(object,status=200)=>new Response(JSON.stringify(object),{status,headers:{'content-type':'application/json'}});
@@ -86,6 +94,58 @@ export default {
       "'trg_qbo_intake_test_mirror_status') ORDER BY name"
     ).all();
     return safeJson({ok:true,database:'injcoedb',objects:(result.results||[]).map(row=>({type:row.type,name:row.name}))});
+   }
+   if(pathname==='/link-smoke'){
+    // Fixed one-time synthetic smoke test. Only QBO intake/test tables are written.
+    const needed=['qbo_intake_submissions','qbo_intake_events','qbo_tracker_test'];
+    for(const name of needed){
+      const row=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").bind(name).first();
+      if(!row)return safeJson({ok:false,reason:'Required test table absent: '+name},409);
+    }
+    const shape=(await db.prepare("PRAGMA table_info(qbo_tracker_test)").all()).results||[];
+    const index=(await db.prepare("PRAGMA index_list(qbo_tracker_test)").all()).results||[];
+    if(shape.length!==51||index.length!==9)
+      return safeJson({ok:false,reason:'Unexpected test tracker column/index count'},409);
+    const knownId='CHQ-SMOKE-20261112-001';
+    const existing=await db.prepare("SELECT response_id FROM qbo_intake_submissions WHERE response_id=?").bind(knownId).first();
+    const original=await db.prepare("SELECT id FROM qbo_records WHERE id=?").bind(knownId).first();
+    if(original)return safeJson({ok:false,reason:'Test ID is already present in production QFR'},409);
+    if(!existing){
+      const rowCount=await db.prepare("SELECT COUNT(*) AS n FROM qbo_intake_submissions").first();
+      const testCount=await db.prepare("SELECT COUNT(*) AS n FROM qbo_tracker_test").first();
+      if(Number(rowCount?.n||0)!==0||Number(testCount?.n||0)!==0)
+        return safeJson({ok:false,reason:'Existing intake/test data requires manual review; refused synthetic insert'},409);
+    }
+    for(const sql of LINKS_SQL)await db.exec(sql);
+    const names=(await db.prepare("SELECT name FROM sqlite_master WHERE name IN ('trg_qbo_intake_test_mirror_insert','trg_qbo_intake_test_mirror_status','qbo_tracker_test_enriched')").all()).results||[];
+    if(names.length!==3)return safeJson({ok:false,reason:'Test linkage incomplete'},503);
+    if(!existing){
+      await db.prepare(
+        "INSERT INTO qbo_intake_submissions (submission_id,response_id,submission_key,sdr_member_id,atl_member_id,tl_member_id,account,qbo_type,company_name,prospect_name,prospect_email,job_title,booked_date,actual_date,meeting_time,time_zone,call_summary,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+      ).bind('SYNTHETIC-SMOKE-20261112','CHQ-SMOKE-20261112-001','SMOKE-VIEW-20261112',
+        'U_CHUCK_SYNTHETIC','U_ATL_SYNTHETIC','U_TL_SYNTHETIC','CHUCK_SYNTHETIC_TEST',
+        'Meeting','SYNTHETIC TEST COMPANY','Test Prospect','test@invalid.example','Test Buyer',
+        '2026-11-12','2026-11-13','10:30','America/Chicago',
+        'SYNTHETIC ONLY: verify isolated QBO intake and tracker mirroring',
+        '2026-11-12T00:00:00Z','2026-11-12T00:00:00Z').run();
+      await db.prepare(
+        "INSERT INTO qbo_intake_events (event_id,submission_id,event_type,actor_member_id,happened_at,details_json) VALUES (?,?,?,?,?,?)"
+      ).bind('SMOKE-EVENT-20261112','SYNTHETIC-SMOKE-20261112','SYNTHETIC_SMOKE','U_CHUCK_SYNTHETIC',
+        '2026-11-12T00:00:00Z','{"synthetic":true,"approval_status":"PENDING"}').run();
+    }
+    const mirrored=await db.prepare("SELECT id,approved,is_approved,canonical_status FROM qbo_tracker_test WHERE id=?").bind(knownId).first();
+    if(!mirrored||mirrored.id!==knownId||mirrored.is_approved!==0)
+      return safeJson({ok:false,reason:'Test submission did not mirror'},503);
+    await db.prepare("UPDATE qbo_intake_submissions SET approval_status='APPROVED', updated_at='2026-11-12T00:00:01Z' WHERE response_id=?").bind(knownId).run();
+    const approved=await db.prepare("SELECT is_approved,approved FROM qbo_tracker_test WHERE id=?").bind(knownId).first();
+    if(approved?.is_approved!==1||approved?.approved!=='Yes')
+      return safeJson({ok:false,reason:'Test approval did not mirror'},503);
+    await db.prepare("UPDATE qbo_intake_submissions SET approval_status='PENDING', updated_at='2026-11-12T00:00:02Z' WHERE response_id=?").bind(knownId).run();
+    const final=await db.prepare("SELECT id,approval_status,account FROM qbo_tracker_test_enriched JOIN qbo_intake_submissions ON qbo_tracker_test_enriched.id=qbo_intake_submissions.response_id WHERE id=?").bind(knownId).first();
+    if(!final||final.id!==knownId||final.approval_status!=='PENDING'||final.account!=='CHUCK_SYNTHETIC_TEST')
+      return safeJson({ok:false,reason:'Enriched view or pending reset failed'},503);
+    return safeJson({ok:true,database:'injcoedb',test_id:knownId,
+      tracker_mirror:true,approval_sync:true,status:'PENDING',linkage_objects:names.map(x=>x.name),production_qfr_writes:0});
    }
    if(pathname==='/apply'){
     // Apply only the two source-controlled additive migrations. There is no SQL input.
