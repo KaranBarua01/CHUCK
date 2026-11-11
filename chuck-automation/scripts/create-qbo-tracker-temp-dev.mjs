@@ -158,8 +158,9 @@ export default {
    }
    return new Response('Not Found',{status:404});
   }catch(error){
-   console.error('QBO tracker one-shot operation failed:',String(error?.message||'unknown').slice(0,200));
-   return safeJson({ok:false,reason:'D1 operation failed; see protected workflow logs'},503);
+   const message=String(error?.message||'unknown').replace(/[A-Za-z0-9_.-]{32,}/g,'[REDACTED]').slice(0,280);
+   console.error('QBO tracker one-shot operation failed:',message);
+   return safeJson({ok:false,reason:'D1 operation failed; see protected workflow logs',diagnostic:message},503);
   }
  }
 };
