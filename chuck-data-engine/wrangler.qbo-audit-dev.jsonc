@@ -4,7 +4,7 @@
   "main": "src/qbo-audit-dev-worker.js",
   "workers_dev": false,
   "preview_urls": false,
-  "compatibility_date": "2026-10-01",
+  "compatibility_date": "2026-08-17",
   "d1_databases": [
     {
       "binding": "CHUCK_DATA_DB",
