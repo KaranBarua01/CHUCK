@@ -195,6 +195,15 @@ async function notifyRequester(env, session, text, blocks = []) {
   await postSlackMessage(env.SLACK_BOT_TOKEN,channel,text,{...(blocks.length?{blocks}:{})});
 }
 
+// The requester explicitly invoked Find Meeting in this Slack channel.
+// Publish the verified identity-only card there; sensitive details still go
+// through notifyRequester() to Chuck's private DM.
+async function notifyOriginChannel(env, session, text, blocks = []) {
+  const channel = trim(session?.channelId);
+  if (!channel) throw new Error('Meeting Finder origin channel is unavailable');
+  await postSlackMessage(env.SLACK_BOT_TOKEN,channel,text,{...(blocks.length?{blocks}:{})});
+}
+
 function schedule(ctx, promise) {
   if (typeof ctx?.waitUntil === 'function') ctx.waitUntil(promise);
   else promise.catch(error=>console.error('Finder action failed',String(error?.message||error).slice(0,200)));
@@ -222,14 +231,15 @@ export async function sendFinderResult(env, session, id, kind = 'card', dedupeKe
         trim(record.refreshRunId)!==session.runId) throw new Error('Response ID failed exact D1 revalidation');
   } catch (error) {
     console.warn('Finder rejected stale record', {id,reason:String(error?.message||error).slice(0,150)});
-    await notifyRequester(env,session,`Meeting ${id} could not be revalidated against the current QFR snapshot. Please run a new lookup.`);
+    const notify = kind === 'card' ? notifyOriginChannel : notifyRequester;
+    await notify(env,session,`Meeting ${id} could not be revalidated against the current QFR snapshot. Please run a new lookup.`);
     return;
   }
   const label = formatMeetingIdentityCard(chosen);
   if (kind==='card') {
     const blocks = finderDetailBlocks(sessionTokenHint(session),id);
     // Sessions are identified from the caller's authenticated token, not this object.
-    await notifyRequester(env,session,label,finderMessageBlocks(label,blocks));
+    await notifyOriginChannel(env,session,label,finderMessageBlocks(label,blocks));
     return;
   }
   if (kind==='full') {
