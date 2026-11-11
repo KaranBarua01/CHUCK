@@ -18,6 +18,7 @@ import {startConnectedJob,advanceConnectedJob,connectedJobStatus,readConnectedIn
 import {startStrategyJob,advanceStrategyJob,strategyJobStatus,readStrategyMemory,strategyHistory,readReviewLedger,recordReviewDecision} from './features/intelligence/strategyMemory.js';
 import {serveLynxBremerRead} from './features/intelligence/lynxRead.js';
 import {servePrivateQboAudit} from './features/management/qboAudit.js';
+import {servePrivateInsights} from './features/management/qboInsights.js';
 
 export default {
   async fetch(request, env) {
@@ -27,6 +28,8 @@ export default {
         return json({ ok: true, service: 'chuck-data-engine', version: '3.9.99.8-two-worker' });
       }
       // CHUCK-owned, read-only D1 aggregate audit. Token + flag required.
+      if(url.pathname === '/v1/private/qbo-insights')
+        return servePrivateInsights(request,env);
       if(url.pathname === '/v1/private/qbo/audit')
         return servePrivateQboAudit(request,env);
       // LYNX_MI_01: separate read-only service-binding capability.
