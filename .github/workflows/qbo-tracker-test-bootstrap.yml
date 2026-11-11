@@ -23,7 +23,7 @@ jobs:
       github.actor == 'KaranBarua01' &&
       github.event.comment.user.login == 'KaranBarua01' &&
       github.event.comment.author_association == 'OWNER' &&
-      (github.event.comment.body == '/qbo-tracker-test CREATE' || github.event.comment.body == '/qbo-tracker-test STATUS')
+      (github.event.comment.body == '/qbo-tracker-test CREATE' || github.event.comment.body == '/qbo-tracker-test STATUS' || github.event.comment.body == '/qbo-tracker-test SMOKE')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -110,6 +110,7 @@ jobs:
           NODE
           path="/apply"
           if [ "$QBO_TRACKER_COMMAND" = "/qbo-tracker-test STATUS" ]; then path="/status"; fi
+          if [ "$QBO_TRACKER_COMMAND" = "/qbo-tracker-test SMOKE" ]; then path="/link-smoke"; fi
           result="$(curl -s --max-time 100 -o "$RUNNER_TEMP/qbo-applied.json" -w '%{http_code}' \
             -X POST "http://127.0.0.1:8879$path" \
             -H "x-qbo-tracker-token: $token" || true)"
@@ -124,6 +125,12 @@ jobs:
           if(!d.ok||d.database!=='injcoedb')throw Error('QBO schema response failed');
           if(process.env.QBO_TRACKER_COMMAND==='/qbo-tracker-test STATUS'){
             console.log(JSON.stringify({database:d.database,objects:d.objects||[]},null,2));
+          } else if(process.env.QBO_TRACKER_COMMAND==='/qbo-tracker-test SMOKE'){
+            if(!d.tracker_mirror||!d.approval_sync||d.status!=='PENDING'||d.production_qfr_writes!==0)
+              throw Error('Synthetic QBO smoke test incomplete');
+            console.log(JSON.stringify({database:d.database,test_id:d.test_id,
+              tracker_mirror:d.tracker_mirror,approval_sync:d.approval_sync,status:d.status,
+              linkage_objects:d.linkage_objects,production_qfr_writes:d.production_qfr_writes},null,2));
           } else {
             if(!d.shape_match||!d.indexes_match||!d.constraints_present||!d.mapping_view_exists)throw Error('Schema verification failure');
             if(d.tracker_rows!==0||d.intake_rows!==0)throw Error('Test tracker must start with zero data; check for prior imports.');
@@ -135,6 +142,8 @@ jobs:
           NODE
           if [ "$QBO_TRACKER_COMMAND" = "/qbo-tracker-test STATUS" ]; then
             echo 'QBO test objects inventoried read-only; no SQL write attempted.' >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$QBO_TRACKER_COMMAND" = "/qbo-tracker-test SMOKE" ]; then
+            echo 'Isolated synthetic QBO saved; intake mirroring and approval-status reset verified. No production QFR writes.' >> "$GITHUB_STEP_SUMMARY"
           else
             echo 'Created/verified QBO test objects using CHUCK_DATA_DB; production qbo_records untouched.' >> "$GITHUB_STEP_SUMMARY"
           fi
