@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { acquireQfrRefreshLease, readQfrRefreshHealth } from '../src/data/qfr/sync/refreshLease.js';
 import { syncQfrSnapshotToD1 } from '../src/data/qfr/sync/d1Sync.js';
 import { refreshQfrToD1, runScheduledQfrRefresh, isScheduledQfrWindow, scheduledQfrRunId, QFR_SCHEDULE_CRONS } from '../src/scheduling/qfrReconciliation.js';
@@ -112,6 +113,16 @@ test('only four QFR cron slots per day (15, 19, 23 and 03 IST) are accepted',()=
   assert.equal(scheduledQfrRunId(dates.at(-1)),'SCHEDULE_202611072130');
   assert.equal(isScheduledQfrWindow(Date.parse('2026-11-07T10:00:00Z')),false);
   assert.throws(()=>scheduledQfrRunId(Date.parse('2026-11-07T10:00:00Z')),/Invalid scheduled/);
+});
+
+test('Wrangler enables the exact four-slot QFR schedule with private failure alerts',()=>{
+  const config = readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8');
+  assert.match(config,/"CHUCK_QFR_SCHEDULED_REFRESH_ENABLED": "true"/);
+  assert.match(config,/"crons": \["30 9,13,17,21 \* \* \*"\]/);
+  assert.match(config,/"CHUCK_QFR_ALERT_CHANNEL_ID": "C0BH0D13GQK"/);
+  // Keep the separate intelligence-ingestion flags OFF.
+  assert.match(config,/"CHUCK_INTEL_ENABLED": "false"/);
+  assert.match(config,/"CHUCK_CB_EVIDENCE_ENABLED": "false"/);
 });
 
 test('existing 40-row QFR batching is preserved and success is marked after all batches',async()=>{
