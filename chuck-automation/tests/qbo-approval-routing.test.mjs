@@ -510,7 +510,7 @@ test('QBO SDR display name falls back to the Slack user profile, without exposin
   db.row.sdr_member_id=memberId;
   let calls=0;
   global.fetch=async(url)=>{
-    assert.match(String(url),/slack\\.com\\/api\\/users\\.info/);
+    assert.match(String(url),/slack\.com\/api\/users\.info/);
     assert.equal(new URL(String(url)).searchParams.get('user'),memberId);
     calls++;
     return new Response(JSON.stringify({ok:true,user:{
