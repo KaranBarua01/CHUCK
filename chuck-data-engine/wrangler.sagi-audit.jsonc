@@ -1,0 +1,15 @@
+{
+  "name": "chuck-sagi-mapping-audit-local-only",
+  "main": "src/sagi-account-audit-dev.js",
+  "workers_dev": false,
+  "preview_urls": false,
+  "compatibility_date": "2026-08-17",
+  "d1_databases": [
+    {
+      "binding": "CHUCK_DATA_DB",
+      "database_name": "injcoedb",
+      "database_id": "c1de84d1-1068-44e5-a59a-39a22cba4a84",
+      "remote": true
+    }
+  ]
+}
