@@ -7,7 +7,7 @@ import {
 } from '../src/features/qbo-intake/approvalViews.js';
 import {
   reviewPermission,resolveAtlChannel,handleQboReviewInteraction,
-  routeQboIntake,finalizeQboDecisionNotifications,postQboKudos
+  routeQboIntake,finalizeQboDecisionNotifications,postQboKudos,sdrDisplayName
 } from '../src/features/qbo-intake/approvalWorkflow.js';
 import {decideQboMeeting,getQboRating,rateQboMeeting} from '../src/features/qbo-intake/approvalStore.js';
 import {qboRecordingFilename} from '../src/features/qbo-intake/recordingNaming.js';
@@ -498,4 +498,36 @@ test('The recording transport rejects untrusted URLs or files exceeding 100MB',a
   }),{status:200});
   try{await assert.rejects(()=>loadSlackRecordingInfo('token','F_SOURCE_123'),/100 MB/)}
   finally{global.fetch=previous}
+});
+
+test('QBO SDR display name prefers the organization record',async()=>{
+  const db=fakeEnv();
+  db.people.U_SDR_TEST={member_id:'U_SDR_TEST',name:'Real SDR',team:'SDR',role:'SDR',active:1};
+  assert.equal(await sdrDisplayName(db.env,db.row),'Real SDR');
+});
+test('QBO SDR display name falls back to the Slack user profile, without exposing IDs',async()=>{
+  const db=fakeEnv(),previous=global.fetch,memberId='U0AVDCE4CNB';
+  db.row.sdr_member_id=memberId;
+  let calls=0;
+  global.fetch=async(url)=>{
+    assert.match(String(url),/slack\.com\/api\/users\.info/);
+    assert.equal(new URL(String(url)).searchParams.get('user'),memberId);
+    calls++;
+    return new Response(JSON.stringify({ok:true,user:{
+      id:memberId,real_name:'Karan',profile:{real_name:'Karan'}
+    }}),{status:200});
+  };
+  try{
+    assert.equal(await sdrDisplayName(db.env,db.row),'Karan');
+    assert.equal(calls,1);
+  }finally{global.fetch=previous}
+});
+test('QBO SDR display name degrades safely if identity services are unavailable',async()=>{
+  const db=fakeEnv(),previous=global.fetch;
+  db.row.sdr_member_id='U0AVDCE4CNB';
+  global.fetch=async()=>new Response(JSON.stringify({ok:false,error:'user_not_found'}),{status:200});
+  try{
+    assert.equal(await sdrDisplayName(db.env,db.row),'Unavailable');
+    assert.equal(await sdrDisplayName(db.env,{sdr_member_id:null}),'Unavailable');
+  }finally{global.fetch=previous}
 });
