@@ -1,0 +1,73 @@
+/**
+ * All-workspace hourly SAGI reconciliation. Only CHUCK's private Worker
+ * contacts SAGI; no per-workspace public API or extra D1 database is created.
+ *
+ * Cloudflare UTC 12:30–19:30 = 18:00–01:00 Asia/Kolkata (8 daily runs).
+ */
+import {SAGI_WORKSPACES,loadSagiWorkspaceKeysFromEnv} from './workspaceConfig.js';
+import {fetchSagiCallPage} from './callsClient.js';
+import {syncSagiWorkspace} from './ingest.js';
+
+export const SAGI_HOURLY_CRON='30 12-19 * * *';
+export const SAGI_IST_HOURS=Object.freeze([18,19,20,21,22,23,0,1]);
+const positive=(n,max)=>Number.isSafeInteger(n)&&n>=1&&n<=max;
+const safeError=error=>{
+ const code=error instanceof Error?error.message:'';
+ return /^SAGI_(?:[A-Z_]+|HTTP_[0-9]{3})$/.test(code)?code:'SAGI_SYNC_ERROR';
+};
+
+/** A complete pass attempts all 33 workspaces unless the provider rate limits us. */
+export async function syncAllSagiWorkspaces(env,{
+ fetchPage=fetchSagiCallPage,concurrency=3,pageSize=50,maxPages=3
+}={}){
+ if(String(env?.SAGI_SYNC_ENABLED||'')!=='true')
+  return {status:'disabled',attempted:0,total:SAGI_WORKSPACES.length};
+ if(!env?.CHUCK_DATA_DB?.prepare||!env.CHUCK_DATA_DB.batch)throw Error('SAGI_D1_UNAVAILABLE');
+ if(!positive(concurrency,4)||!positive(pageSize,50)||!positive(maxPages,5)||maxPages<2)
+  throw Error('SAGI_INVALID_LIMIT');
+ const keys=loadSagiWorkspaceKeysFromEnv(env);
+ const totals={total:SAGI_WORKSPACES.length,attempted:0,success:0,partial:0,locked:0,failed:0,rateLimited:false};
+ const results=[];
+ for(let i=0;i<SAGI_WORKSPACES.length;i+=concurrency){
+  // At most four concurrent SAGI calls; each workspace has its own D1 cursor.
+  const targets=SAGI_WORKSPACES.slice(i,i+concurrency);
+  const settled=await Promise.all(targets.map(async target=>{
+   const workspace=target.label;
+   try{
+    const result=await syncSagiWorkspace(env,{
+     workspace,apiKey:keys.get(workspace),fetchPage,
+     pageSize,maxPages,recentPages:Math.min(2,maxPages-1),
+     // Only Bremer's label has been explicitly verified; never invent the
+     // other 32 client-account relationships, including 3 unlinked.
+     client:workspace==='SAGI_Bremer'?'Bremer':null
+    });
+    return {workspace,status:result.status};
+   }catch(e){return {workspace,status:'error',code:safeError(e)};}
+  }));
+  for(const row of settled){
+   totals.attempted++;
+   if(row.status==='success')totals.success++;
+   else if(row.status==='partial')totals.partial++;
+   else if(row.status==='locked')totals.locked++;
+   else totals.failed++;
+   if(row.code==='SAGI_HTTP_429')totals.rateLimited=true;
+   // Only labels and coarse status codes, never API keys, call rows or SDR names.
+   results.push(row);
+  }
+  // Avoid a stampede when SAGI requests a throttle. Already-started requests
+  // in the current small batch may settle, but no further batches are launched.
+  if(totals.rateLimited)break;
+ }
+ return {
+  schema:'SAGI_SCHEDULED_SYNC/v1',
+  status:totals.rateLimited?'rate_limited':totals.failed?'partial_failure':'completed',
+  ...totals,results
+ };
+}
+
+/** Exact cron dispatch. Other existing CHUCK cron events are unaffected. */
+export async function runScheduledSagi(event,env,options={}){
+ if(event?.cron!==SAGI_HOURLY_CRON)
+  return {status:'ignored'};
+ return syncAllSagiWorkspaces(env,options);
+}
