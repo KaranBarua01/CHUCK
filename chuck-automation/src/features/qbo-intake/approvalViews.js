@@ -14,7 +14,7 @@ const ratingOptions=['1','2','3','4','5'].map(x=>({text:pt(x),value:x}));
 export function buildQboCard(row,{approval=false,decision='PENDING'}={}){
   const meeting=row.qbo_type==='Meeting';
   const status=decision==='APPROVED'?'Approved':decision==='REJECTED'?'Rejected':
-    meeting?'Awaiting TL approval':'No approval required';
+    meeting?'Awaiting ATL/TL approval':'No approval required';
   const title=meeting?(approval?'Meeting QBO — Approval Required':'New Meeting QBO'):
     (row.qbo_type+' QBO — Recorded');
   const lines=[
@@ -78,7 +78,7 @@ export function buildQboReviewModal(row,action,currentRating=null){
     blocks:[
       {type:'section',text:mrkdwn('*'+escapeSlack(row.response_id)+'* — '+
         escapeSlack(row.company_name)+'\nClient: '+escapeSlack(row.account)+
-        '\nAny active TL can approve/reject. The assigned ATL or an active TL can provide a rating.')},
+        '\nAny active SDR ATL or TL may rate, approve, or reject this Meeting.')},
       ...inputs
     ]
   };

@@ -1,6 +1,7 @@
 // CHUCK QBO routing and review engine. Only CHUCK intake tables are changed;
 // QFR, OS and Vik/Pedro ownership are deliberately not touched.
 import {getOrgPerson} from '../../data/db/organization/store.js';
+import {qboRecordingFilename} from './recordingNaming.js';
 import {
   openSlackModal,postSlackMessage,postSlackEphemeral,updateSlackMessage,
   downloadSlackFile,uploadSlackFile,openSlackDM
@@ -35,9 +36,9 @@ export async function reviewPermission(env,actorId,row,action){
   if(!row||row.qbo_type!=='Meeting')return false;
   const person=await reader(env,actorId);
   if(!person||person.active!==1||person.team!=='SDR')return false;
-  if(action==='RATED')
-    return person.role==='TL'||(person.role==='ATL'&&actorId===row.atl_member_id);
-  return person.role==='TL'; // Any active SDR TL, not only the assigned TL.
+  // Pooled manager review: any ACTIVE SDR ATL or TL may rate, approve, or reject.
+  // Never rely on the original ATL/TL assignment for authorization.
+  return person.role==='ATL'||person.role==='TL';
 }
 const uuidFor=async(row,kind)=>{
   const data=new TextEncoder().encode(row.submission_id+'|'+kind);
@@ -87,7 +88,9 @@ async function slackFileInfo(env,fileId){
 async function recordingOnce(env,row,card,key,file=null){
   if(!card?.channelId||!card?.ts)return;
   const permalink=clean(file?.permalink);
-  const lines=['*Meeting recording — '+escapeSlack(row.response_id)+'*'];
+  const canonicalName=qboRecordingFilename(row.response_id,file?.name||'');
+  const lines=['*Meeting recording — '+escapeSlack(row.response_id)+'*',
+    '*Recording reference:* '+escapeSlack(canonicalName)];
   if(row.call_recording_url)lines.push('*Recording URL:* <'+row.call_recording_url+'|Open recording link>');
   if(row.call_recording_file_id){
     lines.push(permalink?'*Uploaded Slack file:* <'+permalink+'|Open original file>':
@@ -102,9 +105,11 @@ async function recordingOnce(env,row,card,key,file=null){
   if(row.call_recording_file_id&&file&&Number(file.size)>0&&Number(file.size)<=12000000){
     await sendOnce(env,row,key+'_FILE',card.channelId,async()=>{
       const downloaded=await downloadSlackFile(env.SLACK_BOT_TOKEN,{...file,id:row.call_recording_file_id});
+      // Preserve the recording extension, but identify the actual uploaded
+      // Slack copy by CHUCK's response ID rather than the SDR's local filename.
+      const renamed=qboRecordingFilename(row.response_id,downloaded.fileName||file.name||'');
       const uploaded=await uploadSlackFile(env.SLACK_BOT_TOKEN,card.channelId,
-        downloaded.fileData,downloaded.fileName,downloaded.contentType,
-        'CHUCK QBO '+row.response_id+' — Meeting Recording',{threadTs:card.ts});
+        downloaded.fileData,renamed,downloaded.contentType,renamed,{threadTs:card.ts});
       return {ts:clean(uploaded?.files?.[0]?.shares?.private?.[card.channelId]?.[0]?.ts),
         extra:{uploaded_file_id:uploaded?.uploaded_file_id||''}};
     });
@@ -140,6 +145,7 @@ const reviewSummary=(row,actor,decision,data={})=>{
     '*Reviewed by:* <@'+actor+'>',
     '*SDR:* <@'+row.sdr_member_id+'>',
     '*Decision:* '+decision];
+  lines.push('*Reviewer role:* '+escapeSlack(data.reviewer_role||'Unknown'));
   if(decision==='APPROVED')lines.push('*TL Rating:* '+data.rating+'/5');
   else lines.push('*Reason:* '+escapeSlack(data.reason||'Not provided'));
   lines.push('*OS update:* Awaiting Vik confirmation');
@@ -265,7 +271,7 @@ export async function handleQboReviewInteraction(payload,env,ctx){
     }
     if(!await reviewPermission(env,actor,row,decision)){
       if(ctx?.waitUntil)ctx.waitUntil(feedback(env,payload,
-        'Only active TLs can approve/reject. The assigned ATL or an active TL can rate.'));
+        'Any active SDR ATL or TL can approve, reject, or rate this Meeting.'));
       return {handled:true,responseBody:{}};
     }
     try{
@@ -303,8 +309,9 @@ export async function handleQboReviewInteraction(payload,env,ctx){
   }
   const previous=await getQboRating(env,row.submission_id);
   const ratedBy=previous?.rating===parsed.rating?previous.actor_member_id:actor;
-  const decided=await decideQboMeeting(env,{row,actorId:actor,decision:parsed.action,
-    rating:parsed.rating,reason:parsed.reason,ratedBy});
+  const manager=await getOrgPerson(env,actor);
+  const decided=await decideQboMeeting(env,{row,actorId:actor,actorRole:manager.role,
+    decision:parsed.action,rating:parsed.rating,reason:parsed.reason,ratedBy});
   if(!decided.applied)return err('Another TL has already decided this Meeting.');
   if(ctx?.waitUntil)ctx.waitUntil(finalizeQboDecisionNotifications(env,row.response_id));
   return {handled:true,responseBody:{response_action:'clear'}};
