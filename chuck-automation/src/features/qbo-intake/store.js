@@ -1,4 +1,5 @@
 import { getMappingDb } from '../../data/db/organization/store.js';
+import {QBO_RID_COUNTER_SQL,qboRidExpression,isASeriesRid} from './rid.js';
 
 const columns=[
   'submission_id','response_id','submission_key','slack_team_id','source_channel_id',
@@ -18,11 +19,11 @@ export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,
     .bind(viewId).first();
   if(duplicate)return { ...duplicate,duplicate:true };
   const submissionId=crypto.randomUUID();
-  // CHQ is a CHUCK intake identifier, NOT an official QFR Response ID.
-  const responseId='CHQ-'+submissionId;
+  // The A-series RID is allocated by D1 INSIDE the record's insert transaction.
+  // Never generate a number in JavaScript or reuse the old CHQ-* format.
   const now=new Date().toISOString();
   const record={
-    submission_id:submissionId,response_id:responseId,submission_key:viewId,
+    submission_id:submissionId,submission_key:viewId,
     slack_team_id:teamId||null,source_channel_id:channelId||null,
     sdr_member_id:userId,atl_member_id:mapping.atl_member_id,tl_member_id:mapping.tl_member_id,
     ...values,
@@ -35,12 +36,13 @@ export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,
     os_update:null,
     created_at:now,updated_at:now
   };
-  const placeholders=columns.map(()=>'?').join(',');
+  const placeholders=columns.map(key=>key==='response_id'?qboRidExpression():'?').join(',');
   const statements=[
+    db.prepare(QBO_RID_COUNTER_SQL).bind(now),
     db.prepare('INSERT INTO qbo_intake_submissions ('+columns.join(',')+') VALUES ('+placeholders+')')
-      .bind(...columns.map(key=>record[key]??null)),
+      .bind(...columns.filter(key=>key!=='response_id').map(key=>record[key]??null)),
     db.prepare('INSERT INTO qbo_intake_events (event_id,submission_id,event_type,actor_member_id,happened_at,details_json) VALUES (?,?,?,?,?,?)')
-      .bind(crypto.randomUUID(),submissionId,'SUBMITTED',userId,now,JSON.stringify({version:1,approval_status:'PENDING'}))
+      .bind(crypto.randomUUID(),submissionId,'SUBMITTED',userId,now,JSON.stringify({version:2,identity:'A_SERIES',approval_status:'PENDING'}))
   ];
   // NDA and RFQ are valid without a human approval. Auto-accept atomically,
   // recording the distinction from TL-approved Meetings in the audit history.
@@ -64,6 +66,13 @@ export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,
     if(existing)return {...existing,duplicate:true};
     throw error;
   }
-  return {submission_id:submissionId,response_id:responseId,duplicate:false,
+  // D1 reads use the primary by default. This is a post-commit identity read;
+  // a Slack retry is idempotent by submission_key if this read ever fails.
+  const saved=await db.prepare(
+    'SELECT response_id FROM qbo_intake_submissions WHERE submission_id=? LIMIT 1'
+  ).bind(submissionId).first();
+  if(!isASeriesRid(saved?.response_id))
+    throw Error('A-series Response ID was not persisted correctly');
+  return {submission_id:submissionId,response_id:saved.response_id,duplicate:false,
     approval_status:autoAccepted?'APPROVED':'PENDING',approval_required:!autoAccepted};
 }
