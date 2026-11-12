@@ -33,6 +33,15 @@ const permitRow=(env,row)=>Boolean(qboReviewEnabled(env)&&row &&
 const logError=(action,error)=>console.warn('CHUCK QBO '+action+' failed',
   clean(error?.message||error).slice(0,180));
 const reader=async(env,id)=>getOrgPerson(env,id);
+// Restricted approval and Ops audiences should see the SDR name, not a tag.
+async function sdrDisplayName(env,row){
+  try{
+    const person=await getOrgPerson(env,row.sdr_member_id);
+    return clean(person?.name)||clean(row.sdr_member_id)||'Unavailable';
+  }catch{
+    return clean(row.sdr_member_id)||'Unavailable';
+  }
+}
 export async function reviewPermission(env,actorId,row,action){
   if(!row||row.qbo_type!=='Meeting')return false;
   const person=await reader(env,actorId);
@@ -68,7 +77,8 @@ async function sendOnce(env,row,key,destination,publish){
   }
 }
 async function cardOnce(env,row,key,destination,approval=false){
-  const card=buildQboCard(row,{approval,decision:row.approval_status});
+  const card=buildQboCard(row,{approval,decision:row.approval_status,
+    ...(approval?{sdrDisplayName:await sdrDisplayName(env,row)}:{})});
   return sendOnce(env,row,key,destination,
     ({clientMsgId})=>postSlackMessage(env.SLACK_BOT_TOKEN,destination,card.text,
       {blocks:card.blocks,clientMsgId}));
@@ -230,11 +240,12 @@ export async function routeQboIntake(env,responseId){
   }
   return {ok:results.some(x=>x.status==='fulfilled'&&x.value?.ok),results};
 }
-const reviewSummary=(row,actor,decision,data={})=>{
+const reviewSummary=(row,actor,decision,data={},sdrName='',mentionSdr=true)=>{
   const lines=['*Meeting '+(decision==='APPROVED'?'Approved':'Rejected')+'*',
     '*CHUCK ID:* '+escapeSlack(row.response_id),
     '*Reviewed by:* <@'+actor+'>',
-    '*SDR:* <@'+row.sdr_member_id+'>',
+    '*SDR:* '+(mentionSdr?'<@'+row.sdr_member_id+'>':
+      escapeSlack(sdrName||row.sdr_member_id||'Unavailable')),
     '*Decision:* '+decision];
   lines.push('*Reviewer role:* '+escapeSlack(data.reviewer_role||'Unknown'));
   if(decision==='APPROVED')lines.push('*TL Rating:* '+data.rating+'/5');
@@ -244,20 +255,24 @@ const reviewSummary=(row,actor,decision,data={})=>{
 };
 async function updateDecisionCards(env,row){
   const keys=['ATL_CARD','APPROVAL_CARD'];
+  const plainSdr=await sdrDisplayName(env,row);
   await Promise.allSettled(keys.map(async(key)=>{
     const ref=await getCard(env,row,key);
     if(!ref)return;
-    const card=buildQboCard(row,{approval:key==='APPROVAL_CARD',decision:row.approval_status});
+    const card=buildQboCard(row,{approval:key==='APPROVAL_CARD',decision:row.approval_status,
+      ...(key==='APPROVAL_CARD'?{sdrDisplayName:plainSdr}:{})});
     await updateSlackMessage(env.SLACK_BOT_TOKEN,ref.channelId,ref.ts,card.text,{blocks:card.blocks});
   }));
 }
 async function postDecisionReplies(env,row,actor,decision,audit){
+  const plainSdr=await sdrDisplayName(env,row);
   await Promise.allSettled(['ATL_CARD','APPROVAL_CARD'].map(async(key)=>{
     const card=await getCard(env,row,key);
     if(!card)return;
     return sendOnce(env,row,key+'_DECISION',card.channelId,
       ({clientMsgId})=>postSlackMessage(env.SLACK_BOT_TOKEN,card.channelId,
-        reviewSummary(row,actor,decision,audit),{threadTs:card.ts,clientMsgId}));
+        reviewSummary(row,actor,decision,audit,plainSdr,key==='ATL_CARD'),
+         {threadTs:card.ts,clientMsgId}));
   }));
 }
 async function notifyRejectedSdr(env,row,audit){
@@ -280,7 +295,8 @@ async function postApprovedOps(env,row,audit){
   const dest=channel(env,'CHUCK_QBO_OPS_CHANNEL_ID');
   if(!dest)return {ok:false,reason:'not-configured'};
   const approvalRef=await getCard(env,row,'APPROVAL_CARD');
-  const card=buildQboCard(row,{decision:'APPROVED'});
+  const card=buildQboCard(row,{decision:'APPROVED',mentionSdr:false,
+    sdrDisplayName:await sdrDisplayName(env,row)});
   const approvalUrl=approvalRef?.ts?
     'https://app.slack.com/archives/'+approvalRef.channelId+'/p'+approvalRef.ts.replace('.',''):'';
   const text='*Approved Meeting — Ops Handoff*\n'+card.text+
