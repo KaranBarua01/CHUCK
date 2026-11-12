@@ -11,7 +11,7 @@ import {
 import {
   QBO_APPROVE_ACTION,QBO_REJECT_ACTION,QBO_RATE_ACTION,
   QBO_DECISION_CALLBACK,QBO_RATE_CALLBACK,
-  buildQboCard,buildQboReviewModal,parseQboReviewModal,escapeSlack
+  buildQboCard,buildQboReviewModal,parseQboReviewModal,escapeSlack,clientInvitationLabel
 } from './approvalViews.js';
 import {
   getQboIntake,getQboRating,rateQboMeeting,decideQboMeeting,
@@ -313,18 +313,22 @@ const reviewSummary=(row,actor,decision,data={},sdrName='',mentionSdr=true)=>{
       escapeSlack(sdrName||row.sdr_member_id||'Unavailable')),
     '*Decision:* '+decision];
   lines.push('*Reviewer role:* '+escapeSlack(data.reviewer_role||'Unknown'));
-  if(decision==='APPROVED')lines.push('*TL Rating:* '+data.rating+'/5');
-  else lines.push('*Reason:* '+escapeSlack(data.reason||'Not provided'));
+  if(decision==='APPROVED'){
+    lines.push('*TL Rating:* '+data.rating+'/5');
+    if(data.client_invited)
+      lines.push('*Client Invited:* '+escapeSlack(clientInvitationLabel(data.client_invited)));
+  }else lines.push('*Reason:* '+escapeSlack(data.reason||'Not provided'));
   lines.push('*OS update:* Awaiting Vik confirmation');
   return lines.join('\n');
 };
-async function updateDecisionCards(env,row){
+async function updateDecisionCards(env,row,audit={}){
   const keys=['ATL_CARD','APPROVAL_CARD'];
   const plainSdr=await sdrDisplayName(env,row);
   await Promise.allSettled(keys.map(async(key)=>{
     const ref=await getCard(env,row,key);
     if(!ref)return;
     const card=buildQboCard(row,{approval:key==='APPROVAL_CARD',decision:row.approval_status,
+      clientInvited:audit.client_invited||'',
       ...(key==='APPROVAL_CARD'?{sdrDisplayName:plainSdr}:{})});
     await updateSlackMessage(env.SLACK_BOT_TOKEN,ref.channelId,ref.ts,card.text,{blocks:card.blocks});
   }));
@@ -360,7 +364,7 @@ async function postApprovedOps(env,row,audit){
   const dest=channel(env,'CHUCK_QBO_OPS_CHANNEL_ID');
   if(!dest)return {ok:false,reason:'not-configured'};
   const card=buildQboCard(row,{decision:'APPROVED',mentionSdr:false,
-    sdrDisplayName:await sdrDisplayName(env,row)});
+    clientInvited:audit.client_invited||'',sdrDisplayName:await sdrDisplayName(env,row)});
   const text='*Approved Meeting — Ops Handoff*\n'+card.text+
     '\n*TL Rating:* '+audit.rating+'/5'+
     '\n*OS and official QFR ID:* Awaiting Vik confirmation';
@@ -384,6 +388,34 @@ export async function postQboKudos(env,row){
   return sendOnce(env,row,'KUDOS',dest,({clientMsgId})=>
     postSlackMessage(env.SLACK_BOT_TOKEN,dest,text,{clientMsgId}));
 }
+// PM Will Decide is an unresolved invitation decision. Notify the existing
+// private meeting-confirmations channel once per QBO; never send an invite.
+export async function notifyQboPendingClientInvitation(env,row,audit={}){
+  if(!permitRow(env,row)||row.qbo_type!=='Meeting'||
+     row.approval_status!=='APPROVED'||audit.client_invited!=='PM_WILL_DECIDE')
+    return {ok:false,reason:'not-pending-pm-decision'};
+  const destination=channel(env,'CHUCK_QBO_MEETING_CONFIRMATIONS_CHANNEL_ID');
+  if(!destination){
+    logError('PM client invitation alert',new Error('meeting-confirmations channel is not configured'));
+    return {ok:false,reason:'confirmation-channel-not-configured'};
+  }
+  const text=[
+    '<!channel> *Client Calendar Invitation — Confirmation Required*',
+    '*'+qboIdLabel(row.response_id)+':* '+escapeSlack(row.response_id),
+    '*Client:* '+escapeSlack(row.account),
+    '*Company:* '+escapeSlack(row.company_name),
+    '*Prospect:* '+escapeSlack(row.prospect_name),
+    '*Meeting date:* '+escapeSlack(row.actual_date),
+    '*Meeting time:* '+escapeSlack(row.meeting_time+' '+(row.time_zone||'')),
+    '*Client Invited:* PM Will Decide — pending confirmation',
+    '*Action required:* Please confirm whether the client should be included in the calendar invitation.',
+    '_CHUCK has not sent or modified a calendar invitation._'
+  ].join('\n');
+  const result=await sendOnce(env,row,'PM_CLIENT_INVITATION_CONFIRMATION',destination,
+    ({clientMsgId})=>postSlackMessage(env.SLACK_BOT_TOKEN,destination,text,{clientMsgId}));
+  if(!result.ok)logError('PM client invitation alert',new Error(result.reason||'delivery incomplete'));
+  return result;
+}
 export async function finalizeQboDecisionNotifications(env,responseId){
   const row=await getQboIntake(env,responseId);
   if(!permitRow(env,row)||row.qbo_type!=='Meeting'||
@@ -398,12 +430,14 @@ export async function finalizeQboDecisionNotifications(env,responseId){
     try{return {actor:e.actor_member_id,audit:JSON.parse(e.details_json||'{}')}}catch{return null}
   })();
   if(!event)return;
-  await updateDecisionCards(env,row);
+  await updateDecisionCards(env,row,event.audit);
   await Promise.allSettled([
     postDecisionReplies(env,row,event.actor,row.approval_status,event.audit),
     row.approval_status==='APPROVED'?postApprovedOps(env,row,event.audit):
       notifyRejectedSdr(env,row,event.audit),
-    row.approval_status==='APPROVED'?postQboKudos(env,row):Promise.resolve()
+    row.approval_status==='APPROVED'?postQboKudos(env,row):Promise.resolve(),
+    row.approval_status==='APPROVED'&&event.audit.client_invited==='PM_WILL_DECIDE'
+      ?notifyQboPendingClientInvitation(env,row,event.audit):Promise.resolve()
   ]);
 }
 async function postRatingReplies(env,row,actor,rating,role){
@@ -460,8 +494,8 @@ export async function handleQboReviewInteraction(payload,env,ctx){
      !['RATED','APPROVED','REJECTED'].includes(parsed.action))
     return {handled:true,responseBody:{response_action:'clear'}};
   const ratingError=parsed.action==='REJECTED'?'reason':'rating';
-  const err=message=>({handled:true,responseBody:{response_action:'errors',
-    errors:{[ratingError]:message}}});
+  const err=(message,field=ratingError)=>({handled:true,responseBody:{response_action:'errors',
+    errors:{[field]:message}}});
   const row=await getQboIntake(env,parsed.response_id);
   if(!permitRow(env,row)||row?.qbo_type!=='Meeting'||row.approval_status!=='PENDING')
     return err('Meeting has already been processed or is unavailable.');
@@ -470,7 +504,10 @@ export async function handleQboReviewInteraction(payload,env,ctx){
   if(parsed.action==='RATED'||parsed.action==='APPROVED'){
     if(!Number.isInteger(parsed.rating)||parsed.rating<1||parsed.rating>5)
       return err('Select a rating from 1 to 5.');
-  }else if(parsed.action==='REJECTED'&&!parsed.reason)
+  }
+  if(parsed.action==='APPROVED'&&!['YES','NO','PM_WILL_DECIDE'].includes(parsed.clientInvited))
+    return err('Select Yes, No, or PM Will Decide.','client_invited');
+  if(parsed.action==='REJECTED'&&!parsed.reason)
     return err('Enter a reason for rejection.');
   if(parsed.action==='RATED'){
     const who=await getOrgPerson(env,actor);
@@ -484,7 +521,8 @@ export async function handleQboReviewInteraction(payload,env,ctx){
   const ratedBy=previous?.rating===parsed.rating?previous.actor_member_id:actor;
   const manager=await getOrgPerson(env,actor);
   const decided=await decideQboMeeting(env,{row,actorId:actor,actorRole:manager.role,
-    decision:parsed.action,rating:parsed.rating,reason:parsed.reason,ratedBy});
+    decision:parsed.action,rating:parsed.rating,reason:parsed.reason,ratedBy,
+    clientInvited:parsed.clientInvited});
   if(!decided.applied)return err('Another TL has already decided this Meeting.');
   if(ctx?.waitUntil)ctx.waitUntil(finalizeQboDecisionNotifications(env,row.response_id));
   return {handled:true,responseBody:{response_action:'clear'}};

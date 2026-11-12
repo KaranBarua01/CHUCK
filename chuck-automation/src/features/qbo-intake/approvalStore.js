@@ -36,7 +36,7 @@ export async function rateQboMeeting(env,{row,actorId,actorRole,rating,viewId}){
   ).bind(eventId,actorId,now(),JSON.stringify({rating,actor_role:actorRole}),row.submission_id).run();
   return {applied:affected(changed)===1,event_id:eventId};
 }
-export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,decision,ratedBy}){
+export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,decision,ratedBy,clientInvited}){
   if(!['APPROVED','REJECTED'].includes(decision))throw Error('Invalid decision');
   if(!['ATL','TL'].includes(actorRole))throw Error('Decision requires an active ATL/TL role');
   if(row?.qbo_type!=='Meeting')return {applied:false,reason:'not-meeting'};
@@ -45,11 +45,16 @@ export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,
     throw Error('A rating of 1–5 is required');
   if(decision==='REJECTED'&&!String(reason||'').trim())
     throw Error('A rejection reason is required');
+  if(decision==='APPROVED'&&!['YES','NO','PM_WILL_DECIDE'].includes(clientInvited))
+    throw Error('Client Invited must be Yes, No, or PM Will Decide');
   const db=getMappingDb(env),time=now();
   const eventId='qbo-decision-v1:'+row.submission_id;
   const audit={decision,reviewer_role:actorRole,rating:decision==='APPROVED'?rating:null,
     rated_by_member_id:decision==='APPROVED'?(ratedBy||actorId):null,
     reason:decision==='REJECTED'?String(reason).trim().slice(0,1000):null,
+    // Durable invitation state is linked to this QBO by submission_id and
+    // its authoritative Response ID in qbo_intake_submissions.
+    client_invited:decision==='APPROVED'?clientInvited:null,
     source:'CHUCK_SLACK'};
   await db.batch([
     // D1 batch is atomic. Insert a SINGLE decision event only while Pending;
