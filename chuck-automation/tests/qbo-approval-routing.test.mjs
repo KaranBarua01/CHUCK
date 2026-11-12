@@ -389,6 +389,86 @@ test('Recording upload stays in Approval thread and later Ops; never in ATL',asy
     assert.equal(uploads.length,2);
   }finally{global.fetch=previous}
 });
+test('Enabled private R2 archive stores a single QBO_RID file and an audited object key',async()=>{
+  const db=fakeEnv(),posts=[],completions=[],objects=new Map(),r2Writes=[],previous=global.fetch;
+  db.row.call_recording_file_id='F_SOURCE_123';
+  db.env.CHUCK_QBO_R2_ARCHIVE_ENABLED='true';
+  db.env.CHUCK_QBO_R2_PREFIX='qbo-recordings/';
+  db.env.CHUCK_QBO_RECORDINGS={
+    async head(key){return objects.get(key)||null},
+    async put(key,body,options){
+      const bytes=new Uint8Array(await new Response(body).arrayBuffer());
+      assert.deepEqual([...bytes],[1,2,3,4]);
+      assert.deepEqual(options.onlyIf,{etagDoesNotMatch:'*'});
+      assert.equal(options.httpMetadata.contentType,'audio/wav');
+      assert.equal(options.customMetadata.source_slack_file_id,'F_SOURCE_123');
+      assert.equal(options.customMetadata.submission_id,db.row.submission_id);
+      assert.equal(options.customMetadata.response_id,db.row.response_id);
+      const object={key,size:4,etag:'etag-test',customMetadata:options.customMetadata};
+      objects.set(key,object);r2Writes.push(key);return object;
+    }
+  };
+  global.fetch=async(url,init={})=>{
+    const endpoint=String(url);
+    if(endpoint.includes('/files.info?file=')){
+      return new Response(JSON.stringify({ok:true,file:{
+        id:'F_SOURCE_123',name:'call.wav',size:4,mimetype:'audio/wav',
+        url_private_download:'https://files.slack.com/private/source'
+      }}),{status:200});
+    }
+    if(endpoint==='https://files.slack.com/private/source')
+      return new Response(new Uint8Array([1,2,3,4]),
+        {status:200,headers:{'content-length':'4'}});
+    if(endpoint.endsWith('/files.getUploadURLExternal'))
+      return new Response(JSON.stringify({ok:true,
+        upload_url:'https://files.slack.com/upload/test',file_id:'F_UPLOAD_TEST'}),{status:200});
+    if(endpoint==='https://files.slack.com/upload/test')
+      return new Response('ok',{status:200});
+    if(endpoint.endsWith('/files.completeUploadExternal')){
+      completions.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ok:true,files:[{id:'F_UPLOAD_TEST'}]}),{status:200});
+    }
+    if(endpoint.endsWith('/chat.postMessage')){
+      posts.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ok:true,ts:'1777777777.'+
+        String(posts.length).padStart(6,'0')}),{status:200});
+    }
+    throw Error('Unexpected external fetch '+endpoint);
+  };
+  try{
+    const result=await routeQboIntake(db.env,db.row.response_id);
+    assert.equal(result.ok,true);
+    const filename=qboRecordingFilename(db.row.response_id,'call.wav');
+    const key='qbo-recordings/'+filename;
+    assert.deepEqual(r2Writes,[key]);
+    assert.equal(completions.length,1);
+    assert.equal(completions[0].channel_id,'C0BLHNCKE78');
+    assert.equal(posts.filter(p=>p.channel==='C0BLP1GCSE6'&&p.thread_ts).length,0);
+    const event=[...db.events.values()].find(e=>e.event_type==='DELIVERY_R2_RECORDING');
+    assert.ok(event);
+    assert.equal(JSON.parse(event.details_json).object_key,key);
+    assert.equal(JSON.parse(event.details_json).status,'SENT');
+    await routeQboIntake(db.env,db.row.response_id);
+    assert.equal(r2Writes.length,1); // idempotent after replay
+    assert.equal(completions.length,1);
+  }finally{global.fetch=previous}
+});
+test('R2 refuses to overwrite a recording with conflicting provenance',async()=>{
+  const {streamRecordingToR2}=await import('../src/features/qbo-intake/recordingTransport.js');
+  let didPut=false;
+  const bucket={
+    async head(){return {size:4,etag:'old',customMetadata:{
+      source_slack_file_id:'F_DIFFERENT',submission_id:'11111111-1111-4111-8111-111111111111',
+      response_id:'A1'
+    }}},
+    async put(){didPut=true;throw Error('must not write conflicting R2 key')}
+  };
+  await assert.rejects(()=>streamRecordingToR2('token',{
+    id:'F_SOURCE_123',size:4,name:'call.wav',mimetype:'audio/wav',
+    url_private_download:'https://files.slack.com/private/source'
+  },bucket,{responseId:'A1',submissionId:'11111111-1111-4111-8111-111111111111'}),/key collision/);
+  assert.equal(didPut,false);
+});
 test('Meeting cards do not promise a recording thread when none was supplied',()=>{
   const missing={...row(),call_recording_file_id:null,call_recording_url:''};
   assert.match(buildQboCard(missing,{approval:true}).text,/No recording was supplied/);
