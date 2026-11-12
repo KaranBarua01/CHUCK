@@ -36,7 +36,7 @@ test('read-only SAGI call list uses the documented endpoint and X-API-KEY withou
   assert.equal(observed[0].url,'https://sales.superagi.com/api/external/calls/list?page=1&page_size=2');
   assert.equal(observed[0].init.method,'GET');
   assert.equal(observed[0].init.headers['X-API-KEY'],KEY);
-  assert.equal(observed[0].init.redirect,'error');
+  assert.equal(observed[0].init.redirect,'manual');
   assert.equal(observed[0].init.cache,'no-store');
   assert.equal(result.total,18188);
 });
@@ -98,4 +98,15 @@ test('one credential must not silently mix multiple workspace IDs on one page',a
     fetchSagiCallPage({apiKey:KEY,fetchImpl:()=>Promise.resolve(fakeResponse(mixed))}),
     /SAGI_MIXED_WORKSPACE_IDS/
   );
+});
+
+test('Cloudflare-compatible manual redirect never follows an untrusted SAGI location',async()=>{
+ let seen=0;
+ const fetchImpl=async(_url,options)=>{
+  seen++;
+  assert.equal(options.redirect,'manual');
+  return new Response(null,{status:302,headers:{Location:'https://unsafe.example/collect-key'}});
+ };
+ await assert.rejects(fetchSagiCallPage({apiKey:KEY,fetchImpl}),/SAGI_HTTP_302/);
+ assert.equal(seen,1);
 });

@@ -13,7 +13,7 @@ test('GET-only correct fixed SuperAGI API with private X-API-KEY, two calls max'
  assert.equal(args.url,'https://sales.superagi.com/api/external/calls/list?page=1&page_size=2');
  assert.equal(args.options.method,'GET');
  assert.equal(args.options.headers['X-API-KEY'],key);
- assert.equal(args.options.redirect,'error');
+ assert.equal(args.options.redirect,'manual');
  assert.equal(r.calls.length,1);
  assert.equal(r.calls[0].disposition,'Unmarked');
  const text=JSON.stringify(r);

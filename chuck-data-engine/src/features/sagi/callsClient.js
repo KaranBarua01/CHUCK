@@ -77,7 +77,7 @@ export async function fetchSagiCallPage({apiKey,page=1,pageSize=2,fetchImpl=fetc
   try{
     response=await fetchImpl(url.toString(),{
       method:'GET',headers:{'X-API-KEY':apiKey,'Accept':'application/json'},
-      redirect:'error',cache:'no-store',signal:AbortSignal.timeout(timeoutMs)
+      redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(timeoutMs)
     });
   }catch{fail('SAGI_NETWORK_ERROR')}
   if(!response||!Number.isInteger(response.status))fail('SAGI_BAD_RESPONSE');
