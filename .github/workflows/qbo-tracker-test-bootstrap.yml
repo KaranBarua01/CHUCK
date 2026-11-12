@@ -132,7 +132,7 @@ jobs:
               throw Error('Missing organization mapping inspection');
             console.log(JSON.stringify({database:d.database,purpose:d.purpose,
               people:d.people,reporting:d.reporting,subordinates:d.subordinates,
-              linkedAccounts:d.linkedAccounts},null,2));
+              linkedAccounts:d.linkedAccounts,coeAtlCandidates:d.coeAtlCandidates,history:d.history},null,2));
           } else if(process.env.QBO_TRACKER_COMMAND==='/qbo-tracker-test SMOKE'){
             if(!d.tracker_mirror||!d.approval_sync||d.status!=='PENDING'||d.production_qfr_writes!==0)
               throw Error('Synthetic QBO smoke test incomplete');

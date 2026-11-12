@@ -111,8 +111,19 @@ export default {
     const linkedAccounts=(await db.prepare(
       "SELECT account,coe_member_id,sdr_member_id,apm_member_id,pm_member_id,active FROM account_team_mapping WHERE active=1 AND (coe_member_id=? OR sdr_member_id=? OR apm_member_id=? OR pm_member_id=?)"
     ).bind(actor,actor,actor,actor).all()).results||[];
+    const coeAtlCandidates=(await db.prepare(
+      "SELECT a.member_id, a.name, a.manager_member_id, COALESCE(t.name,'') AS tl_name, COUNT(s.member_id) AS current_active_reports "+
+      "FROM org_people a LEFT JOIN org_people t ON t.member_id=a.manager_member_id "+
+      "LEFT JOIN org_people s ON s.manager_member_id=a.member_id AND s.active=1 "+
+      "WHERE a.team='COE' AND a.role='COE_ATL' AND a.active=1 "+
+      "GROUP BY a.member_id,a.name,a.manager_member_id,t.name ORDER BY a.name"
+    ).all()).results||[];
+    const history=(await db.prepare(
+      "SELECT action,field_name,old_value,new_value,changed_at FROM mapping_audit_log "+
+      "WHERE entity_type='person' AND entity_key=? ORDER BY changed_at DESC LIMIT 5"
+    ).bind(actor).all()).results||[];
     return safeJson({ok:true,database:'injcoedb',purpose:'qbo-self-mapping-read-only',
-      people,reporting,subordinates,linkedAccounts});
+      people,reporting,subordinates,linkedAccounts,coeAtlCandidates,history});
    }
    if(pathname==='/link-smoke'){
     // Fixed one-time synthetic smoke test. Only QBO intake/test tables are written.
