@@ -37,3 +37,37 @@ export function credentialCoverage(secretJson){
  const keys=loadSagiWorkspaceKeys(secretJson);
  return {total:labels.length,present:keys.size,missing:0,unexpected:0,duplicateValues:0};
 }
+
+/**
+ * Names match Upload-SAGI-Secrets.ps1 which bulk-uploaded 33 independent
+ * Cloudflare secret bindings rather than SAGI_WORKSPACE_KEYS_JSON.
+ */
+export function workspaceSecretName(label){
+ if(!labels.includes(label))fail('SAGI_SECRET_UNKNOWN_WORKSPACE');
+ const suffix=label.replace(/^sagi[\s_-]*/i,'')
+   .replace(/[^A-Za-z0-9]+/g,'_').replace(/^_+|_+$/g,'').toUpperCase();
+ if(!suffix)fail('SAGI_SECRET_INVALID_NAME');
+ return 'SAGI_'+suffix+'_API_KEY';
+}
+
+/**
+ * Prefer the 33 individual Worker bindings when any is configured.
+ * Never silently merge partial individual credentials with a stale JSON bundle.
+ * The older combined secret remains supported for backwards compatibility.
+ */
+export function loadSagiWorkspaceKeysFromEnv(env){
+ if(!env||typeof env!=='object')fail('SAGI_SECRET_MISSING');
+ const names=SAGI_WORKSPACES.map(x=>workspaceSecretName(x.label));
+ const present=names.filter(name=>typeof env[name]==='string'&&env[name].length>0);
+ if(present.length){
+  if(present.length!==names.length)fail('SAGI_SECRET_INCOMPLETE');
+  const values=Object.fromEntries(SAGI_WORKSPACES.map((x,i)=>[x.label,env[names[i]]]));
+  return loadSagiWorkspaceKeys(JSON.stringify(values));
+ }
+ return loadSagiWorkspaceKeys(env.SAGI_WORKSPACE_KEYS_JSON);
+}
+
+export function credentialCoverageFromEnv(env){
+ const keys=loadSagiWorkspaceKeysFromEnv(env);
+ return {total:labels.length,present:keys.size,missing:0,unexpected:0,duplicateValues:0};
+}

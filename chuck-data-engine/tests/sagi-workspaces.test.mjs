@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SAGI_WORKSPACES, loadSagiWorkspaceKeys, credentialCoverage} from '../src/features/sagi/workspaceConfig.js';
+import {SAGI_WORKSPACES, loadSagiWorkspaceKeys, credentialCoverage, workspaceSecretName, loadSagiWorkspaceKeysFromEnv, credentialCoverageFromEnv} from '../src/features/sagi/workspaceConfig.js';
 import {probeSagiWorkspaces} from '../src/features/sagi/workspaceProbe.js';
 
 const keyOf = (i) => 'fake-test-only-key-'+String(i).padStart(40,'0');
@@ -86,4 +86,69 @@ test('probe masks arbitrary failures and never logs secrets, response bodies or 
  assert.equal(result.results[0].status,'error');
  assert.equal(result.results[0].errorCode,'SAGI_PROBE_FAILED');
  assert(!JSON.stringify(result).includes(keyOf(0)));
+});
+
+function individualSecrets(){
+ const env=Object.create(null);
+ for(let i=0;i<SAGI_WORKSPACES.length;i++){
+  const label=SAGI_WORKSPACES[i].label;
+  env[workspaceSecretName(label)]=keyOf(i);
+ }
+ return env;
+}
+
+test('individual Cloudflare secret names match the Windows bulk uploader for all 33 accounts',()=>{
+ const expected=new Map([
+  ['SAGI_Bremer','SAGI_BREMER_API_KEY'],
+  ['Sagi_E&M','SAGI_E_M_API_KEY'],
+  ['Sagi_Pro-con','SAGI_PRO_CON_API_KEY'],
+  ['Sagi_Magic metal','SAGI_MAGIC_METAL_API_KEY'],
+  ['Sagi_Cmdt','SAGI_CMDT_API_KEY'],
+  ['SAGI_Focal_Point','SAGI_FOCAL_POINT_API_KEY']
+ ]);
+ for(const [label,name] of expected)assert.equal(workspaceSecretName(label),name);
+ const names=SAGI_WORKSPACES.map(x=>workspaceSecretName(x.label));
+ assert.equal(names.length,33);
+ assert.equal(new Set(names).size,33);
+ assert.throws(()=>workspaceSecretName('SAGI_Unknown'),/SAGI_SECRET_UNKNOWN_WORKSPACE/);
+});
+
+test('CHUCK resolves all 33 individually uploaded Worker secrets without a JSON bundle',()=>{
+ const env=individualSecrets();
+ const resolved=loadSagiWorkspaceKeysFromEnv(env);
+ assert.equal(resolved.size,33);
+ assert.equal(resolved.get('SAGI_Bremer'),keyOf(0));
+ assert.equal(resolved.get('Sagi_Cmdt'),keyOf(SAGI_WORKSPACES.findIndex(x=>x.label==='Sagi_Cmdt')));
+ assert.deepEqual(credentialCoverageFromEnv(env),{
+  total:33,present:33,missing:0,unexpected:0,duplicateValues:0
+ });
+ assert(!JSON.stringify(credentialCoverageFromEnv(env)).includes(keyOf(0)));
+});
+
+test('CHUCK does not silently mix partial individual keys or use an obsolete JSON bundle',()=>{
+ const env=individualSecrets();
+ env.SAGI_WORKSPACE_KEYS_JSON=secret();
+ delete env.SAGI_BREMER_API_KEY;
+ assert.throws(()=>loadSagiWorkspaceKeysFromEnv(env),/SAGI_SECRET_INCOMPLETE/);
+ env.SAGI_BREMER_API_KEY=keyOf(0);
+ env.SAGI_EQUIMIN_API_KEY=keyOf(0);
+ assert.throws(()=>loadSagiWorkspaceKeysFromEnv(env),/SAGI_SECRET_DUPLICATE_KEY/);
+ assert.equal(loadSagiWorkspaceKeysFromEnv({SAGI_WORKSPACE_KEYS_JSON:secret()}).size,33);
+ assert.throws(()=>loadSagiWorkspaceKeysFromEnv({}),/SAGI_SECRET_MISSING/);
+});
+
+test('read-only SAGI probe accepts Cloudflare Worker env secrets directly',async()=>{
+ const seen=[];
+ const probe=await probeSagiWorkspaces({env:individualSecrets(),batchSize:1,pauseMs:0,
+  fetchPage:async ({apiKey,page,pageSize})=>{
+   seen.push({apiKey,page,pageSize});
+   return {page,total:1,requestedPageSize:2,invalidRecords:0,
+    calls:[{callId:'800',workspaceId:'42203',sdrName:'Hidden',direction:'outbound',disposition:'No Answer'}]};
+  }});
+ assert.equal(seen[0].apiKey,keyOf(0));
+ assert.equal(seen[0].pageSize,2);
+ assert.equal(probe.ok,1);
+ assert.equal(probe.results[0].workspace,'SAGI_Bremer');
+ assert(!JSON.stringify(probe).includes(keyOf(0)));
+ assert(!JSON.stringify(probe).includes('Hidden'));
 });

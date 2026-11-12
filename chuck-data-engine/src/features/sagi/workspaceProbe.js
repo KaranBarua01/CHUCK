@@ -3,7 +3,7 @@
  * One fixed GET page (two calls max) for each of the 33 configured workspaces.
  * Process sequentially in small batches to keep API rate and Worker time bounded.
  */
-import {SAGI_WORKSPACES,loadSagiWorkspaceKeys} from './workspaceConfig.js';
+import {SAGI_WORKSPACES,loadSagiWorkspaceKeys,loadSagiWorkspaceKeysFromEnv} from './workspaceConfig.js';
 import {fetchSagiCallPage,summarizeSagiCallPage} from './callsClient.js';
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -19,7 +19,7 @@ function safeError(error){
 }
 
 /** Validates synchronously, then probes a bounded slice. Never exposes credentials. */
-export function probeSagiWorkspaces({secretJson,offset=0,batchSize=5,fetchPage=fetchSagiCallPage,pauseMs=250}={}){
+export function probeSagiWorkspaces({secretJson,env,offset=0,batchSize=5,fetchPage=fetchSagiCallPage,pauseMs=250}={}){
  if(!Number.isInteger(offset)||offset<0||offset>=SAGI_WORKSPACES.length)
   throw new Error('SAGI_INVALID_OFFSET');
  if(!Number.isInteger(batchSize)||batchSize<1||batchSize>33)
@@ -27,7 +27,7 @@ export function probeSagiWorkspaces({secretJson,offset=0,batchSize=5,fetchPage=f
  if(!Number.isInteger(pauseMs)||pauseMs<0||pauseMs>5000)
   throw new Error('SAGI_INVALID_PAUSE');
  if(typeof fetchPage!=='function')throw new Error('SAGI_INVALID_FETCH');
- const keys=loadSagiWorkspaceKeys(secretJson);
+ const keys=env?loadSagiWorkspaceKeysFromEnv(env):loadSagiWorkspaceKeys(secretJson);
  const targets=SAGI_WORKSPACES.slice(offset,offset+batchSize);
  return (async()=>{
   const results=[];
