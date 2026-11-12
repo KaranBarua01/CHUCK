@@ -42,6 +42,19 @@ export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,
     db.prepare('INSERT INTO qbo_intake_events (event_id,submission_id,event_type,actor_member_id,happened_at,details_json) VALUES (?,?,?,?,?,?)')
       .bind(crypto.randomUUID(),submissionId,'SUBMITTED',userId,now,JSON.stringify({version:1,approval_status:'PENDING'}))
   ];
+  // NDA and RFQ are valid without a human approval. Auto-accept atomically,
+  // recording the distinction from TL-approved Meetings in the audit history.
+  // The existing test mirror's status trigger handles the PENDING -> APPROVED change.
+  const autoAccepted=values.qbo_type==='NDA'||values.qbo_type==='RFQ';
+  if(autoAccepted){
+    statements.push(
+      db.prepare("UPDATE qbo_intake_submissions SET approval_status='APPROVED',updated_at=? WHERE submission_id=? AND approval_status='PENDING'")
+        .bind(now,submissionId),
+      db.prepare('INSERT INTO qbo_intake_events (event_id,submission_id,event_type,actor_member_id,happened_at,details_json) VALUES (?,?,?,?,?,?)')
+        .bind(crypto.randomUUID(),submissionId,'AUTO_ACCEPTED','CHUCK_SYSTEM',now,
+          JSON.stringify({approval_required:false,policy:'NDA_RFQ_NO_REVIEW',os_update_confirmed:false}))
+    );
+  }
   try{
     await db.batch(statements);
   }catch(error){
@@ -51,5 +64,6 @@ export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,
     if(existing)return {...existing,duplicate:true};
     throw error;
   }
-  return {submission_id:submissionId,response_id:responseId,duplicate:false};
+  return {submission_id:submissionId,response_id:responseId,duplicate:false,
+    approval_status:autoAccepted?'APPROVED':'PENDING',approval_required:!autoAccepted};
 }
