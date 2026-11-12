@@ -11,7 +11,7 @@ export const escapeSlack=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&l
 const rowText=(label,value)=>'*'+label+':* '+escapeSlack(value||'Not provided');
 const person=id=>/^U[A-Z0-9]{6,}$/.test(String(id||''))?'<@'+id+'>':'Unavailable';
 const ratingOptions=['1','2','3','4','5'].map(x=>({text:pt(x),value:x}));
-export function buildQboCard(row,{approval=false,decision='PENDING'}={}){
+export function buildQboCard(row,{approval=false,decision='PENDING',mentionSdr=!approval,sdrDisplayName=''}={}){
   const meeting=row.qbo_type==='Meeting';
   const status=decision==='APPROVED'?'Approved':decision==='REJECTED'?'Rejected':
     meeting?'Awaiting ATL/TL approval':'No approval required';
@@ -20,7 +20,8 @@ export function buildQboCard(row,{approval=false,decision='PENDING'}={}){
   const lines=[
     '*'+title+'*',
     rowText('CHUCK ID',row.response_id),
-    '*SDR:* '+person(row.sdr_member_id),
+    '*SDR:* '+(mentionSdr?person(row.sdr_member_id):
+      escapeSlack(String(sdrDisplayName||row.sdr_member_id||'Unavailable').trim().replace(/^@+/,''))),
     '*ATL:* '+person(row.atl_member_id),
     '*TL:* '+person(row.tl_member_id),
     rowText('Client',row.account),
