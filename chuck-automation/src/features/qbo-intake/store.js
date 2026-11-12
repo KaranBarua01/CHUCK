@@ -6,7 +6,9 @@ const columns=[
   'company_name','prospect_name','prospect_email','job_title','phone_number',
   'booked_date','actual_date','meeting_time','time_zone','material','volume',
   'commodity_offered','specific_part','urgency','call_summary',
-  'call_recording_file_id','sdr_rating','created_at','updated_at'
+  'call_recording_file_id','sdr_rating','created_at','updated_at',
+  // Added columns retain information from the original Microsoft Form.
+  'source','os_update','call_recording_url'
 ];
 export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,values,mapping}) {
   const db=getMappingDb(env);
@@ -23,7 +25,15 @@ export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,
     submission_id:submissionId,response_id:responseId,submission_key:viewId,
     slack_team_id:teamId||null,source_channel_id:channelId||null,
     sdr_member_id:userId,atl_member_id:mapping.atl_member_id,tl_member_id:mapping.tl_member_id,
-    ...values,created_at:now,updated_at:now
+    ...values,
+    // Live intake still has NOT NULL on these legacy fields.
+    // Blank optional answers are stored as empty text, never invented "NA".
+    job_title:values.job_title||'',
+    call_summary:values.call_summary||'',
+    // OS status belongs to Vik's verified update feedback, not the SDR form.
+    // NULL means not yet confirmed; no assumptions about whether OS was updated.
+    os_update:null,
+    created_at:now,updated_at:now
   };
   const placeholders=columns.map(()=>'?').join(',');
   const statements=[

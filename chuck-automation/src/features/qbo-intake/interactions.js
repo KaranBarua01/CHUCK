@@ -1,7 +1,7 @@
 import { openSlackModal, postSlackEphemeral } from '../../integrations/slack/client.js';
 import { listAccountMappings, getAccountMapping, getSdrMapping, getOrgPerson } from '../../data/db/organization/store.js';
 import { readRuntimeValue,writeRuntimeValue } from '../../infrastructure/durableRuntimeState.js';
-import { QBO_INTAKE_CALLBACK,QBO_INTAKE_TTL_SECONDS,buildQboIntakeView,buildQboIntakeLoadingView,parseQboIntakeValues,validateQboIntakeValues } from './modalView.js';
+import { QBO_INTAKE_CALLBACK,QBO_PICK_CALLBACK,QBO_BACK_ACTION,QBO_MORE_ACTION,QBO_INTAKE_TTL_SECONDS,buildQboIntakeView,buildQboIntakeDetailView,buildQboIntakeLoadingView,parseQboSelection,validateQboSelection,parseQboIntakeValues,validateQboIntakeValues } from './modalView.js';
 import { savePendingQboIntake } from './store.js';
 
 const clean=v=>String(v??'').trim();
@@ -79,7 +79,7 @@ async function prepareQboIntakeModal(env,token,viewId) {
   if(!session)return;
   try{
     const data=await loadAuthorizedQboFormData(env,session.userId,session.channelId);
-    await writeRuntimeValue(env,stateKey(token),{...session,ready:true,accounts:data.accounts},QBO_INTAKE_TTL_SECONDS);
+    await writeRuntimeValue(env,stateKey(token),{...session,ready:true,stage:'select',accounts:data.accounts},QBO_INTAKE_TTL_SECONDS);
     await slackApi(env,'views.update',{view_id:viewId,view:buildQboIntakeView(token,data.accounts)});
   }catch(error){
     await slackApi(env,'views.update',{view_id:viewId,
@@ -87,43 +87,139 @@ async function prepareQboIntakeModal(env,token,viewId) {
   }
 }
 const formError=(field,message)=>({response_action:'errors',errors:{[field]:message}});
+const saveSession=(env,token,session)=>writeRuntimeValue(
+  env,stateKey(token),session,QBO_INTAKE_TTL_SECONDS
+);
+const collectDraft=(session,payload)=>{
+  const state=payload?.view?.state?.values||{};
+  const parsed=parseQboIntakeValues(state);
+  const next={...(session?.draft||{})};
+  // Slack omits hidden blocks from view state; do not erase cached optional answers.
+  for(const blockId of Object.keys(state)){
+    const name=blockId==='call_recording'?'call_recording_file_id':blockId;
+    if(Object.prototype.hasOwnProperty.call(parsed,name))next[name]=parsed[name];
+  }
+  return next;
+};
+const commonDraft=draft=>Object.fromEntries(
+  ['company_name','prospect_name','prospect_email','job_title',
+   'phone_number','booked_date','source']
+   .filter(key=>Object.prototype.hasOwnProperty.call(draft||{},key))
+   .map(key=>[key,draft[key]])
+);
+const isAuthorizedSession=(payload,session,env)=>Boolean(
+  qboIntakeChannelAllowed(env,session?.channelId)&&session?.ready&&
+  clean(payload?.user?.id)===session.userId&&
+  Date.now()-session.createdAt<=QBO_INTAKE_TTL_SECONDS*1000&&
+  (!session.teamId||!payload?.team?.id||session.teamId===payload.team.id)
+);
+
 export async function handleQboIntakeImmediateInteraction(payload,env,ctx) {
-  if(payload?.type!=='view_submission'||payload?.view?.callback_id!==QBO_INTAKE_CALLBACK)
-    return {handled:false};
-  if(!qboIntakeEnabled(env))return {handled:true,responseBody:formError('account','QBO intake is currently disabled.')};
+  const callback=payload?.view?.callback_id;
+  const isPicking=payload?.type==='view_submission'&&callback===QBO_PICK_CALLBACK;
+  const isSaving=payload?.type==='view_submission'&&callback===QBO_INTAKE_CALLBACK;
+  const isBack=payload?.type==='block_actions'&&callback===QBO_INTAKE_CALLBACK&&
+    payload?.actions?.some(action=>action.action_id===QBO_BACK_ACTION);
+  const isMore=payload?.type==='block_actions'&&callback===QBO_INTAKE_CALLBACK&&
+    payload?.actions?.some(action=>action.action_id===QBO_MORE_ACTION);
+  if(!isPicking&&!isSaving&&!isBack&&!isMore)return {handled:false};
+
   const token=clean(payload?.view?.private_metadata);
   const session=token?await readRuntimeValue(env,stateKey(token)):null;
-  const userId=clean(payload?.user?.id);
-  if(!qboIntakeChannelAllowed(env,session?.channelId))
-    return {handled:true,responseBody:formError('account','The QBO pilot is not authorized from this channel.')};
-  if(!session?.ready||userId!==session.userId||Date.now()-session.createdAt>QBO_INTAKE_TTL_SECONDS*1000||
-    (session.teamId&&payload?.team?.id&&session.teamId!==payload.team.id))
-    return {handled:true,responseBody:formError('account','Your QBO session expired or is not authorized. Please reopen /qbo-form.')};
-  const values=parseQboIntakeValues(payload?.view?.state?.values);
+  const errorField=isPicking?'account':'company_name';
+  if(!qboIntakeEnabled(env)||!isAuthorizedSession(payload,session,env))
+    return {handled:true,responseBody:(isBack||isMore)?{}:formError(errorField,'QBO session expired or is not authorized. Reopen /qbo-form.')};
+
+  if(isBack){
+    if(session.stage!=='detail'||!session.choice)return {handled:true,responseBody:{}};
+    const draft=collectDraft(session,payload);
+    // Preserve shared fields on type changes; file uploads should be rechecked in Slack.
+    const next={...session,stage:'select',draft,choice:null,previousChoice:session.choice};
+    if(!await saveSession(env,token,next))return {handled:true,responseBody:{}};
+    try{
+      await slackApi(env,'views.update',{
+        view_id:clean(payload?.view?.id),
+        view:buildQboIntakeView(token,session.accounts,session.choice)
+      });
+    }catch(error){
+      console.warn('QBO back navigation failed',clean(error?.message).slice(0,120));
+    }
+    return {handled:true,responseBody:{}};
+  }
+
+  if(isMore){
+    if(session.stage!=='detail'||session.choice?.qbo_type!=='Meeting')
+      return {handled:true,responseBody:{}};
+    const next={...session,draft:collectDraft(session,payload),showOptional:!session.showOptional};
+    if(!await saveSession(env,token,next))return {handled:true,responseBody:{}};
+    try{
+      await slackApi(env,'views.update',{view_id:clean(payload?.view?.id),
+        view:buildQboIntakeDetailView(token,session.choice,next.draft,
+          {showOptional:next.showOptional})});
+    }catch(error){
+      console.warn('QBO optional details update failed',clean(error?.message).slice(0,120));
+    }
+    return {handled:true,responseBody:{}};
+  }
+
+  if(isPicking){
+    if(session.stage!=='select')
+      return {handled:true,responseBody:formError('account','This QBO step has changed. Reopen /qbo-form.')};
+    const choice=parseQboSelection(payload?.view?.state?.values);
+    const errors=validateQboSelection(choice,session.accounts||[]);
+    if(Object.keys(errors).length)
+      return {handled:true,responseBody:{response_action:'errors',errors}};
+    const sameType=session.previousChoice?.qbo_type===choice.qbo_type;
+    const draft=sameType?session.draft||{}:commonDraft(session.draft);
+    const newSession={...session,stage:'detail',choice,draft,
+      showOptional:sameType?Boolean(session.showOptional):false};
+    if(!await saveSession(env,token,newSession))
+      return {handled:true,responseBody:formError('qbo_type','QBO session could not advance. Retry.')};
+    const detail=buildQboIntakeDetailView(token,choice,draft,
+      {showOptional:newSession.showOptional});
+    return {handled:true,responseBody:{response_action:'update',view:detail}};
+  }
+
+  if(session.stage!=='detail'||!session.choice)
+    return {handled:true,responseBody:formError('company_name','This QBO step has changed. Reopen /qbo-form.')};
+
+  const values={...parseQboIntakeValues({}),...collectDraft(session,payload),...session.choice};
   const errors=validateQboIntakeValues(values,session.accounts||[]);
-  if(Object.keys(errors).length)return {handled:true,responseBody:{response_action:'errors',errors}};
+  if(Object.keys(errors).length){
+    // Account/type selectors only exist on step one. Return there if those expire.
+    if(errors.account||errors.qbo_type){
+      await saveSession(env,token,{...session,stage:'select',previousChoice:session.choice,choice:null});
+      return {handled:true,responseBody:{response_action:'update',
+        view:buildQboIntakeView(token,session.accounts,session.choice,
+          'Account or QBO type changed. Please select again.')}};
+    }
+    return {handled:true,responseBody:{response_action:'errors',errors}};
+  }
   let live;
   try{
-    live=await loadAuthorizedQboFormData(env,userId,session.channelId);
+    live=await loadAuthorizedQboFormData(env,session.userId,session.channelId);
     const account=await getAccountMapping(env,values.account);
     if(!account||account.active!==1||!live.accounts.includes(values.account))
-      return {handled:true,responseBody:formError('account','This client is no longer active.')};
+      return {handled:true,responseBody:formError('company_name',
+        'This client is no longer active. Go back and choose another client.')};
   }catch{
-    return {handled:true,responseBody:formError('account','Account or reporting mappings could not be verified. Retry the submission.')};
+    return {handled:true,responseBody:formError('company_name',
+      'Account or reporting mappings could not be verified. Retry submission.')};
   }
   try{
     const saved=await savePendingQboIntake(env,{
-      userId,teamId:session.teamId,channelId:session.channelId,
+      userId:session.userId,teamId:session.teamId,channelId:session.channelId,
       viewId:clean(payload?.view?.id),values,mapping:live.sdr
     });
-    // This is ONLY a pending intake receipt. No approval routing or QFR changes.
-    const notify=postSlackEphemeral(env.SLACK_BOT_TOKEN,session.channelId,userId,
+    // Pending intake only: no Vik QBO logging, ATL approval request or QFR writes.
+    const notify=postSlackEphemeral(env.SLACK_BOT_TOKEN,session.channelId,session.userId,
       'QBO intake saved as *'+saved.response_id+'* (Pending). No ATL approval request has been sent yet.')
       .catch(error=>console.warn('QBO intake receipt failed',clean(error?.message).slice(0,100)));
     if(ctx?.waitUntil)ctx.waitUntil(notify);
     return {handled:true,responseBody:{response_action:'clear'}};
   }catch(error){
     console.warn('QBO intake persistence failed',clean(error?.message).slice(0,120));
-    return {handled:true,responseBody:formError('account','QBO intake could not be saved. Please retry; no QFR data was changed.')};
+    return {handled:true,responseBody:formError('company_name',
+      'QBO intake could not be saved. Please retry; no QFR data was changed.')};
   }
 }
