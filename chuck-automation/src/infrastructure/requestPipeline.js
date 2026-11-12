@@ -99,6 +99,18 @@ export async function handleRequestPipelineMessage(body, env, ctx, hooks = {}, r
       return await handler(body.job||{},env);
     }
 
+    if (type === "QBO_RECORDING_DISTRIBUTE" || type === "QBO_RECORDING_OPS") {
+      // Only minimal QBO IDs enter the existing Queue; no raw recording bytes or PII.
+      const task=hooks.distributeQboRecording ||
+        (await import("../features/qbo-intake/approvalWorkflow.js"));
+      const handler=typeof task==="function"?task:
+        type==="QBO_RECORDING_OPS"?task.distributeApprovedOpsRecording:task.distributeQboRecording;
+      const outcome=await handler(env,String(body.responseId||""));
+      if(outcome?.status==="retryable")
+        throw new Error("QBO recording delivery incomplete: "+String(outcome.reason||"unknown").slice(0,130));
+      return outcome;
+    }
+
     if (type === "SLACK_EVENT_ROUTE") {
       const handler = hooks.handleSlackEvent || (await import("../integrations/slack/router.js")).handleSlackEvent;
       // The Slack event is already executing inside the request-pipeline queue.

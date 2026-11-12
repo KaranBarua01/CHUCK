@@ -2,9 +2,10 @@
 // QFR, OS and Vik/Pedro ownership are deliberately not touched.
 import {getOrgPerson} from '../../data/db/organization/store.js';
 import {qboRecordingFilename} from './recordingNaming.js';
+import {loadSlackRecordingInfo,getSharedSlackFileInfo,streamRecordingToSlack} from './recordingTransport.js';
 import {
   openSlackModal,postSlackMessage,postSlackEphemeral,updateSlackMessage,
-  downloadSlackFile,uploadSlackFile,openSlackDM
+  openSlackDM
 } from '../../integrations/slack/client.js';
 import {
   QBO_APPROVE_ACTION,QBO_REJECT_ACTION,QBO_RATE_ACTION,
@@ -77,43 +78,138 @@ const getCard=async(env,row,key)=>{
   return item.record?.status==='SENT'&&item.record?.channel_id&&item.record?.ts
     ?{channelId:item.record.channel_id,ts:item.record.ts}:null;
 };
-async function slackFileInfo(env,fileId){
-  if(!clean(fileId)||!env?.SLACK_BOT_TOKEN)return null;
-  const res=await fetch('https://slack.com/api/files.info?file='+encodeURIComponent(fileId),
-    {headers:{Authorization:'Bearer '+env.SLACK_BOT_TOKEN}});
-  const payload=await res.json();
-  if(!res.ok||!payload?.ok||!payload.file)return null;
-  return payload.file;
+// QBO recording work executes on the existing Queue, not inside Slack's
+// short modal-response lifetime. The Queue payload contains only the QBO ID.
+async function enqueueRecording(env,row,type){
+  const body={schema:'chuck-request-pipeline-v1',type,
+    requestId:'qbo-recording:'+row.submission_id+':'+type,responseId:row.response_id};
+  if(env?.CHUCK_REQUEST_PIPELINE?.send){
+    await env.CHUCK_REQUEST_PIPELINE.send(body);
+    return {status:'queued'};
+  }
+  // In local/test runtimes without Queue bindings, run synchronously.
+  return type==='QBO_RECORDING_OPS'
+    ?distributeApprovedOpsRecording(env,row.response_id)
+    :distributeQboRecording(env,row.response_id);
 }
-async function recordingOnce(env,row,card,key,file=null){
-  if(!card?.channelId||!card?.ts)return;
-  const permalink=clean(file?.permalink);
-  const canonicalName=qboRecordingFilename(row.response_id,file?.name||'');
+function safeSlackLink(raw){
+  try{const u=new URL(raw);
+    return u.protocol==='https:'&&(u.hostname==='slack.com'||u.hostname.endsWith('.slack.com'))
+      ?u.href:'';
+  }catch{return ''}
+}
+function safeExternalLink(raw){
+  try{const u=new URL(raw);
+    return ['https:','http:'].includes(u.protocol)&&!/[<>|]/.test(raw)?u.href:'';
+  }catch{return ''}
+}
+function replyText(row,shared=null,source=null,{ops=false}={}){
+  const name=shared?.filename||qboRecordingFilename(row.response_id,source?.name||'');
   const lines=['*Meeting recording — '+escapeSlack(row.response_id)+'*',
-    '*Recording reference:* '+escapeSlack(canonicalName)];
-  if(row.call_recording_url)lines.push('*Recording URL:* <'+row.call_recording_url+'|Open recording link>');
+    '*Recording reference:* '+escapeSlack(name)];
+  const permalink=safeSlackLink(shared?.permalink||'');
+  if(permalink)lines.push('*Shared Slack file:* <'+permalink+'|Open '+escapeSlack(name)+'>');
+  else if(row.call_recording_file_id)
+    lines.push('_Uploaded file is being shared to authorized channels; access is not yet confirmed._');
+  const url=safeExternalLink(String(row.call_recording_url||''));
+  if(url)lines.push('*Provided recording URL:* <'+url+'|Open recording link>');
+  if(!row.call_recording_file_id&&!url)lines.push('_No recording was supplied._');
+  if(ops)lines.push('_Accessible to authorized Ops channel members after approval._');
+  return lines.join('\n');
+}
+async function recordingReply(env,row,card,key,shared=null,source=null,opts={}){
+  if(!card?.channelId||!card?.ts)return {ok:false,reason:'missing-card'};
+  const text=replyText(row,shared,source,opts);
+  const prior=await getDelivery(env,row,key);
+  // Repair a previous fallback reply after the file is successfully shared.
+  if(prior.record?.status==='SENT'){
+    if(prior.record.recording_file_id===(shared?.file_id||''))return {ok:true,already:true};
+    await updateSlackMessage(env.SLACK_BOT_TOKEN,card.channelId,prior.record.ts,text);
+    await completeDelivery(env,prior.id,{ok:true,channelId:card.channelId,
+      ts:prior.record.ts,extra:{recording_file_id:shared?.file_id||''}});
+    return {ok:true,repaired:true};
+  }
+  return sendOnce(env,row,key,card.channelId,({clientMsgId})=>
+    postSlackMessage(env.SLACK_BOT_TOKEN,card.channelId,text,
+      {threadTs:card.ts,clientMsgId}).then(out=>({
+        ...out,extra:{recording_file_id:shared?.file_id||''}
+      })));
+}
+async function sharedRecordingInfo(env,row){
+  const state=await getDelivery(env,row,'RECORDING_SHARED');
+  if(state.record?.status!=='SENT'||!state.record.file_id)return null;
+  const info=await getSharedSlackFileInfo(env.SLACK_BOT_TOKEN,state.record.file_id);
+  if(!safeSlackLink(info?.permalink))throw Error('Shared Slack recording permalink unavailable');
+  return {...state.record,permalink:info.permalink};
+}
+export async function distributeQboRecording(env,responseId){
+  const row=await getQboIntake(env,responseId);
+  if(!permitRow(env,row)||row.qbo_type!=='Meeting')return {status:'not-eligible'};
+  const atl=await getCard(env,row,'ATL_CARD'),approval=await getCard(env,row,'APPROVAL_CARD');
+  if(!atl||!approval)return {status:'retryable',reason:'meeting-cards-unavailable'};
+  let shared=null,source=null,issue='';
   if(row.call_recording_file_id){
-    lines.push(permalink?'*Uploaded Slack file:* <'+permalink+'|Open original file>':
-      '*Uploaded Slack file ID:* '+escapeSlack(row.call_recording_file_id)+' (file access not yet verified)');
+    try{
+      shared=await sharedRecordingInfo(env,row);
+      if(!shared){
+        source=await loadSlackRecordingInfo(env.SLACK_BOT_TOKEN,row.call_recording_file_id);
+        const result=await sendOnce(env,row,'RECORDING_SHARED',atl.channelId,async()=>{
+          const upload=await streamRecordingToSlack(env.SLACK_BOT_TOKEN,source,{
+            filename:qboRecordingFilename(row.response_id,source.name||''),
+            channels:[atl.channelId,approval.channelId],
+            initialComment:'Shared Meeting recording for QBO '+row.response_id+
+              '. See the Meeting card thread for the reference.'
+          });
+          return {extra:upload};
+        });
+        if(!result.ok)throw Error('Recording share failed: '+String(result.reason||'unknown'));
+        shared=await sharedRecordingInfo(env,row);
+        if(!shared)throw Error('Slack file share was not confirmed');
+      }
+    }catch(error){issue=clean(error?.message||error).slice(0,160);logError('shared recording',error);}
   }
-  if(!row.call_recording_file_id&&!row.call_recording_url)lines.push('No recording was supplied.');
-  await sendOnce(env,row,key,card.channelId,({clientMsgId})=>
-    postSlackMessage(env.SLACK_BOT_TOKEN,card.channelId,lines.join('\n'),
-      {threadTs:card.ts,clientMsgId}));
-  // When feasible, attach a copy of the uploaded file directly to this thread.
-  // Enforce a strict memory/bandwidth limit: the Slack input itself allows 100MB.
-  if(row.call_recording_file_id&&file&&Number(file.size)>0&&Number(file.size)<=12000000){
-    await sendOnce(env,row,key+'_FILE',card.channelId,async()=>{
-      const downloaded=await downloadSlackFile(env.SLACK_BOT_TOKEN,{...file,id:row.call_recording_file_id});
-      // Preserve the recording extension, but identify the actual uploaded
-      // Slack copy by CHUCK's response ID rather than the SDR's local filename.
-      const renamed=qboRecordingFilename(row.response_id,downloaded.fileName||file.name||'');
-      const uploaded=await uploadSlackFile(env.SLACK_BOT_TOKEN,card.channelId,
-        downloaded.fileData,renamed,downloaded.contentType,renamed,{threadTs:card.ts});
-      return {ts:clean(uploaded?.files?.[0]?.shares?.private?.[card.channelId]?.[0]?.ts),
-        extra:{uploaded_file_id:uploaded?.uploaded_file_id||''}};
-    });
+  const replies=await Promise.all([
+    recordingReply(env,row,atl,'ATL_RECORDING',shared,source),
+    recordingReply(env,row,approval,'APPROVAL_RECORDING',shared,source)
+  ]);
+  const failed=replies.find(x=>!x.ok);
+  return issue||failed?{status:'retryable',reason:issue||failed.reason||'thread-reply-failed'}
+    :{status:'delivered',file_id:shared?.file_id||null,channels:[atl.channelId,approval.channelId]};
+}
+export async function distributeApprovedOpsRecording(env,responseId){
+  const row=await getQboIntake(env,responseId);
+  if(!permitRow(env,row)||row.qbo_type!=='Meeting'||row.approval_status!=='APPROVED')
+    return {status:'not-eligible'};
+  const ops=await getCard(env,row,'OPS_HANDOFF');
+  if(!ops)return {status:'retryable',reason:'ops-handoff-unavailable'};
+  let shared=null,source=null,issue='';
+  if(row.call_recording_file_id){
+    try{
+      const delivered=await getDelivery(env,row,'OPS_RECORDING_FILE');
+      if(delivered.record?.status==='SENT'&&delivered.record.file_id){
+        const info=await getSharedSlackFileInfo(env.SLACK_BOT_TOKEN,delivered.record.file_id);
+        if(!safeSlackLink(info?.permalink))throw Error('Ops recording permalink unavailable');
+        shared={...delivered.record,permalink:info.permalink};
+      }else{
+        source=await loadSlackRecordingInfo(env.SLACK_BOT_TOKEN,row.call_recording_file_id);
+        const result=await sendOnce(env,row,'OPS_RECORDING_FILE',ops.channelId,async()=>{
+          const upload=await streamRecordingToSlack(env.SLACK_BOT_TOKEN,source,{
+            filename:qboRecordingFilename(row.response_id,source.name||''),
+            channels:[ops.channelId],threadTs:ops.ts
+          });
+          return {extra:upload};
+        });
+        if(!result.ok)throw Error('Ops file share failed: '+String(result.reason||'unknown'));
+        const event=await getDelivery(env,row,'OPS_RECORDING_FILE');
+        const info=await getSharedSlackFileInfo(env.SLACK_BOT_TOKEN,event.record?.file_id);
+        if(!safeSlackLink(info?.permalink))throw Error('Ops recording permalink unavailable');
+        shared={...event.record,permalink:info.permalink};
+      }
+    }catch(error){issue=clean(error?.message||error).slice(0,160);logError('Ops recording',error);}
   }
+  const reply=await recordingReply(env,row,ops,'OPS_RECORDING_REF',shared,source,{ops:true});
+  return issue||!reply.ok?{status:'retryable',reason:issue||reply.reason||'ops-reply-failed'}
+    :{status:'delivered',file_id:shared?.file_id||null};
 }
 export async function routeQboIntake(env,responseId){
   const row=await getQboIntake(env,responseId);
@@ -127,13 +223,9 @@ export async function routeQboIntake(env,responseId){
   const results=await Promise.allSettled(destinations.map(d=>
     cardOnce(env,row,d.key,d.where,d.approval)));
   if(row.qbo_type==='Meeting'){
-    const info=row.call_recording_file_id?await slackFileInfo(env,row.call_recording_file_id)
-      .catch(error=>{logError('file metadata',error);return null}):null;
-    const cards=await Promise.all(['ATL_CARD','APPROVAL_CARD'].map(key=>getCard(env,row,key)));
-    await Promise.allSettled([
-      recordingOnce(env,row,cards[0],'ATL_RECORDING',info),
-      recordingOnce(env,row,cards[1],'APPROVAL_RECORDING',info)
-    ]);
+    // Existing Cloudflare Queue executes large streaming transfer independently.
+    const queued=await enqueueRecording(env,row,'QBO_RECORDING_DISTRIBUTE');
+    if(queued?.status==='retryable')logError('recording distribution',queued.reason);
   }else{
     await postQboKudos(env,row); // No kudos channel configured => no action.
   }
@@ -196,8 +288,13 @@ async function postApprovedOps(env,row,audit){
     '\n*TL Rating:* '+audit.rating+'/5'+
     (approvalUrl?'\n*Approval record:* '+approvalUrl:'')+
     '\n*OS and official QFR ID:* Awaiting Vik confirmation';
-  return sendOnce(env,row,'OPS_HANDOFF',dest,({clientMsgId})=>
+  const result=await sendOnce(env,row,'OPS_HANDOFF',dest,({clientMsgId})=>
     postSlackMessage(env.SLACK_BOT_TOKEN,dest,text,{clientMsgId}));
+  if(result.ok){
+    const queued=await enqueueRecording(env,row,'QBO_RECORDING_OPS');
+    if(queued?.status==='retryable')logError('Ops recording distribution',queued.reason);
+  }
+  return result;
 }
 export async function postQboKudos(env,row){
   if(row.approval_status!=='APPROVED')return {ok:false,reason:'not-approved'};
