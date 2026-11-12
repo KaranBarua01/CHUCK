@@ -27,7 +27,7 @@ const sample=state({
   booked_date:day('2026-11-11'),actual_date:day('2026-11-12'),meeting_time:tm('09:00'),
   time_zone:v('America/Chicago'),call_summary:s('Needs machined components'),
   call_recording_url:s('https://recordings.example.invalid/abc'),
-  call_recording:{files:['F12345678']},sdr_rating:v('5')
+  call_recording:{files:[{id:'F12345678',name:'QBO_987.wav',size:1_900_000}]},sdr_rating:v('5')
 });
 const merged={...parseQboIntakeValues(sample),account:'Bremer',qbo_type:'Meeting'};
 const getField=(view,name)=>view.blocks.find(block=>block.block_id===name);
@@ -115,6 +115,32 @@ test('conditional validation preserves required historical fields and allows unk
   assert.ok(validateQboIntakeValues({...merged,call_recording_url:'javascript:bad'},['Bremer']).call_recording_url);
   assert.ok(validateQboIntakeValues({...merged,sdr_rating:7},['Bremer']).sdr_rating);
   assert.deepEqual(validateQboIntakeValues({...makeShort('NDA'),job_title:'',call_summary:''},['Bremer']),{});
+});
+
+test('file_input accepts Slack file object IDs without false upload errors',()=>{
+  // Real Slack view.state.values file_input includes objects, not only file IDs.
+  const objectFile=parseQboIntakeValues(state({
+    call_recording:{type:'file_input',files:[{
+      id:'F0848GKNTB2',name:'QBO_987.wav',size:25_000_000
+    }]}
+  }));
+  assert.equal(objectFile.call_recording_file_id,'F0848GKNTB2');
+  assert.equal(validateQboIntakeValues({...merged,
+    call_recording_file_id:objectFile.call_recording_file_id},['Bremer']).call_recording,
+    undefined);
+  // Old string-only test/form payloads must keep working.
+  const oldFormat=parseQboIntakeValues(state({
+    call_recording:{files:['F12345678']}
+  }));
+  assert.equal(oldFormat.call_recording_file_id,'F12345678');
+  const empty=parseQboIntakeValues(state({call_recording:{files:[]}}));
+  assert.equal(empty.call_recording_file_id,'');
+  // Malformed objects and multiple uploads fail closed, not silently accepted.
+  for(const files of [[{name:'QBO_987.wav'}],[{id:'F12345678'}, {id:'F99999999'}]]){
+    const result=parseQboIntakeValues(state({call_recording:{files}}));
+    assert.ok(validateQboIntakeValues({...merged,
+      call_recording_file_id:result.call_recording_file_id},['Bremer']).call_recording);
+  }
 });
 
 test('feature flag fails closed and unrelated Slack interactions remain unhandled',async()=>{
