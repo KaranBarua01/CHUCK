@@ -52,10 +52,10 @@
     "CHUCK_QBO_PILOT_ATL_ID": "U0B0T2WAKDF",
     "CHUCK_QBO_PILOT_TL_ID": "U0AVCMQ7UK1",
     "CHUCK_QBO_REVIEW_ENABLED": "true",
-    // R2 archival remains DISABLED until a private bucket is bound on
-    // chuck-automation as CHUCK_QBO_RECORDINGS and the A-series RID ships.
+    // The R2 bucket is bound, but archives remain DISABLED until the
+    // A-series Response ID is deployed and a pilot recording is approved.
     "CHUCK_QBO_R2_ARCHIVE_ENABLED": "false",
-    "CHUCK_QBO_R2_PREFIX": "qbo-recordings/",
+    "CHUCK_QBO_R2_PREFIX": "Recordings/",
     "CHUCK_QBO_APPROVAL_CHANNEL_ID": "C0BLHNCKE78",
     "CHUCK_QBO_OPS_CHANNEL_ID": "C0BHCU4DH4L",
     "CHUCK_QBO_ATL_CHANNELS_JSON": "{\"U0B0T2WAKDF\":\"C0BLP1GCSE6\",\"U0B0APC1KRB\":\"C0BLP2D129Y\",\"U0B18E29108\":\"C0BLP1CN2PL\"}",
@@ -104,9 +104,10 @@
     "CLEANER_TIMEZONE_TRACE_ENABLED": "true"
   },
 
-  // Activation later: attach an R2 binding with the exact bucket you create.
-  // "r2_buckets": [{ "binding": "CHUCK_QBO_RECORDINGS", "bucket_name": "YOUR_PRIVATE_BUCKET" }],
-  // Do not insert a guessed bucket or enable archives before it exists.
+  // Owner-created private bucket. No public URL or API token is exposed.
+  "r2_buckets": [
+    { "binding": "CHUCK_QBO_RECORDINGS", "bucket_name": "chuck-qbo-recordings" }
+  ],
   "d1_databases": [
     {
       "binding": "CHUCK_DATA_DB",
