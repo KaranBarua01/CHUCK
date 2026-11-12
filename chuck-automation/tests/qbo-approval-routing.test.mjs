@@ -201,3 +201,39 @@ test('Cards, recording links and decision fan-out use exact channels and skip ab
       {ok:false,reason:'kudos-channel-not-configured'});
   }finally{global.fetch=previous}
 });
+
+test('Reject requires a reason and blocks Ops/Kudos while recording D1 audit',async()=>{
+  const db=fakeEnv(),posts=[],previous=global.fetch;
+  global.fetch=async(url,init)=>{
+    if(url.endsWith('chat.postMessage'))posts.push(JSON.parse(init.body));
+    if(url.endsWith('conversations.open'))
+      return new Response(JSON.stringify({ok:true,channel:{id:'D_SDR_TEST'}}),{status:200});
+    return new Response(JSON.stringify({ok:true,ts:'1700000099.000001'}),{status:200});
+  };
+  try{
+    const invalid=await handleQboReviewInteraction({
+      type:'view_submission',user:{id:'U_TL_OTHER'},
+      view:{id:'V_REJECT',callback_id:QBO_DECISION_CALLBACK,
+        private_metadata:JSON.stringify({response_id:db.row.response_id,action:'REJECTED'}),
+        state:{values:{reason:{reason:{value:'   '}}}}}
+    },db.env);
+    assert.equal(invalid.handled,true);
+    assert.equal(invalid.responseBody.response_action,'errors');
+    assert.equal(db.row.approval_status,'PENDING');
+    await routeQboIntake(db.env,db.row.response_id);
+    const valid=await handleQboReviewInteraction({
+      type:'view_submission',user:{id:'U_TL_OTHER'},
+      view:{id:'V_REJECT',callback_id:QBO_DECISION_CALLBACK,
+        private_metadata:JSON.stringify({response_id:db.row.response_id,action:'REJECTED'}),
+        state:{values:{reason:{reason:{value:'Prospect did not confirm a date'}}}}}
+    },db.env);
+    assert.equal(valid.responseBody.response_action,'clear');
+    assert.equal(db.row.approval_status,'REJECTED');
+    const audit=[...db.events.values()].find(e=>e.event_type==='REJECTED');
+    assert.equal(JSON.parse(audit.details_json).reason,'Prospect did not confirm a date');
+    await finalizeQboDecisionNotifications(db.env,db.row.response_id);
+    assert.equal(posts.filter(p=>p.channel==='C0BHCU4DH4L').length,0);
+    assert.equal(posts.filter(p=>p.channel==='D_SDR_TEST').length,1);
+    assert.equal(posts.filter(p=>p.text.includes('Meeting Rejected')&&p.thread_ts).length,2);
+  }finally{global.fetch=previous}
+});
