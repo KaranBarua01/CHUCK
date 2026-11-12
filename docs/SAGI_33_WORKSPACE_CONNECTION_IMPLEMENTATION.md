@@ -12,13 +12,13 @@
 - API: `GET https://sales.superagi.com/api/external/calls/list?page=1&page_size=2` with private `X-API-KEY` header.
 - **No real SAGI API response has been verified from this development environment.**
 
-## One Cloudflare secret for all 33
+## Cloudflare credential deployment — 33 individual secrets verified
 
-The new Worker-side resolver expects **one** Cloudflare secret on Worker `chuck-data-engine`:
+**Current production configuration (2026-11-12):** The owner uploaded **33 individual** secrets through `Upload-SAGI-Secrets.ps1`, using names like `SAGI_BREMER_API_KEY`, `SAGI_CMDT_API_KEY` and `SAGI_E_M_API_KEY`. The read-only GitHub Actions Cloudflare audit [43271064767](https://github.com/KaranBarua01/CHUCK/actions/runs/43271064767) confirmed **33 of 33 expected names** on `chuck-data-engine`; values were not read.
 
-`SAGI_WORKSPACE_KEYS_JSON`
+The CHUCK resolver now accepts the **existing individual Worker bindings** directly; a second upload is not needed. Individual bindings take priority over the optional legacy JSON bundle, and an incomplete set fails instead of silently mixing credential sources. This is secret-name verification only, **not authenticated SAGI call retrieval**.
 
-Its value is a JSON object whose keys are the exact workspace labels from `workspaces.json` and whose values are the associated API credentials. Keys never belong in D1, GitHub code, logs, browser assets, or request URLs.
+As an **alternative for future deployments only**, the older `SAGI_WORKSPACE_KEYS_JSON` single secret is still supported. Its value must be a JSON object using the exact labels in `workspaces.json`. The one-secret provisioner below remains documented for this alternative, **but must not be rerun for the already completed 33-secret upload**. Keys never belong in D1, GitHub code, logs, browser assets, or request URLs.
 
 The helper below parses the original workbook and produces the bulk secret **only in subprocess memory**. The raw keys are not committed, echoed or written to disk. Existing other Worker secrets are preserved.
 
