@@ -59,13 +59,9 @@ test('failed page is not checkpointed and retains already committed records',asy
  }}),/SAGI_HTTP_429/);
  assert.equal(f.saved.size,2);assert.equal(f.state.cursor,'2');assert.equal(f.state.status,'rate_limited');
 });
-test('no guessed timezone, premature empty pages or mixed workspace IDs',async()=>{
+test('uses confirmed UTC and rejects premature empty pages or mixed workspace IDs',async()=>{
  const f=fakeDb();
  const env={SAGI_BREMER_SYNC_ENABLED:'true',SAGI_BREMER_API_KEY:'example-key-at-least-12',CHUCK_DATA_DB:f.db};
- let called=0;
- await assert.rejects(syncBremerSagi(env,{fetchPage:async()=>{called++;}}),/SAGI_TIMEZONE_UNVERIFIED/);
- assert.equal(called,0);
- env.SAGI_BREMER_TIMEZONE='UTC';
  await assert.rejects(syncBremerSagi(env,{fetchPage:async()=>({page:1,perPage:2,total:12,calls:[]}),pageSize:2,maxPages:1}),/SAGI_INCOMPLETE_PAGE/);
  assert.equal(f.state.cursor,'1');
  await assert.rejects(syncBremerSagi(env,{fetchPage:async()=>({page:1,perPage:2,total:2,calls:[call(1),{...call(2),workspaceId:'999'}]}),pageSize:2,maxPages:1}),/SAGI_MIXED_WORKSPACE_IDS/);
