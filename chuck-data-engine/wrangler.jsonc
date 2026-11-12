@@ -21,7 +21,7 @@
     "CHUCK_QBO_CALL_SUMMARIES_ENABLED": "false",
     "CHUCK_PUBLIC_QBO_LEADERBOARD_ENABLED": "true",
     "CHUCK_INTEL_PROCESS_ENABLED": "false",
-    "SAGI_SYNC_ENABLED": "false"
+    "SAGI_SYNC_ENABLED": "true"
   },
 
   // Shared D1, authorized by project owner: Domain Engine owns its existing tables.
