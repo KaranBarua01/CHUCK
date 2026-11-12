@@ -1,0 +1,58 @@
+name: SAGI - 33 workspace connection implementation tests (no live keys)
+on:
+  pull_request:
+    paths:
+      - "chuck-data-engine/src/features/sagi/**"
+      - "chuck-data-engine/scripts/sagi/**"
+      - "chuck-data-engine/tests/sagi-*.test.mjs"
+      - "chuck-data-engine/tests/test_sagi_bulk_provision.py"
+      - ".github/workflows/sagi-33-validate.yml"
+  push:
+    branches:
+      - feat/sagi-33-workspaces-20261112
+    paths:
+      - "chuck-data-engine/src/features/sagi/**"
+      - "chuck-data-engine/scripts/sagi/**"
+      - "chuck-data-engine/tests/sagi-*.test.mjs"
+      - "chuck-data-engine/tests/test_sagi_bulk_provision.py"
+      - ".github/workflows/sagi-33-validate.yml"
+permissions:
+  contents: read
+jobs:
+  test:
+    name: Verify 33-workspace manifest, secrets policy and SuperAGI contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: chuck-data-engine/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Python XLSX reader for synthetic fixtures
+        run: python -m pip install "openpyxl>=3.1,<4"
+      - name: Verify local SAGI credential and API request contract
+        working-directory: chuck-data-engine
+        run: node --test tests/sagi-calls-client.test.mjs tests/sagi-workspaces.test.mjs tests/sagi-all-probe.test.mjs
+      - name: Verify workbook import and safe secret provisioning with fake keys
+        working-directory: chuck-data-engine
+        run: python -m unittest discover -s tests -p 'test_sagi_bulk_provision.py'
+      - name: Never commit workbook secrets to GitHub
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -f "SAGI_Bridge_WF_Groups (2).xlsx"
+          test ! -f "chuck-data-engine/.dev.vars"
+          if grep -R -E -n 'contact_number|call_recording|contact_email' chuck-data-engine/src/features/sagi/workspaces.json; then
+            echo "::error::Unexpected personal data in workspace manifest"
+            exit 1
+          fi
+      - name: Compile production Data Engine in dry-run mode, never deploy
+        working-directory: chuck-data-engine
+        run: |
+          npm ci
+          npm run dry-run
