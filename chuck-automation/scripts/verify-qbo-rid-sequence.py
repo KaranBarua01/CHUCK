@@ -16,6 +16,31 @@ assert not any(token in SQL.upper() for token in (
     "DELETE FROM QBO_RECORDS", "ALTER TABLE QBO_RECORDS", "DROP TABLE QBO_RECORDS"
 ))
 
+
+RID_STATEMENTS = [
+    " ".join(line for line in chunk.splitlines()
+             if not line.strip().startswith("--")).strip()
+    for chunk in SQL.split(";")
+]
+RID_STATEMENTS = [sql for sql in RID_STATEMENTS if sql]
+assert len(RID_STATEMENTS) == 3
+assert RID_STATEMENTS[0].startswith("CREATE TABLE IF NOT EXISTS qbo_rid_sequence")
+assert RID_STATEMENTS[1].startswith("INSERT OR IGNORE INTO qbo_rid_sequence")
+assert RID_STATEMENTS[2].startswith("UPDATE qbo_rid_sequence SET")
+
+
+def apply_source_migration(db):
+    # Match the production temporary Worker: three prepared statements in
+    # one rollback-safe transaction, never a newline-parsing D1.exec().
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        for sql in RID_STATEMENTS:
+            db.execute(sql)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
 UPDATE = ("UPDATE qbo_rid_sequence SET next_number=next_number+1,updated_at=? "
           "WHERE series='A' AND next_number<9007199254740990")
 INSERT = ("INSERT INTO qbo_intake_submissions (response_id,submission_key) "
@@ -58,7 +83,7 @@ def main():
         "INSERT INTO qbo_intake_submissions VALUES ('CHQ-legacy','legacy')"
     )
     db.commit()
-    db.executescript(SQL)
+    apply_source_migration(db)
     assert db.execute("SELECT next_number FROM qbo_rid_sequence WHERE series='A'").fetchone()[0] == 1
     assert submit(db, "view-one") == "A1"
     assert submit(db, "view-two") == "A2"
@@ -70,7 +95,7 @@ def main():
         pass
     assert db.execute("SELECT next_number FROM qbo_rid_sequence WHERE series='A'").fetchone()[0] == before
     assert submit(db, "view-three") == "A3"
-    db.executescript(SQL)  # idempotent schema migration must not rewind the counter
+    apply_source_migration(db)  # idempotent schema migration must not rewind the counter
     assert db.execute("SELECT next_number FROM qbo_rid_sequence WHERE series='A'").fetchone()[0] == 4
     assert db.execute("SELECT response_id FROM qbo_intake_submissions WHERE submission_key='legacy'").fetchone()[0] == "CHQ-legacy"
     db.close()
@@ -78,7 +103,7 @@ def main():
     old = connection()
     old.execute("INSERT INTO qbo_records (id) VALUES ('A8')")
     old.commit()
-    old.executescript(SQL)
+    apply_source_migration(old)
     assert submit(old, "view-with-existing-production-rid") == "A9"
     assert old.execute("SELECT id FROM qbo_records").fetchall() == [("A8",)]
     old.close()
@@ -88,7 +113,7 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         path = str(Path(directory) / "qbo.db")
         base = connection(path)
-        base.executescript(SQL)
+        apply_source_migration(base)
         base.close()
 
         def worker(i):
