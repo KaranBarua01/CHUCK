@@ -1,0 +1,28 @@
+name: SAGI Live Gateway Contract
+on:
+  push:
+    branches: [feat/sagi-live-api-gateway-20261112]
+    paths:
+      - "chuck-data-engine/src/features/sagi/**"
+      - "chuck-data-engine/tests/sagi-live-gateway.test.mjs"
+      - "chuck-data-engine/src/data-engine-worker.js"
+      - ".github/workflows/sagi-live-gateway.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "chuck-data-engine/src/features/sagi/**"
+      - "chuck-data-engine/tests/sagi-live-gateway.test.mjs"
+      - "chuck-data-engine/src/data-engine-worker.js"
+permissions: {contents: read}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - name: Verify Bremer probe and call-aggregate read
+        run: node --test chuck-data-engine/tests/sagi-live-gateway.test.mjs
+      - name: Verify existing SAGI contracts
+        run: node --test chuck-data-engine/tests/sagi-bremer-probe.test.mjs chuck-data-engine/tests/sagi-workspaces.test.mjs
