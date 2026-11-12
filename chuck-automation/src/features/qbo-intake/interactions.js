@@ -220,6 +220,11 @@ export async function handleQboIntakeImmediateInteraction(payload,env,ctx) {
     const notify=postSlackEphemeral(env.SLACK_BOT_TOKEN,session.channelId,session.userId,
       receipt).catch(error=>console.warn('QBO intake receipt failed',clean(error?.message).slice(0,100)));
     const delivery=routeQboIntake(env,saved.response_id)
+      .then(result=>{
+        if(!result?.ok)console.warn('QBO initial routing incomplete',saved.response_id,
+          clean(result?.reason||'Slack destination failed').slice(0,100));
+        return result;
+      })
       .catch(error=>console.warn('QBO initial routing failed',clean(error?.message).slice(0,150)));
     if(ctx?.waitUntil)ctx.waitUntil(Promise.allSettled([notify,delivery]));
     else await Promise.allSettled([notify,delivery]);
