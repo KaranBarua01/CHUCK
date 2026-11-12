@@ -339,14 +339,10 @@ async function notifyRejectedSdr(env,row,audit){
 async function postApprovedOps(env,row,audit){
   const dest=channel(env,'CHUCK_QBO_OPS_CHANNEL_ID');
   if(!dest)return {ok:false,reason:'not-configured'};
-  const approvalRef=await getCard(env,row,'APPROVAL_CARD');
   const card=buildQboCard(row,{decision:'APPROVED',mentionSdr:false,
     sdrDisplayName:await sdrDisplayName(env,row)});
-  const approvalUrl=approvalRef?.ts?
-    'https://app.slack.com/archives/'+approvalRef.channelId+'/p'+approvalRef.ts.replace('.',''):'';
   const text='*Approved Meeting — Ops Handoff*\n'+card.text+
     '\n*TL Rating:* '+audit.rating+'/5'+
-    (approvalUrl?'\n*Approval record:* '+approvalUrl:'')+
     '\n*OS and official QFR ID:* Awaiting Vik confirmation';
   const result=await sendOnce(env,row,'OPS_HANDOFF',dest,({clientMsgId})=>
     postSlackMessage(env.SLACK_BOT_TOKEN,dest,text,{clientMsgId}));
