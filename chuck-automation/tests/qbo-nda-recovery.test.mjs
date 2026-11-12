@@ -27,7 +27,7 @@ function fixture(status='FAILED',error='Slack chat.postMessage failed: channel_n
 test('Failed stored NDA is replayed once when channel access has been fixed',async()=>{
   const {env,metadata}=fixture();
   let calls=0;
-  const route=async(id)=>{calls++;assert.equal(id,NDA_RECOVERY_RESPONSE_ID);
+  const route=async(receivedEnv,id)=>{calls++;assert.equal(receivedEnv,env);assert.equal(id,NDA_RECOVERY_RESPONSE_ID);
     metadata.status='SENT';return {ok:true};};
   assert.equal((await recoverFailedPilotNda(env,{route})).status,'retry-sent');
   assert.equal((await recoverFailedPilotNda(env,{route})).status,'already-sent');
