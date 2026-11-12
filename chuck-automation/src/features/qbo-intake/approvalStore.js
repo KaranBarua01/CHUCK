@@ -2,12 +2,13 @@
 // immutable decision/rating/delivery audit events live in qbo_intake_events.
 // Does not touch qbo_records or external OS/QFR.
 import {getMappingDb} from '../../data/db/organization/store.js';
+import {isQboIntakeRid} from './rid.js';
 
 const now=()=>new Date().toISOString();
 const details=value=>{try{return JSON.parse(value||'{}')}catch{return{}}};
 const affected=result=>Number(result?.meta?.changes??result?.changes??0);
 export async function getQboIntake(env,responseId){
-  if(!String(responseId||'').startsWith('CHQ-'))return null;
+  if(!isQboIntakeRid(responseId))return null;
   return getMappingDb(env).prepare('SELECT * FROM qbo_intake_submissions WHERE response_id=? LIMIT 1')
     .bind(responseId).first();
 }
