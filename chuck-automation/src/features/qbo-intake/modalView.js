@@ -130,7 +130,7 @@ export function buildQboIntakeDetailView(token,selection,draft={},options={}){
     );
   }
   blocks.push(section(meeting
-    ? '_This Meeting will await TL approval. OS and official QFR logging are separate._'
+    ? '_This Meeting will await ATL/TL approval. OS and official QFR logging are separate._'
     : '_NDA and RFQ do not require approval. OS and official QFR logging are separate._'));
   return {
     type:'modal',callback_id:QBO_INTAKE_CALLBACK,private_metadata:token,
