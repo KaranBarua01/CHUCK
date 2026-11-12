@@ -1,12 +1,12 @@
 // CHUCK QBO routing and review engine. Only CHUCK intake tables are changed;
 // QFR, OS and Vik/Pedro ownership are deliberately not touched.
-import {getOrgPerson} from '../../data/db/organization/store.js';
+import {getOrgPerson,getSdrMapping} from '../../data/db/organization/store.js';
 import {qboRecordingFilename} from './recordingNaming.js';
 import {isQboIntakeRid,isASeriesRid,qboIdLabel} from './rid.js';
 import {loadSlackRecordingInfo,streamRecordingToSlack,streamRecordingToR2} from './recordingTransport.js';
 import {
   openSlackModal,postSlackMessage,postSlackEphemeral,updateSlackMessage,
-  openSlackDM
+  openSlackDM,getSlackUserProfile
 } from '../../integrations/slack/client.js';
 import {
   QBO_APPROVE_ACTION,QBO_REJECT_ACTION,QBO_RATE_ACTION,
@@ -34,14 +34,34 @@ const permitRow=(env,row)=>Boolean(qboReviewEnabled(env)&&row &&
 const logError=(action,error)=>console.warn('CHUCK QBO '+action+' failed',
   clean(error?.message||error).slice(0,180));
 const reader=async(env,id)=>getOrgPerson(env,id);
-// Restricted approval and Ops audiences should see the SDR name, not a tag.
-async function sdrDisplayName(env,row){
+// Restricted approval and Ops audiences show the SDR's human-readable name,
+// never the raw Slack member ID. Resolve the existing D1 identity first, then
+// the compatibility mapping, then Slack's profile for pilot-only submitters.
+export async function sdrDisplayName(env,row){
+  const memberId=clean(row?.sdr_member_id);
+  if(!memberId)return 'Unavailable';
+  const validName=name=>{
+    const value=clean(name);
+    return value&&!/^U[A-Z0-9]{8,}$/i.test(value)?value:'';
+  };
   try{
-    const person=await getOrgPerson(env,row.sdr_member_id);
-    return clean(person?.name)||clean(row.sdr_member_id)||'Unavailable';
-  }catch{
-    return clean(row.sdr_member_id)||'Unavailable';
+    const person=await getOrgPerson(env,memberId);
+    const name=validName(person?.name);
+    if(name)return name;
+  }catch{}
+  try{
+    const mapping=await getSdrMapping(env,memberId);
+    const name=validName(mapping?.sdr_name);
+    if(name)return name;
+  }catch{}
+  if(/^U[A-Z0-9]{8,}$/.test(memberId)&&env?.SLACK_BOT_TOKEN){
+    try{
+      const profile=await getSlackUserProfile(env.SLACK_BOT_TOKEN,memberId);
+      const name=validName(profile?.name);
+      if(name)return name;
+    }catch(error){logError('SDR display-name lookup',error);}
   }
+  return 'Unavailable';
 }
 export async function reviewPermission(env,actorId,row,action){
   if(!row||row.qbo_type!=='Meeting')return false;
