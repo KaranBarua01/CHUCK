@@ -597,7 +597,7 @@ test('Approved PM Will Decide sends one channel-wide invitation confirmation and
     assert.match(messages[0].text,/Example Mfg/);
     assert.match(messages[0].text,/Alex/);
     assert.match(messages[0].text,/2026-11-19/);
-    assert.match(messages[0].text,/America\\/Chicago/);
+    assert.match(messages[0].text,/America\/Chicago/);
     assert.match(messages[0].text,/PM Will Decide/);
     assert.match(messages[0].text,/confirm whether the client should be included/);
     assert.match(messages[0].text,/has not sent or modified a calendar invitation/);
