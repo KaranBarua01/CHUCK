@@ -93,7 +93,7 @@ function fakeEnv(){
   return {env,get row(){return submission},events,people};
 }
 test('Meeting has approval actions only in QBO Approval channel and rating action only at ATL',()=>{
-  const meeting=row();
+  const meeting={...row(),sdr_member_id:'U123456789'};
   const approval=buildQboCard(meeting,{approval:true});
   assert.deepEqual(approval.blocks[1].elements.map(e=>e.action_id),
     [QBO_APPROVE_ACTION,QBO_REJECT_ACTION]);
@@ -102,6 +102,12 @@ test('Meeting has approval actions only in QBO Approval channel and rating actio
   assert.equal(buildQboCard(meeting,{approval:true,decision:'APPROVED'}).blocks.length,1);
   assert.equal(buildQboCard({...meeting,qbo_type:'RFQ',approval_status:'APPROVED'}).blocks.length,1);
   assert.match(buildQboCard({...meeting,company_name:'A<Bad>&'}).text,/A&lt;Bad&gt;&amp;/);
+  assert.match(atl.text,/\*SDR:\* <@U123456789>/);
+  const privateCard=buildQboCard(meeting,{approval:true,sdrDisplayName:'SDR Test'});
+  assert.match(privateCard.text,/\*SDR:\* SDR Test/);
+  assert.doesNotMatch(privateCard.text,/<@U123456789>/);
+  const opsCard=buildQboCard(meeting,{decision:'APPROVED',mentionSdr:false,sdrDisplayName:'SDR Test'});
+  assert.doesNotMatch(opsCard.text,/<@U123456789>/);
 });
 test('Approval modal requires rating; rejection requires reason; rating modal works for ATL',()=>{
   const m=row();
@@ -183,6 +189,8 @@ test('Signed interaction opens approval for any active TL or ATL; rejects other 
 });
 test('Cards, recording links and decision fan-out use exact channels and skip absent Kudos',async()=>{
   const db=fakeEnv(),posts=[],updates=[],previous=global.fetch;
+  db.row.sdr_member_id='U123456789';
+  db.people.U123456789={member_id:'U123456789',name:'Test SDR',team:'SDR',role:'SDR',active:1};
   global.fetch=async(url,init)=>{
     const body=JSON.parse(init.body);
     if(url.endsWith('chat.postMessage'))posts.push(body);
@@ -195,6 +203,11 @@ test('Cards, recording links and decision fan-out use exact channels and skip ab
     assert.equal(result.ok,true);
     assert.deepEqual(posts.filter(p=>!p.thread_ts).map(p=>p.channel),
       ['C0BLP1GCSE6','C0BLHNCKE78']);
+    const atlCard=posts.find(p=>p.channel==='C0BLP1GCSE6'&&!p.thread_ts);
+    const approvalCard=posts.find(p=>p.channel==='C0BLHNCKE78'&&!p.thread_ts);
+    assert.match(atlCard.text,/\*SDR:\* <@U123456789>/);
+    assert.doesNotMatch(approvalCard.text,/<@U123456789>/);
+    assert.match(approvalCard.text,/\*SDR:\* Test SDR/);
     assert.equal(posts.filter(p=>p.thread_ts).length,2);
     assert.ok(posts.filter(p=>p.thread_ts).every(p=>p.text.includes('Provided recording URL')));
     assert.equal(db.events.size,4); // two cards and two recording replies
@@ -204,7 +217,13 @@ test('Cards, recording links and decision fan-out use exact channels and skip ab
       decision:'APPROVED',rating:5,reason:''});
     await finalizeQboDecisionNotifications(db.env,db.row.response_id);
     assert.equal(updates.length,2);
+    assert.match(updates.find(p=>p.channel==='C0BLP1GCSE6').text,/<@U123456789>/);
+    assert.doesNotMatch(updates.find(p=>p.channel==='C0BLHNCKE78').text,/<@U123456789>/);
     assert.equal(posts.filter(p=>p.channel==='C0BHCU4DH4L').length,2); // Ops handoff + recording-reference thread
+    assert.doesNotMatch(posts.find(p=>p.channel==='C0BHCU4DH4L'&&!p.thread_ts).text,/<@U123456789>/);
+    const reviewReplies=posts.filter(p=>p.text.includes('Meeting Approved')&&p.thread_ts);
+    assert.match(reviewReplies.find(p=>p.channel==='C0BLP1GCSE6').text,/<@U123456789>/);
+    assert.doesNotMatch(reviewReplies.find(p=>p.channel==='C0BLHNCKE78').text,/<@U123456789>/);
     assert.ok(posts.some(p=>p.channel==='C0BHCU4DH4L'&&p.thread_ts&&p.text.includes('Recording reference')));
     assert.equal(posts.filter(p=>p.thread_ts&&p.text.includes('Meeting Approved')).length,2);
     assert.equal(posts.filter(p=>p.blocks?.some(b=>b.elements?.some(e=>e.action_id===QBO_APPROVE_ACTION))).length,1);
