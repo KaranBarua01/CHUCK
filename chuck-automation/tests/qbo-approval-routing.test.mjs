@@ -204,7 +204,8 @@ test('Cards, recording links and decision fan-out use exact channels and skip ab
       decision:'APPROVED',rating:5,reason:''});
     await finalizeQboDecisionNotifications(db.env,db.row.response_id);
     assert.equal(updates.length,2);
-    assert.equal(posts.filter(p=>p.channel==='C0BHCU4DH4L').length,1);
+    assert.equal(posts.filter(p=>p.channel==='C0BHCU4DH4L').length,2); // Ops handoff + recording-reference thread
+    assert.ok(posts.some(p=>p.channel==='C0BHCU4DH4L'&&p.thread_ts&&p.text.includes('Recording reference')));
     assert.equal(posts.filter(p=>p.thread_ts&&p.text.includes('Meeting Approved')).length,2);
     assert.equal(posts.filter(p=>p.blocks?.some(b=>b.elements?.some(e=>e.action_id===QBO_APPROVE_ACTION))).length,1);
     assert.deepEqual(await postQboKudos(db.env,db.row),
