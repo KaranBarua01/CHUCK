@@ -3,6 +3,7 @@
 export const QBO_INTAKE_CALLBACK = 'chuck_qbo_intake_submit_v1';
 export const QBO_PICK_CALLBACK = 'chuck_qbo_intake_pick_v2';
 export const QBO_BACK_ACTION = 'chuck_qbo_intake_back_v2';
+export const QBO_MORE_ACTION = 'chuck_qbo_intake_optional_v2';
 export const QBO_INTAKE_TTL_SECONDS = 7200;
 
 const QBO_TYPES = ['Meeting','NDA','RFQ'];
@@ -69,7 +70,7 @@ export function buildQboIntakeView(token,accounts,selection={},message=''){
 
 // Step 2. Only render questions relevant to the chosen QBO type.
 // Existing D1 field names are retained so Pedro's future QBO logging can consume them.
-export function buildQboIntakeDetailView(token,selection,draft={}){
+export function buildQboIntakeDetailView(token,selection,draft={},options={}){
   const qboType=selection?.qbo_type;
   if(!QBO_TYPES.includes(qboType)||!selection?.account)throw new Error('Choose a client and QBO type first.');
   const meeting=qboType==='Meeting';
@@ -101,11 +102,19 @@ export function buildQboIntakeDetailView(token,selection,draft={}){
         multiline:true,max:3000,initial:draft.call_summary,
         hint:'What does the prospect need, what was discussed, and what happens next?'
       }),
-      section('*Optional evidence and opportunity details — skip anything unknown*'),
+      section('*Optional recording — skip if none available*'),
       textField('call_recording_url','Recording Link',{optional:true,max:2048,
         initial:draft.call_recording_url,hint:'Paste a recording link instead of uploading a file.'}),
       input('call_recording','Upload Call Recording (optional)',
-        {type:'file_input',filetypes:['mp3','wav','m4a','mp4','ogg'],max_files:1},true),
+        {type:'file_input',filetypes:['mp3','wav','m4a','mp4','ogg'],max_files:1},true)
+    );
+    blocks.push({type:'actions',block_id:'qbo_optional_navigation',elements:[
+      {type:'button',action_id:QBO_MORE_ACTION,
+        text:plain(options.showOptional?'Hide optional technical details':'Add optional technical details'),
+        value:options.showOptional?'hide':'show'}
+    ]});
+    if(options.showOptional)blocks.push(
+      section('*Optional opportunity details — only if known*'),
       textField('commodity_offered','Commodity / Service Offered',{optional:true,max:250,
         initial:draft.commodity_offered}),
       textField('material','Material',{optional:true,max:250,initial:draft.material}),
