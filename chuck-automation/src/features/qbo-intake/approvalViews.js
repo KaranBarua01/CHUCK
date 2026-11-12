@@ -34,7 +34,9 @@ export function buildQboCard(row,{approval=false,decision='PENDING'}={}){
       rowText('Meeting time',row.meeting_time+' '+(row.time_zone||'')),
       rowText('SDR rating',row.sdr_rating?row.sdr_rating+'/5':'Not provided'));
     if(row.call_summary)lines.push('*Call summary:*\n'+escapeSlack(row.call_summary).slice(0,1850));
-    lines.push('_Recording file and link are in the thread._');
+    lines.push(row.call_recording_file_id||row.call_recording_url
+      ? '_Recording attachment or link is in the thread._'
+      : '_No recording was supplied._');
   }else{
     lines.push(rowText('QBO received',row.booked_date));
     if(row.call_summary)lines.push(row.qbo_type==='RFQ'?'*RFQ details:*':'*Notes:*',
