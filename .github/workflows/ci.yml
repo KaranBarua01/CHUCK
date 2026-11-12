@@ -52,6 +52,10 @@ jobs:
         working-directory: chuck-data-engine
         run: node --test tests/qbo-insights-private-read.test.mjs tests/qbo-insights.test.mjs tests/qbo-insights-freshness.test.mjs tests/qbo-public-leaderboard.test.mjs
 
+      - name: SAGI-01 Bremer read-only API contract regression
+        if: matrix.worker == 'chuck-data-engine'
+        run: node --test chuck-data-engine/tests/sagi-bremer-probe.test.mjs
+
       - name: Wrangler dry-run
         working-directory: ${{ matrix.worker }}
         run: npm run dry-run
