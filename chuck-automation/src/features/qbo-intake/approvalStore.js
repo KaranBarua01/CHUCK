@@ -35,8 +35,9 @@ export async function rateQboMeeting(env,{row,actorId,actorRole,rating,viewId}){
   ).bind(eventId,actorId,now(),JSON.stringify({rating,actor_role:actorRole}),row.submission_id).run();
   return {applied:affected(changed)===1,event_id:eventId};
 }
-export async function decideQboMeeting(env,{row,actorId,rating,reason,decision,ratedBy}){
+export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,decision,ratedBy}){
   if(!['APPROVED','REJECTED'].includes(decision))throw Error('Invalid decision');
+  if(!['ATL','TL'].includes(actorRole))throw Error('Decision requires an active ATL/TL role');
   if(row?.qbo_type!=='Meeting')return {applied:false,reason:'not-meeting'};
   if(row.approval_status!=='PENDING')return {applied:false,reason:'already-decided'};
   if(decision==='APPROVED'&&(!Number.isInteger(rating)||rating<1||rating>5))
@@ -45,7 +46,7 @@ export async function decideQboMeeting(env,{row,actorId,rating,reason,decision,r
     throw Error('A rejection reason is required');
   const db=getMappingDb(env),time=now();
   const eventId='qbo-decision-v1:'+row.submission_id;
-  const audit={decision,reviewer_role:'TL',rating:decision==='APPROVED'?rating:null,
+  const audit={decision,reviewer_role:actorRole,rating:decision==='APPROVED'?rating:null,
     rated_by_member_id:decision==='APPROVED'?(ratedBy||actorId):null,
     reason:decision==='REJECTED'?String(reason).trim().slice(0,1000):null,
     source:'CHUCK_SLACK'};
