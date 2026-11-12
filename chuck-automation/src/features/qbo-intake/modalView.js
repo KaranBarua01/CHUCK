@@ -155,8 +155,18 @@ export function parseQboIntakeValues(values={}){
   const value = id => String(values?.[id]?.[id]?.value||'').trim();
   const day = id => String(values?.[id]?.[id]?.selected_date||'').trim();
   const clock = id => String(values?.[id]?.[id]?.selected_time||'').trim();
-  const files=values?.call_recording?.call_recording?.files||[];
-  const fileId=Array.isArray(files)?String(files[0]||'').trim():'';
+  // Slack file_input view.state.values carries an array of file objects
+  // (e.g. [{id:'F...',name:'call.wav',size:123}]), not just string IDs.
+  // Preserve support for previous string-only test payloads. Do not stringify
+  // an object: String({id:'F...'}) becomes '[object Object]' and falsely rejects
+  // an otherwise valid file upload.
+  const files=values?.call_recording?.call_recording?.files;
+  const first=Array.isArray(files)?files[0]:null;
+  const fileId=files==null||Array.isArray(files)&&files.length===0?''
+    :!Array.isArray(files)||files.length!==1?'INVALID_FILE_REFERENCE'
+    :typeof first==='string'?first.trim()
+    :first&&typeof first==='object'&&typeof first.id==='string'&&first.id.trim()
+      ?first.id.trim():'INVALID_FILE_REFERENCE';
   return {
     ...parseQboSelection(values),
     company_name:value('company_name'),prospect_name:value('prospect_name'),
