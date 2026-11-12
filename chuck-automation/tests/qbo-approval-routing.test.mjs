@@ -196,7 +196,7 @@ test('Cards, recording links and decision fan-out use exact channels and skip ab
     assert.deepEqual(posts.filter(p=>!p.thread_ts).map(p=>p.channel),
       ['C0BLP1GCSE6','C0BLHNCKE78']);
     assert.equal(posts.filter(p=>p.thread_ts).length,2);
-    assert.ok(posts.filter(p=>p.thread_ts).every(p=>p.text.includes('Recording URL')));
+    assert.ok(posts.filter(p=>p.thread_ts).every(p=>p.text.includes('Provided recording URL')));
     assert.equal(db.events.size,4); // two cards and two recording replies
     await routeQboIntake(db.env,db.row.response_id);
     assert.equal(posts.length,4); // no duplicate
