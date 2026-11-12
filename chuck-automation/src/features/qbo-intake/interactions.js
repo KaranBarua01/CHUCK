@@ -1,7 +1,7 @@
 import { openSlackModal, postSlackEphemeral } from '../../integrations/slack/client.js';
 import { listAccountMappings, getAccountMapping, getSdrMapping, getOrgPerson } from '../../data/db/organization/store.js';
 import { readRuntimeValue,writeRuntimeValue } from '../../infrastructure/durableRuntimeState.js';
-import { QBO_INTAKE_CALLBACK,QBO_PICK_CALLBACK,QBO_BACK_ACTION,QBO_INTAKE_TTL_SECONDS,buildQboIntakeView,buildQboIntakeDetailView,buildQboIntakeLoadingView,parseQboSelection,validateQboSelection,parseQboIntakeValues,validateQboIntakeValues } from './modalView.js';
+import { QBO_INTAKE_CALLBACK,QBO_PICK_CALLBACK,QBO_BACK_ACTION,QBO_MORE_ACTION,QBO_INTAKE_TTL_SECONDS,buildQboIntakeView,buildQboIntakeDetailView,buildQboIntakeLoadingView,parseQboSelection,validateQboSelection,parseQboIntakeValues,validateQboIntakeValues } from './modalView.js';
 import { savePendingQboIntake } from './store.js';
 
 const clean=v=>String(v??'').trim();
@@ -90,6 +90,23 @@ const formError=(field,message)=>({response_action:'errors',errors:{[field]:mess
 const saveSession=(env,token,session)=>writeRuntimeValue(
   env,stateKey(token),session,QBO_INTAKE_TTL_SECONDS
 );
+const collectDraft=(session,payload)=>{
+  const state=payload?.view?.state?.values||{};
+  const parsed=parseQboIntakeValues(state);
+  const next={...(session?.draft||{})};
+  // Slack omits hidden blocks from view state; do not erase cached optional answers.
+  for(const blockId of Object.keys(state)){
+    const name=blockId==='call_recording'?'call_recording_file_id':blockId;
+    if(Object.prototype.hasOwnProperty.call(parsed,name))next[name]=parsed[name];
+  }
+  return next;
+};
+const commonDraft=draft=>Object.fromEntries(
+  ['company_name','prospect_name','prospect_email','job_title',
+   'phone_number','booked_date','source','os_update']
+   .filter(key=>Object.prototype.hasOwnProperty.call(draft||{},key))
+   .map(key=>[key,draft[key]])
+);
 const isAuthorizedSession=(payload,session,env)=>Boolean(
   qboIntakeChannelAllowed(env,session?.channelId)&&session?.ready&&
   clean(payload?.user?.id)===session.userId&&
@@ -103,18 +120,20 @@ export async function handleQboIntakeImmediateInteraction(payload,env,ctx) {
   const isSaving=payload?.type==='view_submission'&&callback===QBO_INTAKE_CALLBACK;
   const isBack=payload?.type==='block_actions'&&callback===QBO_INTAKE_CALLBACK&&
     payload?.actions?.some(action=>action.action_id===QBO_BACK_ACTION);
-  if(!isPicking&&!isSaving&&!isBack)return {handled:false};
+  const isMore=payload?.type==='block_actions'&&callback===QBO_INTAKE_CALLBACK&&
+    payload?.actions?.some(action=>action.action_id===QBO_MORE_ACTION);
+  if(!isPicking&&!isSaving&&!isBack&&!isMore)return {handled:false};
 
   const token=clean(payload?.view?.private_metadata);
   const session=token?await readRuntimeValue(env,stateKey(token)):null;
   const errorField=isPicking?'account':'company_name';
   if(!qboIntakeEnabled(env)||!isAuthorizedSession(payload,session,env))
-    return {handled:true,responseBody:isBack?{}:formError(errorField,'QBO session expired or is not authorized. Reopen /qbo-form.')};
+    return {handled:true,responseBody:(isBack||isMore)?{}:formError(errorField,'QBO session expired or is not authorized. Reopen /qbo-form.')};
 
   if(isBack){
     if(session.stage!=='detail'||!session.choice)return {handled:true,responseBody:{}};
-    const draft=parseQboIntakeValues(payload?.view?.state?.values);
-    // Preserve shared fields on type changes; file uploads must be reattached in Slack.
+    const draft=collectDraft(session,payload);
+    // Preserve shared fields on type changes; file uploads should be rechecked in Slack.
     const next={...session,stage:'select',draft,choice:null,previousChoice:session.choice};
     if(!await saveSession(env,token,next))return {handled:true,responseBody:{}};
     try{
@@ -128,6 +147,21 @@ export async function handleQboIntakeImmediateInteraction(payload,env,ctx) {
     return {handled:true,responseBody:{}};
   }
 
+  if(isMore){
+    if(session.stage!=='detail'||session.choice?.qbo_type!=='Meeting')
+      return {handled:true,responseBody:{}};
+    const next={...session,draft:collectDraft(session,payload),showOptional:!session.showOptional};
+    if(!await saveSession(env,token,next))return {handled:true,responseBody:{}};
+    try{
+      await slackApi(env,'views.update',{view_id:clean(payload?.view?.id),
+        view:buildQboIntakeDetailView(token,session.choice,next.draft,
+          {showOptional:next.showOptional})});
+    }catch(error){
+      console.warn('QBO optional details update failed',clean(error?.message).slice(0,120));
+    }
+    return {handled:true,responseBody:{}};
+  }
+
   if(isPicking){
     if(session.stage!=='select')
       return {handled:true,responseBody:formError('account','This QBO step has changed. Reopen /qbo-form.')};
@@ -135,30 +169,30 @@ export async function handleQboIntakeImmediateInteraction(payload,env,ctx) {
     const errors=validateQboSelection(choice,session.accounts||[]);
     if(Object.keys(errors).length)
       return {handled:true,responseBody:{response_action:'errors',errors}};
-    const newSession={...session,stage:'detail',choice};
+    const sameType=session.previousChoice?.qbo_type===choice.qbo_type;
+    const draft=sameType?session.draft||{}:commonDraft(session.draft);
+    const newSession={...session,stage:'detail',choice,draft,
+      showOptional:sameType?Boolean(session.showOptional):false};
     if(!await saveSession(env,token,newSession))
       return {handled:true,responseBody:formError('qbo_type','QBO session could not advance. Retry.')};
-    const sameType=session.previousChoice?.qbo_type===choice.qbo_type;
-    const detail=buildQboIntakeDetailView(token,choice,sameType?session.draft||{}:{
-      company_name:session.draft?.company_name,prospect_name:session.draft?.prospect_name,
-      prospect_email:session.draft?.prospect_email,job_title:session.draft?.job_title,
-      phone_number:session.draft?.phone_number,booked_date:session.draft?.booked_date,
-      source:session.draft?.source,os_update:session.draft?.os_update
-    });
+    const detail=buildQboIntakeDetailView(token,choice,draft,
+      {showOptional:newSession.showOptional});
     return {handled:true,responseBody:{response_action:'update',view:detail}};
   }
 
   if(session.stage!=='detail'||!session.choice)
     return {handled:true,responseBody:formError('company_name','This QBO step has changed. Reopen /qbo-form.')};
 
-  const values={...parseQboIntakeValues(payload?.view?.state?.values),...session.choice};
+  const values={...parseQboIntakeValues({}),...collectDraft(session,payload),...session.choice};
   const errors=validateQboIntakeValues(values,session.accounts||[]);
   if(Object.keys(errors).length){
     // Account/type selectors only exist on step one. Return there if those expire.
-    if(errors.account||errors.qbo_type)
+    if(errors.account||errors.qbo_type){
+      await saveSession(env,token,{...session,stage:'select',previousChoice:session.choice,choice:null});
       return {handled:true,responseBody:{response_action:'update',
         view:buildQboIntakeView(token,session.accounts,session.choice,
           'Account or QBO type changed. Please select again.')}};
+    }
     return {handled:true,responseBody:{response_action:'errors',errors}};
   }
   let live;
