@@ -20,6 +20,7 @@ import {serveLynxBremerRead} from './features/intelligence/lynxRead.js';
 import {servePrivateQboAudit} from './features/management/qboAudit.js';
 import {servePrivateInsights} from './features/management/qboInsights.js';
 import {servePublicLeaderboard} from './features/management/publicLeaderboard.js';
+import {handleSagiRead} from './features/sagi/gateway.js';
 
 export default {
   async fetch(request, env) {
@@ -28,6 +29,9 @@ export default {
       if (request.method === 'GET' && url.pathname === '/') {
         return json({ ok: true, service: 'chuck-data-engine', version: '3.9.99.8-two-worker' });
       }
+      // SAGI pilot: internal service-binding read only, no direct Worker public hostname.
+      if(url.pathname.startsWith('/v1/sagi/'))
+        return handleSagiRead(request,env);
       // Public aggregate-only QBO leaderboard; no private D1 row details.
       if(url.pathname === '/v1/public/qbo-leaderboard')
         return servePublicLeaderboard(request,env);
