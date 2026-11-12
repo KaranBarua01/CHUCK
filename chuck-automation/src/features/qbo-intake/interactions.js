@@ -3,6 +3,7 @@ import { listAccountMappings, getAccountMapping, getSdrMapping, getOrgPerson } f
 import { readRuntimeValue,writeRuntimeValue } from '../../infrastructure/durableRuntimeState.js';
 import { QBO_INTAKE_CALLBACK,QBO_PICK_CALLBACK,QBO_BACK_ACTION,QBO_MORE_ACTION,QBO_INTAKE_TTL_SECONDS,buildQboIntakeView,buildQboIntakeDetailView,buildQboIntakeLoadingView,parseQboSelection,validateQboSelection,parseQboIntakeValues,validateQboIntakeValues } from './modalView.js';
 import { savePendingQboIntake } from './store.js';
+import { routeQboIntake } from './approvalWorkflow.js';
 
 const clean=v=>String(v??'').trim();
 const stateKey=token=>'qbo-intake:v1:'+token;
@@ -211,11 +212,17 @@ export async function handleQboIntakeImmediateInteraction(payload,env,ctx) {
       userId:session.userId,teamId:session.teamId,channelId:session.channelId,
       viewId:clean(payload?.view?.id),values,mapping:live.sdr
     });
-    // Pending intake only: no Vik QBO logging, ATL approval request or QFR writes.
+    // D1 is authoritative. Slack fan-out is separate, idempotent and non-blocking.
+    // No QFR, OS or Vik/Pedro logging writes happen here.
+    const receipt=saved.approval_required
+      ? 'Meeting *'+saved.response_id+'* saved. TL approval required.'
+      : '*'+values.qbo_type+'* *'+saved.response_id+'* saved. No approval required; OS awaiting Vik confirmation.';
     const notify=postSlackEphemeral(env.SLACK_BOT_TOKEN,session.channelId,session.userId,
-      'QBO intake saved as *'+saved.response_id+'* (Pending). No ATL approval request has been sent yet.')
-      .catch(error=>console.warn('QBO intake receipt failed',clean(error?.message).slice(0,100)));
-    if(ctx?.waitUntil)ctx.waitUntil(notify);
+      receipt).catch(error=>console.warn('QBO intake receipt failed',clean(error?.message).slice(0,100)));
+    const delivery=routeQboIntake(env,saved.response_id)
+      .catch(error=>console.warn('QBO initial routing failed',clean(error?.message).slice(0,150)));
+    if(ctx?.waitUntil)ctx.waitUntil(Promise.allSettled([notify,delivery]));
+    else await Promise.allSettled([notify,delivery]);
     return {handled:true,responseBody:{response_action:'clear'}};
   }catch(error){
     console.warn('QBO intake persistence failed',clean(error?.message).slice(0,120));
