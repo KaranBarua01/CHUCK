@@ -277,31 +277,30 @@ test('Recording names preserve original extension and identify the QBO uniquely'
   assert.throws(()=>qboRecordingFilename('', 'call.mp3'));
 });
 
-test('One shared QBO file is uploaded to both ATL and approval channels and linked in their threads',async()=>{
+test('Recording upload is placed only in ATL and Approval meeting threads, without channel-level posts',async()=>{
   const db=fakeEnv(),posts=[],completions=[],uploads=[],previous=global.fetch;
   db.row.call_recording_file_id='F_SOURCE_123';
-  const uploadUrl='https://files.slack.com/upload/v1/QBO_TEST';
+  const fileName='QBO_'+db.row.response_id+'.m4a';
   global.fetch=async(url,init={})=>{
     const endpoint=String(url);
     if(endpoint.includes('/files.info?file=')){
       const id=new URL(endpoint).searchParams.get('file');
+      assert.equal(id,'F_SOURCE_123');
       return new Response(JSON.stringify({
-        ok:true,file:id==='F_SOURCE_123'?{
-          id,size:32_000_000,name:'client_call.m4a',
+        ok:true,file:{id,size:32_000_000,name:'client_call.m4a',
           mimetype:'audio/mp4',permalink:'https://slack.com/files/source',
-          url_private_download:'https://files.slack.com/private/source'
-        }:{id,size:32_000_000,name:'QBO_'+db.row.response_id+'.m4a',
-          permalink:'https://slack.com/files/shared'}
+          url_private_download:'https://files.slack.com/private/source'}
       }),{status:200});
     }
     if(endpoint==='https://files.slack.com/private/source')
       return new Response(new Uint8Array([1,2,3,4]),{status:200});
     if(endpoint.endsWith('/files.getUploadURLExternal')){
+      const id='F_UPLOADED_'+(uploads.length+1);
       uploads.push(new URLSearchParams(init.body).get('filename'));
-      return new Response(JSON.stringify({ok:true,upload_url:uploadUrl,
-        file_id:'F_SHARED_1'}),{status:200});
+      return new Response(JSON.stringify({ok:true,
+        upload_url:'https://files.slack.com/upload/'+id,file_id:id}),{status:200});
     }
-    if(endpoint===uploadUrl){
+    if(endpoint.startsWith('https://files.slack.com/upload/')){
       assert.equal(init.duplex,'half');
       assert.ok(init.body);
       return new Response('ok',{status:200});
@@ -309,7 +308,7 @@ test('One shared QBO file is uploaded to both ATL and approval channels and link
     if(endpoint.endsWith('/files.completeUploadExternal')){
       const body=JSON.parse(init.body);
       completions.push(body);
-      return new Response(JSON.stringify({ok:true,files:[{id:'F_SHARED_1'}]}),{status:200});
+      return new Response(JSON.stringify({ok:true,files:[{id:body.files[0].id}]}),{status:200});
     }
     if(endpoint.endsWith('/chat.postMessage')){
       const body=JSON.parse(init.body);
@@ -324,22 +323,55 @@ test('One shared QBO file is uploaded to both ATL and approval channels and link
   try{
     const result=await routeQboIntake(db.env,db.row.response_id);
     assert.equal(result.ok,true);
-    assert.deepEqual(uploads,['QBO_'+db.row.response_id+'.m4a']);
-    assert.equal(completions.length,1);
-    assert.equal(completions[0].files[0].title,'QBO_'+db.row.response_id+'.m4a');
-    assert.equal(completions[0].channels,'C0BLP1GCSE6,C0BLHNCKE78');
-    assert.equal(completions[0].thread_ts,undefined);
-    const replies=posts.filter(p=>p.thread_ts);
-    assert.equal(replies.length,2);
-    assert.ok(replies.every(p=>p.text.includes('https://slack.com/files/shared')));
-    assert.ok(replies.every(p=>p.text.includes('Recording reference')));
-    const delivery=[...db.events.values()].find(e=>e.event_type==='DELIVERY_RECORDING_SHARED');
-    assert.equal(JSON.parse(delivery.details_json).file_id,'F_SHARED_1');
+    assert.equal(uploads.length,2);
+    assert.deepEqual(uploads,[fileName,fileName]);
+    assert.equal(completions.length,2);
+    const targetCards=posts.filter(p=>!p.thread_ts);
+    assert.equal(targetCards.length,2);
+    const expected=new Map(targetCards.map((card,index)=>[
+      card.channel,'1777777777.'+String(index+1).padStart(6,'0')
+    ]));
+    assert.deepEqual(completions.map(item=>item.channel_id).sort(),
+      ['C0BLP1GCSE6','C0BLHNCKE78'].sort());
+    for(const body of completions){
+      assert.equal(body.thread_ts,expected.get(body.channel_id));
+      assert.equal(body.channels,undefined);
+      assert.equal(body.files[0].title,fileName);
+      assert.match(body.initial_comment,/Recording reference:/);
+      assert.match(body.initial_comment,/Provided recording URL:/);
+    }
+    // File share itself is the thread reply; no redundant reference post.
+    assert.equal(posts.filter(p=>p.thread_ts).length,0);
+    assert.equal(posts.length,2);
+    const deliveries=[...db.events.values()]
+      .filter(e=>['DELIVERY_ATL_RECORDING_FILE','DELIVERY_APPROVAL_RECORDING_FILE'].includes(e.event_type));
+    assert.equal(deliveries.length,2);
+    assert.ok(deliveries.every(e=>JSON.parse(e.details_json).status==='SENT'));
     await routeQboIntake(db.env,db.row.response_id);
-    assert.equal(uploads.length,1);
-    assert.equal(posts.length,4);
+    assert.equal(uploads.length,2);
+    assert.equal(posts.length,2);
+    await decideQboMeeting(db.env,{row:db.row,actorId:'U_TL_OTHER',actorRole:'TL',
+      decision:'APPROVED',rating:5,reason:''});
+    await finalizeQboDecisionNotifications(db.env,db.row.response_id);
+    assert.equal(uploads.length,3);
+    const opsUpload=completions.find(item=>item.channel_id==='C0BHCU4DH4L');
+    assert.ok(opsUpload);
+    const opsCards=posts.filter(p=>p.channel==='C0BHCU4DH4L'&&!p.thread_ts);
+    assert.equal(opsCards.length,1);
+    assert.equal(opsUpload.thread_ts,'1777777777.'+
+      String(posts.indexOf(opsCards[0])+1).padStart(6,'0'));
+    assert.equal(opsUpload.channels,undefined);
+    assert.equal(posts.filter(p=>p.channel==='C0BHCU4DH4L'&&p.thread_ts).length,0);
+    await finalizeQboDecisionNotifications(db.env,db.row.response_id);
+    assert.equal(uploads.length,3);
   }finally{global.fetch=previous}
 });
+test('Meeting cards do not promise a recording thread when none was supplied',()=>{
+  const missing={...row(),call_recording_file_id:null,call_recording_url:''};
+  assert.match(buildQboCard(missing,{approval:true}).text,/No recording was supplied/);
+  assert.match(buildQboCard(row(),{approval:true}).text,/Recording attachment or link is in the thread/);
+});
+
 test('The recording transport rejects untrusted URLs or files exceeding 100MB',async()=>{
   const {loadSlackRecordingInfo,MAX_QBO_RECORDING_BYTES}=await import(
     '../src/features/qbo-intake/recordingTransport.js');
