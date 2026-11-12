@@ -55,7 +55,7 @@ test('UTC cron is exactly eight hourly slots from 18:00 through next-day 01:00 I
  const wr=readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8');
  assert.match(wr,/"0 4 \* \* \*"/);
  assert.match(wr,/"30 12-19 \* \* \*"/);
- assert.match(wr,/"SAGI_SYNC_ENABLED": "false"/);
+ assert.match(wr,/"SAGI_SYNC_ENABLED": "true"/);
  const slots=Array.from({length:8},(_,i)=>(12+i)*60+30+330)
   .map(minutes=>String(Math.floor(minutes/60)%24).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0'));
  assert.deepEqual(slots,['18:00','19:00','20:00','21:00','22:00','23:00','00:00','01:00']);
