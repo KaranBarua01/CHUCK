@@ -5,6 +5,7 @@ on:
       - audit/sagi-account-mapping-20261112
     paths:
       - ".github/workflows/sagi-mapping-audit.yml"
+      - "chuck-data-engine/src/sagi-account-audit-dev.js"
   workflow_dispatch:
 
 permissions:
@@ -68,7 +69,7 @@ jobs:
           const data=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/sagi-result.json','utf8'))
           if(data.ok!==true||data.database!=='CHUCK_DATA_DB')throw Error('Invalid audit response')
           const out={accountMapping:data.accountMapping,related:data.related,schema:data.schema,
-            candidateTables:data.candidateTables,candidateSchemas:data.candidateSchemas}
+            candidateTables:data.candidateTables,candidateSchemas:data.candidateSchemas,sagi:data.sagi}
           const printed=JSON.stringify(out,null,2)
           if(/api[_-]?key[_-]?(value|secret|token)["']?\s*:/i.test(printed))throw Error('Sensitive field value')
           console.log('SAGI_MAPPING_AUDIT_START\n'+printed+'\nSAGI_MAPPING_AUDIT_END')
