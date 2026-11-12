@@ -125,6 +125,63 @@ export default {
     return safeJson({ok:true,database:'injcoedb',purpose:'qbo-self-mapping-read-only',
       people,reporting,subordinates,linkedAccounts,coeAtlCandidates,history});
    }
+   if(pathname==='/self-mapping-add-sdr-pilot'){
+    // OWNER-ONLY TEMPORARY SDR COMPATIBILITY ROW. No writes to org_people,
+    // active COE staff, account assignments, or qbo_records.
+    const memberId='U0AVDCE4CNB', atlId='U0B0T2WAKDF', tlId='U0AVCMQ7UK1';
+    const [org,atl,tl,prior,reportCount] = await Promise.all([
+      db.prepare("SELECT member_id,team,role,manager_member_id,active FROM org_people WHERE member_id=?").bind(memberId).first(),
+      db.prepare("SELECT member_id,name,email,team,role,manager_member_id,active FROM org_people WHERE member_id=?").bind(atlId).first(),
+      db.prepare("SELECT member_id,name,email,team,role,active FROM org_people WHERE member_id=?").bind(tlId).first(),
+      db.prepare("SELECT sdr_member_id,sdr_name,sdr_email,atl_member_id,atl_name,atl_email,tl_member_id,tl_name,tl_email,active FROM sdr_reporting_mapping WHERE sdr_member_id=?").bind(memberId).first(),
+      db.prepare("SELECT COUNT(*) AS n FROM org_people WHERE manager_member_id=? AND active=1").bind(memberId).first()
+    ]);
+    if(org && (org.team!=='SDR'||org.role!=='SDR'||org.manager_member_id!==atlId||org.active!==1))
+      return safeJson({ok:false,reason:'Existing authoritative org_people role differs; refused compatibility insert'},409);
+    if(!atl||!tl||atl.team!=='SDR'||atl.role!=='ATL'||atl.active!==1||
+       !atl.name||!atl.email||atl.manager_member_id!==tlId||
+       tl.team!=='SDR'||tl.role!=='TL'||tl.active!==1||!tl.name||!tl.email)
+      return safeJson({ok:false,reason:'ATL/TL chain invalid; refused compatibility insert'},409);
+    const expected={
+      sdr_member_id:memberId,sdr_name:'Karan',sdr_email:'karan.b@insidejobsales.com',
+      atl_member_id:atlId,atl_name:atl.name,atl_email:atl.email,
+      tl_member_id:tlId,tl_name:tl.name,tl_email:tl.email,active:1
+    };
+    if(prior){
+      const match=Object.keys(expected).every(key=>String(prior[key]??'')===String(expected[key]??''));
+      if(!match)return safeJson({ok:false,reason:'Existing SDR reporting row differs; refused overwrite'},409);
+      return safeJson({ok:true,action:'already-present',database:'injcoedb',
+        sdr_member_id:memberId,atl_member_id:atlId,tl_member_id:tlId,
+        coe_active_reports_preserved:Number(reportCount?.n||0),org_people_modified:false});
+    }
+    if(typeof db.batch!=='function')return safeJson({ok:false,reason:'D1 transaction support missing'},503);
+    const now=new Date().toISOString();
+    const auditId='CHUCK_QBO_PILOT_SDR_MAP_20261112_U0AVDCE4CNB';
+    try{
+      await db.batch([
+        db.prepare("INSERT INTO sdr_reporting_mapping (sdr_member_id,sdr_name,sdr_email,atl_member_id,atl_name,atl_email,tl_member_id,tl_name,tl_email,active,updated_at) VALUES (?,?,?,?,?,?,?,?,?,1,?)")
+          .bind(memberId,expected.sdr_name,expected.sdr_email,atlId,atl.name,atl.email,tlId,tl.name,tl.email,now),
+        db.prepare("INSERT OR IGNORE INTO mapping_audit_log (change_id,entity_type,entity_key,action,field_name,old_value,new_value,changed_by_member_id,changed_at) VALUES (?,?,?,?,?,?,?,?,?)")
+          .bind(auditId,'sdr',memberId,'insert-pilot','',JSON.stringify({}),JSON.stringify(expected),memberId,now)
+      ]);
+    }catch(error){
+      const message=String(error?.message||'D1 insert error').replace(/[A-Za-z0-9_.-]{32,}/g,'[REDACTED]').slice(0,180);
+      return safeJson({ok:false,reason:'Transaction failed; no third-party table writes',diagnostic:message},503);
+    }
+    const [check,afterOrg,afterReports,audit]=await Promise.all([
+      db.prepare("SELECT sdr_member_id,sdr_name,sdr_email,atl_member_id,atl_name,tl_member_id,tl_name,active FROM sdr_reporting_mapping WHERE sdr_member_id=?").bind(memberId).first(),
+      db.prepare("SELECT member_id FROM org_people WHERE member_id=?").bind(memberId).first(),
+      db.prepare("SELECT COUNT(*) AS n FROM org_people WHERE manager_member_id=? AND active=1").bind(memberId).first(),
+      db.prepare("SELECT change_id FROM mapping_audit_log WHERE change_id=?").bind(auditId).first()
+    ]);
+    if(!check||check.sdr_member_id!==memberId||check.atl_member_id!==atlId||check.tl_member_id!==tlId||
+       check.active!==1||!audit||Boolean(afterOrg)!==Boolean(org)||
+       Number(afterReports?.n||0)!==Number(reportCount?.n||0))
+      return safeJson({ok:false,reason:'Post-write verification failed; inspect only the compatibility mapping'},503);
+    return safeJson({ok:true,action:'created',database:'injcoedb',
+      sdr_member_id:memberId,atl_member_id:atlId,tl_member_id:tlId,
+      coe_active_reports_preserved:Number(afterReports?.n||0),org_people_modified:false});
+   }
    if(pathname==='/link-smoke'){
     // Fixed one-time synthetic smoke test. Only QBO intake/test tables are written.
     const needed=['qbo_intake_submissions','qbo_intake_events','qbo_tracker_test'];
