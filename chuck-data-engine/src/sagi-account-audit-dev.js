@@ -1,0 +1,21 @@
+/** Temporary read-only CHUCK D1 account mapping audit. Never returns secrets or row-level identities. */
+const respond=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}});
+async function rows(db,sql,args=[]){if(!/^\s*SELECT\b/i.test(sql))throw Error('SELECT only');const r=await db.prepare(sql).bind(...args).all();return r.results||[]}
+async function first(db,sql,args=[]){return (await rows(db,sql,args))[0]||{}}
+function equal(x,y){if(typeof x!=='string'||typeof y!=='string'||x.length<32||y.length<32)return false;let d=x.length^y.length;for(let i=0;i<Math.max(x.length,y.length);i++)d|=(x.charCodeAt(i)||0)^(y.charCodeAt(i)||0);return d===0}
+export default {async fetch(request,env){
+if(request.method!=='POST'||new URL(request.url).pathname!=='/internal-sagi-map-audit'||!equal(request.headers.get('x-audit-token'),env.AUDIT_TOKEN))return respond({ok:false},404);
+const db=env.CHUCK_DATA_DB;if(!db?.prepare)return respond({error:'D1-unavailable'},503);
+try {
+const mappingCols=await rows(db,"SELECT name,type,pk FROM pragma_table_info('account_team_mapping')");
+const reportingCols=await rows(db,"SELECT name,type FROM pragma_table_info('sdr_reporting_mapping')");
+const other=await rows(db,"SELECT name FROM sqlite_master WHERE type='table' AND (LOWER(name) LIKE '%sagi%' OR LOWER(name) LIKE '%call%' OR LOWER(name) LIKE '%dial%' OR LOWER(name) LIKE '%workspace%' OR LOWER(name) LIKE '%api%' OR LOWER(name) LIKE '%client%' OR LOWER(name) LIKE '%account%') ORDER BY name LIMIT 60");
+const otherSchemas={};for(const {name} of other){if(/^[A-Za-z0-9_]+$/.test(name))otherSchemas[name]=await rows(db,'SELECT name,type FROM pragma_table_info(?)',[name])}
+const mapping=await first(db,"SELECT COUNT(*) total_rows,SUM(CASE WHEN active=1 THEN 1 ELSE 0 END) active_rows,SUM(CASE WHEN active<>1 OR active IS NULL THEN 1 ELSE 0 END) inactive_rows,COUNT(DISTINCT LOWER(TRIM(account))) distinct_account_names,SUM(CASE WHEN TRIM(COALESCE(account,''))='' THEN 1 ELSE 0 END) blank_accounts,SUM(CASE WHEN TRIM(COALESCE(coe_member_id,''))='' THEN 1 ELSE 0 END) missing_coe,SUM(CASE WHEN TRIM(COALESCE(sdr_member_id,''))='' THEN 1 ELSE 0 END) missing_sdr,SUM(CASE WHEN TRIM(COALESCE(apm_member_id,''))='' THEN 1 ELSE 0 END) missing_apm,SUM(CASE WHEN TRIM(COALESCE(pm_member_id,''))='' THEN 1 ELSE 0 END) missing_pm FROM account_team_mapping");
+const dup=await first(db,"SELECT COUNT(*) duplicate_normalized_account_names FROM (SELECT LOWER(TRIM(account)) name FROM account_team_mapping GROUP BY name HAVING COUNT(*)>1)");
+const dangling=await first(db,"SELECT COUNT(*) active_sdr_without_reporting_record FROM account_team_mapping a WHERE a.active=1 AND TRIM(COALESCE(a.sdr_member_id,''))<>'' AND NOT EXISTS (SELECT 1 FROM sdr_reporting_mapping s WHERE s.sdr_member_id=a.sdr_member_id AND s.active=1)");
+const related=await first(db,"SELECT (SELECT COUNT(*) FROM org_people) org_people_rows,(SELECT COUNT(*) FROM sdr_reporting_mapping) sdr_reporting_rows,(SELECT COUNT(*) FROM sdr_reporting_mapping WHERE active=1) active_sdr_reporting,(SELECT COUNT(*) FROM account_team_mapping WHERE LOWER(TRIM(account)) LIKE 'sagi_%') sagi_prefixed_account_names,(SELECT COUNT(*) FROM account_team_mapping WHERE LOWER(TRIM(account))='bremer') exact_bremer_mapping,(SELECT COUNT(*) FROM account_team_mapping WHERE LOWER(TRIM(account))='bremer' AND active=1) active_bremer_mapping");
+const qbo=await first(db,"SELECT COUNT(*) qbo_rows,COUNT(DISTINCT NULLIF(LOWER(TRIM(q.account)),'')) distinct_qbo_accounts,SUM(CASE WHEN TRIM(COALESCE(q.account,''))<>'' AND EXISTS (SELECT 1 FROM account_team_mapping a WHERE a.active=1 AND LOWER(TRIM(a.account))=LOWER(TRIM(q.account))) THEN 1 ELSE 0 END) qbo_rows_with_active_account_mapping FROM qbo_records q");
+return respond({ok:true,database:'CHUCK_DATA_DB',mappingCols,reportingCols,candidateTables:other.map(x=>x.name),candidateSchemas:otherSchemas,mapping:{...mapping,...dup,...dangling},related:{...related,...qbo}});
+}catch(e){return respond({ok:false,error:'read-only-audit-failed',reason:String(e).slice(0,170)},503)}
+}};
