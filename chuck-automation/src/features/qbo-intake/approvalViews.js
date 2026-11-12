@@ -12,7 +12,15 @@ export const escapeSlack=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&l
 const rowText=(label,value)=>'*'+label+':* '+escapeSlack(value||'Not provided');
 const person=id=>/^U[A-Z0-9]{6,}$/.test(String(id||''))?'<@'+id+'>':'Unavailable';
 const ratingOptions=['1','2','3','4','5'].map(x=>({text:pt(x),value:x}));
-export function buildQboCard(row,{approval=false,decision='PENDING',mentionSdr=!approval,sdrDisplayName=''}={}){
+export const CLIENT_INVITED_OPTIONS=[
+  {text:pt('Yes'),value:'YES'},
+  {text:pt('No'),value:'NO'},
+  {text:pt('PM Will Decide'),value:'PM_WILL_DECIDE'}
+];
+export const clientInvitationLabel=value=>({
+  YES:'Yes',NO:'No',PM_WILL_DECIDE:'PM Will Decide — confirmation pending'
+}[String(value||'')]||'Not recorded');
+export function buildQboCard(row,{approval=false,decision='PENDING',mentionSdr=!approval,sdrDisplayName='',clientInvited=''}={}){
   const meeting=row.qbo_type==='Meeting';
   const status=decision==='APPROVED'?'Approved':decision==='REJECTED'?'Rejected':
     meeting?'Awaiting ATL/TL approval':'No approval required';
@@ -35,6 +43,8 @@ export function buildQboCard(row,{approval=false,decision='PENDING',mentionSdr=!
     lines.push(rowText('Meeting date',row.actual_date),
       rowText('Meeting time',row.meeting_time+' '+(row.time_zone||'')),
       rowText('SDR rating',row.sdr_rating?row.sdr_rating+'/5':'Not provided'));
+    if(decision==='APPROVED'&&clientInvited)
+      lines.push(rowText('Client Invited',clientInvitationLabel(clientInvited)));
     if(row.call_summary)lines.push('*Call summary:*\n'+escapeSlack(row.call_summary).slice(0,1850));
     // Audio stays private to the QBO approval thread (and, once approved,
     // the Ops thread). ATL-channel cards must not promise an audio attachment.
@@ -75,6 +85,14 @@ export function buildQboReviewModal(row,action,currentRating=null){
      element:{type:'static_select',action_id:'rating',options:ratingOptions,
       placeholder:pt('Select a rating'),...(initial?{initial_option:initial}:{})}}
   ]);
+  // Client invitation is a distinct human decision, not a calendar action.
+  // Rating-only and rejection modals must not request this field.
+  if(!isRejected&&!isRating)inputs.push({
+    type:'input',block_id:'client_invited',label:pt('Client Invited'),
+    element:{type:'static_select',action_id:'client_invited',
+      options:CLIENT_INVITED_OPTIONS,
+      placeholder:pt('Yes, No, or PM Will Decide')}
+  });
   return {
     type:'modal',callback_id:isRating?QBO_RATE_CALLBACK:QBO_DECISION_CALLBACK,
     private_metadata:JSON.stringify({response_id:row.response_id,action}),
@@ -95,6 +113,7 @@ export function parseQboReviewModal(payload){
   const state=payload?.view?.state?.values||{};
   const rating=Number(state.rating?.rating?.selected_option?.value||0);
   const reason=String(state.reason?.reason?.value||'').trim();
+  const clientInvited=String(state.client_invited?.client_invited?.selected_option?.value||'').trim();
   return {response_id:String(meta.response_id||'').trim(),
-    action:String(meta.action||''),rating,reason};
+    action:String(meta.action||''),rating,reason,clientInvited};
 }
