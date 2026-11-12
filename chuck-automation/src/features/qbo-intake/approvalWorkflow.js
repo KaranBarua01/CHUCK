@@ -224,7 +224,7 @@ async function archiveQboRecording(env,row){
     const file=await loadSlackRecordingInfo(env.SLACK_BOT_TOKEN,row.call_recording_file_id);
     const result=await streamRecordingToR2(env.SLACK_BOT_TOKEN,file,bucket,{
       responseId:row.response_id,submissionId:row.submission_id,
-      prefix:env?.CHUCK_QBO_R2_PREFIX||'qbo-recordings/'
+      prefix:env?.CHUCK_QBO_R2_PREFIX||'Recordings/'
     });
     await completeDelivery(env,claim.id,{ok:true,extra:{
       object_key:result.object_key,filename:result.filename,size:result.size,
