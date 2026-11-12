@@ -6,6 +6,21 @@ const root=process.cwd();
 const intake=fs.readFileSync(path.join(root,'migrations/qbo-intake-001.sql'),'utf8');
 const tracker=fs.readFileSync(path.join(root,'migrations/qbo-tracker-test-001.sql'),'utf8');
 const links=fs.readFileSync(path.join(root,'migrations/qbo-intake-links-002.sql'),'utf8');
+
+const formMigration=fs.readFileSync(path.join(root,'migrations/qbo-intake-form-002.sql'),'utf8');
+const FORM_COLUMNS=['source','os_update','call_recording_url'];
+if(!FORM_COLUMNS.every(column=>formMigration.includes(
+  'ALTER TABLE qbo_intake_submissions ADD COLUMN '+column+' TEXT;')))
+  throw Error('Missing exact approved QBO form migration fields');
+const triggerStart=tracker.indexOf('CREATE TRIGGER IF NOT EXISTS trg_qbo_intake_test_mirror_insert');
+const triggerEnd=tracker.indexOf('\nEND;',triggerStart);
+if(triggerStart<0||triggerEnd<0)throw Error('QBO tracker insert trigger missing');
+const formInsertTrigger=tracker.slice(triggerStart,triggerEnd+5).trim();
+if(!formInsertTrigger.includes('NEW.source')||
+   !formInsertTrigger.includes('NEW.os_update')||
+   !formInsertTrigger.includes('NEW.call_recording_url')||
+   !formInsertTrigger.endsWith('END;'))throw Error('Unsafe QBO form trigger migration');
+
 const linkStatements=links.split('-- NEXT_SQL --').map(x=>x.split('\n').filter(line=>!line.trim().startsWith('--')).join('\n').trim()).filter(Boolean);
 if(linkStatements.length!==3||
    !linkStatements[0].includes('CREATE TRIGGER IF NOT EXISTS trg_qbo_intake_test_mirror_insert')||
@@ -37,6 +52,8 @@ const cfg={
 fs.writeFileSync('wrangler.qbo-tracker-one-shot.jsonc',JSON.stringify(cfg,null,2)+'\n',{mode:0o600});
 const worker=`
 const LINKS_SQL=${JSON.stringify(linkStatements)};
+const FORM_COLUMNS=${JSON.stringify(FORM_COLUMNS)};
+const FORM_INSERT_TRIGGER=${JSON.stringify(formInsertTrigger)};
 const INTAKE_SQL=${JSON.stringify(intake)};
 const TRACKER_SQL=${JSON.stringify(tracker)};
 const safeJson=(object,status=200)=>new Response(JSON.stringify(object),{status,headers:{'content-type':'application/json'}});
@@ -94,6 +111,48 @@ export default {
       "'trg_qbo_intake_test_mirror_status') ORDER BY name"
     ).all();
     return safeJson({ok:true,database:'injcoedb',objects:(result.results||[]).map(row=>({type:row.type,name:row.name}))});
+   }
+   if(pathname==='/upgrade-form'){
+    // Schema-only change to pending QBO intake and its isolated test mirror.
+    // No modification, deletion, or copying of QFR-managed qbo_records.
+    const table=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='qbo_intake_submissions'").first();
+    const trackerTable=await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='qbo_tracker_test'").first();
+    if(!table||!trackerTable)return safeJson({ok:false,reason:'Required QBO intake/test table missing'},409);
+    const countBefore=await db.prepare("SELECT COUNT(*) AS n FROM qbo_intake_submissions").first();
+    const trackerBefore=await db.prepare("SELECT COUNT(*) AS n FROM qbo_tracker_test").first();
+    const columns=(await db.prepare("PRAGMA table_info(qbo_intake_submissions)").all()).results||[];
+    const names=new Set(columns.map(row=>row.name));
+    const missing=FORM_COLUMNS.filter(name=>!names.has(name));
+    for(const name of missing)await db.prepare(
+      "ALTER TABLE qbo_intake_submissions ADD COLUMN "+name+" TEXT").run();
+    const originalTrigger=await db.prepare(
+      "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='trg_qbo_intake_test_mirror_insert'").first();
+    const needsTrigger=!originalTrigger||!originalTrigger.sql?.includes('NEW.source')||
+      !originalTrigger.sql?.includes('NEW.os_update')||
+      !originalTrigger.sql?.includes('NEW.call_recording_url');
+    if(needsTrigger){
+      if(typeof db.batch!=='function')throw Error('Transactional DDL unavailable');
+      await db.batch([
+        db.prepare('DROP TRIGGER IF EXISTS trg_qbo_intake_test_mirror_insert'),
+        db.prepare(FORM_INSERT_TRIGGER)
+      ]);
+    }
+    const finalColumns=(await db.prepare("PRAGMA table_info(qbo_intake_submissions)").all()).results||[];
+    const finalTrigger=await db.prepare(
+      "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='trg_qbo_intake_test_mirror_insert'").first();
+    const countAfter=await db.prepare("SELECT COUNT(*) AS n FROM qbo_intake_submissions").first();
+    const trackerAfter=await db.prepare("SELECT COUNT(*) AS n FROM qbo_tracker_test").first();
+    const valid=FORM_COLUMNS.every(name=>finalColumns.some(column=>column.name===name))&&
+      Boolean(finalTrigger?.sql?.includes('NEW.source'))&&
+      Boolean(finalTrigger?.sql?.includes('NEW.os_update'))&&
+      Boolean(finalTrigger?.sql?.includes('NEW.call_recording_url'))&&
+      Number(countBefore?.n||0)===Number(countAfter?.n||0)&&
+      Number(trackerBefore?.n||0)===Number(trackerAfter?.n||0);
+    if(!valid)return safeJson({ok:false,reason:'QBO form migration verification failed'},503);
+    return safeJson({ok:true,database:'injcoedb',operation:'qbo-intake-form-v2',
+      columns:FORM_COLUMNS,columns_added:missing,trigger_upgraded:needsTrigger,
+      intake_records:Number(countAfter?.n||0),tracker_records:Number(trackerAfter?.n||0),
+      production_qfr_writes:0});
    }
    if(pathname==='/self-mapping-status'){
     // OWNER-ONLY READ: fixed member IDs, no arbitrary request parameters.
