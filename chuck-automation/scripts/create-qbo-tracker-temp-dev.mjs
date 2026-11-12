@@ -154,6 +154,40 @@ export default {
       intake_records:Number(countAfter?.n||0),tracker_records:Number(trackerAfter?.n||0),
       production_qfr_writes:0});
    }
+   if(pathname==='/qbo-nda-delivery-inspect'){
+    // OWNER-ONLY READ. Inspect up to 8 recent records from the requesting SDR.
+    // Never output prospect PII or auth tokens.
+    const actor='U0AVDCE4CNB';
+    const recent=(await db.prepare(
+      "SELECT submission_id,response_id,created_at,qbo_type,approval_status,"+
+      "sdr_member_id,atl_member_id,tl_member_id,source_channel_id "+
+      "FROM qbo_intake_submissions WHERE sdr_member_id=? "+
+      "ORDER BY created_at DESC LIMIT 8"
+    ).bind(actor).all()).results||[];
+    const items=[];
+    for(const record of recent){
+      const rawEvents=(await db.prepare(
+        "SELECT event_type,happened_at,details_json FROM qbo_intake_events "+
+        "WHERE submission_id=? ORDER BY happened_at ASC LIMIT 25"
+      ).bind(record.submission_id).all()).results||[];
+      const events=rawEvents.map(e=>{
+        let detail={};
+        try{detail=JSON.parse(e.details_json||'{}')}catch{}
+        // Limit to known-safe delivery metadata. No prospect data.
+        const {status='',channel_id='',ts='',error='',attempt=0}=detail;
+        return {event_type:e.event_type,at:e.happened_at,
+          ...(e.event_type?.startsWith('DELIVERY_')?{status,channel_id,ts,error,attempt}:{})};
+      });
+      const {submission_id,...safeRecord}=record;
+      items.push({...safeRecord,events});
+    }
+    const atlMap=await db.prepare(
+      "SELECT sdr_member_id,atl_member_id,tl_member_id,active "+
+      "FROM sdr_reporting_mapping WHERE sdr_member_id=? LIMIT 1"
+    ).bind(actor).first();
+    return safeJson({ok:true,database:'injcoedb',purpose:'qbo-nda-delivery-read-only',
+      items,atlMap,production_qfr_writes:0});
+   }
    if(pathname==='/self-mapping-status'){
     // OWNER-ONLY READ: fixed member IDs, no arbitrary request parameters.
     const actor='U0AVDCE4CNB', atlId='U0B0T2WAKDF', tlId='U0AVCMQ7UK1';
