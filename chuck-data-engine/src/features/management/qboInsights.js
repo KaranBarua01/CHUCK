@@ -96,7 +96,7 @@ export async function readInsightsRecord(env,{scope,id}){
  if(!scopeOk(scope)||typeof id!=='string'||!id||id.length>120)return null
  const rows=await query(env,'SELECT id,record_type,qbo,email,account,atl,team_lead,achievement_date,booked_date,actual_date,approved,verdict,event,company_name,prospect_name,job_title,call_summary,updated_at FROM qbo_records WHERE id=? LIMIT 1',[id])
  const r=rows[0]
- return r&&allowed(scope,r)?{...preview(r),call_summary:r.call_summary||null}:null
+ return r&&allowed(scope,r)?{...preview(r),call_summary:env?.CHUCK_QBO_CALL_SUMMARIES_ENABLED==='true'?(r.call_summary||null):null}:null
 }
 function equal(a,b){
  if(typeof a!=='string'||typeof b!=='string'||a.length<32||b.length<32||a.length>256||b.length>256)return false
