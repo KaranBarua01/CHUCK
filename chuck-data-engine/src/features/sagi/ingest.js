@@ -66,7 +66,7 @@ last_error_code=excluded.last_error_code`;
 const writeState=async(db,workspace,cursor,status,count,success=null,err=null)=>
  db.prepare(STATE).bind(workspace,cursor,status,success,count,err).run();
 function verifyPage(page,requested){
- if(!page||page.page!==requested||!Number.isSafeInteger(page.total)||!Array.isArray(page.calls)||
+ if(!page||page.page!==requested||!Number.isSafeInteger(page.total)||page.total<0||!Array.isArray(page.calls)||
  !Number.isSafeInteger(page.perPage)||page.perPage<1||page.calls.length>PAGE_SIZE)fail('SAGI_INVALID_PAGINATION');
  const ids=new Set();
  for(const call of page.calls){
@@ -91,6 +91,8 @@ export async function syncBremerSagi(env,{fetchPage=fetchSagiCallPage,maxPages=P
  const workspace='SAGI_Bremer',client='Bremer';
  const prior=await db.prepare('SELECT cursor,calls_synced_total FROM sagi_sync_state WHERE workspace_label=?').bind(workspace).first();
  let pageNumber=Number(prior?.cursor||1),count=Number(prior?.calls_synced_total||0);
+ // The counter belongs to the current reconciliation cycle, not all-time retries.
+ if(pageNumber===1)count=0;
  if(!Number.isSafeInteger(pageNumber)||pageNumber<1||pageNumber>100000)fail('SAGI_INVALID_CURSOR');
  await writeState(db,workspace,String(pageNumber),'running',count);
  try{
@@ -102,7 +104,9 @@ export async function syncBremerSagi(env,{fetchPage=fetchSagiCallPage,maxPages=P
    if(records.length)await db.batch(records.map(r=>db.prepare(UPSERT).bind(
     r.workspace,r.id,r.client,r.sd,r.utc,r.day,r.hour,r.zone,r.direction,r.disp,r.status,r.duration)));
    count+=records.length;
-   const complete=(pageNumber*response.perPage>=response.total)||response.calls.length===0;
+   // Empty pages before the reported end are a protocol error, not success.
+   if(!response.calls.length && response.total>0 && (pageNumber-1)*response.perPage<response.total)fail('SAGI_INCOMPLETE_PAGE');
+   const complete=(pageNumber*response.perPage>=response.total)||response.total===0;
    if(complete){
     await writeState(db,workspace,'1','success',count,nowIso());
     return {status:'success',workspace,pages:i+1,stored:count};
