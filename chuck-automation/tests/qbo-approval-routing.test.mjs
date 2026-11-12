@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {
+  QBO_APPROVE_ACTION,QBO_REJECT_ACTION,QBO_RATE_ACTION,
+  QBO_DECISION_CALLBACK,QBO_RATE_CALLBACK,
+  buildQboCard,buildQboReviewModal,parseQboReviewModal
+} from '../src/features/qbo-intake/approvalViews.js';
+import {
+  reviewPermission,resolveAtlChannel,handleQboReviewInteraction,
+  routeQboIntake,finalizeQboDecisionNotifications,postQboKudos
+} from '../src/features/qbo-intake/approvalWorkflow.js';
+import {decideQboMeeting,getQboRating,rateQboMeeting} from '../src/features/qbo-intake/approvalStore.js';
+
+const row=()=>({
+  submission_id:'11111111-1111-4111-8111-111111111111',response_id:'CHQ-11111111-1111-4111-8111-111111111111',
+  source_channel_id:'C0CGFMA9E4E',sdr_member_id:'U_SDR_TEST',
+  atl_member_id:'U_ATL_TEST',tl_member_id:'U_TL_ASSIGNED',
+  qbo_type:'Meeting',account:'Bremer',company_name:'Example Mfg',prospect_name:'Alex',
+  prospect_email:'alex@example.invalid',source:'Email',booked_date:'2026-11-12',
+  actual_date:'2026-11-19',meeting_time:'10:00',time_zone:'America/Chicago',
+  call_summary:'An initial discussion about production parts',
+  call_recording_url:'https://recordings.example.invalid/123',
+  call_recording_file_id:null,sdr_rating:4,approval_status:'PENDING'
+});
+function fakeEnv(){
+  let submission=row();
+  const people={
+    U_TL_OTHER:{member_id:'U_TL_OTHER',name:'Another TL',team:'SDR',role:'TL',active:1},
+    U_TL_ASSIGNED:{member_id:'U_TL_ASSIGNED',name:'Assigned TL',team:'SDR',role:'TL',active:1},
+    U_ATL_TEST:{member_id:'U_ATL_TEST',name:'Assigned ATL',team:'SDR',role:'ATL',active:1},
+    U_ATL_OTHER:{member_id:'U_ATL_OTHER',name:'Other ATL',team:'SDR',role:'ATL',active:1},
+    U_COE_TL:{member_id:'U_COE_TL',name:'COE TL',team:'COE',role:'COE_TL',active:1}
+  };
+  const events=new Map();
+  const runSql=async(sql,args)=>{
+    if(sql.startsWith('INSERT OR IGNORE INTO qbo_intake_events')){
+      const fromSelect=sql.includes('SELECT ?');
+      const [id]=args;
+      if(events.has(id))return {meta:{changes:0}};
+      if(fromSelect&&submission.approval_status!=='PENDING')return {meta:{changes:0}};
+      if(fromSelect){
+        if(sql.includes("'RATED'")){
+          events.set(id,{event_id:id,submission_id:submission.submission_id,event_type:'RATED',
+            actor_member_id:args[1],happened_at:args[2],details_json:args[3]});
+        }else{
+          events.set(id,{event_id:id,submission_id:submission.submission_id,
+            event_type:args[1],actor_member_id:args[2],happened_at:args[3],details_json:args[4]});
+        }
+      }else{
+        events.set(id,{event_id:id,submission_id:args[1],event_type:args[2],
+          actor_member_id:'CHUCK_SYSTEM',happened_at:args[3],details_json:args[4]});
+      }
+      return {meta:{changes:1}};
+    }
+    if(sql.startsWith('UPDATE qbo_intake_events')){
+      const e=events.get(args[2]);if(!e)return {meta:{changes:0}};
+      if(sql.includes('AND details_json=?')&&e.details_json!==args[3])return {meta:{changes:0}};
+      e.details_json=args[0];e.happened_at=args[1];return {meta:{changes:1}};
+    }
+    if(sql.startsWith('UPDATE qbo_intake_submissions')){
+      if(submission.approval_status!=='PENDING')return {meta:{changes:0}};
+      submission.approval_status=args[0];return {meta:{changes:1}};
+    }
+    throw Error('Unhandled mock SQL run: '+sql);
+  };
+  const db={
+    prepare(sql){let args=[];return{
+      bind(...a){args=a;return this},
+      async first(){
+        if(sql.includes('FROM org_people'))return people[args[0]]||null;
+        if(sql.includes('FROM qbo_intake_submissions'))return submission;
+        if(sql.includes('FROM qbo_intake_events')){
+          if(sql.includes("event_type='RATED'")){
+            const rated=[...events.values()].filter(e=>e.event_type==='RATED').at(-1);
+            return rated||null;
+          }
+          return events.get(args[0])||null;
+        }
+        throw Error('Unhandled mock SQL first: '+sql);
+      },
+      async run(){return runSql(sql,args)}
+    }},
+    async batch(stmts){const r=[];for(const stmt of stmts)r.push(await stmt.run());return r}
+  };
+  const env={
+    CHUCK_DATA_DB:db,SLACK_BOT_TOKEN:'test',
+    CHUCK_QBO_REVIEW_ENABLED:'true',CHUCK_QBO_INTAKE_TEST_CHANNEL_ID:'C0CGFMA9E4E',
+    CHUCK_QBO_ATL_CHANNELS_JSON:JSON.stringify({U_ATL_TEST:'C0BLP1GCSE6'}),
+    CHUCK_QBO_APPROVAL_CHANNEL_ID:'C0BLHNCKE78',
+    CHUCK_QBO_OPS_CHANNEL_ID:'C0BHCU4DH4L'
+  };
+  return {env,get row(){return submission},events,people};
+}
+test('Meeting has approval actions only in QBO Approval channel and rating action only at ATL',()=>{
+  const meeting=row();
+  const approval=buildQboCard(meeting,{approval:true});
+  assert.deepEqual(approval.blocks[1].elements.map(e=>e.action_id),
+    [QBO_APPROVE_ACTION,QBO_REJECT_ACTION]);
+  const atl=buildQboCard(meeting,{approval:false});
+  assert.deepEqual(atl.blocks[1].elements.map(e=>e.action_id),[QBO_RATE_ACTION]);
+  assert.equal(buildQboCard(meeting,{approval:true,decision:'APPROVED'}).blocks.length,1);
+  assert.equal(buildQboCard({...meeting,qbo_type:'RFQ',approval_status:'APPROVED'}).blocks.length,1);
+  assert.match(buildQboCard({...meeting,company_name:'A<Bad>&'}).text,/A&lt;Bad&gt;&amp;/);
+});
+test('Approval modal requires rating; rejection requires reason; rating modal works for ATL',()=>{
+  const m=row();
+  const approve=buildQboReviewModal(m,'APPROVED',4);
+  assert.equal(approve.callback_id,QBO_DECISION_CALLBACK);
+  assert.equal(approve.blocks.at(-1).block_id,'rating');
+  assert.equal(approve.blocks.at(-1).element.initial_option.value,'4');
+  const reject=buildQboReviewModal(m,'REJECTED');
+  assert.equal(reject.blocks.at(-1).block_id,'reason');
+  assert.equal(reject.blocks.at(-1).element.multiline,true);
+  const rate=buildQboReviewModal(m,'RATED');
+  assert.equal(rate.callback_id,QBO_RATE_CALLBACK);
+  const parsed=parseQboReviewModal({
+    view:{private_metadata:JSON.stringify({response_id:m.response_id,action:'APPROVED'}),
+      state:{values:{rating:{rating:{selected_option:{value:'5'}}}}}}
+  });
+  assert.deepEqual(parsed,{response_id:m.response_id,action:'APPROVED',rating:5,reason:''});
+});
+test('Any active SDR TL can approve; only assigned ATL or any SDR TL may rate',async()=>{
+  const {env,people}=fakeEnv(),m=row();
+  assert.equal(await reviewPermission(env,'U_TL_OTHER',m,'APPROVED'),true);
+  assert.equal(await reviewPermission(env,'U_TL_OTHER',m,'REJECTED'),true);
+  assert.equal(await reviewPermission(env,'U_ATL_TEST',m,'RATED'),true);
+  assert.equal(await reviewPermission(env,'U_ATL_TEST',m,'APPROVED'),false);
+  assert.equal(await reviewPermission(env,'U_ATL_OTHER',m,'RATED'),false);
+  assert.equal(await reviewPermission(env,'U_COE_TL',m,'APPROVED'),false);
+  people.U_TL_OTHER.active=0;
+  assert.equal(await reviewPermission(env,'U_TL_OTHER',m,'APPROVED'),false);
+  assert.equal(resolveAtlChannel(env,'U_ATL_TEST'),'C0BLP1GCSE6');
+  assert.equal(resolveAtlChannel(env,'U_UNKNOWN'),'');
+});
+test('Rating audit and atomic first-TL decision preserve the real reviewer',async()=>{
+  const db=fakeEnv();
+  const rated=await rateQboMeeting(db.env,{row:db.row,actorId:'U_ATL_TEST',
+    actorRole:'ATL',rating:4,viewId:'V_RATING'});
+  assert.equal(rated.applied,true);
+  assert.equal((await getQboRating(db.env,db.row.submission_id)).actor_member_id,'U_ATL_TEST');
+  const decided=await decideQboMeeting(db.env,{row:db.row,actorId:'U_TL_OTHER',
+    decision:'APPROVED',rating:4,reason:'',ratedBy:'U_ATL_TEST'});
+  assert.equal(decided.applied,true);
+  assert.equal(db.row.approval_status,'APPROVED');
+  assert.equal(decided.audit.rated_by_member_id,'U_ATL_TEST');
+  assert.equal(decided.audit.reviewer_role,'TL');
+  const second=await decideQboMeeting(db.env,{row:db.row,actorId:'U_TL_ASSIGNED',
+    decision:'REJECTED',reason:'I disagree'});
+  assert.equal(second.applied,false);
+  assert.equal(db.row.approval_status,'APPROVED');
+  const decisions=[...db.events.values()].filter(e=>e.event_type==='APPROVED'||e.event_type==='REJECTED');
+  assert.equal(decisions.length,1);
+});
+test('Signed interaction opens approve modal for a different active TL; ATL cannot approve',async()=>{
+  const {env}=fakeEnv(),m=row(),requests=[],previous=global.fetch;
+  global.fetch=async(url,init)=>{
+    requests.push({url,body:JSON.parse(init.body)});
+    return new Response(JSON.stringify({ok:true}),{status:200});
+  };
+  try{
+    const action=await handleQboReviewInteraction({type:'block_actions',user:{id:'U_TL_OTHER'},
+      trigger_id:'123.trigger',actions:[{action_id:QBO_APPROVE_ACTION,value:m.response_id}]},env);
+    assert.equal(action.handled,true);
+    assert.ok(requests[0].url.endsWith('/views.open'));
+    assert.equal(requests[0].body.view.callback_id,QBO_DECISION_CALLBACK);
+    assert.equal(requests[0].body.view.blocks.at(-1).block_id,'rating');
+    requests.length=0;
+    const bad=await handleQboReviewInteraction({type:'block_actions',user:{id:'U_ATL_TEST'},
+      trigger_id:'123.trigger',actions:[{action_id:QBO_APPROVE_ACTION,value:m.response_id}]},env);
+    assert.equal(bad.handled,true);
+    assert.equal(requests.filter(e=>e.url.endsWith('/views.open')).length,0);
+  }finally{global.fetch=previous}
+});
+test('Cards, recording links and decision fan-out use exact channels and skip absent Kudos',async()=>{
+  const db=fakeEnv(),posts=[],updates=[],previous=global.fetch;
+  global.fetch=async(url,init)=>{
+    const body=JSON.parse(init.body);
+    if(url.endsWith('chat.postMessage'))posts.push(body);
+    else if(url.endsWith('chat.update'))updates.push(body);
+    else throw Error('unexpected mock Slack request '+url);
+    return new Response(JSON.stringify({ok:true,ts:String(1700000000+posts.length)+'.000001'}),{status:200});
+  };
+  try{
+    const result=await routeQboIntake(db.env,db.row.response_id);
+    assert.equal(result.ok,true);
+    assert.deepEqual(posts.filter(p=>!p.thread_ts).map(p=>p.channel),
+      ['C0BLP1GCSE6','C0BLHNCKE78']);
+    assert.equal(posts.filter(p=>p.thread_ts).length,2);
+    assert.ok(posts.filter(p=>p.thread_ts).every(p=>p.text.includes('Recording URL')));
+    assert.equal(db.events.size,4); // two cards and two recording replies
+    await routeQboIntake(db.env,db.row.response_id);
+    assert.equal(posts.length,4); // no duplicate
+    await decideQboMeeting(db.env,{row:db.row,actorId:'U_TL_OTHER',
+      decision:'APPROVED',rating:5,reason:''});
+    await finalizeQboDecisionNotifications(db.env,db.row.response_id);
+    assert.equal(updates.length,2);
+    assert.equal(posts.filter(p=>p.channel==='C0BHCU4DH4L').length,1);
+    assert.equal(posts.filter(p=>p.thread_ts&&p.text.includes('Meeting Approved')).length,2);
+    assert.equal(posts.filter(p=>p.blocks?.some(b=>b.elements?.some(e=>e.action_id===QBO_APPROVE_ACTION))).length,1);
+    assert.deepEqual(await postQboKudos(db.env,db.row),
+      {ok:false,reason:'kudos-channel-not-configured'});
+  }finally{global.fetch=previous}
+});
