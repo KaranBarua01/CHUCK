@@ -14,6 +14,14 @@ if(!ridMigration.includes('CREATE TABLE IF NOT EXISTS qbo_rid_sequence')||
    !ridMigration.includes("WHERE series='A'")||
    /\b(?:INSERT INTO|UPDATE|DELETE FROM|DROP TABLE|ALTER TABLE)\s+qbo_records\b/i.test(ridMigration))
   throw Error('Unsafe or missing source-controlled A-series RID migration');
+const ridStatements=ridMigration.split(';').map(chunk=>
+  chunk.split('\n').filter(line=>!line.trim().startsWith('--')).join(' ').trim()
+).filter(Boolean);
+if(ridStatements.length!==3||
+   !ridStatements[0].startsWith('CREATE TABLE IF NOT EXISTS qbo_rid_sequence')||
+   !ridStatements[1].startsWith('INSERT OR IGNORE INTO qbo_rid_sequence')||
+   !ridStatements[2].startsWith('UPDATE qbo_rid_sequence SET'))
+  throw Error('Unexpected A-series migration statement shape');
 const FORM_COLUMNS=['source','os_update','call_recording_url'];
 if(!FORM_COLUMNS.every(column=>formMigration.includes(
   'ALTER TABLE qbo_intake_submissions ADD COLUMN '+column+' TEXT;')))
@@ -60,7 +68,7 @@ const worker=`
 const LINKS_SQL=${JSON.stringify(linkStatements)};
 const FORM_COLUMNS=${JSON.stringify(FORM_COLUMNS)};
 const FORM_INSERT_TRIGGER=${JSON.stringify(formInsertTrigger)};
-const RID_SQL=${JSON.stringify(ridMigration)};
+const RID_STATEMENTS=${JSON.stringify(ridStatements)};
 const INTAKE_SQL=${JSON.stringify(intake)};
 const TRACKER_SQL=${JSON.stringify(tracker)};
 const safeJson=(object,status=200)=>new Response(JSON.stringify(object),{status,headers:{'content-type':'application/json'}});
@@ -183,7 +191,12 @@ export default {
       " WHERE SUBSTR(id,1,1)='A' AND LENGTH(id) BETWEEN 2 AND 16 "+
       " AND SUBSTR(id,2) NOT GLOB '*[^0-9]*')"
     ).first();
-    if(pathname==='/rid-migrate')await db.exec(RID_SQL);
+    if(pathname==='/rid-migrate'){
+      // D1 exec() is line-oriented. Prepared statements in one batch preserve
+      // multi-line SQL semantics and roll the whole migration back on failure.
+      if(typeof db.batch!=='function')throw Error('D1 batch unavailable');
+      await db.batch(RID_STATEMENTS.map(sql=>db.prepare(sql)));
+    }
     const seqTable=await db.prepare(
       "SELECT name FROM sqlite_master WHERE type='table' AND name='qbo_rid_sequence'"
     ).first();
