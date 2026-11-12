@@ -90,7 +90,8 @@ export async function syncBremerSagi(env,{fetchPage=fetchSagiCallPage,maxPages=P
  const db=env?.CHUCK_DATA_DB,apiKey=env?.SAGI_BREMER_API_KEY;
  if(!db?.prepare||!db?.batch)fail('SAGI_D1_UNAVAILABLE');
  if(typeof apiKey!=='string'||apiKey.length<12)fail('SAGI_CREDENTIAL_UNAVAILABLE');
- const zone=validZone(env.SAGI_BREMER_TIMEZONE);
+ // SAGI source call_date / call_time are UTC, confirmed by the owner.
+ const zone='UTC';
  if(!Number.isInteger(maxPages)||maxPages<1||maxPages>20||!Number.isInteger(pageSize)||pageSize<1||pageSize>500)fail('SAGI_INVALID_LIMIT');
  const workspace='SAGI_Bremer',client='Bremer';
  const prior=await db.prepare('SELECT cursor,calls_synced_total FROM sagi_sync_state WHERE workspace_label=?').bind(workspace).first();
