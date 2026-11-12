@@ -227,7 +227,13 @@ test('Cards, recording links and decision fan-out use exact channels and skip ab
     assert.match(updates.find(p=>p.channel==='C0BLP1GCSE6').text,/<@U123456789>/);
     assert.doesNotMatch(updates.find(p=>p.channel==='C0BLHNCKE78').text,/<@U123456789>/);
     assert.equal(posts.filter(p=>p.channel==='C0BHCU4DH4L').length,2); // Ops handoff + recording-reference thread
-    assert.doesNotMatch(posts.find(p=>p.channel==='C0BHCU4DH4L'&&!p.thread_ts).text,/<@U123456789>/);
+    const opsHandoff=posts.find(p=>p.channel==='C0BHCU4DH4L'&&!p.thread_ts);
+    assert.ok(opsHandoff);
+    assert.doesNotMatch(opsHandoff.text,/<@U123456789>/);
+    assert.doesNotMatch(opsHandoff.text,/Approval record:/i);
+    assert.doesNotMatch(opsHandoff.text,/https:\/\/app\.slack\.com\/archives\/C0BLHNCKE78/);
+    assert.match(opsHandoff.text,/OS and official QFR ID/);
+    assert.match(opsHandoff.text,/TL Rating:/);
     const reviewReplies=posts.filter(p=>p.text.includes('Meeting Approved')&&p.thread_ts);
     assert.match(reviewReplies.find(p=>p.channel==='C0BLP1GCSE6').text,/<@U123456789>/);
     assert.doesNotMatch(reviewReplies.find(p=>p.channel==='C0BLHNCKE78').text,/<@U123456789>/);
