@@ -1,0 +1,134 @@
+[
+  {
+    "label": "SAGI_Bremer",
+    "workflowGroup": "WF1"
+  },
+  {
+    "label": "Sagi_equimin",
+    "workflowGroup": "WF1"
+  },
+  {
+    "label": "SAGI_Focal_Point",
+    "workflowGroup": "WF1"
+  },
+  {
+    "label": "SAGI_IPC",
+    "workflowGroup": "WF1"
+  },
+  {
+    "label": "SAGI_Lethbridge",
+    "workflowGroup": "WF1"
+  },
+  {
+    "label": "SAGI_Phillips_Precision",
+    "workflowGroup": "WF1"
+  },
+  {
+    "label": "Sagi_Prima",
+    "workflowGroup": "WF1"
+  },
+  {
+    "label": "SAGI_Reliant",
+    "workflowGroup": "WF1"
+  },
+  {
+    "label": "SAGI_SMEI",
+    "workflowGroup": "WF1"
+  },
+  {
+    "label": "SAGI_TTech",
+    "workflowGroup": "WF1"
+  },
+  {
+    "label": "Sagi_Alemet",
+    "workflowGroup": "WF2"
+  },
+  {
+    "label": "Sagi_DPI",
+    "workflowGroup": "WF2"
+  },
+  {
+    "label": "Sagi_E&M",
+    "workflowGroup": "WF2"
+  },
+  {
+    "label": "Sagi_EVCO",
+    "workflowGroup": "WF2"
+  },
+  {
+    "label": "Sagi_lamdMex",
+    "workflowGroup": "WF2"
+  },
+  {
+    "label": "Sagi_ITG",
+    "workflowGroup": "WF2"
+  },
+  {
+    "label": "Sagi_Pacrim",
+    "workflowGroup": "WF2"
+  },
+  {
+    "label": "Sagi_Pro-con",
+    "workflowGroup": "WF2"
+  },
+  {
+    "label": "Sagi_Tennesse",
+    "workflowGroup": "WF2"
+  },
+  {
+    "label": "Sagi_Vikings",
+    "workflowGroup": "WF2"
+  },
+  {
+    "label": "Sagi_Watt_window",
+    "workflowGroup": "WF2"
+  },
+  {
+    "label": "Sagi_Acro",
+    "workflowGroup": "WF3"
+  },
+  {
+    "label": "Sagi_Cmdt",
+    "workflowGroup": "WF3"
+  },
+  {
+    "label": "Sagi_Magic metal",
+    "workflowGroup": "WF3"
+  },
+  {
+    "label": "Sagi_Mamco",
+    "workflowGroup": "WF3"
+  },
+  {
+    "label": "Sagi_Mfg",
+    "workflowGroup": "WF3"
+  },
+  {
+    "label": "Sagi_Orion",
+    "workflowGroup": "WF3"
+  },
+  {
+    "label": "SAGI_precisioner",
+    "workflowGroup": "WF3"
+  },
+  {
+    "label": "Sagi_Swiss",
+    "workflowGroup": "WF3"
+  },
+  {
+    "label": "Sagi_Thomson",
+    "workflowGroup": "WF3"
+  },
+  {
+    "label": "Sagi_Vanderhulst",
+    "workflowGroup": "WF3"
+  },
+  {
+    "label": "Sagi_Cayuga",
+    "workflowGroup": "WF3"
+  },
+  {
+    "label": "Sagi_MandW",
+    "workflowGroup": "WF3"
+  }
+]
