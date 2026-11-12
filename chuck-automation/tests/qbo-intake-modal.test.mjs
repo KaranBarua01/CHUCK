@@ -341,6 +341,7 @@ test('optional Meeting expansion keeps typed values when toggled',async()=>{
     assert.equal(getField(requests[0].body.view,'company_name').element.initial_value,'Example Mfg');
     const cached=await readRuntimeValue(env,'qbo-intake:v1:session-token');
     assert.equal(cached.showOptional,true);
+    assert.equal(cached.draft.call_recording_file_id,'F12345678'); // retain Slack object ID across view update
     const hide=await handleQboIntakeImmediateInteraction(
       payload('block_actions',QBO_INTAKE_CALLBACK,
         state({...sample,specific_part:s('Steel Bracket')}),
