@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  QBO_INTAKE_CALLBACK,QBO_PICK_CALLBACK,QBO_BACK_ACTION,
+  QBO_INTAKE_CALLBACK,QBO_PICK_CALLBACK,QBO_BACK_ACTION,QBO_MORE_ACTION,
   buildQboIntakeView,buildQboIntakeDetailView,buildQboIntakeLoadingView,
   parseQboSelection,validateQboSelection,parseQboIntakeValues,validateQboIntakeValues
 } from '../src/features/qbo-intake/modalView.js';
@@ -54,11 +54,14 @@ test('stage one displays only client and QBO type, stage two contains conditiona
     'booked_date','source','os_update','actual_date','meeting_time','time_zone','call_summary'])
     assert.equal(getField(details,required).optional,false,required);
   assert.equal(getField(details,'job_title').optional,true);
-  assert.equal(getField(details,'specific_part').optional,true);
+  assert.equal(getField(details,'specific_part'),undefined);
+  assert.ok(details.blocks.some(b=>b.elements?.some(e=>e.action_id===QBO_MORE_ACTION)));
+  const expanded=buildQboIntakeDetailView('test',{account:'Bremer',qbo_type:'Meeting'},{},{showOptional:true});
+  assert.equal(getField(expanded,'specific_part').optional,true);
   const timezones=getField(details,'time_zone').element.options;
   assert.ok(timezones.some(x=>x.text.text==='Central Time (CT)'&&x.value==='America/Chicago'));
   assert.ok(timezones.some(x=>x.text.text==='Eastern Time (ET)'&&x.value==='America/New_York'));
-  assert.deepEqual(getField(details,'sdr_rating').element.options.map(x=>x.value),['1','2','3','4','5']);
+  assert.deepEqual(getField(expanded,'sdr_rating').element.options.map(x=>x.value),['1','2','3','4','5']);
   assert.equal(getField(details,'call_recording').element.type,'file_input');
   assert.deepEqual(getField(details,'call_recording').element.filetypes,['mp3','wav','m4a','mp4','ogg']);
   assert.equal(getField(details,'call_recording').element.max_files,1);
@@ -256,4 +259,38 @@ test('private QBO pilot tester resolves manager chain without changing COE organ
   await assert.rejects(loadAuthorizedQboFormData(env,'U_OTHER',CHANNEL),/Active SDR/);
   people[ATL].manager_member_id='U_OTHER_TL';
   await assert.rejects(loadAuthorizedQboFormData(env,USER,CHANNEL),/no longer active or valid/);
+});
+
+test('optional Meeting expansion keeps typed values when toggled',async()=>{
+  const env=mockEnv();
+  await writeRuntimeValue(env,'qbo-intake:v1:session-token',{
+    userId:'U_SDR',teamId:'T',channelId:'C_TEST',createdAt:Date.now(),
+    ready:true,stage:'detail',choice:{account:'Bremer',qbo_type:'Meeting'},
+    accounts:['Bremer'],showOptional:false,draft:{}},7200);
+  const requests=[], oldFetch=global.fetch;
+  global.fetch=async(url,init)=>{
+    requests.push({url,body:JSON.parse(init.body)});
+    return new Response(JSON.stringify({ok:true}),{status:200});
+  };
+  try{
+    const show=await handleQboIntakeImmediateInteraction(
+      payload('block_actions',QBO_INTAKE_CALLBACK,sample,
+        [{action_id:QBO_MORE_ACTION,value:'show'}]),env);
+    assert.equal(show.handled,true);
+    assert.equal(requests.length,1);
+    assert.ok(getField(requests[0].body.view,'specific_part'));
+    assert.equal(getField(requests[0].body.view,'company_name').element.initial_value,'Example Mfg');
+    const cached=await readRuntimeValue(env,'qbo-intake:v1:session-token');
+    assert.equal(cached.showOptional,true);
+    const hide=await handleQboIntakeImmediateInteraction(
+      payload('block_actions',QBO_INTAKE_CALLBACK,
+        state({...sample,specific_part:s('Steel Bracket')}),
+        [{action_id:QBO_MORE_ACTION,value:'hide'}]),env);
+    assert.equal(hide.handled,true);
+    const final=await readRuntimeValue(env,'qbo-intake:v1:session-token');
+    assert.equal(final.draft.specific_part,'Steel Bracket');
+    assert.equal(final.showOptional,false);
+  }finally{
+    global.fetch=oldFetch;
+  }
 });
