@@ -49,6 +49,7 @@ test('stage one displays only client and QBO type, stage two contains conditiona
   assert.equal(getField(start,'company_name'),undefined);
   const details=buildQboIntakeDetailView('test',{account:'Bremer',qbo_type:'Meeting'});
   assert.equal(details.callback_id,QBO_INTAKE_CALLBACK);
+  assert.ok(details.blocks.some(block=>block.text?.text?.includes('await ATL/TL approval')));
   assert.equal(details.submit.text,'Save QBO');
   for(const required of ['company_name','prospect_name','prospect_email',
     'booked_date','source','actual_date','meeting_time','time_zone','call_summary'])
