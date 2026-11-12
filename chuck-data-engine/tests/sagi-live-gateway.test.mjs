@@ -52,10 +52,16 @@ test('reject unexpected request path, method and query',async()=>{
 });
 test('aggregate reader returns real D1 outbound bucket counts and no raw contact data',async()=>{
  let sql='',params=[];
- const env={CHUCK_DATA_DB:{prepare(s){sql=s;return {bind(...p){params=p;return {async all(){return {results:[
- {d:'2026-11-10',h:10,w:'SAGI_Bremer',s:'SDR A',p:'No Answer',cl:'Bremer',n:5},
- {d:'2026-11-10',h:11,w:'SAGI_Bremer',s:'SDR A',p:'Unmarked',cl:'Bremer',n:2}
- ]}}}}}}}}};
+ const env={CHUCK_DATA_DB:{prepare(s){
+  sql=s;
+  return {bind(...p){
+   params=p;
+   return {all:async()=>({results:[
+    {d:'2026-11-10',h:10,w:'SAGI_Bremer',s:'SDR A',p:'No Answer',cl:'Bremer',n:5},
+    {d:'2026-11-10',h:11,w:'SAGI_Bremer',s:'SDR A',p:'Unmarked',cl:'Bremer',n:2}
+   ]})};
+  }};
+ }}};
  const data=await readSagiAggregates(env,{from:'2026-11-01',to:'2026-11-12'});
  assert.equal(data.schema,'SAGI_CALLING_AGGREGATES/v1');
  assert.equal(data.total,7);
@@ -70,7 +76,7 @@ test('aggregate reader refuses invalid dates and missing D1',async()=>{
  await assert.rejects(readSagiAggregates({CHUCK_DATA_DB:{prepare(){throw Error('should not run')}}},{from:'2026-11-40',to:'2026-11-12'}),/SAGI_INVALID_DATE/);
 });
 test('aggregate endpoint exposes no sample data when database is empty',async()=>{
- const env={CHUCK_DATA_DB:{prepare(){return {bind(){return {async all(){return {results:[]}}}}}}}};
+ const env={CHUCK_DATA_DB:{prepare(){return {bind(){return {all:async()=>({results:[]})}}}}}};
  const res=await handleSagiRead(new Request('https://chuck.internal/v1/sagi/aggregates?from=2026-11-01&to=2026-11-12'),env);
  assert.equal(res.status,200);
  const json=await res.json();
