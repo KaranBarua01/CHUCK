@@ -63,6 +63,54 @@ export default {
       (SELECT COUNT(*) FROM account_team_mapping WHERE LOWER(TRIM(account)) LIKE 'sagi_%') AS sagi_prefixed_account_names,
       (SELECT COUNT(*) FROM account_team_mapping WHERE LOWER(TRIM(account))='bremer') AS exact_bremer_mapping,
       (SELECT COUNT(*) FROM account_team_mapping WHERE LOWER(TRIM(account))='bremer' AND active=1) AS active_bremer_mapping`);
+   const sagiAccount=await first(db,`SELECT
+      COUNT(*) total_accounts,
+      SUM(CASE WHEN TRIM(COALESCE(sagi_workspace_label,''))<>'' THEN 1 ELSE 0 END) with_workspace_label,
+      SUM(CASE WHEN TRIM(COALESCE(sagi_api_key_ref,''))<>'' THEN 1 ELSE 0 END) with_key_reference,
+      SUM(CASE WHEN TRIM(COALESCE(sagi_workspace_label,''))<>'' AND TRIM(COALESCE(sagi_api_key_ref,''))<>'' THEN 1 ELSE 0 END) with_both,
+      SUM(CASE WHEN TRIM(COALESCE(sagi_workspace_label,''))='' AND TRIM(COALESCE(sagi_api_key_ref,''))='' THEN 1 ELSE 0 END) with_neither,
+      SUM(CASE WHEN TRIM(COALESCE(atl_name,''))<>'' THEN 1 ELSE 0 END) with_atl_name,
+      SUM(CASE WHEN TRIM(COALESCE(atl_member_id,''))<>'' THEN 1 ELSE 0 END) with_atl_member_id,
+      SUM(CASE WHEN active=1 AND TRIM(COALESCE(sagi_workspace_label,''))<>'' THEN 1 ELSE 0 END) active_with_sagi_workspace
+      FROM account_team_mapping`);
+   const workspaceStats=await first(db,`SELECT
+      COUNT(*) rows,
+      COUNT(DISTINCT LOWER(TRIM(workspace_label))) distinct_workspace_labels,
+      COUNT(DISTINCT LOWER(TRIM(account))) distinct_associated_accounts,
+      SUM(CASE WHEN TRIM(COALESCE(workspace_label,''))='' THEN 1 ELSE 0 END) blank_workspace,
+      SUM(CASE WHEN TRIM(COALESCE(account,''))='' THEN 1 ELSE 0 END) blank_account,
+      SUM(CASE WHEN TRIM(COALESCE(api_key_ref,''))<>'' THEN 1 ELSE 0 END) with_key_ref,
+      SUM(CASE WHEN TRIM(COALESCE(api_key_ref,''))='' THEN 1 ELSE 0 END) without_key_ref,
+      SUM(CASE WHEN TRIM(COALESCE(workflow_group,''))<>'' THEN 1 ELSE 0 END) with_workflow_group,
+      SUM(CASE WHEN TRIM(COALESCE(mapping_status,''))<>'' THEN 1 ELSE 0 END) with_mapping_status,
+      SUM(CASE WHEN TRIM(COALESCE(source,''))<>'' THEN 1 ELSE 0 END) with_source,
+      SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM account_team_mapping a WHERE LOWER(TRIM(a.account))=LOWER(TRIM(s.account)) AND a.active=1) THEN 1 ELSE 0 END) without_active_account_team_row
+      FROM sagi_workspace_mapping s`);
+   const workspaceStatuses=await read(db,`SELECT COALESCE(NULLIF(TRIM(mapping_status),''),'[blank]') AS status,
+      COUNT(*) AS rows FROM sagi_workspace_mapping GROUP BY COALESCE(NULLIF(TRIM(mapping_status),''),'[blank]') ORDER BY rows DESC`);
+   const noSagiClients=await read(db,`SELECT account,
+      CASE WHEN TRIM(COALESCE(atl_name,''))<>'' THEN 1 ELSE 0 END atl_mapped
+      FROM account_team_mapping WHERE active=1 AND
+       (TRIM(COALESCE(sagi_workspace_label,''))='' OR TRIM(COALESCE(sagi_api_key_ref,''))='')
+      ORDER BY account COLLATE NOCASE LIMIT 60`);
+   const sagiAssociations=await read(db,`SELECT a.account,
+      a.sagi_workspace_label,
+      CASE WHEN TRIM(COALESCE(a.sagi_api_key_ref,''))<>'' THEN 1 ELSE 0 END account_key_ref_present,
+      CASE WHEN TRIM(COALESCE(a.atl_name,''))<>'' THEN 1 ELSE 0 END atl_present,
+      CASE WHEN EXISTS(SELECT 1 FROM sagi_workspace_mapping s
+        WHERE LOWER(TRIM(s.account))=LOWER(TRIM(a.account))) THEN 1 ELSE 0 END sagi_table_account_present,
+      CASE WHEN EXISTS(SELECT 1 FROM sagi_workspace_mapping s
+        WHERE LOWER(TRIM(s.workspace_label))=LOWER(TRIM(a.sagi_workspace_label))
+           AND LOWER(TRIM(s.account))=LOWER(TRIM(a.account))) THEN 1 ELSE 0 END same_workspace_and_account
+      FROM account_team_mapping a WHERE a.active=1
+      AND (TRIM(COALESCE(a.sagi_workspace_label,''))<>'' OR TRIM(COALESCE(a.sagi_api_key_ref,''))<>'')
+      ORDER BY a.account COLLATE NOCASE LIMIT 60`);
+   const sagiRows=await read(db,`SELECT workspace_label,account,
+      CASE WHEN TRIM(COALESCE(api_key_ref,''))<>'' THEN 1 ELSE 0 END key_ref_present,
+      mapping_status,workflow_group,
+      CASE WHEN EXISTS(SELECT 1 FROM account_team_mapping a
+        WHERE a.active=1 AND LOWER(TRIM(a.account))=LOWER(TRIM(s.account))) THEN 1 ELSE 0 END linked_account
+      FROM sagi_workspace_mapping s ORDER BY account COLLATE NOCASE,workspace_label LIMIT 70`);
    const qboCoverage=await first(db,`SELECT
       COUNT(*) AS qbo_rows,
       COUNT(DISTINCT NULLIF(LOWER(TRIM(q.account)),'')) AS distinct_qbo_accounts,
@@ -75,6 +123,7 @@ export default {
      schema:{account_team_mapping:mappingCols,sdr_reporting_mapping:reportingCols,org_people:orgCols},
      candidateTables:tables.map(x=>x.name),candidateSchemas:otherSchemas,
      accountMapping:{...mapping,...duplicates,...dangling},
+     sagi:{accountTeam:sagiAccount,workspace:workspaceStats,workspaceStatuses,missingClients:noSagiClients,accountAssociations:sagiAssociations,workspaceAssociations:sagiRows},
      related:{...related,...qboCoverage}});
   }catch(e){return json({error:'read-only-audit-unavailable',detail:String(e).slice(0,200)},503)}
  }
