@@ -9,6 +9,7 @@ import {
 
 import { handleRequestPipelineQueue } from "./infrastructure/requestPipeline.js";
 import { runScheduledQfrRefresh } from "./scheduling/qfrReconciliation.js";
+import { recoverFailedPilotNda } from "./features/qbo-intake/recoverNda.js";
 
 export {
   ConversationStateDO
@@ -48,7 +49,13 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
+    // Independent tasks; NDA replay must not block or corrupt QFR refresh.
     ctx.waitUntil(runScheduledQfrRefresh(event, env));
+    ctx.waitUntil(recoverFailedPilotNda(env).then(result=>{
+      console.log(JSON.stringify({event:'qbo_pilot_nda_recovery',
+        status:result.status,reason:result.reason||''}));
+    }).catch(error=>console.warn('QBO pilot NDA recovery failed',
+      String(error?.message||error).slice(0,160))));
   },
 
   async queue(batch, env, ctx) {
