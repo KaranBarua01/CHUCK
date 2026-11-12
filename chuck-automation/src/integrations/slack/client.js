@@ -259,6 +259,7 @@ export async function postSlackMessage(
   const blocks = typeof options === "object" && Array.isArray(options?.blocks)
     ? options.blocks
     : null;
+  const clientMsgId = typeof options === "object" ? String(options?.clientMsgId||'').trim() : '';
 
   const response =
     await fetch(
@@ -288,7 +289,8 @@ export async function postSlackMessage(
 
             ...(blocks
               ? { blocks }
-              : {})
+              : {}),
+            ...(clientMsgId ? { client_msg_id: clientMsgId } : {})
           })
       }
     );
