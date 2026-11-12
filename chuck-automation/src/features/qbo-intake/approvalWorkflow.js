@@ -2,6 +2,7 @@
 // QFR, OS and Vik/Pedro ownership are deliberately not touched.
 import {getOrgPerson} from '../../data/db/organization/store.js';
 import {qboRecordingFilename} from './recordingNaming.js';
+import {isQboIntakeRid,isASeriesRid,qboIdLabel} from './rid.js';
 import {loadSlackRecordingInfo,streamRecordingToSlack,streamRecordingToR2} from './recordingTransport.js';
 import {
   openSlackModal,postSlackMessage,postSlackEphemeral,updateSlackMessage,
@@ -29,7 +30,7 @@ export function resolveAtlChannel(env,atlId){
 const channel=(env,key)=>validChannel(env?.[key])?clean(env[key]):'';
 const permitRow=(env,row)=>Boolean(qboReviewEnabled(env)&&row &&
   row.source_channel_id===clean(env?.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID)&&
-  row.response_id?.startsWith('CHQ-'));
+  isQboIntakeRid(row.response_id));
 const logError=(action,error)=>console.warn('CHUCK QBO '+action+' failed',
   clean(error?.message||error).slice(0,180));
 const reader=async(env,id)=>getOrgPerson(env,id);
@@ -203,6 +204,8 @@ async function deliverRecordingToCard(env,row,card,fileKey,fallbackKey,{ops=fals
 async function archiveQboRecording(env,row){
   if(String(env?.CHUCK_QBO_R2_ARCHIVE_ENABLED||'').toLowerCase()!=='true')
     return {status:'disabled'};
+  // Historical CHQ records remain accessible but are not automatically archived.
+  if(!isASeriesRid(row.response_id))return {status:'skipped',reason:'historical-CHQ-id'};
   if(!row.call_recording_file_id)return {status:'skipped',reason:'no-slack-source-file'};
   const bucket=env?.CHUCK_QBO_RECORDINGS;
   if(!bucket?.head||!bucket?.put)
@@ -221,7 +224,7 @@ async function archiveQboRecording(env,row){
     const file=await loadSlackRecordingInfo(env.SLACK_BOT_TOKEN,row.call_recording_file_id);
     const result=await streamRecordingToR2(env.SLACK_BOT_TOKEN,file,bucket,{
       responseId:row.response_id,submissionId:row.submission_id,
-      prefix:env?.CHUCK_QBO_R2_PREFIX||'qbo-recordings/'
+      prefix:env?.CHUCK_QBO_R2_PREFIX||'Recordings/'
     });
     await completeDelivery(env,claim.id,{ok:true,extra:{
       object_key:result.object_key,filename:result.filename,size:result.size,
@@ -284,7 +287,7 @@ export async function routeQboIntake(env,responseId){
 }
 const reviewSummary=(row,actor,decision,data={},sdrName='',mentionSdr=true)=>{
   const lines=['*Meeting '+(decision==='APPROVED'?'Approved':'Rejected')+'*',
-    '*CHUCK ID:* '+escapeSlack(row.response_id),
+    '*'+qboIdLabel(row.response_id)+':* '+escapeSlack(row.response_id),
     '*Reviewed by:* <@'+actor+'>',
     '*SDR:* '+(mentionSdr?'<@'+row.sdr_member_id+'>':
       escapeSlack(sdrName||row.sdr_member_id||'Unavailable')),
@@ -323,7 +326,7 @@ async function notifyRejectedSdr(env,row,audit){
   if(!claim.claimed)return;
   try{
     const dest=await openSlackDM(env.SLACK_BOT_TOKEN,row.sdr_member_id);
-    const text='*Meeting QBO Rejected*\nCHUCK ID: '+escapeSlack(row.response_id)+
+    const text='*Meeting QBO Rejected*\n'+qboIdLabel(row.response_id)+': '+escapeSlack(row.response_id)+
       '\nReason: '+escapeSlack(audit.reason)+'\nPlease review and correct the submission.';
     const posted=await postSlackMessage(env.SLACK_BOT_TOKEN,dest,text,
       {clientMsgId:await uuidFor(row,dmKey)});
@@ -360,7 +363,7 @@ export async function postQboKudos(env,row){
   const text='*QBO Achieved — '+escapeSlack(row.qbo_type)+'*\n'+
     'Congratulations <@'+row.sdr_member_id+'>!\n'+
     '*Client:* '+escapeSlack(row.account)+'\n'+
-    '*CHUCK ID:* '+escapeSlack(row.response_id)+'\n'+
+    '*'+qboIdLabel(row.response_id)+':* '+escapeSlack(row.response_id)+'\n'+
     '_OS logging is tracked separately; no external confirmation is implied._';
   return sendOnce(env,row,'KUDOS',dest,({clientMsgId})=>
     postSlackMessage(env.SLACK_BOT_TOKEN,dest,text,{clientMsgId}));
@@ -394,7 +397,7 @@ async function postRatingReplies(env,row,actor,rating,role){
     return sendOnce(env,row,key+'_RATING_'+actor+'_'+rating,card.channelId,
       ({clientMsgId})=>postSlackMessage(env.SLACK_BOT_TOKEN,card.channelId,
         '*Meeting Rated*\n*By:* <@'+actor+'> ('+role+')\n*TL Rating:* '+rating+'/5\n'+
-        '*CHUCK ID:* '+escapeSlack(row.response_id),{threadTs:card.ts,clientMsgId}));
+        '*'+qboIdLabel(row.response_id)+':* '+escapeSlack(row.response_id),{threadTs:card.ts,clientMsgId}));
   }));
 }
 async function feedback(env,payload,message){

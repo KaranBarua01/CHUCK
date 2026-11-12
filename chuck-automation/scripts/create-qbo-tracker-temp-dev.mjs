@@ -8,6 +8,12 @@ const tracker=fs.readFileSync(path.join(root,'migrations/qbo-tracker-test-001.sq
 const links=fs.readFileSync(path.join(root,'migrations/qbo-intake-links-002.sql'),'utf8');
 
 const formMigration=fs.readFileSync(path.join(root,'migrations/qbo-intake-form-002.sql'),'utf8');
+const ridMigration=fs.readFileSync(path.join(root,'migrations/qbo-rid-a-series-001.sql'),'utf8');
+if(!ridMigration.includes('CREATE TABLE IF NOT EXISTS qbo_rid_sequence')||
+   !ridMigration.includes('INSERT OR IGNORE INTO qbo_rid_sequence')||
+   !ridMigration.includes("WHERE series='A'")||
+   /\b(?:INSERT INTO|UPDATE|DELETE FROM|DROP TABLE|ALTER TABLE)\s+qbo_records\b/i.test(ridMigration))
+  throw Error('Unsafe or missing source-controlled A-series RID migration');
 const FORM_COLUMNS=['source','os_update','call_recording_url'];
 if(!FORM_COLUMNS.every(column=>formMigration.includes(
   'ALTER TABLE qbo_intake_submissions ADD COLUMN '+column+' TEXT;')))
@@ -54,6 +60,7 @@ const worker=`
 const LINKS_SQL=${JSON.stringify(linkStatements)};
 const FORM_COLUMNS=${JSON.stringify(FORM_COLUMNS)};
 const FORM_INSERT_TRIGGER=${JSON.stringify(formInsertTrigger)};
+const RID_SQL=${JSON.stringify(ridMigration)};
 const INTAKE_SQL=${JSON.stringify(intake)};
 const TRACKER_SQL=${JSON.stringify(tracker)};
 const safeJson=(object,status=200)=>new Response(JSON.stringify(object),{status,headers:{'content-type':'application/json'}});
@@ -152,6 +159,54 @@ export default {
     return safeJson({ok:true,database:'injcoedb',operation:'qbo-intake-form-v2',
       columns:FORM_COLUMNS,columns_added:missing,trigger_upgraded:needsTrigger,
       intake_records:Number(countAfter?.n||0),tracker_records:Number(trackerAfter?.n||0),
+      production_qfr_writes:0});
+   }
+   if(pathname==='/rid-status'||pathname==='/rid-migrate'){
+    // Exact owner-only migration. No arbitrary SQL or customer fields in output.
+    const required=await Promise.all([
+      db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='qbo_intake_submissions'").first(),
+      db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='qbo_records'").first()
+    ]);
+    if(required.some(value=>!value))
+      return safeJson({ok:false,reason:'QBO source tables absent'},409);
+    const before=await Promise.all([
+      db.prepare("SELECT COUNT(*) AS n FROM qbo_intake_submissions").first(),
+      db.prepare("SELECT COUNT(*) AS n FROM qbo_records").first()
+    ]);
+    const maxA=await db.prepare(
+      "SELECT MAX(n) AS last FROM ("+
+      "SELECT 0 AS n UNION ALL "+
+      "SELECT CAST(SUBSTR(response_id,2) AS INTEGER) FROM qbo_intake_submissions "+
+      " WHERE SUBSTR(response_id,1,1)='A' AND LENGTH(response_id) BETWEEN 2 AND 16 "+
+      " AND SUBSTR(response_id,2) NOT GLOB '*[^0-9]*' UNION ALL "+
+      "SELECT CAST(SUBSTR(id,2) AS INTEGER) FROM qbo_records "+
+      " WHERE SUBSTR(id,1,1)='A' AND LENGTH(id) BETWEEN 2 AND 16 "+
+      " AND SUBSTR(id,2) NOT GLOB '*[^0-9]*')"
+    ).first();
+    if(pathname==='/rid-migrate')await db.exec(RID_SQL);
+    const seqTable=await db.prepare(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='qbo_rid_sequence'"
+    ).first();
+    const sequence=seqTable?await db.prepare(
+      "SELECT next_number FROM qbo_rid_sequence WHERE series='A'"
+    ).first():null;
+    const after=await Promise.all([
+      db.prepare("SELECT COUNT(*) AS n FROM qbo_intake_submissions").first(),
+      db.prepare("SELECT COUNT(*) AS n FROM qbo_records").first()
+    ]);
+    const verified=Boolean(sequence?.next_number)&&
+      Number(sequence.next_number)>Number(maxA?.last||0)&&
+      Number(sequence.next_number)<9007199254740991&&
+      Number(before[0]?.n||0)===Number(after[0]?.n||0)&&
+      Number(before[1]?.n||0)===Number(after[1]?.n||0);
+    if(pathname==='/rid-migrate'&&!verified)
+      return safeJson({ok:false,reason:'A-series migration did not validate'},503);
+    return safeJson({ok:true,database:'injcoedb',operation:pathname==='/rid-migrate'?
+      'qbo-rid-a-series-migrate':'qbo-rid-a-series-status',
+      sequence_ready:verified,next_number:Number(sequence?.next_number||0),
+      existing_source_max:Number(maxA?.last||0),
+      intake_rows_unchanged:Number(before[0]?.n||0)===Number(after[0]?.n||0),
+      production_qfr_rows_unchanged:Number(before[1]?.n||0)===Number(after[1]?.n||0),
       production_qfr_writes:0});
    }
    if(pathname==='/qbo-reviewers-status'){

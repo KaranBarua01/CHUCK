@@ -110,6 +110,10 @@ test('Meeting has approval actions only in QBO Approval channel and rating actio
   assert.doesNotMatch(privateCard.text,/<@U123456789>/);
   const opsCard=buildQboCard(meeting,{decision:'APPROVED',mentionSdr:false,sdrDisplayName:'SDR Test'});
   assert.doesNotMatch(opsCard.text,/<@U123456789>/);
+  const aCard=buildQboCard({...meeting,response_id:'A1'},{approval:true,sdrDisplayName:'SDR Test'});
+  assert.match(aCard.text,/\*Response ID:\* A1/);
+  assert.doesNotMatch(aCard.text,/CHUCK ID/);
+  assert.match(approval.text,/\*CHUCK ID:\* CHQ-/); // historical unchanged
 });
 test('Approval modal requires rating; rejection requires reason; rating modal works for ATL',()=>{
   const m=row();
@@ -301,6 +305,7 @@ test('Recording names preserve original extension and identify the QBO uniquely'
 
 test('Recording upload stays in Approval thread and later Ops; never in ATL',async()=>{
   const db=fakeEnv(),posts=[],completions=[],uploads=[],previous=global.fetch;
+  db.row.response_id='A1';
   db.row.call_recording_file_id='F_SOURCE_123';
   const fileName='QBO_'+db.row.response_id+'.m4a';
   global.fetch=async(url,init={})=>{
@@ -391,9 +396,10 @@ test('Recording upload stays in Approval thread and later Ops; never in ATL',asy
 });
 test('Enabled private R2 archive stores a single QBO_RID file and an audited object key',async()=>{
   const db=fakeEnv(),posts=[],completions=[],objects=new Map(),r2Writes=[],previous=global.fetch;
+  db.row.response_id='A1';
   db.row.call_recording_file_id='F_SOURCE_123';
   db.env.CHUCK_QBO_R2_ARCHIVE_ENABLED='true';
-  db.env.CHUCK_QBO_R2_PREFIX='qbo-recordings/';
+  db.env.CHUCK_QBO_R2_PREFIX='Recordings/';
   db.env.CHUCK_QBO_RECORDINGS={
     async head(key){return objects.get(key)||null},
     async put(key,body,options){
@@ -439,7 +445,7 @@ test('Enabled private R2 archive stores a single QBO_RID file and an audited obj
     const result=await routeQboIntake(db.env,db.row.response_id);
     assert.equal(result.ok,true);
     const filename=qboRecordingFilename(db.row.response_id,'call.wav');
-    const key='qbo-recordings/'+filename;
+    const key='Recordings/'+filename;
     assert.deepEqual(r2Writes,[key]);
     assert.equal(completions.length,1);
     assert.equal(completions[0].channel_id,'C0BLHNCKE78');

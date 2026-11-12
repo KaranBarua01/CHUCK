@@ -1,4 +1,5 @@
 // CHUCK QBO approvals: Slack view builders. No QFR/OS writes.
+import {qboIdLabel} from './rid.js';
 export const QBO_APPROVE_ACTION='chuck_qbo_approve_v1';
 export const QBO_REJECT_ACTION='chuck_qbo_reject_v1';
 export const QBO_RATE_ACTION='chuck_qbo_rate_v1';
@@ -19,7 +20,7 @@ export function buildQboCard(row,{approval=false,decision='PENDING',mentionSdr=!
     (row.qbo_type+' QBO — Recorded');
   const lines=[
     '*'+title+'*',
-    rowText('CHUCK ID',row.response_id),
+    rowText(qboIdLabel(row.response_id),row.response_id),
     '*SDR:* '+(mentionSdr?person(row.sdr_member_id):
       escapeSlack(String(sdrDisplayName||row.sdr_member_id||'Unavailable').trim().replace(/^@+/,''))),
     '*ATL:* '+person(row.atl_member_id),

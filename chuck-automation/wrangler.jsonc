@@ -52,9 +52,9 @@
     "CHUCK_QBO_PILOT_ATL_ID": "U0B0T2WAKDF",
     "CHUCK_QBO_PILOT_TL_ID": "U0AVCMQ7UK1",
     "CHUCK_QBO_REVIEW_ENABLED": "true",
-    // The R2 bucket is bound, but archives remain DISABLED until the
-    // A-series Response ID is deployed and a pilot recording is approved.
-    "CHUCK_QBO_R2_ARCHIVE_ENABLED": "false",
+    // Enable private R2 archival only AFTER the owner-only A-series
+    // sequence migration succeeds, before deploying this Worker.
+    "CHUCK_QBO_R2_ARCHIVE_ENABLED": "true",
     "CHUCK_QBO_R2_PREFIX": "Recordings/",
     "CHUCK_QBO_APPROVAL_CHANNEL_ID": "C0BLHNCKE78",
     "CHUCK_QBO_OPS_CHANNEL_ID": "C0BHCU4DH4L",

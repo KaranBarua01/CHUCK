@@ -176,40 +176,48 @@ test('SDR mapping and client dropdown come from D1, not form-entered managers',a
 test('pending NDA and RFQ preserve source while leaving OS status unconfirmed and optional text blank',async()=>{
   const sqls=[];
   const db={prepare(sql){
-    return {sql,bind(...args){this.args=args;return this},async first(){return null}};
+    return {sql,bind(...args){this.args=args;return this},async first(){
+      return sql.includes('WHERE submission_id=?')?{response_id:'A1'}:null;
+    }};
   },async batch(statements){sqls.push(...statements)}};
   const result=await savePendingQboIntake({CHUCK_DATA_DB:db},{
     userId:'U_SDR',teamId:'T',channelId:'C',viewId:'V1',
     mapping:{atl_member_id:'U_ATL',tl_member_id:'U_TL'},
     values:makeShort('RFQ')
   });
-  assert.match(result.response_id,/^CHQ-/);
-  assert.equal(sqls.length,4); // SDR submission, auto-accept UPDATE, two audit events
-  assert.ok(sqls[0].sql.includes('source,os_update,call_recording_url'));
-  assert.ok(sqls[2].sql.includes("approval_status='APPROVED'"));
-  assert.ok(sqls[3].args.includes('AUTO_ACCEPTED'));
-  assert.ok(sqls[3].args.includes('CHUCK_SYSTEM'));
-  assert.ok(sqls[0].args.includes('Email'));
+  assert.equal(result.response_id,'A1');
+  assert.equal(sqls.length,5); // counter + intake + submitted + auto-accept + audit
+  assert.match(sqls[0].sql,/UPDATE qbo_rid_sequence/);
+  assert.ok(sqls[1].sql.includes('source,os_update,call_recording_url'));
+  assert.ok(sqls[1].sql.includes("next_number-1"));
+  assert.ok(sqls[3].sql.includes("approval_status='APPROVED'"));
+  assert.ok(sqls[4].args.includes('AUTO_ACCEPTED'));
+  assert.ok(sqls[4].args.includes('CHUCK_SYSTEM'));
+  assert.ok(sqls[1].args.includes('Email'));
   // The SDR cannot claim OS was updated; only confirmed Vik feedback may set it.
-  const fields=sqls[0].sql.match(/\(([^)]+)\) VALUES/)[1].split(',');
-  assert.equal(sqls[0].args[fields.indexOf('os_update')],null);
-  assert.ok(sqls[0].args.includes(''));
-  assert.ok(sqls[1].args.includes('SUBMITTED'));
+  const fields=sqls[1].sql.match(/\(([^)]+)\) VALUES/)[1].split(',')
+    .filter(name=>name!=='response_id');
+  assert.equal(sqls[1].args[fields.indexOf('os_update')],null);
+  assert.ok(sqls[1].args.includes(''));
+  assert.ok(sqls[2].args.includes('SUBMITTED'));
   const meetingSqls=[];
-  const meetingDb={prepare(sql){return{sql,bind(...args){this.args=args;return this},async first(){return null}}},
+  const meetingDb={prepare(sql){return{sql,bind(...args){this.args=args;return this},async first(){
+    return sql.includes('WHERE submission_id=?')?{response_id:'A1'}:null;
+  }}},
     async batch(statements){meetingSqls.push(...statements)}};
   await savePendingQboIntake({CHUCK_DATA_DB:meetingDb},{
     userId:'U_SDR',teamId:'T',channelId:'C',viewId:'V-MEETING',
     mapping:{atl_member_id:'U_ATL',tl_member_id:'U_TL'},
     values:{...merged,os_update:'Yes'}
   });
-  const meetingFields=meetingSqls[0].sql.match(/\(([^)]+)\) VALUES/)[1].split(',');
-  assert.equal(meetingSqls[0].args[meetingFields.indexOf('os_update')],null);
-  assert.equal(meetingSqls[0].args[meetingFields.indexOf('call_recording_url')],
+  const meetingFields=meetingSqls[1].sql.match(/\(([^)]+)\) VALUES/)[1].split(',')
+    .filter(name=>name!=='response_id');
+  assert.equal(meetingSqls[1].args[meetingFields.indexOf('os_update')],null);
+  assert.equal(meetingSqls[1].args[meetingFields.indexOf('call_recording_url')],
     'https://recordings.example.invalid/abc');
-  assert.equal(meetingSqls[0].args[meetingFields.indexOf('call_recording_file_id')],
+  assert.equal(meetingSqls[1].args[meetingFields.indexOf('call_recording_file_id')],
     'F12345678');
-  assert.ok(!sqls[0].sql.includes('qbo_records'));
+  assert.ok(!sqls[1].sql.includes('qbo_records'));
 });
 
 function mockEnv(){

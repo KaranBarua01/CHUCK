@@ -23,7 +23,7 @@ jobs:
       github.actor == 'KaranBarua01' &&
       github.event.comment.user.login == 'KaranBarua01' &&
       github.event.comment.author_association == 'OWNER' &&
-      (github.event.comment.body == '/qbo-tracker-test CREATE' || github.event.comment.body == '/qbo-tracker-test STATUS' || github.event.comment.body == '/qbo-tracker-test SMOKE' || github.event.comment.body == '/qbo-self-mapping STATUS' || github.event.comment.body == '/qbo-self-mapping ADD-SDR-PILOT' || github.event.comment.body == '/qbo-intake-form MIGRATE' || github.event.comment.body == '/qbo-nda-delivery INSPECT' || github.event.comment.body == '/qbo-reviewers STATUS')
+      (github.event.comment.body == '/qbo-tracker-test CREATE' || github.event.comment.body == '/qbo-tracker-test STATUS' || github.event.comment.body == '/qbo-tracker-test SMOKE' || github.event.comment.body == '/qbo-self-mapping STATUS' || github.event.comment.body == '/qbo-self-mapping ADD-SDR-PILOT' || github.event.comment.body == '/qbo-intake-form MIGRATE' || github.event.comment.body == '/qbo-nda-delivery INSPECT' || github.event.comment.body == '/qbo-reviewers STATUS' || github.event.comment.body == '/qbo-rid MIGRATE' || github.event.comment.body == '/qbo-rid STATUS')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -42,6 +42,10 @@ jobs:
       - name: Verify migration against synthetic SQLite
         working-directory: chuck-automation
         run: python3 scripts/verify-qbo-tracker-test.py
+      - name: Verify source-controlled A-series RID migration in synthetic SQLite
+        working-directory: chuck-automation
+        run: python3 scripts/verify-qbo-rid-sequence.py
+
       - name: Verify explicit database identity and existing cloud credentials
         shell: bash
         env:
@@ -116,6 +120,8 @@ jobs:
           if [ "$QBO_TRACKER_COMMAND" = "/qbo-intake-form MIGRATE" ]; then path="/upgrade-form"; fi
           if [ "$QBO_TRACKER_COMMAND" = "/qbo-nda-delivery INSPECT" ]; then path="/qbo-nda-delivery-inspect"; fi
           if [ "$QBO_TRACKER_COMMAND" = "/qbo-reviewers STATUS" ]; then path="/qbo-reviewers-status"; fi
+          if [ "$QBO_TRACKER_COMMAND" = "/qbo-rid MIGRATE" ]; then path="/rid-migrate"; fi
+          if [ "$QBO_TRACKER_COMMAND" = "/qbo-rid STATUS" ]; then path="/rid-status"; fi
           result="$(curl -s --max-time 100 -o "$RUNNER_TEMP/qbo-applied.json" -w '%{http_code}' \
             -X POST "http://127.0.0.1:8879$path" \
             -H "x-qbo-tracker-token: $token" || true)"
@@ -156,6 +162,22 @@ jobs:
               columns:d.columns,columns_added:d.columns_added,
               trigger_upgraded:d.trigger_upgraded,intake_records:d.intake_records,
               tracker_records:d.tracker_records,production_qfr_writes:d.production_qfr_writes},null,2));
+          } else if(['/qbo-rid MIGRATE','/qbo-rid STATUS'].includes(process.env.QBO_TRACKER_COMMAND)){
+            const operation=process.env.QBO_TRACKER_COMMAND==='/qbo-rid MIGRATE'
+              ?'qbo-rid-a-series-migrate':'qbo-rid-a-series-status';
+            if(d.operation!==operation||d.production_qfr_writes!==0||
+               d.production_qfr_rows_unchanged!==true||d.intake_rows_unchanged!==true||
+               !Number.isSafeInteger(d.next_number)||!Number.isSafeInteger(d.existing_source_max))
+              throw Error('A-series D1 migration/status evidence mismatch');
+            if(operation==='qbo-rid-a-series-migrate'&&
+               (d.sequence_ready!==true||d.next_number<=d.existing_source_max))
+              throw Error('A-series sequence was not initialized safely');
+            console.log(JSON.stringify({database:d.database,operation:d.operation,
+              sequence_ready:d.sequence_ready,next_number:d.next_number,
+              existing_source_max:d.existing_source_max,
+              intake_rows_unchanged:d.intake_rows_unchanged,
+              production_qfr_rows_unchanged:d.production_qfr_rows_unchanged,
+              production_qfr_writes:d.production_qfr_writes},null,2));
           } else if(process.env.QBO_TRACKER_COMMAND==='/qbo-reviewers STATUS'){
             if(d.purpose!=='qbo-active-reviewers-read-only'||!Array.isArray(d.members)||
                !Array.isArray(d.assigned)||d.production_qfr_writes!==0)
@@ -192,6 +214,10 @@ jobs:
             echo 'Added/verified SDR compatibility mapping for Karan with Karan Phukan ATL and Pranil TL; COE employee assignments unchanged.' >> "$GITHUB_STEP_SUMMARY"
           elif [ "$QBO_TRACKER_COMMAND" = "/qbo-intake-form MIGRATE" ]; then
             echo 'Upgraded pending QBO intake metadata columns and test-only mirror trigger; production QFR table unchanged.' >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$QBO_TRACKER_COMMAND" = "/qbo-rid MIGRATE" ]; then
+            echo 'A-series QBO RID allocator initialized in D1; no intake/QFR records altered.' >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$QBO_TRACKER_COMMAND" = "/qbo-rid STATUS" ]; then
+            echo 'Read-only A-series QBO RID sequence inspection; no D1 mutation.' >> "$GITHUB_STEP_SUMMARY"
           elif [ "$QBO_TRACKER_COMMAND" = "/qbo-reviewers STATUS" ]; then
             echo 'Verified live active SDR ATL/TL roster read-only; no D1 mutation.' >> "$GITHUB_STEP_SUMMARY"
           elif [ "$QBO_TRACKER_COMMAND" = "/qbo-nda-delivery INSPECT" ]; then

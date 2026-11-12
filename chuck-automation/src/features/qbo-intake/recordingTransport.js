@@ -93,7 +93,7 @@ export async function streamRecordingToSlack(botToken,file,{filename,channels=[]
 }
 
 const safePrefix=prefix=>{
-  const value=String(prefix||'qbo-recordings/').trim();
+  const value=String(prefix||'Recordings/').trim();
   if(!/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*\/$/.test(value))
     throw Error('Invalid R2 QBO recordings prefix');
   return value;
@@ -101,7 +101,7 @@ const safePrefix=prefix=>{
 // Archive the source Slack file once under a stable, non-public R2 key.
 // An object with the same name but different provenance is a conflict, never
 // an invitation to overwrite another recording. The original file stays Slack-owned.
-export async function streamRecordingToR2(botToken,file,bucket,{responseId,submissionId,prefix='qbo-recordings/'}={}){
+export async function streamRecordingToR2(botToken,file,bucket,{responseId,submissionId,prefix='Recordings/'}={}){
   if(!botToken||!bucket?.head||!bucket?.put)
     throw Error('Private CHUCK_QBO_RECORDINGS R2 bucket binding is missing');
   if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(String(submissionId||'')))
