@@ -119,16 +119,20 @@ test('Approval modal requires rating; rejection requires reason; rating modal wo
   });
   assert.deepEqual(parsed,{response_id:m.response_id,action:'APPROVED',rating:5,reason:''});
 });
-test('Any active SDR TL can approve; only assigned ATL or any SDR TL may rate',async()=>{
+test('Every active SDR ATL/TL can rate, approve and reject regardless of hierarchy',async()=>{
   const {env,people}=fakeEnv(),m=row();
   assert.equal(await reviewPermission(env,'U_TL_OTHER',m,'APPROVED'),true);
   assert.equal(await reviewPermission(env,'U_TL_OTHER',m,'REJECTED'),true);
   assert.equal(await reviewPermission(env,'U_ATL_TEST',m,'RATED'),true);
-  assert.equal(await reviewPermission(env,'U_ATL_TEST',m,'APPROVED'),false);
-  assert.equal(await reviewPermission(env,'U_ATL_OTHER',m,'RATED'),false);
+  assert.equal(await reviewPermission(env,'U_ATL_TEST',m,'APPROVED'),true);
+  assert.equal(await reviewPermission(env,'U_ATL_OTHER',m,'RATED'),true);
+  assert.equal(await reviewPermission(env,'U_ATL_OTHER',m,'APPROVED'),true);
+  assert.equal(await reviewPermission(env,'U_ATL_OTHER',m,'REJECTED'),true);
   assert.equal(await reviewPermission(env,'U_COE_TL',m,'APPROVED'),false);
   people.U_TL_OTHER.active=0;
   assert.equal(await reviewPermission(env,'U_TL_OTHER',m,'APPROVED'),false);
+  people.U_ATL_OTHER.active=0;
+  assert.equal(await reviewPermission(env,'U_ATL_OTHER',m,'APPROVED'),false);
   assert.equal(resolveAtlChannel(env,'U_ATL_TEST'),'C0BLP1GCSE6');
   assert.equal(resolveAtlChannel(env,'U_UNKNOWN'),'');
 });
@@ -138,20 +142,20 @@ test('Rating audit and atomic first-TL decision preserve the real reviewer',asyn
     actorRole:'ATL',rating:4,viewId:'V_RATING'});
   assert.equal(rated.applied,true);
   assert.equal((await getQboRating(db.env,db.row.submission_id)).actor_member_id,'U_ATL_TEST');
-  const decided=await decideQboMeeting(db.env,{row:db.row,actorId:'U_TL_OTHER',
+  const decided=await decideQboMeeting(db.env,{row:db.row,actorId:'U_TL_OTHER',actorRole:'TL',
     decision:'APPROVED',rating:4,reason:'',ratedBy:'U_ATL_TEST'});
   assert.equal(decided.applied,true);
   assert.equal(db.row.approval_status,'APPROVED');
   assert.equal(decided.audit.rated_by_member_id,'U_ATL_TEST');
   assert.equal(decided.audit.reviewer_role,'TL');
-  const second=await decideQboMeeting(db.env,{row:db.row,actorId:'U_TL_ASSIGNED',
+  const second=await decideQboMeeting(db.env,{row:db.row,actorId:'U_TL_ASSIGNED',actorRole:'TL',
     decision:'REJECTED',reason:'I disagree'});
   assert.equal(second.applied,false);
   assert.equal(db.row.approval_status,'APPROVED');
   const decisions=[...db.events.values()].filter(e=>e.event_type==='APPROVED'||e.event_type==='REJECTED');
   assert.equal(decisions.length,1);
 });
-test('Signed interaction opens approve modal for a different active TL; ATL cannot approve',async()=>{
+test('Signed interaction opens approval for any active TL or ATL; rejects other teams',async()=>{
   const {env}=fakeEnv(),m=row(),requests=[],previous=global.fetch;
   global.fetch=async(url,init)=>{
     requests.push({url,body:JSON.parse(init.body)});
@@ -165,9 +169,14 @@ test('Signed interaction opens approve modal for a different active TL; ATL cann
     assert.equal(requests[0].body.view.callback_id,QBO_DECISION_CALLBACK);
     assert.equal(requests[0].body.view.blocks.at(-1).block_id,'rating');
     requests.length=0;
-    const bad=await handleQboReviewInteraction({type:'block_actions',user:{id:'U_ATL_TEST'},
+    const atl=await handleQboReviewInteraction({type:'block_actions',user:{id:'U_ATL_TEST'},
       trigger_id:'123.trigger',actions:[{action_id:QBO_APPROVE_ACTION,value:m.response_id}]},env);
-    assert.equal(bad.handled,true);
+    assert.equal(atl.handled,true);
+    assert.equal(requests.filter(e=>e.url.endsWith('/views.open')).length,1);
+    requests.length=0;
+    const unpermitted=await handleQboReviewInteraction({type:'block_actions',user:{id:'U_COE_TL'},
+      trigger_id:'123.trigger',actions:[{action_id:QBO_APPROVE_ACTION,value:m.response_id}]},env);
+    assert.equal(unpermitted.handled,true);
     assert.equal(requests.filter(e=>e.url.endsWith('/views.open')).length,0);
   }finally{global.fetch=previous}
 });
@@ -190,7 +199,7 @@ test('Cards, recording links and decision fan-out use exact channels and skip ab
     assert.equal(db.events.size,4); // two cards and two recording replies
     await routeQboIntake(db.env,db.row.response_id);
     assert.equal(posts.length,4); // no duplicate
-    await decideQboMeeting(db.env,{row:db.row,actorId:'U_TL_OTHER',
+    await decideQboMeeting(db.env,{row:db.row,actorId:'U_TL_OTHER',actorRole:'TL',
       decision:'APPROVED',rating:5,reason:''});
     await finalizeQboDecisionNotifications(db.env,db.row.response_id);
     assert.equal(updates.length,2);
