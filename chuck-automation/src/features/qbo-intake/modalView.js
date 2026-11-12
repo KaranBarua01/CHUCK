@@ -105,7 +105,9 @@ export function buildQboIntakeDetailView(token,selection,draft={},options={}){
       textField('call_recording_url','Recording Link',{optional:true,max:2048,
         initial:draft.call_recording_url,hint:'Add the recording URL as well as the uploaded file when available.'}),
       input('call_recording','Upload Meeting Recording',
-        {type:'file_input',filetypes:['mp3','wav','m4a','mp4','ogg'],max_files:1},true)
+        {type:'file_input',filetypes:['mp3','wav','m4a','mp4','ogg'],max_files:1},true),
+      choice('sdr_rating','SDR Rating (1–5)',['1','2','3','4','5'],
+        {optional:true,initial:draft.sdr_rating?String(draft.sdr_rating):''})
     );
     blocks.push({type:'actions',block_id:'qbo_optional_navigation',elements:[
       {type:'button',action_id:QBO_MORE_ACTION,
@@ -118,9 +120,7 @@ export function buildQboIntakeDetailView(token,selection,draft={},options={}){
         initial:draft.commodity_offered}),
       textField('material','Material',{optional:true,max:250,initial:draft.material}),
       textField('volume','Volume / Quantity',{optional:true,max:250,initial:draft.volume}),
-      textField('specific_part','Specific Part',{optional:true,max:250,initial:draft.specific_part}),
-      choice('sdr_rating','SDR Rating (1–5)',['1','2','3','4','5'],
-        {optional:true,initial:draft.sdr_rating?String(draft.sdr_rating):''})
+      textField('specific_part','Specific Part',{optional:true,max:250,initial:draft.specific_part})
     );
   }else{
     blocks.push(

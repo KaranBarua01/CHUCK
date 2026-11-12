@@ -57,10 +57,21 @@ test('stage one displays only client and QBO type, stage two contains conditiona
   assert.equal(getField(details,'os_update'),undefined);
   assert.equal(getField(details,'call_recording').optional,true);
   assert.equal(getField(details,'call_recording_url').optional,true);
+  // Rating must be visible immediately after upload, before technical details.
+  assert.equal(getField(details,'sdr_rating').optional,true);
+  assert.deepEqual(getField(details,'sdr_rating').element.options.map(x=>x.value),['1','2','3','4','5']);
+  const uploadIndex=details.blocks.findIndex(x=>x.block_id==='call_recording');
+  const ratingIndex=details.blocks.findIndex(x=>x.block_id==='sdr_rating');
+  const optionalButtonIndex=details.blocks.findIndex(x=>x.block_id==='qbo_optional_navigation');
+  assert.equal(ratingIndex,uploadIndex+1);
+  assert.ok(ratingIndex<optionalButtonIndex);
   assert.equal(getField(details,'specific_part'),undefined);
   assert.ok(details.blocks.some(b=>b.elements?.some(e=>e.action_id===QBO_MORE_ACTION)));
   const expanded=buildQboIntakeDetailView('test',{account:'Bremer',qbo_type:'Meeting'},{},{showOptional:true});
   assert.equal(getField(expanded,'specific_part').optional,true);
+  assert.equal(expanded.blocks.filter(x=>x.block_id==='sdr_rating').length,1);
+  assert.ok(expanded.blocks.findIndex(x=>x.block_id==='sdr_rating') <
+    expanded.blocks.findIndex(x=>x.block_id==='qbo_optional_navigation'));
   const timezones=getField(details,'time_zone').element.options;
   assert.ok(timezones.some(x=>x.text.text==='Central Time (CT)'&&x.value==='America/Chicago'));
   assert.ok(timezones.some(x=>x.text.text==='Eastern Time (ET)'&&x.value==='America/New_York'));
