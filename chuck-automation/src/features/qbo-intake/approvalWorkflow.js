@@ -2,7 +2,7 @@
 // QFR, OS and Vik/Pedro ownership are deliberately not touched.
 import {getOrgPerson} from '../../data/db/organization/store.js';
 import {qboRecordingFilename} from './recordingNaming.js';
-import {loadSlackRecordingInfo,streamRecordingToSlack} from './recordingTransport.js';
+import {loadSlackRecordingInfo,streamRecordingToSlack,streamRecordingToR2} from './recordingTransport.js';
 import {
   openSlackModal,postSlackMessage,postSlackEphemeral,updateSlackMessage,
   openSlackDM
@@ -198,19 +198,61 @@ async function deliverRecordingToCard(env,row,card,fileKey,fallbackKey,{ops=fals
   }
   return {status:'delivered',file_id:null,skipped:'no-recording'};
 }
+// Independent from Slack delivery. No R2 request is made until the operator
+// provisions a private R2 bucket and explicitly enables the archive flag.
+async function archiveQboRecording(env,row){
+  if(String(env?.CHUCK_QBO_R2_ARCHIVE_ENABLED||'').toLowerCase()!=='true')
+    return {status:'disabled'};
+  if(!row.call_recording_file_id)return {status:'skipped',reason:'no-slack-source-file'};
+  const bucket=env?.CHUCK_QBO_RECORDINGS;
+  if(!bucket?.head||!bucket?.put)
+    return {status:'retryable',reason:'private-R2-binding-missing'};
+  const key='R2_RECORDING';
+  try{
+    const existing=await getDelivery(env,row,key);
+    if(existing.record?.status==='SENT'&&existing.record.object_key){
+      const object=await bucket.head(existing.record.object_key);
+      if(!object)return {status:'retryable',reason:'archived-R2-object-missing'};
+      return {status:'delivered',object_key:existing.record.object_key,already:true};
+    }
+    const claim=await claimDelivery(env,row,key);
+    if(!claim.claimed)
+      return {status:'retryable',reason:'R2-archive-in-progress-or-unverified'};
+    const file=await loadSlackRecordingInfo(env.SLACK_BOT_TOKEN,row.call_recording_file_id);
+    const result=await streamRecordingToR2(env.SLACK_BOT_TOKEN,file,bucket,{
+      responseId:row.response_id,submissionId:row.submission_id,
+      prefix:env?.CHUCK_QBO_R2_PREFIX||'qbo-recordings/'
+    });
+    await completeDelivery(env,claim.id,{ok:true,extra:{
+      object_key:result.object_key,filename:result.filename,size:result.size,
+      etag:result.etag,source_file_id:file.id
+    }});
+    return {status:'delivered',object_key:result.object_key,already:result.existing};
+  }catch(error){
+    const message=clean(error?.message||error).slice(0,160);
+    logError('R2 archive',error);
+    const entry=await getDelivery(env,row,key).catch(()=>null);
+    if(entry?.record?.status==='CLAIMED')
+      await completeDelivery(env,entry.id,{ok:false,error:message}).catch(err=>logError('R2 archive audit',err));
+    return {status:'retryable',reason:message};
+  }
+}
 export async function distributeQboRecording(env,responseId){
   const row=await getQboIntake(env,responseId);
   if(!permitRow(env,row)||row.qbo_type!=='Meeting')return {status:'not-eligible'};
-  const atl=await getCard(env,row,'ATL_CARD'),approval=await getCard(env,row,'APPROVAL_CARD');
-  if(!atl||!approval)return {status:'retryable',reason:'meeting-cards-unavailable'};
-  const results=await Promise.all([
-    deliverRecordingToCard(env,row,atl,'ATL_RECORDING_FILE','ATL_RECORDING'),
-    deliverRecordingToCard(env,row,approval,'APPROVAL_RECORDING_FILE','APPROVAL_RECORDING')
+  const approval=await getCard(env,row,'APPROVAL_CARD');
+  if(!approval)return {status:'retryable',reason:'approval-card-unavailable'};
+  // ATL receives the QBO card and rating button only. The Slack source upload
+  // remains private; copies go to approval now and Ops only after approval.
+  const [slack,r2]=await Promise.all([
+    deliverRecordingToCard(env,row,approval,'APPROVAL_RECORDING_FILE','APPROVAL_RECORDING'),
+    archiveQboRecording(env,row)
   ]);
-  const failed=results.find(result=>result.status!=='delivered');
-  return failed?{status:'retryable',reason:failed.reason||'recording-thread-failed'}
-    :{status:'delivered',file_ids:results.map(result=>result.file_id).filter(Boolean),
-      channels:[atl.channelId,approval.channelId]};
+  if(slack.status!=='delivered'||r2.status==='retryable')
+    return {status:'retryable',reason:slack.status!=='delivered'?
+      (slack.reason||'approval-recording-failed'):r2.reason};
+  return {status:'delivered',file_ids:slack.file_id?[slack.file_id]:[],
+    channels:[approval.channelId],r2_status:r2.status};
 }
 export async function distributeApprovedOpsRecording(env,responseId){
   const row=await getQboIntake(env,responseId);
