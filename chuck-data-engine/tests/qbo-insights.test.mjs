@@ -57,7 +57,10 @@ test('ATL can see own detailed rows and comparative totals but cannot see other-
  const unauthorized=await readInsightsRecord(h.env,{scope:{role:'atl',atl:'ATL North'},id:'four'})
  assert.equal(unauthorized,null)
  const authorized=await readInsightsRecord(h.env,{scope:{role:'atl',atl:'ATL North'},id:'one'})
- assert.equal(authorized.call_summary,'PRIVATE SUMMARY A')
+ assert.equal(authorized.call_summary,null,'Known public pilot codes must not expose sensitive notes')
+ h.env.CHUCK_QBO_CALL_SUMMARIES_ENABLED='true'
+ const explicitlyAuthorized=await readInsightsRecord(h.env,{scope:{role:'atl',atl:'ATL North'},id:'one'})
+ assert.equal(explicitlyAuthorized.call_summary,'PRIVATE SUMMARY A')
  h.db.close()
 })
 test('anonymous visitor cannot retrieve records or summaries from CHUCK private API',async()=>{
