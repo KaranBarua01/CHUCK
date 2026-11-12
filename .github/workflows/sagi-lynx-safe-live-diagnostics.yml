@@ -1,0 +1,35 @@
+name: SAGI read-only deployed Bremer diagnostic
+on:
+  push:
+    branches: [probe/sagi-lynx-live-diagnostics-20261113]
+    paths: [".github/workflows/sagi-lynx-safe-live-diagnostics.yml"]
+permissions: {contents: read}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Request only safe deployed SAGI counts (never print raw records)
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          const u='https://lynx.injindiaops.workers.dev/api/sagi/diagnostics';
+          try{
+            const r=await fetch(u,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(15000)});
+            console.log('SAGI_LIVE_HTTP_STATUS='+r.status);
+            const t=await r.text(),j=JSON.parse(t);
+            if(r.status===200&&j.ok===true&&j.schema==='SAGI_PROBE/v1'){
+              console.log('SAGI_LIVE_RESULT=CONNECTED_SCHEMA_VALID');
+              process.exit(0);
+            }
+            const allowed=new Set(['SAGI_NETWORK_ERROR','SAGI_CREDENTIAL_UNAVAILABLE','SAGI_HTTP_401','SAGI_HTTP_403','SAGI_HTTP_404','SAGI_HTTP_429','SAGI_PROVIDER_UNAVAILABLE','SAGI_BAD_JSON','SAGI_BAD_RESPONSE']);
+            console.log('SAGI_LIVE_RESULT='+ (allowed.has(j?.reason)?j.reason:'UNAVAILABLE_OR_INVALID'));
+            process.exitCode=1;
+          }catch{
+            console.log('SAGI_LIVE_RESULT=ENDPOINT_UNREACHABLE');
+            process.exitCode=1;
+          }
+          NODE
