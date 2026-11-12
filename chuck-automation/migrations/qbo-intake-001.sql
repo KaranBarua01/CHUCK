@@ -32,7 +32,12 @@ CREATE TABLE IF NOT EXISTS qbo_intake_submissions (
   approval_status TEXT NOT NULL DEFAULT 'PENDING'
     CHECK (approval_status IN ('PENDING','APPROVED','REJECTED')),
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  -- Source/OS flag/recording link preserved from the Microsoft Form.
+  -- For existing databases use qbo-intake-form-002.sql; IF NOT EXISTS does not upgrade.
+  source TEXT,
+  os_update TEXT,
+  call_recording_url TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_qbo_intake_status_created
  ON qbo_intake_submissions(approval_status, created_at DESC);
