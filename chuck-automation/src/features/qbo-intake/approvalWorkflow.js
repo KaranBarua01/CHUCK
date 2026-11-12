@@ -138,6 +138,7 @@ const reviewSummary=(row,actor,decision,data={})=>{
   const lines=['*Meeting '+(decision==='APPROVED'?'Approved':'Rejected')+'*',
     '*CHUCK ID:* '+escapeSlack(row.response_id),
     '*Reviewed by:* <@'+actor+'>',
+    '*SDR:* <@'+row.sdr_member_id+'>',
     '*Decision:* '+decision];
   if(decision==='APPROVED')lines.push('*TL Rating:* '+data.rating+'/5');
   else lines.push('*Reason:* '+escapeSlack(data.reason||'Not provided'));
@@ -276,6 +277,9 @@ export async function handleQboReviewInteraction(payload,env,ctx){
   }
 
   const parsed=parseQboReviewModal(payload);
+  if((callback===QBO_RATE_CALLBACK)!==(parsed.action==='RATED')||
+     !['RATED','APPROVED','REJECTED'].includes(parsed.action))
+    return {handled:true,responseBody:{response_action:'clear'}};
   const ratingError=parsed.action==='REJECTED'?'reason':'rating';
   const err=message=>({handled:true,responseBody:{response_action:'errors',
     errors:{[ratingError]:message}}});
