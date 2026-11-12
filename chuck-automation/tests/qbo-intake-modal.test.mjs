@@ -157,8 +157,11 @@ test('pending NDA and RFQ preserve source while leaving OS status unconfirmed an
     values:makeShort('RFQ')
   });
   assert.match(result.response_id,/^CHQ-/);
-  assert.equal(sqls.length,2);
+  assert.equal(sqls.length,4); // SDR submission, auto-accept UPDATE, two audit events
   assert.ok(sqls[0].sql.includes('source,os_update,call_recording_url'));
+  assert.ok(sqls[2].sql.includes("approval_status='APPROVED'"));
+  assert.ok(sqls[3].args.includes('AUTO_ACCEPTED'));
+  assert.ok(sqls[3].args.includes('CHUCK_SYSTEM'));
   assert.ok(sqls[0].args.includes('Email'));
   // The SDR cannot claim OS was updated; only confirmed Vik feedback may set it.
   const fields=sqls[0].sql.match(/\(([^)]+)\) VALUES/)[1].split(',');

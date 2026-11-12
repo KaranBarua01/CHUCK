@@ -1,0 +1,115 @@
+// CHUCK QBO decisions. Current status is in qbo_intake_submissions;
+// immutable decision/rating/delivery audit events live in qbo_intake_events.
+// Does not touch qbo_records or external OS/QFR.
+import {getMappingDb} from '../../data/db/organization/store.js';
+
+const now=()=>new Date().toISOString();
+const details=value=>{try{return JSON.parse(value||'{}')}catch{return{}}};
+const affected=result=>Number(result?.meta?.changes??result?.changes??0);
+export async function getQboIntake(env,responseId){
+  if(!String(responseId||'').startsWith('CHQ-'))return null;
+  return getMappingDb(env).prepare('SELECT * FROM qbo_intake_submissions WHERE response_id=? LIMIT 1')
+    .bind(responseId).first();
+}
+export async function getQboRating(env,submissionId){
+  const event=await getMappingDb(env).prepare(
+    "SELECT actor_member_id,details_json,happened_at FROM qbo_intake_events "+
+    "WHERE submission_id=? AND event_type='RATED' ORDER BY happened_at DESC,event_id DESC LIMIT 1"
+  ).bind(submissionId).first();
+  if(!event)return null;
+  const data=details(event.details_json);
+  return Number.isInteger(data.rating)&&data.rating>=1&&data.rating<=5
+    ?{rating:data.rating,actor_member_id:event.actor_member_id,actor_role:data.actor_role,at:event.happened_at}
+    :null;
+}
+export async function rateQboMeeting(env,{row,actorId,actorRole,rating,viewId}){
+  if(row?.qbo_type!=='Meeting'||row.approval_status!=='PENDING')
+    return {applied:false,reason:'already-decided'};
+  if(!Number.isInteger(rating)||rating<1||rating>5)throw Error('Invalid TL rating');
+  const db=getMappingDb(env),eventId='qbo-rate-v1:'+row.submission_id+':'+String(viewId||crypto.randomUUID());
+  const changed=await db.prepare(
+    "INSERT OR IGNORE INTO qbo_intake_events "+
+    "(event_id,submission_id,event_type,actor_member_id,happened_at,details_json) "+
+    "SELECT ?,submission_id,'RATED',?,?,? FROM qbo_intake_submissions "+
+    "WHERE submission_id=? AND qbo_type='Meeting' AND approval_status='PENDING'"
+  ).bind(eventId,actorId,now(),JSON.stringify({rating,actor_role:actorRole}),row.submission_id).run();
+  return {applied:affected(changed)===1,event_id:eventId};
+}
+export async function decideQboMeeting(env,{row,actorId,rating,reason,decision,ratedBy}){
+  if(!['APPROVED','REJECTED'].includes(decision))throw Error('Invalid decision');
+  if(row?.qbo_type!=='Meeting')return {applied:false,reason:'not-meeting'};
+  if(row.approval_status!=='PENDING')return {applied:false,reason:'already-decided'};
+  if(decision==='APPROVED'&&(!Number.isInteger(rating)||rating<1||rating>5))
+    throw Error('A rating of 1–5 is required');
+  if(decision==='REJECTED'&&!String(reason||'').trim())
+    throw Error('A rejection reason is required');
+  const db=getMappingDb(env),time=now();
+  const eventId='qbo-decision-v1:'+row.submission_id;
+  const audit={decision,reviewer_role:'TL',rating:decision==='APPROVED'?rating:null,
+    rated_by_member_id:decision==='APPROVED'?(ratedBy||actorId):null,
+    reason:decision==='REJECTED'?String(reason).trim().slice(0,1000):null,
+    source:'CHUCK_SLACK'};
+  await db.batch([
+    // D1 batch is atomic. Insert a SINGLE decision event only while Pending;
+    // another concurrent TL cannot introduce a second result.
+    db.prepare(
+      "INSERT OR IGNORE INTO qbo_intake_events "+
+      "(event_id,submission_id,event_type,actor_member_id,happened_at,details_json) "+
+      "SELECT ?,submission_id,?,?,?,? FROM qbo_intake_submissions "+
+      "WHERE submission_id=? AND qbo_type='Meeting' AND approval_status='PENDING'"
+    ).bind(eventId,decision,actorId,time,JSON.stringify(audit),row.submission_id),
+    db.prepare(
+      "UPDATE qbo_intake_submissions SET approval_status=?,updated_at=? "+
+      "WHERE submission_id=? AND qbo_type='Meeting' AND approval_status='PENDING'"
+    ).bind(decision,time,row.submission_id)
+  ]);
+  const [event,updated]=await Promise.all([
+    db.prepare("SELECT actor_member_id,event_type,details_json FROM qbo_intake_events WHERE event_id=? LIMIT 1")
+      .bind(eventId).first(),
+    db.prepare("SELECT approval_status FROM qbo_intake_submissions WHERE submission_id=? LIMIT 1")
+      .bind(row.submission_id).first()
+  ]);
+  return {applied:updated?.approval_status===decision&&event?.actor_member_id===actorId&&
+      event?.event_type===decision,decision,actorId,
+    audit:event?details(event.details_json):null};
+}
+export async function getDelivery(env,row,key){
+  const id='qbo-delivery-v1:'+row.submission_id+':'+key;
+  const event=await getMappingDb(env).prepare(
+    'SELECT event_id,details_json FROM qbo_intake_events WHERE event_id=? LIMIT 1'
+  ).bind(id).first();
+  return {id,record:event?details(event.details_json):null};
+}
+// An atomic outbox claim in the existing event table: no D1 schema changes.
+export async function claimDelivery(env,row,key){
+  const db=getMappingDb(env),current=await getDelivery(env,row,key);
+  if(current.record?.status==='SENT')return {...current,claimed:false,done:true};
+  const time=now();
+  const started=JSON.stringify({status:'CLAIMED',at:time,attempt:1});
+  let result;
+  if(!current.record){
+    result=await db.prepare(
+      "INSERT OR IGNORE INTO qbo_intake_events "+
+      "(event_id,submission_id,event_type,actor_member_id,happened_at,details_json) "+
+      "VALUES (?,?,?,'CHUCK_SYSTEM',?,?)"
+    ).bind(current.id,row.submission_id,'DELIVERY_'+key,time,started).run();
+  }else if(current.record.status==='FAILED'){
+    const previous=JSON.stringify(current.record);
+    result=await db.prepare(
+      "UPDATE qbo_intake_events SET details_json=?,happened_at=? "+
+      "WHERE event_id=? AND details_json=?"
+    ).bind(JSON.stringify({status:'CLAIMED',at:time,
+      attempt:Number(current.record.attempt||0)+1}),time,current.id,previous).run();
+  }else{
+    return {...current,claimed:false,done:false};
+  }
+  return {...current,claimed:affected(result)===1,done:false};
+}
+export async function completeDelivery(env,id,{ok,channelId='',ts='',error='',extra={}}){
+  const value={status:ok?'SENT':'FAILED',at:now(),
+    ...(ok?{channel_id:channelId,ts,...extra}:{error:String(error).slice(0,160)})};
+  await getMappingDb(env).prepare(
+    "UPDATE qbo_intake_events SET details_json=?,happened_at=? "+
+    "WHERE event_id=?"
+  ).bind(JSON.stringify(value),value.at,id).run();
+}

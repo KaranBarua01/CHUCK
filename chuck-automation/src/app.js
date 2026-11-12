@@ -23,6 +23,7 @@ import { handleMeetingFinderImmediateInteraction, openFindMeetingSlashCommand } 
 import { handleMappingAdminImmediateInteraction } from "./features/mapping-admin/interactions.js";
 import { handleCoeDataImmediateInteraction } from "./features/coe/data/interactions.js";
 import { openQboIntakeSlashCommand, handleQboIntakeImmediateInteraction } from "./features/qbo-intake/interactions.js";
+import { handleQboReviewInteraction } from "./features/qbo-intake/approvalWorkflow.js";
 
 import {
   enqueueSlackEvent,
@@ -369,6 +370,10 @@ export async function handleRequest(request, env, ctx) {
     const qboImmediate = await handleQboIntakeImmediateInteraction(payload, env, ctx);
     if (qboImmediate.handled) {
       return jsonResponse(qboImmediate.responseBody || {});
+    }
+    const qboReview = await handleQboReviewInteraction(payload,env,ctx);
+    if (qboReview.handled) {
+      return jsonResponse(qboReview.responseBody || {});
     }
 
     const mappingImmediate = await handleMappingAdminImmediateInteraction(payload, env);

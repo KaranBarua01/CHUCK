@@ -129,7 +129,9 @@ export function buildQboIntakeDetailView(token,selection,draft={},options={}){
           hint:qboType==='RFQ'?'A short description or reference number is enough.':'Optional: anything the team needs to know.'})
     );
   }
-  blocks.push(section('_This submission will be saved as Pending. It is not automatically logged as an approved QBO._'));
+  blocks.push(section(meeting
+    ? '_This Meeting will await TL approval. OS and official QFR logging are separate._'
+    : '_NDA and RFQ do not require approval. OS and official QFR logging are separate._'));
   return {
     type:'modal',callback_id:QBO_INTAKE_CALLBACK,private_metadata:token,
     title:plain('Submit QBO'),submit:plain('Save QBO'),close:plain('Cancel'),
