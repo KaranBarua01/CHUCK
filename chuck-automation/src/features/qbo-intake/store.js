@@ -30,6 +30,9 @@ export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,
     // Blank optional answers are stored as empty text, never invented "NA".
     job_title:values.job_title||'',
     call_summary:values.call_summary||'',
+    // OS status belongs to Vik's verified update feedback, not the SDR form.
+    // NULL means not yet confirmed; no assumptions about whether OS was updated.
+    os_update:null,
     created_at:now,updated_at:now
   };
   const placeholders=columns.map(()=>'?').join(',');
