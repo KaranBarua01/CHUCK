@@ -14,8 +14,10 @@ const validZone=zone=>{
  try{new Intl.DateTimeFormat('en-US',{timeZone:zone}).format(new Date());}catch{fail('SAGI_TIMEZONE_UNVERIFIED')}
  return zone;
 };
+const formatters=new Map();
 const clockParts=(instant,zone)=>{
- const f=new Intl.DateTimeFormat('en-US',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+ let f=formatters.get(zone);
+ if(!f){f=new Intl.DateTimeFormat('en-US',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});formatters.set(zone,f)}
  const p=Object.fromEntries(f.formatToParts(new Date(instant)).filter(x=>x.type!=='literal').map(x=>[x.type,x.value]));
  return p.year+'-'+p.month+'-'+p.day+' '+p.hour+':'+p.minute+':'+p.second;
 };
@@ -26,11 +28,13 @@ export function sourceClockToUtc(day,time,zone){
  const wall=day+' '+time.slice(0,8),naive=Date.parse(day+'T'+time.slice(0,8)+'Z');
  if(!Number.isFinite(naive))fail('SAGI_INVALID_SOURCE_CLOCK');
  const candidates=new Set();
- // UTC offset for an IANA zone cannot exceed 14h. One-minute sampling handles
- // normal historical DST transitions; any duplicate/nonexistent local clock fails.
- for(let offset=-14*60;offset<=14*60;offset+=15){
-  const t=naive-offset*60000;
-  if(clockParts(t,zone)===wall)candidates.add(t);
+ // Sample offsets around the target day; validates both sides of DST
+ // transitions without a 113-step timezone scan for every call.
+ for(const sample of [naive-86400000,naive,naive+86400000]){
+  const local=clockParts(sample,zone);
+  const offset=Date.parse(local.replace(' ','T')+'Z')-sample;
+  const t=naive-offset;
+  if(Number.isFinite(t)&&clockParts(t,zone)===wall)candidates.add(t);
  }
  if(candidates.size!==1)fail('SAGI_AMBIGUOUS_SOURCE_CLOCK');
  return new Date([...candidates][0]).toISOString();
