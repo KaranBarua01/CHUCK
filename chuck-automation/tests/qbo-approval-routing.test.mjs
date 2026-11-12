@@ -542,3 +542,81 @@ test('QBO SDR display name degrades safely if identity services are unavailable'
     assert.equal(await sdrDisplayName(db.env,{sdr_member_id:null}),'Unavailable');
   }finally{global.fetch=previous}
 });
+
+
+test('Client Invited is mandatory on approval, but not on rating or rejection',async()=>{
+  const db=fakeEnv();
+  const modal=await handleQboReviewInteraction({
+    type:'view_submission',user:{id:'U_TL_OTHER'},
+    view:{id:'V_INVITE_REQUIRED',callback_id:QBO_DECISION_CALLBACK,
+      private_metadata:JSON.stringify({response_id:db.row.response_id,action:'APPROVED'}),
+      state:{values:{rating:{rating:{selected_option:{value:'5'}}}}}}
+  },db.env);
+  assert.equal(modal.handled,true);
+  assert.equal(modal.responseBody.response_action,'errors');
+  assert.ok(modal.responseBody.errors.client_invited);
+  assert.equal(db.row.approval_status,'PENDING');
+  await assert.rejects(()=>decideQboMeeting(db.env,{
+    row:db.row,actorId:'U_TL_OTHER',actorRole:'TL',
+    decision:'APPROVED',rating:5,clientInvited:'UNVERIFIED'
+  }),/Client Invited must be/);
+  assert.equal(db.row.approval_status,'PENDING');
+});
+test('Approved PM Will Decide sends one channel-wide invitation confirmation and preserves a pending status',async()=>{
+  const db=fakeEnv(),posts=[],previous=global.fetch;
+  db.row.response_id='A3';
+  db.env.CHUCK_REQUEST_PIPELINE={async send(){return true}};
+  global.fetch=async(url,init={})=>{
+    const endpoint=String(url);
+    if(endpoint.endsWith('/chat.postMessage')){
+      posts.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ok:true,ts:'1777777777.'+
+        String(posts.length).padStart(6,'0')}),{status:200});
+    }
+    if(endpoint.endsWith('/chat.update'))
+      return new Response(JSON.stringify({ok:true}),{status:200});
+    throw Error('Unexpected external request '+endpoint);
+  };
+  try{
+    const decided=await decideQboMeeting(db.env,{
+      row:db.row,actorId:'U_TL_OTHER',actorRole:'TL',
+      decision:'APPROVED',rating:5,clientInvited:'PM_WILL_DECIDE'
+    });
+    assert.equal(decided.applied,true);
+    assert.equal(decided.audit.client_invited,'PM_WILL_DECIDE');
+    const rowAudit=db.events.get('qbo-decision-v1:'+db.row.submission_id);
+    assert.equal(JSON.parse(rowAudit.details_json).client_invited,'PM_WILL_DECIDE');
+    assert.equal(db.row.approval_status,'APPROVED');
+    await finalizeQboDecisionNotifications(db.env,db.row.response_id);
+    await finalizeQboDecisionNotifications(db.env,db.row.response_id);
+    const messages=posts.filter(p=>p.channel==='C0C99QFK6TY');
+    assert.equal(messages.length,1,'PM confirmation must be idempotent');
+    assert.match(messages[0].text,/<!channel>/);
+    assert.match(messages[0].text,/A3/);
+    assert.match(messages[0].text,/Bremer/);
+    assert.match(messages[0].text,/Example Mfg/);
+    assert.match(messages[0].text,/Alex/);
+    assert.match(messages[0].text,/2026-11-19/);
+    assert.match(messages[0].text,/America\\/Chicago/);
+    assert.match(messages[0].text,/PM Will Decide/);
+    assert.match(messages[0].text,/confirm whether the client should be included/);
+    assert.match(messages[0].text,/has not sent or modified a calendar invitation/);
+    assert.ok(messages[0].client_msg_id,'Slack API receives a deterministic retry ID');
+    const delivery=db.events.get('qbo-delivery-v1:'+db.row.submission_id+
+      ':PM_CLIENT_INVITATION_CONFIRMATION');
+    assert.equal(JSON.parse(delivery.details_json).status,'SENT');
+    const ops=posts.find(p=>p.channel==='C0BHCU4DH4L'&&!p.thread_ts);
+    assert.ok(ops);
+    assert.match(ops.text,/Client Invited:\* PM Will Decide/);
+  }finally{global.fetch=previous}
+});
+test('Yes or No never create a PM confirmation alert',async()=>{
+  for(const client_invited of ['YES','NO']){
+    const db=fakeEnv();
+    db.row.approval_status='APPROVED';
+    const result=await notifyQboPendingClientInvitation(db.env,db.row,{client_invited});
+    assert.equal(result.ok,false);
+    assert.equal(result.reason,'not-pending-pm-decision');
+    assert.equal(db.events.size,0);
+  }
+});
