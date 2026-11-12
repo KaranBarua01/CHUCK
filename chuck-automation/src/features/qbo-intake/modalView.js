@@ -90,8 +90,7 @@ export function buildQboIntakeDetailView(token,selection,draft={},options={}){
     section('*QBO details*'),
     date('booked_date',meeting?'Date Meeting Was Booked':qboType+' Received Date',
       {initial:draft.booked_date}),
-    choice('source','Source',SOURCES,{initial:draft.source}),
-    choice('os_update','OS Updated?',['Yes','No'],{initial:draft.os_update})
+    choice('source','Source',SOURCES,{initial:draft.source})
   ];
   if(meeting){
     blocks.push(
@@ -102,10 +101,10 @@ export function buildQboIntakeDetailView(token,selection,draft={},options={}){
         multiline:true,max:3000,initial:draft.call_summary,
         hint:'What does the prospect need, what was discussed, and what happens next?'
       }),
-      section('*Optional recording — skip if none available*'),
+      section('*Meeting recording and link*\nAttach the recording and provide its link when available. Both are retained separately.'),
       textField('call_recording_url','Recording Link',{optional:true,max:2048,
-        initial:draft.call_recording_url,hint:'Paste a recording link instead of uploading a file.'}),
-      input('call_recording','Upload Call Recording (optional)',
+        initial:draft.call_recording_url,hint:'Add the recording URL as well as the uploaded file when available.'}),
+      input('call_recording','Upload Meeting Recording',
         {type:'file_input',filetypes:['mp3','wav','m4a','mp4','ogg'],max_files:1},true)
     );
     blocks.push({type:'actions',block_id:'qbo_optional_navigation',elements:[
@@ -161,7 +160,7 @@ export function parseQboIntakeValues(values={}){
     company_name:value('company_name'),prospect_name:value('prospect_name'),
     prospect_email:value('prospect_email'),job_title:value('job_title'),
     phone_number:value('phone_number'),booked_date:day('booked_date'),
-    source:selected('source'),os_update:selected('os_update'),
+    source:selected('source'),
     actual_date:day('actual_date'),meeting_time:clock('meeting_time'),
     time_zone:selected('time_zone'),material:value('material'),
     volume:value('volume'),commodity_offered:value('commodity_offered'),
@@ -180,7 +179,6 @@ export function validateQboIntakeValues(values,activeAccounts){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(values.booked_date))
     errors.booked_date='Select a valid QBO date.';
   if(!SOURCES.includes(values.source))errors.source='Select the source.';
-  if(!['Yes','No'].includes(values.os_update))errors.os_update='Choose Yes or No.';
   if(values.qbo_type==='Meeting'){
     if(!values.call_summary)errors.call_summary='Summarize the conversation and next steps.';
     if(!/^\d{4}-\d{2}-\d{2}$/.test(values.actual_date))
