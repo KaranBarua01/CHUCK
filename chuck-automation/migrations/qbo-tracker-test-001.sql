@@ -90,7 +90,7 @@ AFTER INSERT ON qbo_intake_submissions
 BEGIN
   INSERT INTO qbo_tracker_test (
     record_type,id,email,booked_date,account,prospect_name,prospect_email,job_title,
-    phone_number,company_name,qbo,actual_date,meeting_time,time_zone,
+    phone_number,company_name,source,os_update,qbo,actual_date,meeting_time,time_zone,
     material,volume,commodity_offered,specific_part,urgency,call_summary,call_recording,
     sdr_rating,atl,team_lead,tl_rating,approved,canonical_status,is_approved,
     refresh_run_id,updated_at
@@ -99,9 +99,10 @@ BEGIN
     NEW.response_id,
     (SELECT m.sdr_email FROM sdr_reporting_mapping m WHERE m.sdr_member_id = NEW.sdr_member_id LIMIT 1),
     NEW.booked_date,NEW.account,NEW.prospect_name,NEW.prospect_email,NEW.job_title,
-    NEW.phone_number,NEW.company_name,NEW.qbo_type,NEW.actual_date,NEW.meeting_time,NEW.time_zone,
+    NEW.phone_number,NEW.company_name,NEW.source,NEW.os_update,NEW.qbo_type,
+    NEW.actual_date,NEW.meeting_time,NEW.time_zone,
     NEW.material,NEW.volume,NEW.commodity_offered,NEW.specific_part,NEW.urgency,NEW.call_summary,
-    NEW.call_recording_file_id,NEW.sdr_rating,
+    COALESCE(NULLIF(NEW.call_recording_url,''),NULLIF(NEW.call_recording_file_id,'')),NEW.sdr_rating,
     COALESCE((SELECT m.atl_name FROM sdr_reporting_mapping m WHERE m.sdr_member_id = NEW.sdr_member_id LIMIT 1),NEW.atl_member_id),
     COALESCE((SELECT m.tl_name FROM sdr_reporting_mapping m WHERE m.sdr_member_id = NEW.sdr_member_id LIMIT 1),NEW.tl_member_id),
     NULL,NULL,'Pending Approval',0,'CHUCK_TEST_INTAKE',NEW.updated_at
