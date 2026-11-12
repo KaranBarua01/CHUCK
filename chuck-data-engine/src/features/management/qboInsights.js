@@ -25,7 +25,32 @@ function preview(r){
   updated_at:r.updated_at||null}
 }
 const QUERY='SELECT id,record_type,qbo,email,account,atl,team_lead,achievement_date,booked_date,actual_date,approved,is_approved,verdict,event,company_name,prospect_name,job_title,updated_at FROM qbo_records WHERE COALESCE(NULLIF(TRIM(achievement_date),\'\'),NULLIF(TRIM(booked_date),\'\')) BETWEEN ? AND ? ORDER BY id LIMIT 15000'
-export async function readInsightsSnapshot(env,{start,end,asOf,scope}){
+/** QFR refresh is the publication authority. A failed or stale refresh must not enable a forecast. */
+async function refreshReadiness(env,nowMs){
+ const result={forecastReady:false,freshnessReason:'refresh_unavailable',
+  lastSuccessfulRefreshAt:null,latestRefreshStatus:null}
+ try{
+  const sql='SELECT status,started_at,completed_at FROM qfr_refresh_runs'
+  const latest=(await query(env,sql+' ORDER BY started_at DESC LIMIT 1'))[0]
+  const lastSuccess=(await query(env,sql+" WHERE LOWER(TRIM(status))='success' ORDER BY completed_at DESC LIMIT 1"))[0]
+  result.latestRefreshStatus=latest?.status||null
+  result.lastSuccessfulRefreshAt=lastSuccess?.completed_at||null
+  if(!lastSuccess?.completed_at){result.freshnessReason='no_successful_refresh';return result}
+  const completedMs=Date.parse(lastSuccess.completed_at)
+  if(!Number.isFinite(completedMs)){result.freshnessReason='invalid_refresh_time';return result}
+  if(completedMs>nowMs+60000){result.freshnessReason='future_refresh';return result}
+  if(!latest || String(latest.status).toLowerCase()!=='success'){
+   result.freshnessReason='latest_refresh_failed';return result
+  }
+  if(nowMs-completedMs>24*60*60*1000){
+   result.freshnessReason='stale_refresh';return result
+  }
+  result.forecastReady=true;result.freshnessReason=null
+ }catch{return result}
+ return result
+}
+
+export async function readInsightsSnapshot(env,{start,end,asOf,scope},{nowMs=Date.now()}={}){
  if(!rangeOk({start,end,asOf})||!scopeOk(scope))throw Error('Invalid scope or period')
  const all=await query(env,QUERY,[start,end])
  const unique=[...new Map(all.map(r=>[r.id,r])).values()]
@@ -34,6 +59,7 @@ export async function readInsightsSnapshot(env,{start,end,asOf,scope}){
  const people=list.filter(r=>scope.role!=='atl'||text(r.atl_name).toLowerCase()===text(scope.atl).toLowerCase())
   .map(r=>({id:r.sdr_member_id,name:r.sdr_name,email:r.sdr_email,atl:r.atl_name,teamLead:r.tl_name,active:true}))
  const qualified=filtered.filter(eligible)
+ const freshness=await refreshReadiness(env,nowMs)
  const clusters=new Map(),daily=new Map()
  for(const r of unique.filter(eligible)){
   const name=text(r.atl)
@@ -63,14 +89,14 @@ export async function readInsightsSnapshot(env,{start,end,asOf,scope}){
   crossClusterDaily:[...daily.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.atl.localeCompare(b.atl)),
   mapping:{unattributedAtlQbos:unique.filter(r=>eligible(r)&&!text(r.atl)).length,
    knownUnmappedSdrs:filtered.filter(r=>!text(r.email)).length},
-  dataQuality:{recordLimitReached:all.length>=15000,legacyBookedDateFallback:filtered.some(r=>preview(r).dateRecovered)},
+  dataQuality:{recordLimitReached:all.length>=15000,legacyBookedDateFallback:filtered.some(r=>preview(r).dateRecovered),...freshness},
   privacy:{scope:scope.role,ownAtl:scope.role==='atl'?scope.atl:null,crossClusterAggregatesOnly:true}}
 }
 export async function readInsightsRecord(env,{scope,id}){
  if(!scopeOk(scope)||typeof id!=='string'||!id||id.length>120)return null
  const rows=await query(env,'SELECT id,record_type,qbo,email,account,atl,team_lead,achievement_date,booked_date,actual_date,approved,verdict,event,company_name,prospect_name,job_title,call_summary,updated_at FROM qbo_records WHERE id=? LIMIT 1',[id])
  const r=rows[0]
- return r&&allowed(scope,r)?{...preview(r),call_summary:r.call_summary||null}:null
+ return r&&allowed(scope,r)?{...preview(r),call_summary:env?.CHUCK_QBO_CALL_SUMMARIES_ENABLED==='true'?(r.call_summary||null):null}:null
 }
 function equal(a,b){
  if(typeof a!=='string'||typeof b!=='string'||a.length<32||b.length<32||a.length>256||b.length>256)return false
