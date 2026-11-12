@@ -8,6 +8,12 @@ const tracker=fs.readFileSync(path.join(root,'migrations/qbo-tracker-test-001.sq
 const links=fs.readFileSync(path.join(root,'migrations/qbo-intake-links-002.sql'),'utf8');
 
 const formMigration=fs.readFileSync(path.join(root,'migrations/qbo-intake-form-002.sql'),'utf8');
+const ridMigration=fs.readFileSync(path.join(root,'migrations/qbo-rid-a-series-001.sql'),'utf8');
+if(!ridMigration.includes('CREATE TABLE IF NOT EXISTS qbo_rid_sequence')||
+   !ridMigration.includes('INSERT OR IGNORE INTO qbo_rid_sequence')||
+   !ridMigration.includes("WHERE series='A'")||
+   /\b(?:INSERT INTO|UPDATE|DELETE FROM|DROP TABLE|ALTER TABLE)\s+qbo_records\b/i.test(ridMigration))
+  throw Error('Unsafe or missing source-controlled A-series RID migration');
 const FORM_COLUMNS=['source','os_update','call_recording_url'];
 if(!FORM_COLUMNS.every(column=>formMigration.includes(
   'ALTER TABLE qbo_intake_submissions ADD COLUMN '+column+' TEXT;')))
@@ -54,6 +60,7 @@ const worker=`
 const LINKS_SQL=${JSON.stringify(linkStatements)};
 const FORM_COLUMNS=${JSON.stringify(FORM_COLUMNS)};
 const FORM_INSERT_TRIGGER=${JSON.stringify(formInsertTrigger)};
+const RID_SQL=${JSON.stringify(ridMigration)};
 const INTAKE_SQL=${JSON.stringify(intake)};
 const TRACKER_SQL=${JSON.stringify(tracker)};
 const safeJson=(object,status=200)=>new Response(JSON.stringify(object),{status,headers:{'content-type':'application/json'}});
