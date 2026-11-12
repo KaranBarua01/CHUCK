@@ -213,6 +213,26 @@ export default {
     return safeJson({ok:true,database:'injcoedb',purpose:'qbo-nda-delivery-read-only',
       items,atlMap,production_qfr_writes:0});
    }
+   if(pathname==='/qbo-active-reviewer-roster'){
+     // Owner-only, read-only D1 audit. No email or private prospect data.
+     const result=await db.prepare(
+       "SELECT member_id,name,team,role,active,manager_member_id "+
+       "FROM org_people WHERE active=1 AND role IN ('ATL','TL') "+
+       "ORDER BY team ASC,role ASC,name COLLATE NOCASE ASC,member_id ASC"
+     ).all();
+     const managers=(result.results||[]).map(row=>({
+       member_id:row.member_id,name:row.name,team:row.team,role:row.role,
+       manager_member_id:row.manager_member_id,
+       approval_eligible:row.team==='SDR'&&row.role==='TL',
+       rating_eligible:row.team==='SDR'&&(row.role==='ATL'||row.role==='TL')
+     }));
+     const count=(await db.prepare(
+       "SELECT COUNT(*) AS n FROM org_people WHERE active=1"
+     ).first())?.n;
+     return safeJson({ok:true,database:'injcoedb',
+       purpose:'qbo-active-reviewer-roster-read-only',
+       managers,active_people_total:Number(count||0),production_qfr_writes:0});
+   }
    if(pathname==='/self-mapping-status'){
     // OWNER-ONLY READ: fixed member IDs, no arbitrary request parameters.
     const actor='U0AVDCE4CNB', atlId='U0B0T2WAKDF', tlId='U0AVCMQ7UK1';
