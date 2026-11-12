@@ -102,6 +102,12 @@ test('Meeting has approval actions only in QBO Approval channel and rating actio
   assert.equal(buildQboCard(meeting,{approval:true,decision:'APPROVED'}).blocks.length,1);
   assert.equal(buildQboCard({...meeting,qbo_type:'RFQ',approval_status:'APPROVED'}).blocks.length,1);
   assert.match(buildQboCard({...meeting,company_name:'A<Bad>&'}).text,/A&lt;Bad&gt;&amp;/);
+  assert.match(atl.text,/\*SDR:\* <@U_SDR_TEST>/);
+  const privateCard=buildQboCard(meeting,{approval:true,sdrDisplayName:'SDR Test'});
+  assert.match(privateCard.text,/\*SDR:\* SDR Test/);
+  assert.doesNotMatch(privateCard.text,/<@U_SDR_TEST>/);
+  const opsCard=buildQboCard(meeting,{decision:'APPROVED',mentionSdr:false,sdrDisplayName:'SDR Test'});
+  assert.doesNotMatch(opsCard.text,/<@U_SDR_TEST>/);
 });
 test('Approval modal requires rating; rejection requires reason; rating modal works for ATL',()=>{
   const m=row();
@@ -195,6 +201,11 @@ test('Cards, recording links and decision fan-out use exact channels and skip ab
     assert.equal(result.ok,true);
     assert.deepEqual(posts.filter(p=>!p.thread_ts).map(p=>p.channel),
       ['C0BLP1GCSE6','C0BLHNCKE78']);
+    const atlCard=posts.find(p=>p.channel==='C0BLP1GCSE6'&&!p.thread_ts);
+    const approvalCard=posts.find(p=>p.channel==='C0BLHNCKE78'&&!p.thread_ts);
+    assert.match(atlCard.text,/\*SDR:\* <@U_SDR_TEST>/);
+    assert.doesNotMatch(approvalCard.text,/<@U_SDR_TEST>/);
+    assert.match(approvalCard.text,/\*SDR:\* U_SDR_TEST/);
     assert.equal(posts.filter(p=>p.thread_ts).length,2);
     assert.ok(posts.filter(p=>p.thread_ts).every(p=>p.text.includes('Provided recording URL')));
     assert.equal(db.events.size,4); // two cards and two recording replies
@@ -204,7 +215,13 @@ test('Cards, recording links and decision fan-out use exact channels and skip ab
       decision:'APPROVED',rating:5,reason:''});
     await finalizeQboDecisionNotifications(db.env,db.row.response_id);
     assert.equal(updates.length,2);
+    assert.match(updates.find(p=>p.channel==='C0BLP1GCSE6').text,/<@U_SDR_TEST>/);
+    assert.doesNotMatch(updates.find(p=>p.channel==='C0BLHNCKE78').text,/<@U_SDR_TEST>/);
     assert.equal(posts.filter(p=>p.channel==='C0BHCU4DH4L').length,2); // Ops handoff + recording-reference thread
+    assert.doesNotMatch(posts.find(p=>p.channel==='C0BHCU4DH4L'&&!p.thread_ts).text,/<@U_SDR_TEST>/);
+    const reviewReplies=posts.filter(p=>p.text.includes('Meeting Approved')&&p.thread_ts);
+    assert.match(reviewReplies.find(p=>p.channel==='C0BLP1GCSE6').text,/<@U_SDR_TEST>/);
+    assert.doesNotMatch(reviewReplies.find(p=>p.channel==='C0BLHNCKE78').text,/<@U_SDR_TEST>/);
     assert.ok(posts.some(p=>p.channel==='C0BHCU4DH4L'&&p.thread_ts&&p.text.includes('Recording reference')));
     assert.equal(posts.filter(p=>p.thread_ts&&p.text.includes('Meeting Approved')).length,2);
     assert.equal(posts.filter(p=>p.blocks?.some(b=>b.elements?.some(e=>e.action_id===QBO_APPROVE_ACTION))).length,1);
