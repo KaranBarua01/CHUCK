@@ -154,6 +154,31 @@ export default {
       intake_records:Number(countAfter?.n||0),tracker_records:Number(trackerAfter?.n||0),
       production_qfr_writes:0});
    }
+   if(pathname==='/qbo-reviewers-status'){
+    // OWNER-ONLY LIVE READ: SDR management active roster and assigned ATL status.
+    // No Slack changes, no QBO writes, and no prospect data returned.
+    const members=(await db.prepare(
+      "SELECT member_id,name,team,role,active,manager_member_id "+
+      "FROM org_people WHERE team='SDR' AND role IN ('ATL','TL') "+
+      "AND active=1 ORDER BY role,name COLLATE NOCASE,member_id"
+    ).all()).results||[];
+    const assigned=(await db.prepare(
+      "SELECT DISTINCT atl_member_id,tl_member_id FROM sdr_reporting_mapping "+
+      "WHERE active=1 ORDER BY atl_member_id,tl_member_id"
+    ).all()).results||[];
+    const karan=await db.prepare(
+      "SELECT member_id,name,team,role,active FROM org_people "+
+      "WHERE member_id=? LIMIT 1"
+    ).bind('U0B0T2WAKDF').first();
+    const mapped=await db.prepare(
+      "SELECT atl_member_id,tl_member_id,active FROM sdr_reporting_mapping "+
+      "WHERE sdr_member_id=? LIMIT 1"
+    ).bind('U0AVDCE4CNB').first();
+    return safeJson({ok:true,database:'injcoedb',
+      purpose:'qbo-active-reviewers-read-only',
+      members,assigned,karan,mapped,
+      production_qfr_writes:0});
+   }
    if(pathname==='/qbo-nda-delivery-inspect'){
     // OWNER-ONLY READ. Inspect up to 8 recent records from the requesting SDR.
     // Never output prospect PII or auth tokens.
