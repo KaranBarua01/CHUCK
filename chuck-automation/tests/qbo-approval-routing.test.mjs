@@ -99,6 +99,8 @@ test('Meeting has approval actions only in QBO Approval channel and rating actio
     [QBO_APPROVE_ACTION,QBO_REJECT_ACTION]);
   const atl=buildQboCard(meeting,{approval:false});
   assert.deepEqual(atl.blocks[1].elements.map(e=>e.action_id),[QBO_RATE_ACTION]);
+  assert.doesNotMatch(atl.text,/Recording attachment|No recording was supplied/);
+  assert.match(approval.text,/Recording attachment or link is in the thread/);
   assert.equal(buildQboCard(meeting,{approval:true,decision:'APPROVED'}).blocks.length,1);
   assert.equal(buildQboCard({...meeting,qbo_type:'RFQ',approval_status:'APPROVED'}).blocks.length,1);
   assert.match(buildQboCard({...meeting,company_name:'A<Bad>&'}).text,/A&lt;Bad&gt;&amp;/);
@@ -208,11 +210,12 @@ test('Cards, recording links and decision fan-out use exact channels and skip ab
     assert.match(atlCard.text,/\*SDR:\* <@U123456789>/);
     assert.doesNotMatch(approvalCard.text,/<@U123456789>/);
     assert.match(approvalCard.text,/\*SDR:\* Test SDR/);
-    assert.equal(posts.filter(p=>p.thread_ts).length,2);
+    assert.equal(posts.filter(p=>p.thread_ts).length,1);
+    assert.equal(posts.filter(p=>p.thread_ts&&p.channel==='C0BLP1GCSE6').length,0);
     assert.ok(posts.filter(p=>p.thread_ts).every(p=>p.text.includes('Provided recording URL')));
-    assert.equal(db.events.size,4); // two cards and two recording replies
+    assert.equal(db.events.size,3); // two cards and one approval recording reply
     await routeQboIntake(db.env,db.row.response_id);
-    assert.equal(posts.length,4); // no duplicate
+    assert.equal(posts.length,3); // no duplicate
     await decideQboMeeting(db.env,{row:db.row,actorId:'U_TL_OTHER',actorRole:'TL',
       decision:'APPROVED',rating:5,reason:''});
     await finalizeQboDecisionNotifications(db.env,db.row.response_id);
@@ -296,7 +299,7 @@ test('Recording names preserve original extension and identify the QBO uniquely'
   assert.throws(()=>qboRecordingFilename('', 'call.mp3'));
 });
 
-test('Recording upload is placed only in ATL and Approval meeting threads, without channel-level posts',async()=>{
+test('Recording upload stays in Approval thread and later Ops; never in ATL',async()=>{
   const db=fakeEnv(),posts=[],completions=[],uploads=[],previous=global.fetch;
   db.row.call_recording_file_id='F_SOURCE_123';
   const fileName='QBO_'+db.row.response_id+'.m4a';
@@ -342,16 +345,16 @@ test('Recording upload is placed only in ATL and Approval meeting threads, witho
   try{
     const result=await routeQboIntake(db.env,db.row.response_id);
     assert.equal(result.ok,true);
-    assert.equal(uploads.length,2);
-    assert.deepEqual(uploads,[fileName,fileName]);
-    assert.equal(completions.length,2);
+    assert.equal(uploads.length,1);
+    assert.deepEqual(uploads,[fileName]);
+    assert.equal(completions.length,1);
     const targetCards=posts.filter(p=>!p.thread_ts);
     assert.equal(targetCards.length,2);
     const expected=new Map(targetCards.map((card,index)=>[
       card.channel,'1777777777.'+String(index+1).padStart(6,'0')
     ]));
-    assert.deepEqual(completions.map(item=>item.channel_id).sort(),
-      ['C0BLP1GCSE6','C0BLHNCKE78'].sort());
+    assert.deepEqual(completions.map(item=>item.channel_id),['C0BLHNCKE78']);
+    assert.doesNotMatch(posts.find(p=>p.channel==='C0BLP1GCSE6').text,/Recording attachment/);
     for(const body of completions){
       assert.equal(body.thread_ts,expected.get(body.channel_id));
       assert.equal(body.channels,undefined);
@@ -364,15 +367,16 @@ test('Recording upload is placed only in ATL and Approval meeting threads, witho
     assert.equal(posts.length,2);
     const deliveries=[...db.events.values()]
       .filter(e=>['DELIVERY_ATL_RECORDING_FILE','DELIVERY_APPROVAL_RECORDING_FILE'].includes(e.event_type));
-    assert.equal(deliveries.length,2);
+    assert.equal(deliveries.length,1);
+    assert.equal(deliveries[0].event_type,'DELIVERY_APPROVAL_RECORDING_FILE');
     assert.ok(deliveries.every(e=>JSON.parse(e.details_json).status==='SENT'));
     await routeQboIntake(db.env,db.row.response_id);
-    assert.equal(uploads.length,2);
+    assert.equal(uploads.length,1);
     assert.equal(posts.length,2);
     await decideQboMeeting(db.env,{row:db.row,actorId:'U_TL_OTHER',actorRole:'TL',
       decision:'APPROVED',rating:5,reason:''});
     await finalizeQboDecisionNotifications(db.env,db.row.response_id);
-    assert.equal(uploads.length,3);
+    assert.equal(uploads.length,2);
     const opsUpload=completions.find(item=>item.channel_id==='C0BHCU4DH4L');
     assert.ok(opsUpload);
     const opsCards=posts.filter(p=>p.channel==='C0BHCU4DH4L'&&!p.thread_ts);
@@ -382,8 +386,88 @@ test('Recording upload is placed only in ATL and Approval meeting threads, witho
     assert.equal(opsUpload.channels,undefined);
     assert.equal(posts.filter(p=>p.channel==='C0BHCU4DH4L'&&p.thread_ts).length,0);
     await finalizeQboDecisionNotifications(db.env,db.row.response_id);
-    assert.equal(uploads.length,3);
+    assert.equal(uploads.length,2);
   }finally{global.fetch=previous}
+});
+test('Enabled private R2 archive stores a single QBO_RID file and an audited object key',async()=>{
+  const db=fakeEnv(),posts=[],completions=[],objects=new Map(),r2Writes=[],previous=global.fetch;
+  db.row.call_recording_file_id='F_SOURCE_123';
+  db.env.CHUCK_QBO_R2_ARCHIVE_ENABLED='true';
+  db.env.CHUCK_QBO_R2_PREFIX='qbo-recordings/';
+  db.env.CHUCK_QBO_RECORDINGS={
+    async head(key){return objects.get(key)||null},
+    async put(key,body,options){
+      const bytes=new Uint8Array(await new Response(body).arrayBuffer());
+      assert.deepEqual([...bytes],[1,2,3,4]);
+      assert.deepEqual(options.onlyIf,{etagDoesNotMatch:'*'});
+      assert.equal(options.httpMetadata.contentType,'audio/wav');
+      assert.equal(options.customMetadata.source_slack_file_id,'F_SOURCE_123');
+      assert.equal(options.customMetadata.submission_id,db.row.submission_id);
+      assert.equal(options.customMetadata.response_id,db.row.response_id);
+      const object={key,size:4,etag:'etag-test',customMetadata:options.customMetadata};
+      objects.set(key,object);r2Writes.push(key);return object;
+    }
+  };
+  global.fetch=async(url,init={})=>{
+    const endpoint=String(url);
+    if(endpoint.includes('/files.info?file=')){
+      return new Response(JSON.stringify({ok:true,file:{
+        id:'F_SOURCE_123',name:'call.wav',size:4,mimetype:'audio/wav',
+        url_private_download:'https://files.slack.com/private/source'
+      }}),{status:200});
+    }
+    if(endpoint==='https://files.slack.com/private/source')
+      return new Response(new Uint8Array([1,2,3,4]),
+        {status:200,headers:{'content-length':'4'}});
+    if(endpoint.endsWith('/files.getUploadURLExternal'))
+      return new Response(JSON.stringify({ok:true,
+        upload_url:'https://files.slack.com/upload/test',file_id:'F_UPLOAD_TEST'}),{status:200});
+    if(endpoint==='https://files.slack.com/upload/test')
+      return new Response('ok',{status:200});
+    if(endpoint.endsWith('/files.completeUploadExternal')){
+      completions.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ok:true,files:[{id:'F_UPLOAD_TEST'}]}),{status:200});
+    }
+    if(endpoint.endsWith('/chat.postMessage')){
+      posts.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ok:true,ts:'1777777777.'+
+        String(posts.length).padStart(6,'0')}),{status:200});
+    }
+    throw Error('Unexpected external fetch '+endpoint);
+  };
+  try{
+    const result=await routeQboIntake(db.env,db.row.response_id);
+    assert.equal(result.ok,true);
+    const filename=qboRecordingFilename(db.row.response_id,'call.wav');
+    const key='qbo-recordings/'+filename;
+    assert.deepEqual(r2Writes,[key]);
+    assert.equal(completions.length,1);
+    assert.equal(completions[0].channel_id,'C0BLHNCKE78');
+    assert.equal(posts.filter(p=>p.channel==='C0BLP1GCSE6'&&p.thread_ts).length,0);
+    const event=[...db.events.values()].find(e=>e.event_type==='DELIVERY_R2_RECORDING');
+    assert.ok(event);
+    assert.equal(JSON.parse(event.details_json).object_key,key);
+    assert.equal(JSON.parse(event.details_json).status,'SENT');
+    await routeQboIntake(db.env,db.row.response_id);
+    assert.equal(r2Writes.length,1); // idempotent after replay
+    assert.equal(completions.length,1);
+  }finally{global.fetch=previous}
+});
+test('R2 refuses to overwrite a recording with conflicting provenance',async()=>{
+  const {streamRecordingToR2}=await import('../src/features/qbo-intake/recordingTransport.js');
+  let didPut=false;
+  const bucket={
+    async head(){return {size:4,etag:'old',customMetadata:{
+      source_slack_file_id:'F_DIFFERENT',submission_id:'11111111-1111-4111-8111-111111111111',
+      response_id:'A1'
+    }}},
+    async put(){didPut=true;throw Error('must not write conflicting R2 key')}
+  };
+  await assert.rejects(()=>streamRecordingToR2('token',{
+    id:'F_SOURCE_123',size:4,name:'call.wav',mimetype:'audio/wav',
+    url_private_download:'https://files.slack.com/private/source'
+  },bucket,{responseId:'A1',submissionId:'11111111-1111-4111-8111-111111111111'}),/key collision/);
+  assert.equal(didPut,false);
 });
 test('Meeting cards do not promise a recording thread when none was supplied',()=>{
   const missing={...row(),call_recording_file_id:null,call_recording_url:''};

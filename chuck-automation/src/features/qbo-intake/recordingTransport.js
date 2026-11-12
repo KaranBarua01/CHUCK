@@ -1,7 +1,7 @@
-// Secure streaming re-share: one bot-owned Slack recording copy can be shared
-// with the ATL and Approval channels. No R2 or public file URLs required.
-// Multi-channel shares appear as Slack file posts outside the Meeting threads;
-// both original Meeting threads receive the resulting private file permalink.
+// QBO audio: stream from an authenticated Slack source into one authorized
+// approval thread, or into a private R2 bucket when explicitly enabled.
+// Never publish R2 object URLs; the future LYNX reader must authorize access.
+import {qboRecordingFilename} from './recordingNaming.js';
 export const MAX_QBO_RECORDING_BYTES=100_000_000;
 const slackHost=url=>{
   try{
@@ -90,4 +90,69 @@ export async function streamRecordingToSlack(botToken,file,{filename,channels=[]
   });
   const id=String(complete.files?.[0]?.id||ticket.file_id);
   return {file_id:id,filename,size,channels:unique};
+}
+
+const safePrefix=prefix=>{
+  const value=String(prefix||'qbo-recordings/').trim();
+  if(!/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*\/$/.test(value))
+    throw Error('Invalid R2 QBO recordings prefix');
+  return value;
+};
+// Archive the source Slack file once under a stable, non-public R2 key.
+// An object with the same name but different provenance is a conflict, never
+// an invitation to overwrite another recording. The original file stays Slack-owned.
+export async function streamRecordingToR2(botToken,file,bucket,{responseId,submissionId,prefix='qbo-recordings/'}={}){
+  if(!botToken||!bucket?.head||!bucket?.put)
+    throw Error('Private CHUCK_QBO_RECORDINGS R2 bucket binding is missing');
+  if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(String(submissionId||'')))
+    throw Error('QBO submission identity is invalid for R2');
+  const size=Number(file?.size);
+  if(!Number.isSafeInteger(size)||size<=0||size>MAX_QBO_RECORDING_BYTES)
+    throw Error('R2 recording must be between 1 byte and 100 MB');
+  const url=slackHost(file?.url_private_download||file?.url_private);
+  if(!url||!/^F[A-Za-z0-9_-]{4,}$/.test(String(file.id||'')))
+    throw Error('R2 archive requires a trusted Slack source file');
+  const filename=qboRecordingFilename(responseId,file.name||'');
+  const objectKey=safePrefix(prefix)+filename;
+  const meta={source_slack_file_id:String(file.id),submission_id:String(submissionId),
+    response_id:String(responseId)};
+  const existing=await bucket.head(objectKey);
+  if(existing){
+    if(existing.size!==size||
+        existing.customMetadata?.source_slack_file_id!==meta.source_slack_file_id||
+        existing.customMetadata?.submission_id!==meta.submission_id||
+        existing.customMetadata?.response_id!==meta.response_id)
+      throw Error('R2 recording key collision: different source metadata');
+    return {object_key:objectKey,filename,size,etag:existing.etag||'',existing:true};
+  }
+  const source=await fetch(url,{headers:{Authorization:'Bearer '+botToken}});
+  if(!source.ok||!source.body)throw Error('R2 Slack download HTTP '+source.status);
+  const reported=Number(source.headers.get('content-length'));
+  let body=source.body,pipe=null;
+  // R2 requires a known-length stream. Slack private downloads sometimes omit
+  // Content-Length; FixedLengthStream avoids holding up to 100 MB in memory.
+  if(!Number.isSafeInteger(reported)||reported!==size){
+    if(typeof FixedLengthStream!=='function')
+      throw Error('FixedLengthStream required for unknown-length Slack downloads');
+    const fixed=new FixedLengthStream(size);
+    pipe=source.body.pipeTo(fixed.writable);
+    body=fixed.readable;
+  }
+  const mime=String(file.mimetype||'application/octet-stream').slice(0,90);
+  const stored=await bucket.put(objectKey,body,{
+    // Do not overwrite keys created by a concurrent or historical operation.
+    onlyIf:{etagDoesNotMatch:'*'},
+    httpMetadata:{contentType:mime,contentDisposition:'attachment'},
+    customMetadata:meta
+  });
+  if(pipe)await pipe;
+  if(!stored){
+    const winner=await bucket.head(objectKey);
+    if(winner?.size===size&&winner.customMetadata?.source_slack_file_id===meta.source_slack_file_id&&
+       winner.customMetadata?.submission_id===meta.submission_id)
+      return {object_key:objectKey,filename,size,etag:winner.etag||'',existing:true};
+    throw Error('R2 recording conditional write rejected');
+  }
+  if(stored.size!==size)throw Error('R2 object size differs from source Slack recording');
+  return {object_key:objectKey,filename,size,etag:stored.etag||'',existing:false};
 }

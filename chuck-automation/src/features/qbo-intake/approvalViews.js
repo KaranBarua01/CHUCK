@@ -35,7 +35,9 @@ export function buildQboCard(row,{approval=false,decision='PENDING',mentionSdr=!
       rowText('Meeting time',row.meeting_time+' '+(row.time_zone||'')),
       rowText('SDR rating',row.sdr_rating?row.sdr_rating+'/5':'Not provided'));
     if(row.call_summary)lines.push('*Call summary:*\n'+escapeSlack(row.call_summary).slice(0,1850));
-    lines.push(row.call_recording_file_id||row.call_recording_url
+    // Audio stays private to the QBO approval thread (and, once approved,
+    // the Ops thread). ATL-channel cards must not promise an audio attachment.
+    if(approval)lines.push(row.call_recording_file_id||row.call_recording_url
       ? '_Recording attachment or link is in the thread._'
       : '_No recording was supplied._');
   }else{
