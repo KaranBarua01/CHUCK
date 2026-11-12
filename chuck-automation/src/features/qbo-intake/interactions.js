@@ -214,7 +214,7 @@ export async function handleQboIntakeImmediateInteraction(payload,env,ctx) {
     });
     // D1 is authoritative. Slack fan-out is separate, idempotent and non-blocking.
     // No QFR, OS or Vik/Pedro logging writes happen here.
-    const receipt=saved.approval_required
+    const receipt=values.qbo_type==='Meeting'
       ? 'Meeting *'+saved.response_id+'* saved. TL approval required.'
       : '*'+values.qbo_type+'* *'+saved.response_id+'* saved. No approval required; OS awaiting Vik confirmation.';
     const notify=postSlackEphemeral(env.SLACK_BOT_TOKEN,session.channelId,session.userId,
