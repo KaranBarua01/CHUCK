@@ -103,7 +103,7 @@ const collectDraft=(session,payload)=>{
 };
 const commonDraft=draft=>Object.fromEntries(
   ['company_name','prospect_name','prospect_email','job_title',
-   'phone_number','booked_date','source','os_update']
+   'phone_number','booked_date','source']
    .filter(key=>Object.prototype.hasOwnProperty.call(draft||{},key))
    .map(key=>[key,draft[key]])
 );
