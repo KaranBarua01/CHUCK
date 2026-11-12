@@ -23,7 +23,7 @@ const selection=state({account:v('Bremer'),qbo_type:v('Meeting')});
 const sample=state({
   company_name:s('Example Mfg'),prospect_name:s('Sam'),
   prospect_email:s('sam@example.com'),job_title:s('Buyer'),
-  source:v('Call'),os_update:v('Yes'),
+  source:v('Call'),
   booked_date:day('2026-11-11'),actual_date:day('2026-11-12'),meeting_time:tm('09:00'),
   time_zone:v('America/Chicago'),call_summary:s('Needs machined components'),
   call_recording_url:s('https://recordings.example.invalid/abc'),
@@ -35,7 +35,7 @@ const makeShort=(qbo_type)=>({
   ...parseQboIntakeValues(state({
     company_name:s('Example Mfg'),prospect_name:s('Sam'),
     prospect_email:s('sam@example.com'),
-    booked_date:day('2026-11-11'),source:v('Email'),os_update:v('No')
+    booked_date:day('2026-11-11'),source:v('Email')
   })),
   account:'Bremer',qbo_type
 });
@@ -51,9 +51,12 @@ test('stage one displays only client and QBO type, stage two contains conditiona
   assert.equal(details.callback_id,QBO_INTAKE_CALLBACK);
   assert.equal(details.submit.text,'Save QBO');
   for(const required of ['company_name','prospect_name','prospect_email',
-    'booked_date','source','os_update','actual_date','meeting_time','time_zone','call_summary'])
+    'booked_date','source','actual_date','meeting_time','time_zone','call_summary'])
     assert.equal(getField(details,required).optional,false,required);
   assert.equal(getField(details,'job_title').optional,true);
+  assert.equal(getField(details,'os_update'),undefined);
+  assert.equal(getField(details,'call_recording').optional,true);
+  assert.equal(getField(details,'call_recording_url').optional,true);
   assert.equal(getField(details,'specific_part'),undefined);
   assert.ok(details.blocks.some(b=>b.elements?.some(e=>e.action_id===QBO_MORE_ACTION)));
   const expanded=buildQboIntakeDetailView('test',{account:'Bremer',qbo_type:'Meeting'},{},{showOptional:true});
@@ -76,6 +79,7 @@ test('NDA and RFQ share short form: no meeting schedule, technical grid or recor
     const view=buildQboIntakeDetailView('test',{account:'Bremer',qbo_type});
     assert.equal(view.submit.text,'Save QBO');
     assert.equal(getField(view,'call_summary').optional,true);
+    assert.equal(getField(view,'os_update'),undefined);
     for(const field of ['actual_date','meeting_time','time_zone','material','volume',
       'commodity_offered','specific_part','call_recording','call_recording_url','sdr_rating'])
       assert.equal(getField(view,field),undefined,qbo_type+' unexpectedly contains '+field);
@@ -96,7 +100,6 @@ test('conditional validation preserves required historical fields and allows unk
   assert.ok(validateQboIntakeValues({...merged,actual_date:''},['Bremer']).actual_date);
   assert.ok(validateQboIntakeValues({...merged,time_zone:'Other'},['Bremer']).time_zone);
   assert.ok(validateQboIntakeValues({...merged,source:''},['Bremer']).source);
-  assert.ok(validateQboIntakeValues({...merged,os_update:''},['Bremer']).os_update);
   assert.ok(validateQboIntakeValues({...merged,call_summary:''},['Bremer']).call_summary);
   assert.ok(validateQboIntakeValues({...merged,call_recording_url:'javascript:bad'},['Bremer']).call_recording_url);
   assert.ok(validateQboIntakeValues({...merged,sdr_rating:7},['Bremer']).sdr_rating);
@@ -132,7 +135,7 @@ test('SDR mapping and client dropdown come from D1, not form-entered managers',a
   assert.equal(resolved.sdr.tl_member_id,'U_TL');
 });
 
-test('pending NDA and RFQ preserve source and OS while storing optional legacy fields as blank',async()=>{
+test('pending NDA and RFQ preserve source while leaving OS status unconfirmed and optional text blank',async()=>{
   const sqls=[];
   const db={prepare(sql){
     return {sql,bind(...args){this.args=args;return this},async first(){return null}};
@@ -146,9 +149,25 @@ test('pending NDA and RFQ preserve source and OS while storing optional legacy f
   assert.equal(sqls.length,2);
   assert.ok(sqls[0].sql.includes('source,os_update,call_recording_url'));
   assert.ok(sqls[0].args.includes('Email'));
-  assert.ok(sqls[0].args.includes('No'));
+  // The SDR cannot claim OS was updated; only confirmed Vik feedback may set it.
+  const fields=sqls[0].sql.match(/\(([^)]+)\) VALUES/)[1].split(',');
+  assert.equal(sqls[0].args[fields.indexOf('os_update')],null);
   assert.ok(sqls[0].args.includes(''));
   assert.ok(sqls[1].args.includes('SUBMITTED'));
+  const meetingSqls=[];
+  const meetingDb={prepare(sql){return{sql,bind(...args){this.args=args;return this},async first(){return null}}},
+    async batch(statements){meetingSqls.push(...statements)}};
+  await savePendingQboIntake({CHUCK_DATA_DB:meetingDb},{
+    userId:'U_SDR',teamId:'T',channelId:'C',viewId:'V-MEETING',
+    mapping:{atl_member_id:'U_ATL',tl_member_id:'U_TL'},
+    values:{...merged,os_update:'Yes'}
+  });
+  const meetingFields=meetingSqls[0].sql.match(/\(([^)]+)\) VALUES/)[1].split(',');
+  assert.equal(meetingSqls[0].args[meetingFields.indexOf('os_update')],null);
+  assert.equal(meetingSqls[0].args[meetingFields.indexOf('call_recording_url')],
+    'https://recordings.example.invalid/abc');
+  assert.equal(meetingSqls[0].args[meetingFields.indexOf('call_recording_file_id')],
+    'F12345678');
   assert.ok(!sqls[0].sql.includes('qbo_records'));
 });
 
