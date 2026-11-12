@@ -7,7 +7,7 @@ import {
 } from '../src/features/qbo-intake/approvalViews.js';
 import {
   reviewPermission,resolveAtlChannel,handleQboReviewInteraction,
-  routeQboIntake,finalizeQboDecisionNotifications,postQboKudos,sdrDisplayName
+  routeQboIntake,finalizeQboDecisionNotifications,postQboKudos,sdrDisplayName,notifyQboPendingClientInvitation
 } from '../src/features/qbo-intake/approvalWorkflow.js';
 import {decideQboMeeting,getQboRating,rateQboMeeting} from '../src/features/qbo-intake/approvalStore.js';
 import {qboRecordingFilename} from '../src/features/qbo-intake/recordingNaming.js';
@@ -88,7 +88,8 @@ function fakeEnv(){
     CHUCK_QBO_REVIEW_ENABLED:'true',CHUCK_QBO_INTAKE_TEST_CHANNEL_ID:'C0CGFMA9E4E',
     CHUCK_QBO_ATL_CHANNELS_JSON:JSON.stringify({U_ATL_TEST:'C0BLP1GCSE6'}),
     CHUCK_QBO_APPROVAL_CHANNEL_ID:'C0BLHNCKE78',
-    CHUCK_QBO_OPS_CHANNEL_ID:'C0BHCU4DH4L'
+    CHUCK_QBO_OPS_CHANNEL_ID:'C0BHCU4DH4L',
+    CHUCK_QBO_MEETING_CONFIRMATIONS_CHANNEL_ID:'C0C99QFK6TY'
   };
   return {env,get row(){return submission},events,people};
 }
@@ -119,18 +120,25 @@ test('Approval modal requires rating; rejection requires reason; rating modal wo
   const m=row();
   const approve=buildQboReviewModal(m,'APPROVED',4);
   assert.equal(approve.callback_id,QBO_DECISION_CALLBACK);
-  assert.equal(approve.blocks.at(-1).block_id,'rating');
-  assert.equal(approve.blocks.at(-1).element.initial_option.value,'4');
+  const ratingField=approve.blocks.find(block=>block.block_id==='rating');
+  const inviteField=approve.blocks.find(block=>block.block_id==='client_invited');
+  assert.equal(ratingField.element.initial_option.value,'4');
+  assert.ok(inviteField);
+  assert.deepEqual(inviteField.element.options.map(option=>[option.text.text,option.value]),[
+    ['Yes','YES'],['No','NO'],['PM Will Decide','PM_WILL_DECIDE']]);
   const reject=buildQboReviewModal(m,'REJECTED');
   assert.equal(reject.blocks.at(-1).block_id,'reason');
   assert.equal(reject.blocks.at(-1).element.multiline,true);
   const rate=buildQboReviewModal(m,'RATED');
   assert.equal(rate.callback_id,QBO_RATE_CALLBACK);
+  assert.equal(rate.blocks.some(block=>block.block_id==='client_invited'),false);
+  assert.equal(reject.blocks.some(block=>block.block_id==='client_invited'),false);
   const parsed=parseQboReviewModal({
     view:{private_metadata:JSON.stringify({response_id:m.response_id,action:'APPROVED'}),
-      state:{values:{rating:{rating:{selected_option:{value:'5'}}}}}}
+      state:{values:{rating:{rating:{selected_option:{value:'5'}}},
+        client_invited:{client_invited:{selected_option:{value:'PM_WILL_DECIDE'}}}}}}
   });
-  assert.deepEqual(parsed,{response_id:m.response_id,action:'APPROVED',rating:5,reason:''});
+  assert.deepEqual(parsed,{response_id:m.response_id,action:'APPROVED',rating:5,reason:'',clientInvited:'PM_WILL_DECIDE'});
 });
 test('Every active SDR ATL/TL can rate, approve and reject regardless of hierarchy',async()=>{
   const {env,people}=fakeEnv(),m=row();
@@ -156,11 +164,12 @@ test('Rating audit and atomic first-TL decision preserve the real reviewer',asyn
   assert.equal(rated.applied,true);
   assert.equal((await getQboRating(db.env,db.row.submission_id)).actor_member_id,'U_ATL_TEST');
   const decided=await decideQboMeeting(db.env,{row:db.row,actorId:'U_TL_OTHER',actorRole:'TL',
-    decision:'APPROVED',rating:4,reason:'',ratedBy:'U_ATL_TEST'});
+    decision:'APPROVED',rating:4,reason:'',ratedBy:'U_ATL_TEST',clientInvited:'YES'});
   assert.equal(decided.applied,true);
   assert.equal(db.row.approval_status,'APPROVED');
   assert.equal(decided.audit.rated_by_member_id,'U_ATL_TEST');
   assert.equal(decided.audit.reviewer_role,'TL');
+  assert.equal(decided.audit.client_invited,'YES');
   const second=await decideQboMeeting(db.env,{row:db.row,actorId:'U_TL_ASSIGNED',actorRole:'TL',
     decision:'REJECTED',reason:'I disagree'});
   assert.equal(second.applied,false);
@@ -180,7 +189,7 @@ test('Signed interaction opens approval for any active TL or ATL; rejects other 
     assert.equal(action.handled,true);
     assert.ok(requests[0].url.endsWith('/views.open'));
     assert.equal(requests[0].body.view.callback_id,QBO_DECISION_CALLBACK);
-    assert.equal(requests[0].body.view.blocks.at(-1).block_id,'rating');
+    assert.equal(requests[0].body.view.blocks.at(-1).block_id,'client_invited');
     requests.length=0;
     const atl=await handleQboReviewInteraction({type:'block_actions',user:{id:'U_ATL_TEST'},
       trigger_id:'123.trigger',actions:[{action_id:QBO_APPROVE_ACTION,value:m.response_id}]},env);
@@ -221,7 +230,7 @@ test('Cards, recording links and decision fan-out use exact channels and skip ab
     await routeQboIntake(db.env,db.row.response_id);
     assert.equal(posts.length,3); // no duplicate
     await decideQboMeeting(db.env,{row:db.row,actorId:'U_TL_OTHER',actorRole:'TL',
-      decision:'APPROVED',rating:5,reason:''});
+      decision:'APPROVED',rating:5,reason:'',clientInvited:'NO'});
     await finalizeQboDecisionNotifications(db.env,db.row.response_id);
     assert.equal(updates.length,2);
     assert.match(updates.find(p=>p.channel==='C0BLP1GCSE6').text,/<@U123456789>/);
@@ -287,7 +296,8 @@ test('Actual ATL approval writes ATL reviewer role and retains first decision',a
     type:'view_submission',user:{id:'U_ATL_OTHER'},
     view:{id:'V_MANAGER_APPROVE',callback_id:QBO_DECISION_CALLBACK,
       private_metadata:JSON.stringify({response_id:db.row.response_id,action:'APPROVED'}),
-      state:{values:{rating:{rating:{selected_option:{value:'5'}}}}}}
+      state:{values:{rating:{rating:{selected_option:{value:'5'}}},
+        client_invited:{client_invited:{selected_option:{value:'PM_WILL_DECIDE'}}}}}}
   },db.env);
   assert.equal(modal.handled,true);
   assert.equal(modal.responseBody.response_action,'clear');
@@ -295,6 +305,7 @@ test('Actual ATL approval writes ATL reviewer role and retains first decision',a
   const audit=[...db.events.values()].find(e=>e.event_type==='APPROVED');
   assert.equal(audit.actor_member_id,'U_ATL_OTHER');
   assert.equal(JSON.parse(audit.details_json).reviewer_role,'ATL');
+  assert.equal(JSON.parse(audit.details_json).client_invited,'PM_WILL_DECIDE');
   const next=await decideQboMeeting(db.env,{
     row:db.row,actorId:'U_TL_ASSIGNED',actorRole:'TL',
     decision:'REJECTED',reason:'Already handled'});
@@ -385,7 +396,7 @@ test('Recording upload stays in Approval thread and later Ops; never in ATL',asy
     assert.equal(uploads.length,1);
     assert.equal(posts.length,2);
     await decideQboMeeting(db.env,{row:db.row,actorId:'U_TL_OTHER',actorRole:'TL',
-      decision:'APPROVED',rating:5,reason:''});
+      decision:'APPROVED',rating:5,reason:'',clientInvited:'NO'});
     await finalizeQboDecisionNotifications(db.env,db.row.response_id);
     assert.equal(uploads.length,2);
     const opsUpload=completions.find(item=>item.channel_id==='C0BHCU4DH4L');
