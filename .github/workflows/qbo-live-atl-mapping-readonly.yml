@@ -1,0 +1,34 @@
+name: CHUCK read-only live ATL mapping verification
+on:
+  push:
+    branches: [feat/management-qbo-live-readiness-20261112]
+    paths: [".github/workflows/qbo-live-atl-mapping-readonly.yml"]
+permissions:
+  contents: read
+jobs:
+  inspect-public-aggregate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect actual published ATL labels and active SDR counts (no private rows)
+        run: |
+          node --input-type=module <<'NODE'
+          const url='https://lynx.injindiaops.workers.dev/api/chuck-leaderboard'
+          const r=await fetch(url,{signal:AbortSignal.timeout(25000)})
+          if(!r.ok)throw Error('Aggregate read failed '+r.status)
+          const body=await r.json()
+          if(body.schema!=='CHUCK_QBO_PUBLIC_LEADERBOARD/v1')throw Error('Wrong QBO schema')
+          const summary={
+            month:body.month,asOf:body.asOf,
+            atlLabels:body.atl.map(a=>({name:a.name,recordedQbos:a.qbos,currentActiveSdrCount:a.activeSdrs})),
+            mappedSdrCount:body.sdr.length,
+            unattributedAtlQbos:body.mapping.unattributedAtlQbos,
+            unmappedSdrQbos:body.mapping.unmappedSdrQbos,
+            eligibleMonthQbos:body.mtd.total
+          }
+          if(summary.atlLabels.some(x=>!x.name))throw Error('Empty ATL label')
+          console.log('AGGREGATE_ATL_MAPPING_VERIFICATION_START')
+          console.log(JSON.stringify(summary,null,2))
+          console.log('AGGREGATE_ATL_MAPPING_VERIFICATION_END')
+          NODE
