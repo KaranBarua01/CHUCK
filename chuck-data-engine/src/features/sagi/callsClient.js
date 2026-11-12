@@ -95,6 +95,7 @@ export async function fetchSagiCallPage({apiKey,page=1,pageSize=2,fetchImpl=fetc
     const call=cleanCall(item);
     if(call)calls.push(call);else invalidRecords++;
   }
+  if(new Set(calls.map(x=>x.workspaceId)).size>1)fail('SAGI_MIXED_WORKSPACE_IDS');
   return {page,perPage:body.per_page,requestedPageSize:pageSize,total:body.total,calls,invalidRecords};
 }
 
