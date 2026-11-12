@@ -42,6 +42,11 @@ jobs:
         working-directory: ${{ matrix.worker }}
         run: npm run check:two-worker
 
+      - name: Verify A-series QBO RID migration (synthetic SQLite only)
+        if: matrix.worker == 'chuck-automation'
+        working-directory: chuck-automation
+        run: python3 scripts/verify-qbo-rid-sequence.py
+
       - name: MI-05 private evidence and pagination verification
         if: matrix.worker == 'chuck-data-engine'
         working-directory: chuck-data-engine
