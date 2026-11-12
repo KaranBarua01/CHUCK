@@ -21,6 +21,7 @@ import {servePrivateQboAudit} from './features/management/qboAudit.js';
 import {servePrivateInsights} from './features/management/qboInsights.js';
 import {servePublicLeaderboard} from './features/management/publicLeaderboard.js';
 import {handleSagiRead} from './features/sagi/gateway.js';
+import {syncBremerSagi} from './features/sagi/ingest.js';
 
 export default {
   async fetch(request, env) {
@@ -376,6 +377,9 @@ export default {
   },
 
   async scheduled(_event, env) {
+    // SAGI is independent of Circleback retention; explicitly opt in only.
+    // Failure propagates to Cloudflare observability, preserving the retry cursor.
+    if (String(env.SAGI_BREMER_SYNC_ENABLED||'') === 'true') await syncBremerSagi(env);
     // Never automatically expire Circleback source evidence. The legacy D1
     // extracted-facts cleanup is disabled unless explicitly opted in.
     if (String(env.CHUCK_INTEL_AUTO_PRUNE_ENABLED||'') !== 'true') return;
