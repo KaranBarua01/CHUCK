@@ -81,6 +81,43 @@ def main():
     # Wrong source channel and still-pending records cannot slip into official table.
     db.execute("UPDATE qbo_intake_submissions SET source_channel_id='C_OTHER' WHERE response_id='A2'")
     assert db.execute(sql,('C_TEST','SUBA2')).rowcount==0
+    # Live D1 has a *strict* qbo_records target but qbo_tracker_test is a
+    # legacy CREATE TABLE AS SELECT clone (nullable INT flags and no PK).
+    # Reproduce the actual shape: NO DEFAULT 0 on any test attendance flags.
+    ct=sqlite3.connect(':memory:')
+    source_ddl=ddl[first:end].replace('qbo_tracker_test','qbo_records',1)
+    ct.executescript(source_ddl)
+    ct.execute("CREATE TABLE qbo_tracker_test AS SELECT * FROM qbo_records WHERE 0")
+    ct.execute('CREATE TABLE sdr_reporting_mapping(sdr_member_id TEXT PRIMARY KEY,sdr_email TEXT,sdr_name TEXT,atl_name TEXT,tl_name TEXT,active INTEGER)')
+    ct.execute("INSERT INTO sdr_reporting_mapping VALUES ('U_SDR','sdr@example.com','SDR','ATL Test','TL Test',1)")
+    ct.executescript((ROOT/'migrations/qbo-intake-001.sql').read_text())
+    ct.execute("""INSERT INTO qbo_intake_submissions (
+      submission_id,response_id,submission_key,sdr_member_id,atl_member_id,tl_member_id,
+      source_channel_id,account,qbo_type,company_name,prospect_name,prospect_email,
+      job_title,booked_date,actual_date,meeting_time,time_zone,call_summary,
+      created_at,updated_at,approval_status
+    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+     ('SUBA10','A10','VIEWA10','U_SDR','U_ATL','U_TL','C_TEST','Bremer',
+      'Meeting','OEM Products','Alex Smith','alex@example.com','VP','2026-11-13',
+      '2026-11-20','2:30 PM','America/New_York','Qualification call',
+      '2026-11-13T00:00:00Z','2026-11-13T00:00:00Z','APPROVED'))
+    ct.execute("""INSERT INTO qbo_tracker_test
+       (record_type,id,qbo,actual_date,meeting_time,time_zone,
+        meeting_datetime_ct,meeting_datetime_ist,slot_ct,updated_at)
+       VALUES ('Meeting','A10','Meeting','2026-11-20','2:30 PM',
+               'America/New_York','2026-11-20T13:30:00',
+               '2026-11-21T01:00:00','1:30 PM','2026-11-13T00:00:00Z')""")
+    stage_flags=ct.execute("""SELECT is_show,is_no_show,is_cancelled,is_rescheduled,is_confirmed
+      FROM qbo_tracker_test WHERE id='A10'""").fetchone()
+    assert stage_flags==(None,)*5,stage_flags
+    assert ct.execute(sql,('C_TEST','SUBA10')).rowcount==1
+    official_flags=ct.execute("""SELECT is_approved,is_show,is_no_show,
+      is_cancelled,is_rescheduled,is_confirmed,updated_at
+      FROM qbo_records WHERE id='A10'""").fetchone()
+    assert official_flags==(1,0,0,0,0,0,'2026-11-13T00:00:00Z'),official_flags
+    assert ct.execute(sql,('C_TEST','SUBA10')).rowcount==1
+    assert ct.execute("SELECT COUNT(*) FROM qbo_records WHERE id='A10'").fetchone()[0]==1
+    print('PASS: legacy CTAS staging with NULL flags projects safely into official strict NOT NULL 51-column target.')
     print('PASS: official 51-column SQLite UPSERT, approved gate, two meeting updates, NDA, legacy protection, collision guard, idempotency, CT/IST and OS-owned field preservation.')
 
 if __name__=='__main__':
