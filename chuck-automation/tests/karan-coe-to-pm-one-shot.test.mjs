@@ -35,6 +35,8 @@ function fake({role='COE_ATL',team='COE',active=1,manager='U_COE_TL',
             return {results:reporting};
           if(sql.includes('FROM org_people')&&sql.includes('LOWER(TRIM(email))'))
             return {results:otherEmailOwner?[{member_id:'U_CONFLICT'}]:[]};
+          if(sql.includes("WHERE active=1 AND role IN ('COE_ATL'"))
+            return {results:[]};
           if(sql.includes('WHERE 0'))return {results:[]};
           throw Error('Unexpected all SQL '+sql.slice(0,95));
         }
