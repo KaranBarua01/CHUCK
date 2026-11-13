@@ -27,3 +27,30 @@ test('reject provider errors without exposing HTTP body or API key',async()=>{
  await assert.rejects(fetchSagiCallPage({apiKey:key,fetchImpl:async()=>new Response('secret body',{status:403})}),/SAGI_HTTP_403/);
  await assert.rejects(fetchSagiCallPage({apiKey:key,fetchImpl:async()=>{throw new Error('SECRET '+key)}}),/SAGI_NETWORK_ERROR/);
 });
+
+test('optional 999-record historical fetch explicitly sorts newest-first and bounds response',async()=>{
+ let urlSeen;
+ const result=await fetchSagiCallPage({
+  apiKey:key,page:2,pageSize:999,sortBy:'call_date',sortOrder:'desc',
+  maxResponseBytes:2097152,
+  fetchImpl:async url=>{
+   urlSeen=String(url);
+   return Response.json({...fixture(),page:2,per_page:999});
+  }
+ });
+ const url=new URL(urlSeen);
+ assert.equal(url.searchParams.get('sort_by'),'call_date');
+ assert.equal(url.searchParams.get('sort_order'),'desc');
+ assert.equal(url.searchParams.get('page_size'),'999');
+ assert.equal(result.page,2);
+});
+test('sort options are strict and unsorted API calls remain backward compatible',async()=>{
+ await assert.rejects(fetchSagiCallPage({apiKey:key,sortBy:'id',sortOrder:'desc'}),/SAGI_INVALID_SORT/);
+ await assert.rejects(fetchSagiCallPage({apiKey:key,sortBy:'call_date'}),/SAGI_INVALID_SORT/);
+ await assert.rejects(fetchSagiCallPage({apiKey:key,maxResponseBytes:2097153}),/SAGI_INVALID_RESPONSE_LIMIT/);
+ const url=await fetchSagiCallPage({apiKey:key,fetchImpl:async u=>{
+  assert(!String(u).includes('sort_by'));
+  return Response.json(fixture());
+ }});
+ assert.equal(url.calls.length,1);
+});

@@ -1,12 +1,14 @@
 name: SAGI Live Gateway Contract
 on:
   push:
-    branches: [feat/sagi-live-api-gateway-20261112, feat/sagi-bremer-d1-ingestion-20261113, feat/sagi-33-hourly-ist-20261113, ops/sagi-bremer-one-shot-cron-20261113]
+    branches: [feat/sagi-live-api-gateway-20261112, feat/sagi-bremer-d1-ingestion-20261113, feat/sagi-33-hourly-ist-20261113, ops/sagi-bremer-one-shot-cron-20261113, feat/sagi-desc-30-page-backfill-20261113]
     paths:
       - "chuck-data-engine/src/features/sagi/**"
       - "chuck-data-engine/tests/sagi-live-gateway.test.mjs"
       - "chuck-data-engine/tests/sagi-ingest.test.mjs"
       - "chuck-data-engine/tests/sagi-hourly-sync.test.mjs"
+      - "chuck-data-engine/tests/sagi-backfill.test.mjs"
+      - "chuck-data-engine/tests/sagi-calls-client.test.mjs"
       - "chuck-data-engine/tests/sagi-first-page-once.test.mjs"
       - "chuck-data-engine/wrangler.jsonc"
       - "chuck-data-engine/src/data-engine-worker.js"
@@ -27,6 +29,6 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: "22"}
       - name: Verify Bremer probe and call-aggregate read
-        run: node --test chuck-data-engine/tests/sagi-live-gateway.test.mjs chuck-data-engine/tests/sagi-ingest.test.mjs chuck-data-engine/tests/sagi-hourly-sync.test.mjs chuck-data-engine/tests/sagi-first-page-once.test.mjs
+        run: node --test chuck-data-engine/tests/sagi-live-gateway.test.mjs chuck-data-engine/tests/sagi-ingest.test.mjs chuck-data-engine/tests/sagi-hourly-sync.test.mjs chuck-data-engine/tests/sagi-first-page-once.test.mjs chuck-data-engine/tests/sagi-backfill.test.mjs chuck-data-engine/tests/sagi-calls-client.test.mjs
       - name: Verify existing SAGI contracts
         run: node --test chuck-data-engine/tests/sagi-bremer-probe.test.mjs chuck-data-engine/tests/sagi-workspaces.test.mjs
