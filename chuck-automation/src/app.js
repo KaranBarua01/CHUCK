@@ -25,6 +25,8 @@ import { handleCoeDataImmediateInteraction } from "./features/coe/data/interacti
 import { openQboIntakeSlashCommand, handleQboIntakeImmediateInteraction } from "./features/qbo-intake/interactions.js";
 import { handleQboReviewInteraction } from "./features/qbo-intake/approvalWorkflow.js";
 import {openRescheduleSlashCommand,handleRescheduleInteraction,isRescheduleSlashCommand} from "./features/qbo-intake/reschedule.js";
+import {isOpsMeetingUpdateCommand,openOpsMeetingUpdateCommand,
+  handleOpsMeetingUpdateInteraction} from "./features/qbo-intake/opsMeetingUpdate.js";
 
 import {
   enqueueSlackEvent,
@@ -319,7 +321,8 @@ export async function handleRequest(request, env, ctx) {
     if (!valid) return new Response("Invalid Slack signature",{status:401});
     const params = new URLSearchParams(rawBody);
     const command = params.get('command');
-    if (command !== '/find-meeting' && command !== '/qbo-form' && !isRescheduleSlashCommand(command)) {
+    if (command !== '/find-meeting' && command !== '/qbo-form' &&
+      !isRescheduleSlashCommand(command) && !isOpsMeetingUpdateCommand(command)) {
       return jsonResponse({response_type:'ephemeral',text:'Unknown Slack command.'},200);
     }
     try {
@@ -327,7 +330,9 @@ export async function handleRequest(request, env, ctx) {
         ? await openQboIntakeSlashCommand(params,env,ctx)
         : isRescheduleSlashCommand(command)
           ? await openRescheduleSlashCommand(params,env,ctx)
-          : await openFindMeetingSlashCommand(params,env,ctx);
+          : isOpsMeetingUpdateCommand(command)
+            ? await openOpsMeetingUpdateCommand(params,env,ctx)
+            : await openFindMeetingSlashCommand(params,env,ctx);
       if (!result.ok) return jsonResponse({response_type:'ephemeral',text:result.error},200);
       return new Response('',{status:200});
     } catch (error) {
@@ -370,6 +375,10 @@ export async function handleRequest(request, env, ctx) {
       return jsonResponse(finderImmediate.responseBody || {});
     }
 
+    const opsMeetingImmediate = await handleOpsMeetingUpdateInteraction(payload, env, ctx);
+    if (opsMeetingImmediate.handled) {
+      return jsonResponse(opsMeetingImmediate.responseBody || {});
+    }
     const rescheduleImmediate = await handleRescheduleInteraction(payload, env, ctx);
     if (rescheduleImmediate.handled) {
       return jsonResponse(rescheduleImmediate.responseBody || {});
