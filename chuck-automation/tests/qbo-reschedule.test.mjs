@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {isCompletedShow,rescheduleNotificationText,handleRescheduleInteraction} from '../src/features/qbo-intake/reschedule.js';
+import {isCompletedShow,rescheduleNotificationText,handleRescheduleInteraction,isRescheduleSlashCommand,reschedulePilotAllowed,openRescheduleSlashCommand} from '../src/features/qbo-intake/reschedule.js';
 import {buildReschedulePicker,buildRescheduleEditor,parseReschedulePicker,parseRescheduleEditor,
   identityReviewBlocks,RS_IDENTITY_APPROVE,RS_IDENTITY_REJECT} from '../src/features/qbo-intake/rescheduleViews.js';
 const row={response_id:'A124',company_name:'ABC Manufacturing',account:'Bremer',
@@ -48,4 +48,35 @@ test('notifications identify original QBO, prior schedule, converted CT/IST and 
 });
 test('disabled flag fails closed and unrelated callbacks ignored',async()=>{
  assert.deepEqual(await handleRescheduleInteraction({type:'something'},{}),{handled:false});
+});
+
+test('registered /qbo-reschedule command is recognized; legacy alias remains supported',()=>{
+ assert.equal(isRescheduleSlashCommand('/qbo-reschedule'),true);
+ assert.equal(isRescheduleSlashCommand('/reschedule'),true);
+ assert.equal(isRescheduleSlashCommand('/qbo-form'),false);
+ assert.equal(isRescheduleSlashCommand('/qbo-reschedule-other'),false);
+});
+test('reschedule pilot is limited to the configured Slack identity and test channel',async()=>{
+ const env={CHUCK_QBO_RESCHEDULE_ENABLED:'true',
+  CHUCK_QBO_RESCHEDULE_PILOT_TESTER_ID:'U_TESTER',
+  CHUCK_QBO_RESCHEDULE_PILOT_CHANNEL_ID:'C_TEST'};
+ assert.equal(reschedulePilotAllowed(env,'U_TESTER','C_TEST'),true);
+ assert.equal(reschedulePilotAllowed(env,'U_TESTER','C_OTHER'),false);
+ assert.equal(reschedulePilotAllowed(env,'U_OTHER','C_TEST'),false);
+ assert.equal(reschedulePilotAllowed({...env,CHUCK_QBO_RESCHEDULE_PILOT_CHANNEL_ID:''},'U_TESTER','C_TEST'),false);
+ const args=new URLSearchParams({command:'/qbo-reschedule',user_id:'U_TESTER',
+  channel_id:'C_OTHER',trigger_id:'123.123.x'});
+ const denied=await openRescheduleSlashCommand(args,env,{});
+ assert.equal(denied.ok,false);
+ assert.match(denied.error,/pilot user/);
+ const wrong=new URLSearchParams({command:'/other',user_id:'U_TESTER',
+  channel_id:'C_TEST',trigger_id:'123.123.x'});
+ assert.match((await openRescheduleSlashCommand(wrong,env,{})).error,/Unknown/);
+});
+test('identity actions outside the real QBO approval channel are ignored',async()=>{
+ const env={CHUCK_QBO_RESCHEDULE_ENABLED:'true',CHUCK_QBO_APPROVAL_CHANNEL_ID:'C_REAL'};
+ const result=await handleRescheduleInteraction({type:'block_actions',
+  actions:[{action_id:RS_IDENTITY_APPROVE,value:'A124|550e8400-e29b-41d4-a716-446655440000'}],
+  user:{id:'U_SDR'},channel:{id:'C_WRONG'}},env);
+ assert.deepEqual(result,{handled:true,responseBody:{}});
 });

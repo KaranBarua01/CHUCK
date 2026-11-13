@@ -27,12 +27,23 @@ const rows=async(statement)=>{
 };
 const parseJson=value=>{try{return JSON.parse(value||'{}')}catch{return{}}};
 const enabled=env=>String(env?.CHUCK_QBO_RESCHEDULE_ENABLED||'').toLowerCase()==='true';
+export const isRescheduleSlashCommand=command=>['/qbo-reschedule','/reschedule'].includes(txt(command).toLowerCase());
+// Restrict the initially enabled command to the existing pilot tester and
+// QBO test channel. Remove both pilot bindings only after production signoff.
+export function reschedulePilotAllowed(env,actor,channel){
+  const expectedUser=txt(env?.CHUCK_QBO_RESCHEDULE_PILOT_TESTER_ID);
+  const expectedChannel=txt(env?.CHUCK_QBO_RESCHEDULE_PILOT_CHANNEL_ID);
+  if(!expectedUser&&!expectedChannel)return true;
+  return Boolean(expectedUser&&expectedChannel&&actor===expectedUser&&channel===expectedChannel);
+}
 const dated=()=>new Date().toISOString();
 const stampAfter=value=>new Date(Math.max(Date.now(),(Date.parse(value)||0)+1)).toISOString();
 const normalized=v=>txt(v).toLowerCase();
 const isEmail=value=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 const at=zone=>QBO_TIME_ZONES[zone]||zone;
-const validSession=(session,payload)=>Boolean(session&&session.userId===txt(payload?.user?.id)&&
+const validSession=(session,payload,env)=>Boolean(session&&
+  reschedulePilotAllowed(env,session.userId,session.channelId)&&
+  session.userId===txt(payload?.user?.id)&&
   Date.now()-session.createdAt<TTL*1000&&
   (!session.teamId||!payload?.team?.id||session.teamId===payload.team.id));
 
@@ -47,7 +58,11 @@ async function permission(env,actorId,row=null){
     getSdrMapping(env,actorId).catch(()=>null)
   ]);
   const manager=person?.active===1&&person.team==='SDR'&&['ATL','TL'].includes(person.role);
-  const mine=Boolean(row&&txt(row.sdr_member_id)===actorId&&map?.active===1&&txt(map.sdr_member_id)===actorId);
+  const pilotOwner=Boolean(row&&txt(row.sdr_member_id)===actorId&&
+    actorId===txt(env?.CHUCK_QBO_RESCHEDULE_PILOT_TESTER_ID)&&
+    person?.active===1&&person.role==='COE_ATL');
+  const mine=Boolean(row&&txt(row.sdr_member_id)===actorId&&
+    (pilotOwner||(map?.active===1&&txt(map.sdr_member_id)===actorId)));
   return {allowed:manager||mine,manager,role:manager?person.role:mine?'SDR':'',mine};
 }
 async function meeting(env,id){
@@ -101,9 +116,13 @@ function later(ctx,promise){
 }
 export async function openRescheduleSlashCommand(params,env,ctx){
   if(!enabled(env))return {ok:false,error:'Meeting rescheduling is not enabled yet.'};
+  if(!isRescheduleSlashCommand(params.get('command')))
+    return {ok:false,error:'Unknown rescheduling command.'};
   const actor=txt(params.get('user_id')),teamId=txt(params.get('team_id'));
   const channelId=txt(params.get('channel_id')),trigger=txt(params.get('trigger_id'));
   if(!actor||!channelId||!trigger)return {ok:false,error:'Invalid Slack request identity.'};
+  if(!reschedulePilotAllowed(env,actor,channelId))
+    return {ok:false,error:'Rescheduling is currently limited to the authorized QBO pilot user in the QBO test channel.'};
   const token=crypto.randomUUID();
   const date=todayKeyInZone('America/Chicago');
   const session={userId:actor,channelId,teamId,createdAt:Date.now(),stage:'pick',date};
@@ -163,6 +182,10 @@ export async function handleRescheduleInteraction(payload,env,ctx){
     {handled:true,responseBody:{}};
   const actor=txt(payload?.user?.id);
   if(action){
+    // Approvals must originate from CHUCK's actual QBO approval message.
+    const actionChannel=txt(payload?.channel?.id||payload?.container?.channel_id);
+    if(!actionChannel||actionChannel!==txt(env?.CHUCK_QBO_APPROVAL_CHANNEL_ID))
+      return {handled:true,responseBody:{}};
     const pair=txt(action.value).split('|');
     const msg=await decideIdentity(env,pair[0],pair[1],actor,!rejected(payload))
       .catch(error=>({ok:false,message:txt(error?.message||'Review failed')}));
@@ -172,7 +195,7 @@ export async function handleRescheduleInteraction(payload,env,ctx){
   }
   const token=txt(payload?.view?.private_metadata);
   const session=await readRuntimeValue(env,key(token)).catch(()=>null);
-  if(!validSession(session,payload))return err(isPick?'search_date':'actual_date','Session expired or unauthorized. Reopen /reschedule.');
+  if(!validSession(session,payload,env))return err(isPick?'search_date':'actual_date','Session expired or unauthorized. Reopen /qbo-reschedule.');
   if(isPick){
     const picked=parseReschedulePicker(payload);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(picked.date))return err('search_date','Select a valid meeting date.');
@@ -186,7 +209,7 @@ export async function handleRescheduleInteraction(payload,env,ctx){
       view:buildRescheduleEditor(token,chosen.row)}};
   }
   if(session.stage!=='edit'||!isASeriesRid(session.responseId))
-    return err('actual_date','Session state invalid. Reopen /reschedule.');
+    return err('actual_date','Session state invalid. Reopen /qbo-reschedule.');
   const form=parseRescheduleEditor(payload);
   if(!form.ampm)return err('meeting_ampm','Select AM or PM.');
   let converted;

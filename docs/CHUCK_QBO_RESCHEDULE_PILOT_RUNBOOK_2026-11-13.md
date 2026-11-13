@@ -12,17 +12,17 @@ This change is deliberately separate from the future official QBO Tracker / OS c
 
 ## One-time Slack configuration for the pilot
 
-1. Add Slack slash command `/reschedule` in the existing CHUCK app, with Request URL using the **same host and path** already configured for `/qbo-form` and `/find-meeting`: `/slack/commands`.
+1. Add Slack slash command `/qbo-reschedule` in the existing CHUCK app, with Request URL using the **same host and path** already configured for `/qbo-form` and `/find-meeting`: `/slack/commands`.
 2. Keep the interactivity URL `/slack/interactions`; it already handles new callbacks after Slack signature verification.
 3. Ensure bot can post to the original ATL channel, the original Ops channel and `#qbo-approval` and can open modals.
-4. Set `CHUCK_QBO_RESCHEDULE_ENABLED=true` **only for the pilot**. The form and approval channels are existing restricted destinations; this flag does not expand QBO submission access.
+4. Pilot configuration is `CHUCK_QBO_RESCHEDULE_ENABLED=true`, `CHUCK_QBO_RESCHEDULE_PILOT_CHANNEL_ID=C0CGFMA9E4E`, and `CHUCK_QBO_RESCHEDULE_PILOT_TESTER_ID=U0AVDCE4CNB`. Only the configured user in the test channel can open the modal. Managers still review identity requests in the existing `#qbo-approval` channel; no production QBO writes occur.
 
 ## Required test cases
 
 1. Submit pilot Meeting with **2:30 PM ET**. Confirm intake and test tracker original time, `meeting_datetime_ct`, `meeting_datetime_ist`, and `slot_ct`.
 2. Confirm source timezones are readable names. Test standard and daylight-saving dates. Reject nonexistent/ambiguous DST wall times.
 3. Verify CT day rollover: **Nov 20, 2026, 12:30 AM ET** belongs to **Nov 19, 2026, 11:30 PM CT** and **Nov 20, 11:00 AM IST**.
-4. Approve pilot meeting, wait for both `ATL_CARD` and `OPS_HANDOFF` deliveries. Open `/reschedule`; default selection is today's **CT** date. Change date and verify manual Response ID + exact current prospect email fallback.
+4. Approve pilot meeting, wait for both `ATL_CARD` and `OPS_HANDOFF` deliveries. Open `/qbo-reschedule` in the QBO test channel as the configured pilot tester; default selection is today's **CT** date. Change date and verify manual Response ID + exact current prospect email fallback.
 5. Change date/time/zone only. Verify immediate update in the same intake row and test tracker, recomputed CT/IST, append-only `RESCHEDULED` event, ATL-card thread reply and a **new** Ops message linking the original Ops card. No new Response ID or achievement.
 6. Change name and/or email alongside time. Verify time changes immediately, identity stays unchanged, `#qbo-approval` has Approve/Reject buttons, requester cannot self-approve, any active SDR ATL/TL can decide.
 7. Approve identity. Verify original intake/test row identity updates and append-only `RESCHEDULE_IDENTITY_APPROVED` event; ATL thread + new Ops update. Reject another identity request; verify identity remains unchanged and previously rescheduled date/time remains.
