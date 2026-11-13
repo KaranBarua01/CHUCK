@@ -373,7 +373,7 @@ async function applyCanonicalReschedule(env,row,actor,{
   return {ok:true,row:await meeting(env,row.response_id),requestId,
     schedule:scheduleChanged?{old:oldSchedule,new:newSchedule}:null,identity};
 }
-async function applyReschedule(env,row,actor,form,viewId){
+export async function applyReschedule(env,row,actor,form,viewId){
   if(!txt(viewId))return {ok:false,message:'Missing Slack view identity.'};
   const before=calculateQboMeetingTime(row.actual_date,row.meeting_time,row.time_zone);
   const next=form.converted;
@@ -514,7 +514,7 @@ async function approveCanonicalIdentity(env,row,requestId,actor,req,data,time){
     notify:{id:requestId,type:'identity',old:{name:data.old_name,email:data.old_email},
       new:{name:data.new_name,email:data.new_email},actor:req.actor_member_id,approver:actor}};
 }
-async function decideIdentity(env,responseId,requestId,actor,approve){
+export async function decideIdentity(env,responseId,requestId,actor,approve){
   if(!isASeriesRid(responseId)||!/^[-0-9a-f]{36}$/i.test(requestId))
     return {ok:false,message:'Invalid identity request.'};
   const reviewer=await permission(env,actor);
