@@ -57,7 +57,7 @@ function fake({role='COE_ATL',team='COE',active=1,manager='U_COE_TL',
         }else if(stmt.sql.includes('UPDATE sdr_reporting_mapping')){
           // Compatibility projection for the former COE identity is a safe no-op.
           assert.equal(stmt.params.at(-1),TARGET);
-        }else if(stmt.sql.includes('INSERT INTO mapping_audit_log')){
+        }else if(/INSERT(?: OR IGNORE)? INTO mapping_audit_log/.test(stmt.sql)){
           const [change_id,entity_type,entity_key,action,field_name,old_value,
             new_value,changed_by_member_id,changed_at]=stmt.params;
           newAudit={change_id,entity_type,entity_key,action,field_name,old_value,
