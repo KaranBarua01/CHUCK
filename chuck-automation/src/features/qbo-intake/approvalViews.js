@@ -18,7 +18,7 @@ export const CLIENT_INVITED_OPTIONS=[
   {text:pt('PM Will Decide'),value:'PM_WILL_DECIDE'}
 ];
 export const clientInvitationLabel=value=>({
-  YES:'Yes',NO:'No',PM_WILL_DECIDE:'PM Will Decide — confirmation pending'
+  YES:'Yes',NO:'No',PM_WILL_DECIDE:'No — awaiting PM decision'
 }[String(value||'')]||'Not recorded');
 export function buildQboCard(row,{approval=false,decision='PENDING',mentionSdr=!approval,sdrDisplayName='',clientInvited=''}={}){
   const meeting=row.qbo_type==='Meeting';
