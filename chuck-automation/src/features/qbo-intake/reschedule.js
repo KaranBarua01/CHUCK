@@ -248,7 +248,7 @@ async function refreshPicker(env,payload,token,session){
   const picked=parseReschedulePicker(payload);
   const date=action.action_id==='search_date'?
     txt(action.selected_date||picked.date):txt(picked.date||session.date);
-  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))return;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return;
   const client=action.action_id==='client_account'?
     txt(action.selected_option?.value):txt(picked.client||session.client);
   if(client&&!session.accounts?.includes(client))return;
