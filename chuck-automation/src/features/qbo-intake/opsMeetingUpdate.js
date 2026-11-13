@@ -37,7 +37,7 @@ export function opsMeetingPilotAllowed(env,actor,channel){
   const where=clean(env?.CHUCK_OPS_MEETING_UPDATE_PILOT_CHANNEL_ID);
   return Boolean(user&&where&&user===clean(actor)&&where===clean(channel));
 }
-const opsLiveRoleAllowed=async(env,user,channel)=>{
+export const opsLiveRoleAllowed=async(env,user,channel)=>{
   if(qboIsTestOrigin(env,channel))return true; // existing isolated pilot
   const person=await getOrgPerson(env,user).catch(()=>null);
   return isAuthorizedOpsPerson(person)||
