@@ -4,7 +4,9 @@
 import {isASeriesRid} from './rid.js';
 import {validateOpsMeetingOutcome} from './opsMeetingUpdateViews.js';
 import {qboProductionUpsertStatement} from './qboProductionWriter.js';
-import {qboCompanyRolloutEnabled,qboIsTestOrigin} from './commandAccess.js';
+import {qboCompanyRolloutEnabled} from './commandAccess.js';
+import {canonicalMeetingEnabled,canonicalMeetingColumns,hydrateCanonicalMeeting,
+  canonicalMeetingSourceId,CANONICAL_OWNERSHIP_SQL} from './canonicalMeeting.js';
 
 const clean=v=>String(v??'').trim();
 const parse=v=>{try{return JSON.parse(v||'{}')}catch{return{}}};
@@ -19,16 +21,27 @@ function db(env){
     throw Error('CHUCK_DATA_DB is unavailable.');
   return env.CHUCK_DATA_DB;
 }
-const opsLiveRecordMode=(env,origin)=>Boolean(qboCompanyRolloutEnabled(env)&&origin&&
-  !qboIsTestOrigin(env,origin));
-const recordJoin=(env,origin)=>opsLiveRecordMode(env,origin)
+const opsLiveRecordMode=(env,origin)=>canonicalMeetingEnabled(env,origin);
+const legacyLiveMode=(env,origin)=>Boolean(qboCompanyRolloutEnabled(env)&&origin&&
+  origin!==clean(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID));
+const recordJoin=(env,origin)=>legacyLiveMode(env,origin)
   ?" JOIN qbo_records q ON q.id=i.response_id AND q.refresh_run_id='CHUCK_SLACK' ":'';
-const recordSourceFilter=(env,origin)=>opsLiveRecordMode(env,origin)?'i.source_channel_id<>?':'i.source_channel_id=?';
-const recordSourceValue=(env,origin)=>clean(opsLiveRecordMode(env,origin)
+const recordSourceFilter=(env,origin)=>legacyLiveMode(env,origin)?'i.source_channel_id<>?':'i.source_channel_id=?';
+const recordSourceValue=(env,origin)=>clean(legacyLiveMode(env,origin)
   ?env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID
   :env.CHUCK_OPS_MEETING_UPDATE_PILOT_CHANNEL_ID);
 export async function loadOpsMeeting(env,responseId,originChannel=''){
   if(!isASeriesRid(responseId))return null;
+  if(opsLiveRecordMode(env,originChannel)){
+    const result=await db(env).prepare(
+      'SELECT i.*, '+canonicalMeetingColumns('q')+' '+
+      'FROM qbo_records q JOIN qbo_intake_submissions i ON i.response_id=q.id '+
+      'WHERE q.id=? AND '+CANONICAL_OWNERSHIP_SQL+
+      " AND i.approval_status='APPROVED' AND i.qbo_type='Meeting' "+
+      'AND i.source_channel_id<>? LIMIT 1'
+    ).bind(responseId,canonicalMeetingSourceId(env)).first();
+    return hydrateCanonicalMeeting(result);
+  }
   return db(env).prepare(
     'SELECT i.*,t.updated_at AS tracker_updated_at,'+
     't.meeting_datetime_ct,t.meeting_datetime_ist,t.canonical_status,t.verdict,'+
@@ -41,6 +54,18 @@ export async function loadOpsMeeting(env,responseId,originChannel=''){
 }
 export async function listOpsMeetingsByDate(env,date,originChannel=''){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Invalid CT meeting date');
+  if(opsLiveRecordMode(env,originChannel)){
+    const result=await db(env).prepare(
+      'SELECT q.id AS response_id,q.account,q.company_name,q.prospect_name,q.actual_date,'+
+      'q.meeting_datetime_ct,q.canonical_status '+
+      'FROM qbo_records q JOIN qbo_intake_submissions i ON i.response_id=q.id '+
+      'WHERE '+CANONICAL_OWNERSHIP_SQL+" AND i.approval_status='APPROVED' "+
+      "AND i.qbo_type='Meeting' AND i.source_channel_id<>? "+
+      "AND SUBSTR(COALESCE(NULLIF(q.meeting_datetime_ct,''),q.actual_date),1,10)=? "+
+      'ORDER BY q.meeting_datetime_ct ASC,q.id ASC LIMIT 96'
+    ).bind(canonicalMeetingSourceId(env),date).all();
+    return (result?.results||[]).filter(row=>isASeriesRid(row.response_id));
+  }
   const result=await db(env).prepare(
     'SELECT i.response_id,i.account,i.company_name,i.prospect_name,i.actual_date,'+
     't.meeting_datetime_ct,t.canonical_status '+
