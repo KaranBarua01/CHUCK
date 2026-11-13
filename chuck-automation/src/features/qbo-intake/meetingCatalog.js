@@ -1,0 +1,72 @@
+// Unified, read-only selector for approved QBO Meetings in official D1.
+// A-series records are CHUCK-owned; numeric records are QFR/Excel-owned.
+// DO NOT write to workbook-owned qbo_records here: the scheduled QFR refresh
+// overwrites those rows. Operational edits need a source-aware writeback path.
+export const isLegacyQfrMeetingId=value=>/^[1-9][0-9]{0,14}$/.test(String(value??'').trim());
+export const isASeriesMeetingId=value=>/^A[1-9][0-9]{0,14}$/.test(String(value??'').trim());
+export const isAnyMeetingId=value=>isLegacyQfrMeetingId(value)||isASeriesMeetingId(value);
+const value=x=>String(x??'').trim();
+const approved="q.record_type='Meeting' AND q.qbo='Meeting' AND q.is_approved=1";
+const source="((q.refresh_run_id='CHUCK_SLACK' AND q.id GLOB 'A[1-9]*' " +
+  "AND i.qbo_type='Meeting' AND i.approval_status='APPROVED' " +
+  "AND i.source_channel_id IS NOT NULL AND i.source_channel_id<>?) " +
+  "OR (COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND q.id GLOB '[1-9]*' " +
+  "AND q.id NOT GLOB '*[^0-9]*'))";
+function database(env){
+  const d=env?.CHUCK_DATA_DB;
+  if(!d?.prepare)throw Error('CHUCK_DATA_DB unavailable for meeting catalog');
+  return d;
+}
+const results=out=>Array.isArray(out?.results)?out.results:[];
+const origin=env=>{
+  const id=value(env?.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID);
+  if(!id)throw Error('QBO test-channel origin is required for source isolation');
+  return id;
+};
+/**
+ * For PM/APM meetings, all approved production rows are listed. For SDRs,
+ * a CHUCK row must be theirs; a legacy row must match their active org email.
+ * ATL/TL managers follow the established manager-visible policy.
+ */
+export async function listApprovedProductionMeetings(env,date,{
+  limit=96,reschedulable=false,manager=true,actorId=''
+}={}){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(value(date)))
+    throw Error('Invalid Central Time date');
+  const cap=Math.min(96,Math.max(1,Math.trunc(Number(limit)||96)));
+  if(!manager&&!value(actorId))throw Error('Actor required for personal meeting selection');
+  const ownership=manager?'':" AND ((q.refresh_run_id='CHUCK_SLACK' AND i.sdr_member_id=?) "+
+    "OR (COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND EXISTS ("
+    +"SELECT 1 FROM org_people me WHERE me.member_id=? AND me.active=1 "
+    +"AND me.team='SDR' AND me.role='SDR' "
+    +"AND LOWER(TRIM(me.email))=LOWER(TRIM(q.email)) AND TRIM(COALESCE(q.email,''))<>'')))";
+  const noShow=reschedulable?" AND COALESCE(q.is_show,0)=0 "+
+    "AND LOWER(TRIM(COALESCE(q.verdict,''))) NOT IN ('show','showed','attended','completed') ":'';
+  const sql="SELECT q.id AS response_id,q.account,q.company_name,q.prospect_name,"
+    +"q.prospect_email,q.actual_date,q.meeting_datetime_ct,q.time_zone,"
+    +"CASE WHEN q.refresh_run_id='CHUCK_SLACK' THEN 'CHUCK' ELSE 'QFR' END AS origin "
+    +"FROM qbo_records q LEFT JOIN qbo_intake_submissions i "
+    +"ON i.response_id=q.id AND q.refresh_run_id='CHUCK_SLACK' "
+    +"WHERE "+approved+" AND "+source+" "
+    +"AND SUBSTR(COALESCE(NULLIF(q.meeting_datetime_ct,''),q.actual_date),1,10)=? "
+    +noShow+ownership+" ORDER BY q.meeting_datetime_ct ASC,q.id ASC LIMIT ?";
+  const args=[origin(env),date,...(manager?[]:[actorId,actorId]),cap];
+  const found=results(await database(env).prepare(sql).bind(...args).all());
+  // The exact ID parser protects against SQLite GLOB prefix matches.
+  return found.filter(x=>isAnyMeetingId(x.response_id)&&
+    (x.origin==='QFR'?isLegacyQfrMeetingId(x.response_id):isASeriesMeetingId(x.response_id)));
+}
+/** Numeric/QFR records can be inspected, but are NOT safe to mutate through
+ * CHUCK's A-series audit writer (which requires a CHUCK intake submission). */
+export async function loadApprovedLegacyMeeting(env,id){
+  if(!isLegacyQfrMeetingId(id))return null;
+  const sql="SELECT q.id AS response_id,q.account,q.company_name,q.prospect_name,"
+    +"q.prospect_email,q.email AS sdr_email,q.actual_date,q.meeting_time,"
+    +"q.time_zone,q.meeting_datetime_ct,q.meeting_datetime_ist,"
+    +"q.canonical_status,q.verdict,q.is_show,q.is_no_show,q.is_cancelled,"
+    +"q.is_rescheduled,q.updated_at,q.achievement_date,q.booked_date,"
+    +"q.refresh_run_id FROM qbo_records q WHERE q.id=? AND "+approved
+    +" AND COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' LIMIT 1";
+  const row=await database(env).prepare(sql).bind(value(id)).first();
+  return row?{...row,origin:'QFR',legacy:true}:null;
+}
