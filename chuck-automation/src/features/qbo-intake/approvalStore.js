@@ -2,6 +2,7 @@
 // immutable decision/rating/delivery audit events live in qbo_intake_events.
 // Does not touch qbo_records or external OS/QFR.
 import {getMappingDb} from '../../data/db/organization/store.js';
+import {isChuckSuperAdmin,CHUCK_ADMIN_ROLE} from '../../admin/permissions.js';
 import {isQboIntakeRid} from './rid.js';
 import {qboProductionUpsertStatement} from './qboProductionWriter.js';
 
@@ -39,7 +40,12 @@ export async function rateQboMeeting(env,{row,actorId,actorRole,rating,viewId}){
 }
 export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,decision,ratedBy,clientInvited}){
   if(!['APPROVED','REJECTED'].includes(decision))throw Error('Invalid decision');
-  if(!['ATL','TL'].includes(actorRole))throw Error('Decision requires an active ATL/TL role');
+  const allowedManager=['ATL','TL'].includes(actorRole);
+  const allowedAdmin=actorRole===CHUCK_ADMIN_ROLE&&isChuckSuperAdmin(env,actorId);
+  if(!allowedManager&&!allowedAdmin)
+    throw Error('Decision requires an authorized ATL/TL or CHUCK administrator role');
+  if(allowedAdmin&&String(row?.sdr_member_id||'').trim()===String(actorId||'').trim())
+    throw Error('A CHUCK administrator cannot decide their own QBO');
   if(row?.qbo_type!=='Meeting')return {applied:false,reason:'not-meeting'};
   if(row.approval_status!=='PENDING')return {applied:false,reason:'already-decided'};
   if(decision==='APPROVED'&&(!Number.isInteger(rating)||rating<1||rating>5))
