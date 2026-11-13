@@ -22,11 +22,16 @@ async function inspect(db){
   ]);
   if((schema.results||[]).length!==2)throw Error('Required organization tables not present');
   const stored=new Map((rows.results||[]).map(row=>[row.member_id,row]));
-  const emailOwners=new Map((emails.results||[]).map(row=>[row.email,row.member_id]));
+  const emailOwners=new Map();
+  for(const row of (emails.results||[])){
+    const owners=emailOwners.get(row.email)||new Set();
+    owners.add(row.member_id);
+    emailOwners.set(row.email,owners);
+  }
   const inspected=TARGETS.map(target=>{
     const row=stored.get(target.id);
     let status='MISSING';
-    if(emailOwners.get(norm(target.email))&&emailOwners.get(norm(target.email))!==target.id)
+    if([...(emailOwners.get(norm(target.email))||[])].some(id=>id!==target.id))
       status='CONFLICT_DUPLICATE_EMAIL';
     else if(row){
       if(norm(row.email)!==norm(target.email))status='CONFLICT_IDENTITY_EMAIL';
