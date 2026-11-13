@@ -1,18 +1,19 @@
 /**
- * Resumable, newest-first historical SAGI backfill with a 30 x 999 record cap
+ * Resumable, newest-first historical SAGI backfill with a 15-page x 500-record cap
  * per workspace. Never read or store raw prospect contact data.
  *
  * A separate D1 state keeps backfill page-size/checkpoint independent from the
  * established hourly sagi_sync_state. Requests are bounded to one provider page
- * per workspace per hourly run. Failed 999/500/250/100 pages can downshift.
+ * per workspace per hourly run. Failed 500/250/100 pages can downshift.
  * On downshift restart at page 1 so changed offsets never skip calls.
  */
 import {SAGI_WORKSPACES,loadSagiWorkspaceKeysFromEnv} from './workspaceConfig.js';
 import {fetchSagiCallPage} from './callsClient.js';
 import {upsertSagiBackfillPage} from './ingest.js';
 
-const TARGET_RECORDS=30*999;
-const SIZES=Object.freeze([999,500,250,100,50]);
+export const SAGI_BACKFILL_PAGE_LIMIT=15;
+export const SAGI_BACKFILL_DEFAULT_PAGE_SIZE=500;
+const SIZES=Object.freeze([500,250,100,50]);
 const fail=code=>{throw Error(code)};
 const now=()=>new Date().toISOString();
 const safeError=e=>{
@@ -23,7 +24,7 @@ export const SAGI_BACKFILL_STATE_SCHEMA=[
  "CREATE TABLE IF NOT EXISTS sagi_backfill_state (",
  "workspace_label TEXT PRIMARY KEY NOT NULL,",
  "phase TEXT NOT NULL DEFAULT 'pending' CHECK(phase IN ('pending','running','complete','capped','error','rate_limited')),",
- "page_size INTEGER NOT NULL DEFAULT 999 CHECK(page_size IN (999,500,250,100,50)),",
+ "page_size INTEGER NOT NULL DEFAULT 500 CHECK(page_size IN (500,250,100,50)),",
  "next_page INTEGER NOT NULL DEFAULT 1 CHECK(next_page>=1),",
  "source_total INTEGER,",
  "rows_fetched INTEGER NOT NULL DEFAULT 0,",
@@ -72,7 +73,7 @@ export async function backfillOneWorkspace(env,{
  if(typeof apiKey!=='string'||apiKey.trim().length<12)fail('SAGI_CREDENTIAL_UNAVAILABLE');
  await db.prepare('INSERT OR IGNORE INTO sagi_backfill_state (workspace_label) VALUES (?)')
   .bind(workspace).run();
- const state=await db.prepare('SELECT * FROM sagi_backfill_state WHERE workspace_label=?')
+ let state=await db.prepare('SELECT * FROM sagi_backfill_state WHERE workspace_label=?')
   .bind(workspace).first();
  if(backfillIsComplete(state))return {workspace,status:state.phase};
  const lock=await db.prepare(
@@ -80,9 +81,33 @@ export async function backfillOneWorkspace(env,{
   "WHERE workspace_label=? AND (phase!='running' OR last_attempt_at_utc IS NULL OR datetime(last_attempt_at_utc)<datetime('now','-20 minutes'))"
  ).bind(workspace).run();
  if(lock?.meta?.changes===0)return {workspace,status:'locked'};
- const size=Number(state?.page_size||999),page=Number(state?.next_page||1);
+ // Migrate any unfinished run created by the previous 999-per-page release.
+ // Page numbers change meaning when page_size changes, so restart the walk
+ // at page 1. Existing rows remain untouched, protected by the composite PK.
+ if(Number(state?.page_size)===999){
+  await db.prepare(
+   "UPDATE sagi_backfill_state SET page_size=500,next_page=1,rows_fetched=0,"+
+   "oldest_call_date=NULL,source_total=NULL,"+
+   "last_error_code='SAGI_PAGE_SIZE_RECONFIGURED',updated_at_utc=CURRENT_TIMESTAMP "+
+   "WHERE workspace_label=?"
+  ).bind(workspace).run();
+  state={...state,page_size:500,next_page:1,rows_fetched:0,
+   oldest_call_date:null,source_total:null};
+ }
+ const size=Number(state?.page_size??SAGI_BACKFILL_DEFAULT_PAGE_SIZE);
+ const page=Number(state?.next_page??1);
  if(!SIZES.includes(size)||!Number.isSafeInteger(page)||page<1||page>100000)
   fail('SAGI_BACKFILL_CURSOR_INVALID');
+ // Enforce the 15-request cap even for a legacy checkpoint that was already
+ // past it, without requesting page 16 or higher.
+ if(page>SAGI_BACKFILL_PAGE_LIMIT){
+  await db.prepare(
+   "UPDATE sagi_backfill_state SET phase='capped',"+
+   "completed_at_utc=COALESCE(completed_at_utc,CURRENT_TIMESTAMP),"+
+   "last_error_code=NULL,updated_at_utc=CURRENT_TIMESTAMP WHERE workspace_label=?"
+  ).bind(workspace).run();
+  return {workspace,status:'capped',pageSize:size};
+ }
  try{
   const result=await fetchPage({apiKey,page,pageSize:size,sortBy:'call_date',
    sortOrder:'desc',maxResponseBytes:2097152,timeoutMs:20000});
@@ -90,7 +115,8 @@ export async function backfillOneWorkspace(env,{
   const count=await upsertSagiBackfillPage(db,{workspace,client,calls:result.calls});
   const fetched=Number(state?.rows_fetched||0)+count;
   const exhausted=page*size>=result.total;
-  const reachedCap=page*size>=TARGET_RECORDS;
+  // Cap means 15 provider pages, even when a fallback uses 250/100/50.
+  const reachedCap=page>=SAGI_BACKFILL_PAGE_LIMIT;
   const phase=exhausted?'complete':reachedCap?'capped':'pending';
   const finish=completePhases.has(phase)?now():null;
   await db.prepare(
@@ -121,8 +147,8 @@ export async function backfillOneWorkspace(env,{
 }
 /**
  * One bounded backfill page per workspace per scheduled run, max 2 concurrent.
- * When every workspace is complete or capped, the caller switches to
- * the existing hourly refresh, without changing the Cloudflare cron.
+ * Each completed/capped workspace resumes its existing hourly refresh
+ * while the remaining workspaces continue their historical backfills.
  */
 export async function runSagiBackfillBatch(env,{
  fetchPage=fetchSagiCallPage,concurrency=2
