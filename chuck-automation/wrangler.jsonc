@@ -51,7 +51,7 @@
     // ATL/SDR team channels; test channel remains isolated from official writes.
     "CHUCK_QBO_COMPANY_ROLLOUT_ENABLED": "true",
     "CHUCK_QBO_SDR_TEAM_CHANNELS_JSON": "[]",
-    "LYNX_OTP_DISPATCH_ENABLED": "false",
+    "LYNX_OTP_DISPATCH_ENABLED": "true",
     // Pilot activation: only this user in this channel can open /qbo-reschedule.
     // Identity review buttons remain limited to active SDR ATL/TL in #qbo-approval.
     "CHUCK_QBO_RESCHEDULE_ENABLED": "true",

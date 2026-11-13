@@ -385,7 +385,8 @@ export async function handleMeetingFinderImmediateInteraction(payload,env,ctx) {
   if(qboCompanyRolloutEnabled(env)){
     const person=await getOrgPerson(env,session.requesterId).catch(()=>null);
     if(!qboMeetingFinderInvocationAllowed(env,session.channelId)||!isAuthorizedFinderPerson(person))
-      return {handled:true,responseBody:{response_action:'errors',errors:{}}};
+      return {handled:true,responseBody:payload?.type==='view_submission'
+        ?{response_action:'clear'}:{ok:true}};
   }
   session.token=token;
 
