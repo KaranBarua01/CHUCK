@@ -13,12 +13,15 @@ const asJson=(body,status=200)=>new Response(JSON.stringify(body),
 const norm=value=>String(value??'').trim().toLowerCase();
 const idList=TARGETS.map(target=>target.id);
 const mailList=TARGETS.map(target=>norm(target.email));
+const auditKeys=TARGETS.map(target=>'ORG_PM_REGISTRATION_20261113_'+target.id);
 
 async function inspect(db){
-  const [rows,emails,schema]=await Promise.all([
+  const [rows,emails,schema,audits]=await Promise.all([
     db.prepare('SELECT member_id,name,email,team,role,manager_member_id,active FROM org_people WHERE member_id IN (?,?,?)').bind(...idList).all(),
     db.prepare('SELECT member_id,LOWER(TRIM(email)) AS email FROM org_people WHERE LOWER(TRIM(email)) IN (?,?,?)').bind(...mailList).all(),
-    db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('org_people','mapping_audit_log')").all()
+    db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('org_people','mapping_audit_log')").all(),
+    db.prepare('SELECT change_id,entity_key,action,changed_by_member_id '+
+      'FROM mapping_audit_log WHERE change_id IN (?,?,?)').bind(...auditKeys).all()
   ]);
   if((schema.results||[]).length!==2)throw Error('Required organization tables not present');
   const stored=new Map((rows.results||[]).map(row=>[row.member_id,row]));
@@ -28,6 +31,10 @@ async function inspect(db){
     owners.add(row.member_id);
     emailOwners.set(row.email,owners);
   }
+  const validAudits=new Set((audits.results||[]).filter(row=>
+    row.action==='add' && row.changed_by_member_id===ACTOR &&
+    row.change_id==='ORG_PM_REGISTRATION_20261113_'+row.entity_key
+  ).map(row=>row.entity_key));
   const inspected=TARGETS.map(target=>{
     const row=stored.get(target.id);
     let status='MISSING';
@@ -45,7 +52,9 @@ async function inspect(db){
   });
   return {ready:inspected.every(x=>['MISSING','PM_ACTIVE'].includes(x.status)),rows:inspected,
     new_records:inspected.filter(x=>x.status==='MISSING').length,
-    existing_pm:inspected.filter(x=>x.status==='PM_ACTIVE').length};
+    existing_pm:inspected.filter(x=>x.status==='PM_ACTIVE').length,
+    audit_entries:validAudits.size,
+    audit_by_id:TARGETS.map(t=>({id:t.id,has_entry:validAudits.has(t.id)}))};
 }
 export default {
   async fetch(request,env){
