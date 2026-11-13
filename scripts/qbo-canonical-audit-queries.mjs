@@ -79,7 +79,7 @@ SELECT
       ORDER BY x.happened_at DESC,x.event_id DESC LIMIT 1)
     AND (COALESCE(q.actual_date,'')<>COALESCE(json_extract(e.details_json,'$.new.date'),'')
        OR COALESCE(q.meeting_time,'')<>COALESCE(json_extract(e.details_json,'$.new.time'),'')
-       OR COALESCE(q.time_zone,'')<>COALESCE(json_extract(e.details_json,'$.new.timezone'),'')))
+       OR COALESCE(q.time_zone,'')<>COALESCE(json_extract(e.details_json,'$.new.timezone'),''))
  ) AS latest_reschedule_audit_mismatches
 `;
 
