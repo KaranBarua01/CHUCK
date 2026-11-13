@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import worker,{inspectTransfer} from '../scripts/karan-coe-to-pm-one-shot-dev.js';
+import {applyMappingMutation} from '../src/data/db/organization/store.js';
 
 const TARGET='U0AVDCE4CNB',EMAIL='karan.b@insidejobsales.com',TOKEN='x'.repeat(48);
 function fake({role='COE_ATL',team='COE',active=1,manager='U_COE_TL',
@@ -154,4 +155,20 @@ test('Endpoint is authenticated and never accepts an arbitrary user ID',async()=
   assert.equal(f.batches,0);
   const preview=await inspectTransfer(f.env);
   assert.equal(preview.member_id,TARGET);
+});
+
+test('synthetic D1 adapter implements application organization transfer SQL',async()=>{
+  const f=fake();
+  const current=f.person;
+  const before={member_id:TARGET,name:current.name,email:current.email,
+    team:current.team,role:current.role,
+    manager_member_id:current.manager_member_id,active:current.active};
+  const after={...before,team:'APM',role:'PM',manager_member_id:'',active:1};
+  const outcome=await applyMappingMutation(f.env,{
+    change_id:'ORG_KARAN_COE_TO_PM_20261114',entity_type:'person',
+    entity_key:TARGET,action:'transfer',before,after
+  },{changedByMemberId:TARGET});
+  assert.equal(outcome.status,'updated');
+  assert.equal(f.person.role,'PM');
+  assert.equal(f.audit.entity_key,TARGET);
 });
