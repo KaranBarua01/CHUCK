@@ -56,7 +56,7 @@ jobs:
           if(v.ok!==true||v.database!=='injcoedb'||v.readOnly!==true)throw Error('Unverified D1 response');
           const safe={database:v.database,tables:v.tables,columns:v.columns,
             activeTeamSdrPeople:v.activeTeamSdrPeople,activeRoles:v.activeRoles,
-            activeMappedSdr:v.activeMappedSdr,currentAccount:v.currentAccount,qualifiedRoles:v.qualifiedRoles,excludedFromOtp:v.excludedFromOtp,discrepancies:v.discrepancies,
+            activeMappedSdr:v.activeMappedSdr,currentAccount:v.currentAccount,adminSchema:v.adminSchema,qualifiedRoles:v.qualifiedRoles,excludedFromOtp:v.excludedFromOtp,discrepancies:v.discrepancies,
             totals:v.totals,otpPeople:v.otpPeople||[]};
           console.log('LYNX_OTP_D1_AUDIT='+JSON.stringify(safe));
           NODE
