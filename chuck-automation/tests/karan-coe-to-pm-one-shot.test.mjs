@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import worker,{inspectTransfer} from '../scripts/karan-coe-to-pm-one-shot-dev.js';
+import {applyMappingMutation} from '../src/data/db/organization/store.js';
 
 const TARGET='U0AVDCE4CNB',EMAIL='karan.b@insidejobsales.com',TOKEN='x'.repeat(48);
 function fake({role='COE_ATL',team='COE',active=1,manager='U_COE_TL',
@@ -22,7 +23,7 @@ function fake({role='COE_ATL',team='COE',active=1,manager='U_COE_TL',
         async first(){
           if(sql.includes('FROM org_people')&&sql.includes('WHERE member_id = ?'))
             return this.params[0]===TARGET?person:null;
-          if(sql.includes('FROM mapping_audit_log WHERE change_id=?'))return audit;
+          if(/FROM mapping_audit_log WHERE change_id\s*=\s*\?/.test(sql))return audit;
           throw Error('Unexpected first SQL '+sql.slice(0,95));
         },
         async all(){
@@ -56,7 +57,7 @@ function fake({role='COE_ATL',team='COE',active=1,manager='U_COE_TL',
         }else if(stmt.sql.includes('UPDATE sdr_reporting_mapping')){
           // Compatibility projection for the former COE identity is a safe no-op.
           assert.equal(stmt.params.at(-1),TARGET);
-        }else if(stmt.sql.includes('INSERT INTO mapping_audit_log')){
+        }else if(/INSERT(?: OR IGNORE)? INTO mapping_audit_log/.test(stmt.sql)){
           const [change_id,entity_type,entity_key,action,field_name,old_value,
             new_value,changed_by_member_id,changed_at]=stmt.params;
           newAudit={change_id,entity_type,entity_key,action,field_name,old_value,
@@ -67,7 +68,8 @@ function fake({role='COE_ATL',team='COE',active=1,manager='U_COE_TL',
       return statements.map(()=>({meta:{changes:1}}));
     }
   };
-  return {env:{CHUCK_DATA_DB:db,KARAN_TRANSFER_TOKEN:TOKEN},
+  return {env:{CHUCK_DATA_DB:db,KARAN_TRANSFER_TOKEN:TOKEN,
+  },
     get person(){return person},get audit(){return audit},get batches(){return batches}};
 }
 async function invoke(env,path,token=TOKEN){
@@ -153,4 +155,20 @@ test('Endpoint is authenticated and never accepts an arbitrary user ID',async()=
   assert.equal(f.batches,0);
   const preview=await inspectTransfer(f.env);
   assert.equal(preview.member_id,TARGET);
+});
+
+test('synthetic D1 adapter implements application organization transfer SQL',async()=>{
+  const f=fake();
+  const current=f.person;
+  const before={member_id:TARGET,name:current.name,email:current.email,
+    team:current.team,role:current.role,
+    manager_member_id:current.manager_member_id,active:current.active};
+  const after={...before,team:'APM',role:'PM',manager_member_id:'',active:1};
+  const outcome=await applyMappingMutation(f.env,{
+    change_id:'ORG_KARAN_COE_TO_PM_20261114',entity_type:'person',
+    entity_key:TARGET,action:'transfer',before,after
+  },{changedByMemberId:TARGET});
+  assert.equal(outcome.status,'updated');
+  assert.equal(f.person.role,'PM');
+  assert.equal(f.audit.entity_key,TARGET);
 });
