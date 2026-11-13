@@ -72,18 +72,24 @@ export default {
    const qualifiedRoles={}
    for(const p of potential){const role=clean(p.role).toUpperCase();qualifiedRoles[role]=(qualifiedRoles[role]||0)+1}
    const currentMemberId='U0AVDCE4CNB'
-   const currentIdentity=await db.prepare(
-    'SELECT i.role,i.active,o.role AS org_role,o.active AS org_active, '+
-    'm.active AS map_active FROM lynx_otp_identities i '+
-    'JOIN org_people o ON o.member_id=i.slack_member_id '+
-    'LEFT JOIN sdr_reporting_mapping m ON m.sdr_member_id=i.slack_member_id '+
-    'WHERE i.slack_member_id=? LIMIT 1'
+   const connectedEmail='karan.b@insidejobsales.com'
+   const currentOrg=await db.prepare(
+    'SELECT member_id,role,email,active FROM org_people WHERE member_id=? LIMIT 1'
    ).bind(currentMemberId).first()
-   const currentAccount={present:Boolean(currentIdentity),
-    active:currentIdentity?.active===1&&currentIdentity?.org_active===1,
-    otpRole:currentIdentity?.role||null,
-    orgRole:currentIdentity?.org_role||null,
-    mappingActive:currentIdentity?.map_active===1}
+   const currentMap=await db.prepare(
+    'SELECT sdr_member_id,sdr_email,active FROM sdr_reporting_mapping WHERE sdr_member_id=? LIMIT 1'
+   ).bind(currentMemberId).first()
+   const currentOtp=await db.prepare(
+    'SELECT public_id,role,active FROM lynx_otp_identities WHERE slack_member_id=? LIMIT 1'
+   ).bind(currentMemberId).first()
+   const currentAccount={
+    orgPresent:Boolean(currentOrg),orgActive:currentOrg?.active===1,
+    orgRole:currentOrg?.role||null,orgEmailMatches:lower(currentOrg?.email)===connectedEmail,
+    mappingPresent:Boolean(currentMap),mappingActive:currentMap?.active===1,
+    mappingEmailMatches:lower(currentMap?.sdr_email)===connectedEmail,
+    otpPresent:Boolean(currentOtp),otpActive:currentOtp?.active===1,
+    otpRole:currentOtp?.role||null
+   }
    const output={ok:true,database:'injcoedb',tables,columns:cols,
     currentAccount,
     qualifiedRoles,excludedFromOtp:a.length-potential.length,
