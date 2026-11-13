@@ -49,7 +49,8 @@ function fakeDb(){
         },
         async all(){
           statements.push(this);
-          if(sql.includes('FROM qbo_records q JOIN qbo_intake_submissions i'))
+          if(sql.includes('FROM qbo_records q LEFT JOIN qbo_intake_submissions i') ||
+             sql.includes('FROM qbo_records q JOIN qbo_intake_submissions i'))
             return {results:[{response_id:'A124',account:'Bremer',
               company_name:'ABC Manufacturing',prospect_name:'Official Prospect',
               actual_date:'2026-11-21',meeting_datetime_ct:'2026-11-21T15:30:00'}]};
