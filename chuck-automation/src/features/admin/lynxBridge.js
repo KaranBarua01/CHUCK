@@ -9,6 +9,7 @@ import {
  getPersonDependencies,validateAccountOwnerRole,validateManagerAssignment
 } from '../../data/db/organization/store.js';
 import {teamForRole,normalizeOrgRole} from '../../universal/organization/roles.js';
+import {isChuckSuperAdmin} from '../../admin/permissions.js';
 
 const OWNER_FIELDS=['coe_member_id','sdr_member_id','apm_member_id','pm_member_id'];
 const ACCOUNT_FIELDS=[...OWNER_FIELDS,'sagi_workspace_label','active'];
@@ -276,6 +277,10 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
   if(!safeObject(value)||!exact(value,['publicId','actorMemberId','input','requestId'],
     ['publicId','actorMemberId'])||typeof value.publicId!=='string'||
     value.publicId.length>100||!MEMBER.test(value.actorMemberId))return output({ok:false},400);
+  // Defense-in-depth: no other Slack identity can become LYNX Super Admin,
+  // even if a D1 grant is inserted or a deployment allowlist is widened.
+  if(!isChuckSuperAdmin(env,value.actorMemberId))
+   return output({ok:false,error:'Owner-only Super Admin permission required'},403);
   const db=env.CHUCK_DATA_DB;
   if(!db?.prepare)return output({ok:false,error:'Database unavailable'},503);
   // Both permissions and Slack attribution are independently confirmed here.
