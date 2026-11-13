@@ -8,10 +8,14 @@ const value=x=>String(x??'').trim();
 const allowlist=raw=>new Set(value(raw).split(',').map(value)
   .filter(id=>/^U[A-Z0-9]{8,}$/.test(id)));
 
+// The sole CHUCK app-level Super Admin owner. Operations roles remain separate.
+// A wider deployment allowlist can never add another Super Admin.
+export const CHUCK_SUPERADMIN_SLACK_MEMBER_ID='U0AVDCE4CNB';
 export const CHUCK_ADMIN_ROLE='CHUCK_ADMIN';
 export function isChuckSuperAdmin(env,userId){
   const id=value(userId);
-  return /^U[A-Z0-9]{8,}$/.test(id)&&allowlist(env?.CHUCK_SUPERADMIN_USER_IDS).has(id);
+  return id===CHUCK_SUPERADMIN_SLACK_MEMBER_ID&&
+    allowlist(env?.CHUCK_SUPERADMIN_USER_IDS).has(id);
 }
 export function effectiveChuckRole(env,userId,person=null){
   return isChuckSuperAdmin(env,userId)?CHUCK_ADMIN_ROLE:value(person?.role);
