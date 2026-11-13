@@ -3,7 +3,7 @@
 // ======================================================
 
 import { reply } from "../../actions/slack/reply.js";
-import { isAdminUserAllowed } from "../../admin/permissions.js";
+import { isAdminUserAllowed, isChuckSuperAdmin, effectiveChuckRole } from "../../admin/permissions.js";
 import { getSlackUserProfile } from "../../integrations/slack/client.js";
 import {
   getMappingHealth,
@@ -79,6 +79,21 @@ export default {
     if (command.kind === "cancel") {
       await clearScopedMappingState(context);
       await reply(context, "Mapping Admin action cancelled.");
+      return;
+    }
+    if (command.kind === "access-status") {
+      const person=await getOrgPerson(context.env,context.userId).catch(()=>null);
+      const role=effectiveChuckRole(context.env,context.userId,person);
+      const active=Number(person?.active)===1;
+      await reply(context, [
+        '*CHUCK administrator status*',
+        'Slack ID: <@'+context.userId+'>',
+        'Application privilege: '+(isChuckSuperAdmin(context.env,context.userId)?'*CHUCK_ADMIN*':'Standard admin policy'),
+        'Operational role: '+(person?.role||'Not registered'),
+        'Operational active: '+(active?'Yes':'No'),
+        'Effective application role: '+(role||'Not assigned'),
+        '_Admin access does not bypass passwords, source-of-truth rules, own-request approval checks, or external platform administration._'
+      ].join('\n'));
       return;
     }
     if (command.kind === "help") {
