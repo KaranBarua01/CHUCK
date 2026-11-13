@@ -1,7 +1,7 @@
 // Audited rescheduling of CHUCK-created A-series Meeting QBOs only.
 // Production meeting state is read and updated directly in official qbo_records.
 // Schedule changes and identity changes are independent transactions/decisions.
-import {getOrgPerson,getSdrMapping,listAccountMappings} from '../../data/db/organization/store.js';
+import {getOrgPerson,getSdrMapping} from '../../data/db/organization/store.js';
 import {openSlackModal,postSlackMessage,postSlackEphemeral} from '../../integrations/slack/client.js';
 import {readRuntimeValue,writeRuntimeValue} from '../../infrastructure/durableRuntimeState.js';
 import {getQboIntake,getDelivery,claimDelivery,completeDelivery} from './approvalStore.js';
@@ -130,13 +130,6 @@ async function eligible(env,userId,row,originChannel){
   }
   return true;
 }
-async function activeClients(env){
-  const mappings=await listAccountMappings(env,{activeOnly:true});
-  const clients=[...new Set(mappings.filter(x=>Number(x.active)===1)
-    .map(x=>txt(x.account)).filter(Boolean))];
-  if(!clients.length||clients.length>100)throw Error('Active client list unavailable');
-  return clients;
-}
 async function listForDate(env,userId,date,originChannel='',client=''){
   const p=await permission(env,userId);
   const manager=p.manager;
@@ -163,6 +156,13 @@ async function listForDate(env,userId,date,originChannel='',client=''){
   // Only managers can list all SDRs. Individual SDRs are still checked against
   // current active mapping when selecting a specific meeting.
   return found;
+}
+// The client selector represents meetings the requesting employee can actually
+// reschedule on the chosen CT date. It is NOT the global client mapping list.
+async function clientsWithMeetingsForDate(env,userId,date,originChannel){
+  const eligibleMeetings=await listForDate(env,userId,date,originChannel);
+  return [...new Set(eligibleMeetings.map(row=>txt(row.account)).filter(Boolean))]
+    .sort((a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'})).slice(0,100);
 }
 async function slackUpdate(env,viewId,view,hash=''){
   const resp=await fetch('https://slack.com/api/views.update',{
@@ -205,13 +205,13 @@ export async function openRescheduleSlashCommand(params,env,ctx){
   const viewId=txt(opened?.view?.id);
   if(viewId)later(ctx,(async()=>{
     try{
-      const accounts=await activeClients(env);
+      const accounts=await clientsWithMeetingsForDate(env,actor,date,channelId);
       if(!await writeRuntimeValue(env,key(token),{...session,accounts},TTL))
         throw Error('Reschedule session could not load active clients');
       await slackUpdate(env,viewId,buildReschedulePicker(token,date,[],'',accounts));
     }catch(error){
       await slackUpdate(env,viewId,buildReschedulePicker(token,date,[],
-        'Client lookup unavailable. Retry the command.'));
+        'Meeting lookup unavailable. Retry the command.'));
     }
   })());
   return {ok:true};
@@ -249,16 +249,20 @@ async function refreshPicker(env,payload,token,session){
   const date=action.action_id==='search_date'?
     txt(action.selected_date||picked.date):txt(picked.date||session.date);
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return;
-  const client=action.action_id==='client_account'?
+  // Re-query the actor's actual meetings on the new CT date. Never reuse
+  // the account roster from a different date or expose other SDRs' clients.
+  const accounts=await clientsWithMeetingsForDate(
+    env,session.userId,date,session.channelId);
+  const candidate=action.action_id==='client_account'?
     txt(action.selected_option?.value):txt(picked.client||session.client);
-  if(client&&!session.accounts?.includes(client))return;
-  const meetings=client?
-    await listForDate(env,session.userId,date,session.channelId,client):[];
+  const client=accounts.includes(candidate)?candidate:'';
+  const meetings=client?await listForDate(
+    env,session.userId,date,session.channelId,client):[];
   const current=await readRuntimeValue(env,key(token)).catch(()=>null);
   if(!current||!validSession(current,payload,env)||current.stage!=='pick')return;
   await slackUpdate(env,txt(payload.view?.id),buildReschedulePicker(
-    token,date,meetings,'',session.accounts||[],client),txt(payload.view?.hash));
-  await writeRuntimeValue(env,key(token),{...current,date,client},TTL);
+    token,date,meetings,'',accounts,client),txt(payload.view?.hash));
+  await writeRuntimeValue(env,key(token),{...current,date,client,accounts},TTL);
 }
 const rejected=payload=>{const a=payload?.actions?.[0];return a&&a.action_id===RS_IDENTITY_REJECT;};
 async function feedback(env,payload,message){
@@ -303,6 +307,8 @@ export async function handleRescheduleInteraction(payload,env,ctx){
     const picked=parseReschedulePicker(payload);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(picked.date))return err('search_date','Select a valid meeting date.');
     if(!picked.manualId){
+      if(picked.date!==session.date)
+        return err('search_date','The meeting list is updating for this date. Select a client after it refreshes.');
       if(!picked.client||!session.accounts?.includes(picked.client))
         return err('client_account','Choose an active client.');
       const matches=await listForDate(env,actor,picked.date,session.channelId,picked.client)
