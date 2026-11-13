@@ -111,3 +111,75 @@ test('approved commit batches CAS, CHECK(guard=1) audit and mapping history atom
  assert.match(statements[1].sql,/changes\(\)/)
  assert.match(statements[2].sql,/INSERT INTO mapping_audit_log/)
 })
+
+function fakePerson(role,team,managerMemberId=null){
+ const base=fake(),subject='U012345678C',manager='U012345678B'
+ const records={
+  [subject]:{
+   member_id:subject,name:'Sample Employee',email:'sample@example.test',role,team,
+   manager_member_id:managerMemberId,active:1,created_at:updated,updated_at:updated,
+   updated_by_member_id:null
+  },
+  [manager]:{
+   member_id:manager,name:'Verified Team Leader',email:'tl@example.test',role:'TL',team:'SDR',
+   manager_member_id:null,active:1,created_at:updated,updated_at:updated,
+   updated_by_member_id:null
+  }
+ }
+ let dependencies=false
+ const oldPrepare=base.db.prepare.bind(base.db)
+ base.db.prepare=sql=>{
+  if(sql.includes('FROM org_people')&&sql.includes('WHERE member_id = ?')){
+   return {bind(memberId){return {async first(){return records[memberId]||null}}}}
+  }
+  if(sql.includes('FROM sqlite_master')&&sql.includes("name='lynx_qbo_record_grants'")){
+   return {bind(){return {async first(){return null}}}}
+  }
+  if(sql.includes('FROM account_team_mapping')&&sql.includes('WHERE')){
+   return {bind(){return {async all(){
+    return {results:dependencies?[{account:'Owned Account'}]:[]}
+   }}}}
+  }
+  if(sql.includes('FROM org_people')&&sql.includes('manager_member_id = ?')){
+   return {bind(){return {async all(){return {results:[]}}}}}
+  }
+  return oldPrepare(sql)
+ }
+ return {...base,subject,manager,records,setDependencies:v=>{dependencies=v}}
+}
+test('TL can become ATL only with verified TL manager and consistent team mapping',async()=>{
+ const m=fakePerson('TL','SDR')
+ const change={kind:'person.update',key:m.subject,
+  patch:{role:'ATL',manager_member_id:m.manager},
+  expectedUpdatedAt:updated,reason:'Approved promotion after leadership review'}
+ const preview=await handleLynxAdminBridge(req('preview',{...actor,input:change}),m.env)
+ assert.equal(preview.status,200)
+ const view=await preview.json()
+ assert.equal(view.before.role,'TL')
+ assert.equal(view.after.role,'ATL')
+ assert.equal(view.after.manager_member_id,m.manager)
+ m.env.CHUCK_LYNX_ADMIN_WRITES_ENABLED='true'
+ const commit=await handleLynxAdminBridge(req('apply',{
+  ...actor,input:change,requestId:'abcdefabcdefabcdefabcdefabcdefab'
+ }),m.env,{now:NOW})
+ assert.equal(commit.status,200)
+ const batch=m.batches[0]
+ assert.match(batch[0].sql,/UPDATE org_people SET/)
+ assert.match(batch[0].sql,/WHERE member_id=\? AND updated_at IS \?/)
+ assert(batch.some(x=>/INSERT INTO lynx_admin_mapping_action_audit/.test(x.sql)))
+ assert(batch.some(x=>/UPDATE sdr_reporting_mapping/.test(x.sql)))
+})
+test('COE can transfer to PM with no manager, but not while owning accounts',async()=>{
+ const m=fakePerson('COE','COE','U0COEATLABC')
+ const change={kind:'person.update',key:m.subject,
+  patch:{role:'PM',manager_member_id:null},
+  expectedUpdatedAt:updated,reason:'Verified cross-team move to program management'}
+ const preview=await handleLynxAdminBridge(req('preview',{...actor,input:change}),m.env)
+ assert.equal(preview.status,200)
+ const view=await preview.json()
+ assert.equal(view.after.team,'APM')
+ assert.equal(view.after.role,'PM')
+ m.setDependencies(true)
+ const blocked=await handleLynxAdminBridge(req('preview',{...actor,input:change}),m.env)
+ assert.equal(blocked.status,409)
+})
