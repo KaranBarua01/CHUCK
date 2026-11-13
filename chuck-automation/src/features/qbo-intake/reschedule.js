@@ -1,5 +1,5 @@
 // Audited rescheduling of CHUCK-created A-series Meeting QBOs only.
-// Production qbo_records and existing workbook data are deliberately untouched.
+// Production meeting state is read and updated directly in official qbo_records.
 // Schedule changes and identity changes are independent transactions/decisions.
 import {getOrgPerson,getSdrMapping} from '../../data/db/organization/store.js';
 import {openSlackModal,postSlackMessage,postSlackEphemeral} from '../../integrations/slack/client.js';
@@ -9,6 +9,8 @@ import {isASeriesRid} from './rid.js';
 import {qboCompanyRolloutEnabled,qboIsTestOrigin,qboProductionSourceAllowed,isAuthorizedSdrPerson} from './commandAccess.js';
 import {readQboProductionMirror} from './qboProductionWriter.js';
 import {qboProductionUpsertStatement} from './qboProductionWriter.js';
+import {canonicalMeetingEnabled,canonicalMeetingColumns,hydrateCanonicalMeeting,
+  canonicalMeetingSourceId,CANONICAL_OWNERSHIP_SQL} from './canonicalMeeting.js';
 import {escapeSlack} from './approvalViews.js';
 import {calculateQboMeetingTime,normalizeQboClock,QBO_TIME_ZONES,formatQboConvertedMeeting} from './meetingTime.js';
 import {todayKeyInZone} from '../../core/dateTime.js';
@@ -75,8 +77,20 @@ async function permission(env,actorId,row=null){
       txt(map.sdr_member_id)===actorId)));
   return {allowed:manager||mine,manager,role:manager?person.role:mine?'SDR':'',mine};
 }
-async function meeting(env,id){
+export async function loadRescheduleMeeting(env,id){
   if(!isASeriesRid(id))return null;
+  const intake=await getQboIntake(env,id);
+  if(!intake||intake.qbo_type!=='Meeting'||intake.approval_status!=='APPROVED')return null;
+  if(canonicalMeetingEnabled(env,intake.source_channel_id)){
+    const record=await db(env).prepare(
+      'SELECT i.*, '+canonicalMeetingColumns('q')+' '+
+      'FROM qbo_records q JOIN qbo_intake_submissions i ON i.response_id=q.id '+
+      'WHERE q.id=? AND '+CANONICAL_OWNERSHIP_SQL+
+      " AND i.approval_status='APPROVED' AND i.qbo_type='Meeting' "+
+      'AND i.source_channel_id<>? LIMIT 1'
+    ).bind(id,canonicalMeetingSourceId(env)).first();
+    return hydrateCanonicalMeeting(record);
+  }
   return db(env).prepare(
     "SELECT i.*,t.meeting_datetime_ct,t.meeting_datetime_ist,t.canonical_status,"+
     "t.verdict,t.is_show,t.is_no_show,t.is_cancelled,t.is_rescheduled "+
@@ -84,6 +98,7 @@ async function meeting(env,id){
     "WHERE i.response_id=? AND i.qbo_type='Meeting' AND i.approval_status='APPROVED' LIMIT 1"
   ).bind(id).first();
 }
+const meeting=loadRescheduleMeeting;
 async function showInProduction(env,id){
   const prod=await db(env).prepare(
     "SELECT is_show,verdict,canonical_status FROM qbo_records WHERE id=? LIMIT 1"
@@ -105,6 +120,20 @@ async function listForDate(env,userId,date,originChannel=''){
   const p=await permission(env,userId);
   const manager=p.manager;
   const test=qboIsTestOrigin(env,originChannel);
+  const canonical=canonicalMeetingEnabled(env,originChannel);
+  if(canonical){
+    const sql="SELECT q.id AS response_id,q.company_name,q.prospect_name,i.sdr_member_id "+
+      "FROM qbo_records q JOIN qbo_intake_submissions i ON i.response_id=q.id "+
+      "WHERE "+CANONICAL_OWNERSHIP_SQL+" AND i.qbo_type='Meeting' "+
+      "AND i.approval_status='APPROVED' AND i.source_channel_id<>? "+
+      "AND SUBSTR(COALESCE(NULLIF(q.meeting_datetime_ct,''),q.actual_date),1,10)=? "+
+      "AND COALESCE(q.is_show,0)=0 "+
+      (manager?'':"AND i.sdr_member_id=? ")+
+      "ORDER BY q.meeting_datetime_ct ASC,q.id ASC LIMIT 101";
+    const args=manager?[canonicalMeetingSourceId(env),date]:
+      [canonicalMeetingSourceId(env),date,userId];
+    return rows(db(env).prepare(sql).bind(...args));
+  }
   const join=test?'':" INNER JOIN qbo_records q ON q.id=i.response_id AND q.refresh_run_id='CHUCK_SLACK' ";
   const sql="SELECT i.response_id,i.company_name,i.prospect_name,i.sdr_member_id "+
     "FROM qbo_intake_submissions i INNER JOIN qbo_tracker_test t ON t.id=i.response_id "+join+
@@ -267,7 +296,84 @@ async function pendingIdentity(env,submissionId){
     "ORDER BY r.happened_at DESC LIMIT 1"
   ).bind(submissionId).first();
 }
-async function applyReschedule(env,row,actor,form,viewId){
+// Production: one optimistic, guarded D1 batch for the canonical schedule,
+// intake metadata and immutable audit. A missing canonical write deliberately
+// violates qbo_intake_events.submission_id NOT NULL to roll back the batch.
+async function applyCanonicalReschedule(env,row,actor,{
+  requestId,now,oldSchedule,newSchedule,scheduleChanged,identityChanged,identity
+}){
+  const database=db(env),testChannel=canonicalMeetingSourceId(env);
+  const statements=[];
+  if(scheduleChanged){
+    statements.push(database.prepare(
+      "UPDATE qbo_intake_submissions SET actual_date=?,meeting_time=?,time_zone=?,updated_at=? "+
+      "WHERE submission_id=? AND response_id=? AND updated_at=? "+
+      "AND approval_status='APPROVED' AND source_channel_id<>?"
+    ).bind(newSchedule.date,newSchedule.time,newSchedule.timezone,now,row.submission_id,
+      row.response_id,row.updated_at,testChannel));
+    statements.push(database.prepare(
+      "UPDATE qbo_records AS q SET actual_date=?,meeting_time=?,time_zone=?,meeting_datetime_ct=?,"+
+      "meeting_datetime_ist=?,slot_ct=?,canonical_status='Rescheduled',is_rescheduled=1,"+
+      "is_show=0,is_no_show=0,is_cancelled=0,verdict=NULL,updated_at=? "+
+      "WHERE q.id=? AND "+CANONICAL_OWNERSHIP_SQL+
+      " AND updated_at=? AND actual_date=? AND meeting_time=? AND time_zone=? "+
+      "AND COALESCE(is_show,0)=0 "+
+      "AND LOWER(TRIM(COALESCE(verdict,''))) NOT IN ('show','showed','attended','completed') "+
+      "AND EXISTS (SELECT 1 FROM qbo_intake_submissions i "+
+        "WHERE i.response_id=q.id AND i.submission_id=? AND i.updated_at=? "+
+        "AND i.approval_status='APPROVED' AND i.source_channel_id<>?)"
+    ).bind(newSchedule.date,newSchedule.time,newSchedule.timezone,newSchedule.ct,newSchedule.ist,
+      // slot is derived from the prospect wall-clock conversion, never from input text.
+      calculateQboMeetingTime(newSchedule.date,newSchedule.time,newSchedule.timezone).slot_ct,
+      now,row.response_id,row.canonical_updated_at,
+      row.actual_date,row.meeting_time,row.time_zone,
+      row.submission_id,now,testChannel));
+    statements.push(database.prepare(
+      'INSERT INTO qbo_intake_events '+
+      '(event_id,submission_id,event_type,actor_member_id,happened_at,details_json) '+
+      "VALUES (?,CASE WHEN EXISTS (SELECT 1 FROM qbo_records q "+
+      'JOIN qbo_intake_submissions i ON i.response_id=q.id '+
+      'WHERE '+CANONICAL_OWNERSHIP_SQL+
+      " AND i.submission_id=? AND i.source_channel_id<>? AND i.updated_at=? "+
+      "AND q.id=? AND q.updated_at=? AND q.actual_date=? AND q.meeting_time=? "+
+      "AND q.time_zone=? AND q.canonical_status='Rescheduled') "+
+      "THEN ? ELSE NULL END,'RESCHEDULED',?,?,?)"
+    ).bind('rs-schedule:'+requestId,row.submission_id,testChannel,now,row.response_id,
+      now,newSchedule.date,newSchedule.time,newSchedule.timezone,row.submission_id,
+      actor,now,JSON.stringify({
+        request_id:requestId,old:oldSchedule,new:newSchedule,actor,
+        identity_change_pending:identityChanged
+      })));
+  }
+  if(identity){
+    const canonicalVersion=scheduleChanged?now:row.canonical_updated_at;
+    statements.push(database.prepare(
+      'INSERT INTO qbo_intake_events '+
+      '(event_id,submission_id,event_type,actor_member_id,happened_at,details_json) '+
+      "VALUES (?,CASE WHEN EXISTS (SELECT 1 FROM qbo_intake_submissions i "+
+      'JOIN qbo_records q ON q.id=i.response_id WHERE '+CANONICAL_OWNERSHIP_SQL+
+      " AND i.submission_id=? AND i.source_channel_id<>? "+
+      "AND i.approval_status='APPROVED' AND i.updated_at=? "+
+      "AND i.prospect_name=? AND LOWER(i.prospect_email)=LOWER(?) "+
+      "AND q.prospect_name=? AND LOWER(q.prospect_email)=LOWER(?) "+
+      "AND q.updated_at=? "+
+      "AND NOT EXISTS (SELECT 1 FROM qbo_intake_events r "+
+      "WHERE r.submission_id=i.submission_id AND r.event_type='RESCHEDULE_IDENTITY_REQUEST' "+
+      "AND NOT EXISTS (SELECT 1 FROM qbo_intake_events d WHERE d.event_id='rs-decision:'||"+
+      "SUBSTR(r.event_id,LENGTH('rs-request:')+1)))) "+
+      "THEN ? ELSE NULL END,'RESCHEDULE_IDENTITY_REQUEST',?,?,?)"
+    ).bind('rs-request:'+requestId,row.submission_id,testChannel,
+      scheduleChanged?now:row.updated_at,identity.old_name,identity.old_email,
+      identity.old_name,identity.old_email,canonicalVersion,row.submission_id,actor,now,
+      JSON.stringify({request_id:requestId,...identity,requested_by:actor,requested_at:now})));
+  }
+  const result=await database.batch(statements);
+  if(result.some(x=>Number(x?.meta?.changes??x?.changes??0)!==1))
+    return {ok:false,message:'A concurrent meeting update prevented the change. Reopen and retry.'};
+  return {ok:true,row:await meeting(env,row.response_id),requestId,
+    schedule:scheduleChanged?{old:oldSchedule,new:newSchedule}:null,identity};
+}
+export async function applyReschedule(env,row,actor,form,viewId){
   if(!txt(viewId))return {ok:false,message:'Missing Slack view identity.'};
   const before=calculateQboMeetingTime(row.actual_date,row.meeting_time,row.time_zone);
   const next=form.converted;
@@ -278,7 +384,13 @@ async function applyReschedule(env,row,actor,form,viewId){
   if(!scheduleChanged&&!identityChanged)return {ok:false,message:'No meeting changes were entered.'};
   if(identityChanged&&await pendingIdentity(env,row.submission_id))
     return {ok:false,message:'An earlier name/email change is awaiting ATL/TL review.'};
-  const requestId=crypto.randomUUID(),now=stampAfter(row.updated_at),database=db(env);
+  const canonical=canonicalMeetingEnabled(env,row.source_channel_id);
+  const requestId=crypto.randomUUID();
+  const now=canonical
+    ?new Date(Math.max(Date.now(),(Date.parse(row.updated_at)||0)+1,
+        (Date.parse(row.canonical_updated_at)||0)+1)).toISOString()
+    :stampAfter(row.updated_at);
+  const database=db(env);
   const oldSchedule={date:row.actual_date,time:row.meeting_time,timezone:row.time_zone,
     ct:before.meeting_datetime_ct,ist:before.meeting_datetime_ist,
     status:row.canonical_status,verdict:row.verdict,
@@ -311,6 +423,9 @@ async function applyReschedule(env,row,actor,form,viewId){
     old_name:row.prospect_name,old_email:row.prospect_email,
     new_name:form.prospectName,new_email:form.prospectEmail
   }:null;
+  if(canonical)return applyCanonicalReschedule(env,row,actor,{
+    requestId,now,oldSchedule,newSchedule,scheduleChanged,identityChanged,identity
+  });
   if(identity){
     statements.push(database.prepare(
       "INSERT OR IGNORE INTO qbo_intake_events "+
@@ -346,7 +461,60 @@ async function applyReschedule(env,row,actor,form,viewId){
   return {ok:true,row:await meeting(env,row.response_id),requestId,
     schedule:scheduleChanged?{old:oldSchedule,new:newSchedule}:null,identity};
 }
-async function decideIdentity(env,responseId,requestId,actor,approve){
+// Approved identity corrections touch the official row directly. Rejecting a
+// correction leaves both the original record and the meeting schedule intact.
+async function approveCanonicalIdentity(env,row,requestId,actor,req,data,time){
+  const database=db(env),testChannel=canonicalMeetingSourceId(env);
+  const statements=[
+    database.prepare(
+      "UPDATE qbo_intake_submissions SET prospect_name=?,prospect_email=?,updated_at=? "+
+      "WHERE submission_id=? AND response_id=? AND updated_at=? "+
+      "AND prospect_name=? AND LOWER(prospect_email)=LOWER(?) "+
+      "AND approval_status='APPROVED' AND source_channel_id<>? "+
+      "AND NOT EXISTS (SELECT 1 FROM qbo_intake_events WHERE event_id=?)"
+    ).bind(data.new_name,data.new_email,time,row.submission_id,row.response_id,
+      row.updated_at,data.old_name,data.old_email,testChannel,'rs-decision:'+requestId),
+    database.prepare(
+      "UPDATE qbo_records AS q SET prospect_name=?,prospect_email=?,updated_at=? "+
+      "WHERE q.id=? AND "+CANONICAL_OWNERSHIP_SQL+
+      " AND updated_at=? AND prospect_name=? AND LOWER(prospect_email)=LOWER(?) "+
+      "AND COALESCE(is_show,0)=0 "+
+      "AND LOWER(TRIM(COALESCE(verdict,''))) NOT IN ('show','showed','attended','completed') "+
+      "AND EXISTS (SELECT 1 FROM qbo_intake_submissions i "+
+      "WHERE i.response_id=q.id AND i.submission_id=? AND i.updated_at=? "+
+      "AND i.prospect_name=? AND LOWER(i.prospect_email)=LOWER(?) AND i.source_channel_id<>?)"
+    ).bind(data.new_name,data.new_email,time,row.response_id,
+      row.canonical_updated_at,data.old_name,data.old_email,
+      row.submission_id,time,data.new_name,data.new_email,testChannel),
+    database.prepare(
+      'INSERT INTO qbo_intake_events '+
+      '(event_id,submission_id,event_type,actor_member_id,happened_at,details_json) '+
+      "VALUES (?,CASE WHEN EXISTS (SELECT 1 FROM qbo_intake_submissions i "+
+      "JOIN qbo_records q ON q.id=i.response_id WHERE "+CANONICAL_OWNERSHIP_SQL+
+      " AND i.submission_id=? AND i.source_channel_id<>? AND i.updated_at=? "+
+      "AND q.updated_at=? AND q.prospect_name=? AND LOWER(q.prospect_email)=LOWER(?) "+
+      "AND i.prospect_name=? AND LOWER(i.prospect_email)=LOWER(?)) "+
+      "THEN ? ELSE NULL END,'RESCHEDULE_IDENTITY_APPROVED',?,?,?)"
+    ).bind('rs-decision:'+requestId,row.submission_id,testChannel,time,
+      time,data.new_name,data.new_email,data.new_name,data.new_email,
+      row.submission_id,actor,time,
+      JSON.stringify({request_id:requestId,decision:'APPROVED',
+        requested_by:req.actor_member_id,
+        old_name:data.old_name,old_email:data.old_email,
+        new_name:data.new_name,new_email:data.new_email}))
+  ];
+  const result=await database.batch(statements);
+  if(result.some(r=>Number(r?.meta?.changes??r?.changes??0)!==1))
+    return {ok:false,message:'Concurrent identity change prevented approval; reopen the request.'};
+  const after=await meeting(env,row.response_id);
+  if(after?.prospect_name!==data.new_name||after?.prospect_email!==data.new_email)
+    return {ok:false,message:'Identity approval could not be verified in qbo_records.'};
+  return {ok:true,message:'Prospect identity change approved in the official QBO record.',
+    row:after,
+    notify:{id:requestId,type:'identity',old:{name:data.old_name,email:data.old_email},
+      new:{name:data.new_name,email:data.new_email},actor:req.actor_member_id,approver:actor}};
+}
+export async function decideIdentity(env,responseId,requestId,actor,approve){
   if(!isASeriesRid(responseId)||!/^[-0-9a-f]{36}$/i.test(requestId))
     return {ok:false,message:'Invalid identity request.'};
   const reviewer=await permission(env,actor);
@@ -370,7 +538,11 @@ async function decideIdentity(env,responseId,requestId,actor,approve){
   if(row.prospect_name!==data.old_name||
     normalized(row.prospect_email)!==normalized(data.old_email))
     return {ok:false,message:'Prospect identity has changed since this request. Reopen /reschedule.'};
-  const time=stampAfter(row.updated_at);
+  const canonical=canonicalMeetingEnabled(env,row.source_channel_id);
+  const time=canonical
+    ?new Date(Math.max(Date.now(),(Date.parse(row.updated_at)||0)+1,
+        (Date.parse(row.canonical_updated_at)||0)+1)).toISOString()
+    :stampAfter(row.updated_at);
   if(!approve){
     const rejected=await database.prepare(
       "INSERT OR IGNORE INTO qbo_intake_events "+
@@ -383,6 +555,7 @@ async function decideIdentity(env,responseId,requestId,actor,approve){
     return {ok:Number(rejected?.meta?.changes||0)===1,
       message:'Prospect identity change rejected. Existing name/email preserved.'};
   }
+  if(canonical)return approveCanonicalIdentity(env,row,requestId,actor,req,data,time);
   const approvedStatements=[
     database.prepare(
       "UPDATE qbo_intake_submissions SET prospect_name=?,prospect_email=?,updated_at=? "+
