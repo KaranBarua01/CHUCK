@@ -438,7 +438,21 @@ export default {
     const comparable=['name','type','notnull','dflt_value','pk'];
     const schemaOk=original.length===51&&tracker.length===51&&
       original.every((field,i)=>comparable.every(key=>field[key]===tracker[i]?.[key]));
-    if(!schemaOk)return safeJson({ok:false,database:'injcoedb',reason:'Live official 51-column schema mismatch'},409);
+    if(!schemaOk){
+      const discrepancy=[];
+      for(let i=0;i<Math.max(original.length,tracker.length);i++){
+        const source=original[i]||{},test=tracker[i]||{};
+        const unequal=comparable.filter(key=>source[key]!==test[key]);
+        if(unequal.length)discrepancy.push({ordinal:i,
+          source:comparable.reduce((out,key)=>(out[key]=source[key]??null,out),{}),
+          test:comparable.reduce((out,key)=>(out[key]=test[key]??null,out),{}),
+          fields:unequal});
+      }
+      // Schema metadata only. Never expose prospect fields or record values.
+      return safeJson({ok:false,database:'injcoedb',reason:'Live official 51-column schema mismatch',
+        source_column_count:original.length,test_column_count:tracker.length,
+        schema_differences:discrepancy.slice(0,55)},409);
+    }
     const where="i.approval_status='APPROVED' AND i.source_channel_id=? "+
       "AND i.response_id GLOB 'A[1-9]*' AND SUBSTR(i.response_id,2) NOT GLOB '*[^0-9]*' "+
       'AND LENGTH(i.response_id)<=16';
