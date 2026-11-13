@@ -27,6 +27,8 @@ function fake(initial=[]){
               .map(r=>({member_id:r.member_id,email:r.email.toLowerCase()}))};
           if(sql.includes("FROM sqlite_master"))return {results:[
             {name:'org_people'},{name:'mapping_audit_log'}]};
+          if(sql.includes('FROM mapping_audit_log WHERE change_id IN'))
+            return {results:[...audits.values()].filter(row=>this.params.includes(row.change_id))};
           throw Error('Unexpected query '+sql.slice(0,90));
         },
         async first(){
@@ -82,6 +84,7 @@ test('Fixed three PMs register atomically with audit and are idempotent',async()
   const f=fake();const result=await invoke(f.env,'apply');
   assert.equal(result.http,200);
   assert.equal(result.json.updated,3);
+  assert.equal(result.json.after.audit_entries,3);
   assert.equal(f.batches,1);
   assert.equal(f.audits.size,3);
   for(const [id,name,email] of identities){
