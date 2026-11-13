@@ -85,7 +85,7 @@
     "CHUCK_QBO_DB_PRIMARY_ENABLED": "false",
     // Direct official D1 reads/status updates for production reschedule/Ops;
     // test-channel flows retain isolated qbo_tracker_test compatibility.
-    "CHUCK_QBO_CANONICAL_MEETING_UPDATES_ENABLED": "false",
+    "CHUCK_QBO_CANONICAL_MEETING_UPDATES_ENABLED": "true",
     "CHUCK_QBO_ATL_CHANNELS_JSON": "{\"U0B0T2WAKDF\":\"C0BLP1GCSE6\",\"U0B0APC1KRB\":\"C0BLP2D129Y\",\"U0B18E29108\":\"C0BLP1CN2PL\"}",
     "CHUCK_INTEL_ENABLED": "false",
     "CHUCK_CB_EVIDENCE_ENABLED": "false",
