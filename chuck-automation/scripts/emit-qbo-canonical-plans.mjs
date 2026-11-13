@@ -55,10 +55,12 @@ const make=()=>{
           return {...official};
         if(sql.includes("event_type='RESCHEDULED'"))return null;
         if(sql.includes("event_type='OPS_MEETING_OUTCOME'"))return null;
-        if(sql.includes("event_type='RESCHEDULE_IDENTITY_REQUEST'"))
-          return null;
+        // Exact identity-review lookup must take precedence over the generic
+        // pending-request scan; this fixture has an actual pending request.
         if(sql.includes('FROM qbo_intake_events')&&sql.includes('event_id=?'))
           return requests.get(this.args[0])||null;
+        if(sql.includes("event_type='RESCHEDULE_IDENTITY_REQUEST'"))
+          return null;
         throw Error('Unexpected first SQL '+sql);
       },
       async all(){
