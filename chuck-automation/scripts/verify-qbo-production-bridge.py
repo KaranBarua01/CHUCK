@@ -85,7 +85,9 @@ def main():
     # legacy CREATE TABLE AS SELECT clone (nullable INT flags and no PK).
     # Reproduce the actual shape: NO DEFAULT 0 on any test attendance flags.
     ct=sqlite3.connect(':memory:')
-    source_ddl=ddl[first:end].replace('qbo_tracker_test','qbo_records',1)
+    schema_first=ddl.index(marker)
+    schema_end=ddl.index('\n);',schema_first)+3
+    source_ddl=ddl[schema_first:schema_end].replace('qbo_tracker_test','qbo_records',1)
     ct.executescript(source_ddl)
     ct.execute("CREATE TABLE qbo_tracker_test AS SELECT * FROM qbo_records WHERE 0")
     ct.execute('CREATE TABLE sdr_reporting_mapping(sdr_member_id TEXT PRIMARY KEY,sdr_email TEXT,sdr_name TEXT,atl_name TEXT,tl_name TEXT,active INTEGER)')
