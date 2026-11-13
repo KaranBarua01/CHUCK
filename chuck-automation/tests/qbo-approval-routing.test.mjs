@@ -629,7 +629,8 @@ test('Approved PM Will Decide sends one channel-wide invitation confirmation and
     assert.match(opsReplies[0].text,/Pedro/);
     assert.match(opsReplies[0].text,/<@U0B07Q1JREX>/);
     assert.match(opsReplies[0].text,/<@U0C0FJBDRGC>/);
-    assert.equal(opsReplies[0].thread_ts,ops.ts);
+    assert.equal(opsReplies[0].thread_ts,'1777777777.'+
+      String(posts.indexOf(ops)+1).padStart(6,'0'));
   }finally{global.fetch=previous}
 });
 test('Yes or No never create a PM confirmation alert',async()=>{
