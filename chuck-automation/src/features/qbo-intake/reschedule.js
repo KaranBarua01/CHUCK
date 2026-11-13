@@ -312,15 +312,15 @@ async function applyCanonicalReschedule(env,row,actor,{
     ).bind(newSchedule.date,newSchedule.time,newSchedule.timezone,now,row.submission_id,
       row.response_id,row.updated_at,testChannel));
     statements.push(database.prepare(
-      "UPDATE qbo_records SET actual_date=?,meeting_time=?,time_zone=?,meeting_datetime_ct=?,"+
+      "UPDATE qbo_records AS q SET actual_date=?,meeting_time=?,time_zone=?,meeting_datetime_ct=?,"+
       "meeting_datetime_ist=?,slot_ct=?,canonical_status='Rescheduled',is_rescheduled=1,"+
       "is_show=0,is_no_show=0,is_cancelled=0,verdict=NULL,updated_at=? "+
-      "WHERE id=? AND "+CANONICAL_OWNERSHIP_SQL+
+      "WHERE q.id=? AND "+CANONICAL_OWNERSHIP_SQL+
       " AND updated_at=? AND actual_date=? AND meeting_time=? AND time_zone=? "+
       "AND COALESCE(is_show,0)=0 "+
       "AND LOWER(TRIM(COALESCE(verdict,''))) NOT IN ('show','showed','attended','completed') "+
       "AND EXISTS (SELECT 1 FROM qbo_intake_submissions i "+
-        "WHERE i.response_id=qbo_records.id AND i.submission_id=? AND i.updated_at=? "+
+        "WHERE i.response_id=q.id AND i.submission_id=? AND i.updated_at=? "+
         "AND i.approval_status='APPROVED' AND i.source_channel_id<>?)"
     ).bind(newSchedule.date,newSchedule.time,newSchedule.timezone,newSchedule.ct,newSchedule.ist,
       // slot is derived from the prospect wall-clock conversion, never from input text.
@@ -475,13 +475,13 @@ async function approveCanonicalIdentity(env,row,requestId,actor,req,data,time){
     ).bind(data.new_name,data.new_email,time,row.submission_id,row.response_id,
       row.updated_at,data.old_name,data.old_email,testChannel,'rs-decision:'+requestId),
     database.prepare(
-      "UPDATE qbo_records SET prospect_name=?,prospect_email=?,updated_at=? "+
-      "WHERE id=? AND "+CANONICAL_OWNERSHIP_SQL+
+      "UPDATE qbo_records AS q SET prospect_name=?,prospect_email=?,updated_at=? "+
+      "WHERE q.id=? AND "+CANONICAL_OWNERSHIP_SQL+
       " AND updated_at=? AND prospect_name=? AND LOWER(prospect_email)=LOWER(?) "+
       "AND COALESCE(is_show,0)=0 "+
       "AND LOWER(TRIM(COALESCE(verdict,''))) NOT IN ('show','showed','attended','completed') "+
       "AND EXISTS (SELECT 1 FROM qbo_intake_submissions i "+
-      "WHERE i.response_id=qbo_records.id AND i.submission_id=? AND i.updated_at=? "+
+      "WHERE i.response_id=q.id AND i.submission_id=? AND i.updated_at=? "+
       "AND i.prospect_name=? AND LOWER(i.prospect_email)=LOWER(?) AND i.source_channel_id<>?)"
     ).bind(data.new_name,data.new_email,time,row.response_id,
       row.canonical_updated_at,data.old_name,data.old_email,

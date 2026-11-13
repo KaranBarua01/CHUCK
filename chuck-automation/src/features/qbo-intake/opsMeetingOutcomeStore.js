@@ -129,8 +129,8 @@ async function saveCanonicalOutcome(env,{database,row,actor,eventId,audit,verdic
       "ORDER BY e.happened_at DESC,e.event_id DESC LIMIT 1),'original')=?";
   const statements=[
     database.prepare(
-      'UPDATE qbo_records SET verdict=?,canonical_status=?,is_show=?,is_no_show=?,'+
-      'is_cancelled=0,updated_at=? WHERE id=? AND '+CANONICAL_OWNERSHIP_SQL+
+      'UPDATE qbo_records AS q SET verdict=?,canonical_status=?,is_show=?,is_no_show=?,'+
+      'is_cancelled=0,updated_at=? WHERE q.id=? AND '+CANONICAL_OWNERSHIP_SQL+
       ' AND updated_at=? AND actual_date=? AND meeting_time=? AND time_zone=? '+
       'AND EXISTS (SELECT 1 FROM qbo_intake_submissions i WHERE '+sourceGuard+')'
     ).bind(verdict,verdict,verdict==='Show'?1:0,verdict==='No Show'?1:0,
