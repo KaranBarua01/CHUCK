@@ -125,7 +125,7 @@ test('Never orphan active COE subordinate or leave active SDR compatibility refe
   const res=await invoke(f.env,'apply');
   assert.equal(res.status,409);
   assert.match(res.json.before.issues.join(','),/active_subordinates/);
-  assert.match(res.json.before.issues.join(','),/active_sdr_reporting/);
+  assert.match(res.json.before.issues.join(','),/active_sdr_manager_links/);
   assert.equal(f.batches,0);
 });
 test('Non-COE or inactive roles and mismatched email fail closed',async()=>{
