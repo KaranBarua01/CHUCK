@@ -43,7 +43,7 @@ export function buildReschedulePicker(token,date,rows=[],message='',accounts=[],
   const choices=(clients.length&&!selectedClient?[]:rows).slice(0,95);
   const many=rows.length>95;
   const blocks=[
-    section('*Find a meeting to reschedule.* The date defaults to today in Central Time (CT). Change the date or client to refresh meetings automatically; then select a meeting.'),
+    section('*Find your meeting to reschedule.* Today is selected in Central Time (CT). Only clients with your eligible meetings on the selected date appear. Changing the date or client updates the options automatically.'),
     ...(message?[section('*'+escapeSlack(message)+'*')]:[]),
     dateInput('search_date','Meeting date (Central Time)',date,true)
   ];
@@ -68,7 +68,8 @@ export function buildReschedulePicker(token,date,rows=[],message='',accounts=[],
     if(many)blocks.push(section('_More than 95 meetings match. Use the original Response ID and prospect email below._'));
   }else blocks.push(section(clients.length&&!selectedClient?
     '_Choose a client to display its meetings for the selected date._':
-    '_No meetings match this client and date. Choose another date/client or use manual lookup._'));
+    clients.length?'_No meetings match this client and date. Choose another date/client or use manual lookup._':
+    '_You have no eligible meetings on this date. Change the date or use manual Response ID lookup._'));
   blocks.push(field('manual_response_id','Original Response ID (manual lookup)','',true),
     field('manual_email','Current prospect email (manual lookup)','',true));
   return content(RS_PICK,token,'Reschedule meeting',blocks,'Continue');
