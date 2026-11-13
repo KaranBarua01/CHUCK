@@ -380,11 +380,15 @@ export default {
     if(event?.cron===SAGI_HOURLY_CRON){
       const report=await runScheduledSagi(event,env);
       if(report.status==='disabled')return;
-      // Counts only: no call records or private credential values in logs.
-      console.log('SAGI hourly sync:',JSON.stringify({
-        attempted:report.attempted,total:report.total,success:report.success,
+      // Only bounded counts and phase, never SAGI contact rows or keys.
+      console.log('SAGI sync:',JSON.stringify({
+        phase:report.status,attempted:report.attempted,
+        total:report.total??report.totalWorkspaces,
+        completed:report.completed,success:report.success,
         partial:report.partial,failed:report.failed,locked:report.locked
       }));
+      if(report.status==='backfilling')return;
+      if(report.status==='backfill_rate_limited')throw Error('SAGI_BACKFILL_RATE_LIMITED');
       if(report.status!=='completed')throw Error('SAGI_HOURLY_SYNC_PARTIAL');
       return;
     }
