@@ -30,7 +30,7 @@ export default {
    for(const t of ['org_people','sdr_reporting_mapping',...(tables.lynx_otp_identities?['lynx_otp_identities']:[])])
     cols[t]=((await db.prepare('PRAGMA table_info('+t+')').all()).results||[]).map(x=>x.name)
    const org=(await db.prepare('SELECT member_id,name,email,team,role,active FROM org_people LIMIT 500').all()).results||[]
-   const mapped=(await db.prepare('SELECT sdr_member_id,sdr_name,sdr_email,atl_member_id,tl_member_id,active FROM sdr_reporting_mapping LIMIT 500').all()).results||[]
+   const mapped=(await db.prepare('SELECT sdr_member_id,sdr_name,sdr_email,atl_member_id,atl_name,atl_email,tl_member_id,tl_name,tl_email,active FROM sdr_reporting_mapping LIMIT 500').all()).results||[]
    const a=org.filter(x=>Number(x.active)===1&&clean(x.team).toUpperCase()==='SDR')
    const byId=new Map(a.map(x=>[clean(x.member_id),x]))
    const roles={}
@@ -48,7 +48,31 @@ export default {
     mappedAtlAbsent:activeMapped.filter(x=>!byId.has(clean(x.atl_member_id))).length,
     mappedTlAbsent:activeMapped.filter(x=>!byId.has(clean(x.tl_member_id))).length
    }
+   const lower=s=>clean(s).toLowerCase()
+   const uniqueMapped=(id,col)=>activeMapped.filter(x=>clean(x[col])===id)
+   const potential=a.filter(p=>{
+    const id=clean(p.member_id),email=lower(p.email),role=clean(p.role).toUpperCase()
+    if(!idOk(id)||!email||!clean(p.name))return false
+    if(role==='SDR'){
+     const v=uniqueMapped(id,'sdr_member_id')
+     return v.length===1&&lower(v[0].sdr_email)===email
+    }
+    if(role==='ATL'){
+     const v=uniqueMapped(id,'atl_member_id')
+     return v.length>0&&v.every(m=>lower(m.atl_email)===email&&clean(m.atl_name))
+      &&new Set(v.map(m=>lower(m.atl_name))).size===1
+    }
+    if(role==='TL'){
+     const v=uniqueMapped(id,'tl_member_id')
+     return v.length>0&&v.every(m=>lower(m.tl_email)===email&&clean(m.tl_name))
+      &&new Set(v.map(m=>lower(m.tl_name))).size===1
+    }
+    return false
+   })
+   const qualifiedRoles={}
+   for(const p of potential){const role=clean(p.role).toUpperCase();qualifiedRoles[role]=(qualifiedRoles[role]||0)+1}
    const output={ok:true,database:'injcoedb',tables,columns:cols,
+    qualifiedRoles,excludedFromOtp:a.length-potential.length,
     activeTeamSdrPeople:a.length,activeRoles:roles,activeMappedSdr:activeMapped.length,
     discrepancies:discrepancy,
     totals:{org:org.length,mapping:mapped.length},
