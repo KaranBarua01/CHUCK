@@ -408,7 +408,7 @@ test('Recording upload stays in Approval thread and later Ops; never in ATL',asy
       String(posts.indexOf(opsCards[0])+1).padStart(6,'0'));
     assert.equal(opsUpload.channels,undefined);
     assert.match(opsUpload.initial_comment,/QBO Status:\* Approved/);
-    assert.match(opsUpload.initial_comment,/Client Invited:\\* No — awaiting PM decision/);
+    assert.match(opsUpload.initial_comment,/Client Invited:\* No — awaiting PM decision/);
     assert.match(opsUpload.initial_comment,/<@U0B07Q1JREX>/);
     assert.match(opsUpload.initial_comment,/<@U0C0FJBDRGC>/);
     assert.doesNotMatch(completions.find(item=>item.channel_id==='C0BLHNCKE78').initial_comment,/<@U0B07Q1JREX>/);
