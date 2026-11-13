@@ -67,7 +67,8 @@ function fake({role='COE_ATL',team='COE',active=1,manager='U_COE_TL',
       return statements.map(()=>({meta:{changes:1}}));
     }
   };
-  return {env:{CHUCK_DATA_DB:db,KARAN_TRANSFER_TOKEN:TOKEN},
+  return {env:{CHUCK_DATA_DB:db,KARAN_TRANSFER_TOKEN:TOKEN,
+    KARAN_TRANSFER_TEST_ONLY_DIAGNOSTICS:'1'},
     get person(){return person},get audit(){return audit},get batches(){return batches}};
 }
 async function invoke(env,path,token=TOKEN){
