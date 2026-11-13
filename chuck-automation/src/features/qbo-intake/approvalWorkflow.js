@@ -160,7 +160,7 @@ function replyText(row,shared=null,source=null,{ops=false,pmNote=''}={}){
   const url=safeExternalLink(String(row.call_recording_url||''));
   if(url)lines.push('*Provided recording URL:* <'+url+'|Open recording link>');
   if(!row.call_recording_file_id&&!url)lines.push('_No recording was supplied._');
-  if(ops)lines.push('_Accessible to authorized Ops channel members after approval._');
+  if(ops&&(row.call_recording_file_id||url))lines.push('_Accessible to authorized Ops channel members after approval._');
   if(ops&&pmNote)lines.push(pmNote);
   return lines.join('\n');
 }
@@ -301,11 +301,10 @@ export async function distributeApprovedOpsRecording(env,responseId){
   const ops=await getCard(env,row,'OPS_HANDOFF');
   if(!ops)return {status:'retryable',reason:'ops-handoff-unavailable'};
   const event=await getQboDecisionEvent(env,row);
-  // A queued recording delivery must derive the invitation choice from the
-  // persisted first-decision audit, not from a mutable queue message.
-  if(!event)return {status:'retryable',reason:'decision-audit-unavailable'};
+  // A queued recording delivery derives any PM note from the original
+  // persisted decision audit. Legacy records without one retain old behavior.
   return deliverRecordingToCard(env,row,ops,'OPS_RECORDING_FILE','OPS_RECORDING_REF',{
-    ops:true,pmNote:opsPmInvitationNote(env,event.audit)
+    ops:true,pmNote:opsPmInvitationNote(env,event?.audit||{})
   });
 }
 export async function routeQboIntake(env,responseId){
