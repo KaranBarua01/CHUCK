@@ -1,3 +1,5 @@
+> SUPERSEDED for production on 2026-11-13: See docs/SAGI_BACKFILL_V3_500X15_HANDOFF.md. The policy is now 500 calls/page, 15 pages max/workspace. This file describes the previous 999 x 30 implementation and is retained only for historical context.
+
 # SAGI Backfill V2: 30 x 999 maximum, followed by hourly reconciliation
 
 ## Objective

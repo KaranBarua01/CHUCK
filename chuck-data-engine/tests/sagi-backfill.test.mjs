@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {SAGI_WORKSPACES,workspaceSecretName} from '../src/features/sagi/workspaceConfig.js';
-import {backfillOneWorkspace,runSagiBackfillBatch,SAGI_BACKFILL_STATE_SCHEMA} from '../src/features/sagi/backfill.js';
+import {backfillOneWorkspace,runSagiBackfillBatch,SAGI_BACKFILL_STATE_SCHEMA,SAGI_BACKFILL_PAGE_LIMIT,SAGI_BACKFILL_DEFAULT_PAGE_SIZE} from '../src/features/sagi/backfill.js';
 import {runScheduledSagi,SAGI_HOURLY_CRON} from '../src/features/sagi/hourlySync.js';
 
 function fakeDb(){
@@ -11,7 +11,7 @@ function fakeDb(){
   const action=async(v,kind)=>{
    if(sql.startsWith('CREATE TABLE'))return {success:true,meta:{changes:0}};
    if(sql.startsWith('INSERT OR IGNORE INTO sagi_backfill_state')){
-    if(!backfill.has(v[0]))backfill.set(v[0],{workspace_label:v[0],phase:'pending',page_size:999,next_page:1,rows_fetched:0});
+    if(!backfill.has(v[0]))backfill.set(v[0],{workspace_label:v[0],phase:'pending',page_size:500,next_page:1,rows_fetched:0});
    }else if(sql.startsWith('UPDATE sagi_backfill_state SET phase=\'running\'')){
     const s=backfill.get(v[0]);if(s.phase==='running')return {meta:{changes:0}};
     s.phase='running';
@@ -20,6 +20,12 @@ function fakeDb(){
     Object.assign(s,{phase:v[0],page_size:v[1],next_page:v[2],source_total:v[3],
      rows_fetched:v[4],provider_workspace_id:v[5],oldest_call_date:v[6],
      completed_at_utc:v[7]});
+   }else if(sql.startsWith('UPDATE sagi_backfill_state SET page_size=500,next_page=1')){
+    const st=backfill.get(v[0]);Object.assign(st,{page_size:500,next_page:1,
+     rows_fetched:0,oldest_call_date:null,source_total:null,
+     last_error_code:'SAGI_PAGE_SIZE_RECONFIGURED'});
+   }else if(sql.startsWith("UPDATE sagi_backfill_state SET phase='capped'")){
+    const st=backfill.get(v[0]);st.phase='capped';st.completed_at_utc='2026-11-13T10:00:00.000Z';
    }else if(sql.startsWith('UPDATE sagi_backfill_state SET phase=\'pending\'')){
     const s=backfill.get(v[1]);Object.assign(s,{phase:'pending',page_size:v[0],
      next_page:1,oldest_call_date:null,last_error_code:'SAGI_PAGE_SIZE_FALLBACK'});
@@ -72,7 +78,7 @@ const call=(id,day='2026-11-12')=>({
  sdrName:'Test SDR',direction:'outbound',disposition:'Unmarked',
  status:'completed',durationSeconds:11
 });
-test('backfill gate stays off by default and never touches D1',async()=>{
+test('backfill requires an explicit enable flag and deployed cron is preserved',async()=>{
  const r=await runSagiBackfillBatch({});
  assert.equal(r.status,'disabled');
  const conf=readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8');
@@ -85,10 +91,10 @@ test('one sorted provider page writes Bremer metadata and completes on exhaustio
  const r=await backfillOneWorkspace(env,{
   workspace:'SAGI_Bremer',apiKey:env.SAGI_BREMER_API_KEY||'fake-bremer-long-key',
   client:'Bremer',fetchPage:async args=>{
-   called++;assert.equal(args.page,1);assert.equal(args.pageSize,999);
+   called++;assert.equal(args.page,1);assert.equal(args.pageSize,500);
    assert.equal(args.sortBy,'call_date');assert.equal(args.sortOrder,'desc');
    assert.equal(args.maxResponseBytes,2097152);
-   return {page:1,perPage:999,total:2,calls:[call(1),call(2)]};
+   return {page:1,perPage:500,total:2,calls:[call(1),call(2)]};
   }
  });
  assert.equal(called,1);
@@ -102,16 +108,16 @@ test('one sorted provider page writes Bremer metadata and completes on exhaustio
  });
  assert.equal(repeat.status,'complete');
 });
-test('oversized 999 page falls back to 500, restarts page 1 and resumes',async()=>{
+test('oversized 500 page falls back to 250, restarts page 1 and resumes',async()=>{
  const f=fakeDb(),env=config(f.db);let calls=0;
  const fetchPage=async args=>{
   calls++;
-  if(args.pageSize===999)throw Error('SAGI_RESPONSE_TOO_LARGE');
-  assert.equal(args.pageSize,500);assert.equal(args.page,1);
-  return {page:1,perPage:500,total:1,calls:[call(1)]};
+  if(args.pageSize===500)throw Error('SAGI_RESPONSE_TOO_LARGE');
+  assert.equal(args.pageSize,250);assert.equal(args.page,1);
+  return {page:1,perPage:250,total:1,calls:[call(1)]};
  };
  const first=await backfillOneWorkspace(env,{workspace:'SAGI_Bremer',apiKey:'fake-bremer-long-key',fetchPage});
- assert.equal(first.status,'resized');assert.equal(first.pageSize,500);
+ assert.equal(first.status,'resized');assert.equal(first.pageSize,250);
  assert.equal(f.backfill.get('SAGI_Bremer').next_page,1);
  const second=await backfillOneWorkspace(env,{workspace:'SAGI_Bremer',apiKey:'fake-bremer-long-key',fetchPage});
  assert.equal(second.status,'complete');assert.equal(f.calls.size,1);assert.equal(calls,2);
@@ -119,7 +125,7 @@ test('oversized 999 page falls back to 500, restarts page 1 and resumes',async()
 test('sort not honored, no D1 calls written and checkpoint remains at page 1',async()=>{
  const f=fakeDb(),env=config(f.db);
  const r=await backfillOneWorkspace(env,{workspace:'SAGI_Bremer',apiKey:'fake-bremer-long-key',
-  fetchPage:async()=>({page:1,perPage:999,total:2,calls:[call(1,'2026-11-11'),call(2,'2026-11-12')]})});
+  fetchPage:async()=>({page:1,perPage:500,total:2,calls:[call(1,'2026-11-11'),call(2,'2026-11-12')]})});
  assert.equal(r.status,'error');assert.equal(r.code,'SAGI_SORT_NOT_HONORED');
  assert.equal(f.calls.size,0);assert.equal(f.backfill.get('SAGI_Bremer').next_page,1);
 });
@@ -129,20 +135,20 @@ test('HTTP 429 does not advance history page and is recorded safely',async()=>{
   fetchPage:async()=>{throw Error('SAGI_HTTP_429')}});
  assert.equal(r.status,'rate_limited');assert.equal(f.backfill.get('SAGI_Bremer').next_page,1);
 });
-test('thirty 999-record pages are a cap, not required when the provider ends earlier',async()=>{
+test('fifteen 500-record pages are the absolute backfill cap',async()=>{
  const f=fakeDb(),env=config(f.db);
  f.backfill.set('SAGI_Bremer',{workspace_label:'SAGI_Bremer',phase:'pending',
-  page_size:999,next_page:30,rows_fetched:29*999,
+  page_size:500,next_page:15,rows_fetched:14*500,
   oldest_call_date:'2026-11-12',provider_workspace_id:'42203'});
- const calls=Array.from({length:999},(_,i)=>call(i+1));
+ const calls=Array.from({length:500},(_,i)=>call(i+1));
  const r=await backfillOneWorkspace(env,{workspace:'SAGI_Bremer',apiKey:'fake-bremer-long-key',
   fetchPage:async args=>{
-   assert.equal(args.page,30);assert.equal(args.pageSize,999);
-   return {page:30,perPage:999,total:40000,calls};
+   assert.equal(args.page,15);assert.equal(args.pageSize,500);
+   return {page:15,perPage:500,total:40000,calls};
   }});
  assert.equal(r.status,'capped');
  assert.equal(f.backfill.get('SAGI_Bremer').phase,'capped');
- assert.equal(f.calls.size,999);
+ assert.equal(f.calls.size,500);
 });
 test('33 independent workspaces complete then hourly mode resumes',async()=>{
  const f=fakeDb(),env=config(f.db);let backfillCalls=0;
@@ -170,9 +176,9 @@ test('completed clients keep hourly recent updates even if another account fails
  let failureKeys=0,recentCalls=0;
  const broken=env[workspaceSecretName(SAGI_WORKSPACES[0].label)];
  const fetchPage=async args=>{
-  if(args.pageSize===999){
+  if(args.pageSize===500){
    if(args.apiKey===broken){failureKeys++;throw Error('SAGI_HTTP_503')}
-   return {page:1,perPage:999,total:1,calls:[call(1)]};
+   return {page:1,perPage:500,total:1,calls:[call(1)]};
   }
   assert.equal(args.pageSize,50);recentCalls++;
   return {page:1,perPage:50,total:1,calls:[call(1)]};
@@ -184,4 +190,58 @@ test('completed clients keep hourly recent updates even if another account fails
  assert.equal(recentCalls,32);
  assert.equal(failureKeys,1);
  assert.equal(f.calls.size,32);
+});
+
+test('page-size policy is 500 x 15 independent of provider total',()=>{
+ assert.equal(SAGI_BACKFILL_DEFAULT_PAGE_SIZE,500);
+ assert.equal(SAGI_BACKFILL_PAGE_LIMIT,15);
+ assert.match(SAGI_BACKFILL_STATE_SCHEMA,/DEFAULT 500/);
+ assert.doesNotMatch(SAGI_BACKFILL_STATE_SCHEMA,/DEFAULT 999/);
+});
+test('legacy 999/page partial state resets to page 1 without deleting calls',async()=>{
+ const f=fakeDb(),env=config(f.db),seen=[];
+ f.backfill.set('SAGI_Bremer',{workspace_label:'SAGI_Bremer',phase:'pending',
+  page_size:999,next_page:6,rows_fetched:4995,oldest_call_date:'2026-11-11',
+  provider_workspace_id:'42203'});
+ f.calls.set('SAGI_Bremer:old', {id:'old',workspace:'SAGI_Bremer'});
+ const result=await backfillOneWorkspace(env,{workspace:'SAGI_Bremer',
+  apiKey:'fake-bremer-long-key',fetchPage:async args=>{
+   seen.push([args.page,args.pageSize]);
+   return {page:1,perPage:500,total:1,calls:[call(9,'2026-11-12')]};
+  }});
+ assert.equal(result.status,'complete');
+ assert.deepEqual(seen,[[1,500]]);
+ assert.equal(f.backfill.get('SAGI_Bremer').rows_fetched,1);
+ assert.equal(f.backfill.get('SAGI_Bremer').page_size,500);
+ assert(f.calls.has('SAGI_Bremer:old'));
+ assert(f.calls.has('SAGI_Bremer:9'));
+});
+test('15-page cap is enforced even if fallback switches to 250',async()=>{
+ const f=fakeDb(),env=config(f.db);
+ f.backfill.set('SAGI_Bremer',{workspace_label:'SAGI_Bremer',phase:'pending',
+  page_size:250,next_page:15,rows_fetched:14*250,
+  oldest_call_date:'2026-11-12',provider_workspace_id:'42203'});
+ let fetched=0;
+ const calls=Array.from({length:250},(_,i)=>call(i+1));
+ const result=await backfillOneWorkspace(env,{workspace:'SAGI_Bremer',
+  apiKey:'fake-bremer-long-key',fetchPage:async args=>{
+   fetched++;assert.equal(args.page,15);assert.equal(args.pageSize,250);
+   return {page:15,perPage:250,total:20000,calls};
+  }});
+ assert.equal(result.status,'capped');
+ assert.equal(fetched,1);
+ assert.equal(f.calls.size,250);
+ const next=await backfillOneWorkspace(env,{workspace:'SAGI_Bremer',
+  apiKey:'fake-bremer-long-key',fetchPage:async()=>{throw Error('must not read page 16')}});
+ assert.equal(next.status,'capped');
+});
+test('stranded checkpoint past page 15 closes without contacting provider',async()=>{
+ const f=fakeDb(),env=config(f.db);
+ f.backfill.set('SAGI_Bremer',{workspace_label:'SAGI_Bremer',phase:'pending',
+  page_size:500,next_page:16,rows_fetched:7500});
+ const r=await backfillOneWorkspace(env,{workspace:'SAGI_Bremer',
+  apiKey:'fake-bremer-long-key',fetchPage:async()=>{throw Error('no call')}});
+ assert.equal(r.status,'capped');
+ assert.equal(f.backfill.get('SAGI_Bremer').phase,'capped');
+ assert.equal(f.calls.size,0);
 });
