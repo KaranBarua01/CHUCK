@@ -14,6 +14,7 @@ export function parseMappingAdminCommand(text) {
   const normalized = normalize(raw);
   if (!normalized) return { kind: "" };
 
+  if (["admin whoami", "admin access", "chuck admin status"].includes(normalized)) return { kind: "access-status" };
   if (["admin mapping help", "mapping admin help", "mapping help"].includes(normalized)) return { kind: "help" };
   if (["mapping health", "admin mapping health"].includes(normalized)) return { kind: "health" };
   if (normalized === "mapping conflicts") return { kind: "conflicts" };
@@ -142,6 +143,7 @@ export function buildMappingAuthBlocks(pendingId) {
 export function mappingAdminHelpText() {
   return [
     "*Chuck Mapping Admin*",
+    "Access: `admin whoami` shows your CHUCK admin privilege without changing your operational role.",
     "Read: `mapping health` · `mapping conflicts` · `show <account> mapping` · `show @member mapping` · `show SDR/ATL/TL/COE/COE ATL/COE TL/APM/PM team`",
     "History: `mapping history <account>` · `mapping history @member`",
     "Add: `add SDR @member` · `add ATL @member` · `add TL @member` · `add COE @member` · `add COE ATL @member` · `add COE TL @member` · `add APM @member` · `add PM @member`",
