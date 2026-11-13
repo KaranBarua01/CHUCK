@@ -67,7 +67,10 @@ async function invoke(env,path,token='x'.repeat(64)){
   const req=new Request('http://127.0.0.1:8893/'+path,{
     method:'POST',headers:{'x-pm-assign-token':token}});
   const res=await worker.fetch(req,env);
-  return {http:res.status,json:await res.json()};
+  const content=await res.text();
+  let json={};
+  try{json=JSON.parse(content)}catch{}
+  return {http:res.status,json};
 }
 test('Preview reads live-style role state without writing',async()=>{
   const f=fake();const result=await invoke(f.env,'preview');
