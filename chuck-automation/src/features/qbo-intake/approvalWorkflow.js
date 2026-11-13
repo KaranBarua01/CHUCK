@@ -134,7 +134,22 @@ function safeExternalLink(raw){
     return ['https:','http:'].includes(u.protocol)&&!/[<>|]/.test(raw)?u.href:'';
   }catch{return ''}
 }
-function replyText(row,shared=null,source=null,{ops=false}={}){
+// A PM decision is pending but the Meeting QBO is already approved.
+// Pedro and Viktor receive this inside the Ops card thread, not a new post.
+export function opsPmInvitationNote(env,audit={}){
+  if(audit.client_invited!=='PM_WILL_DECIDE')return '';
+  const ids=[env?.CHUCK_QBO_PEDRO_MEMBER_ID,env?.CHUCK_QBO_VIKTOR_MEMBER_ID]
+    .map(clean).filter(id=>/^U[A-Z0-9]{8,}$/.test(id));
+  const attention=[...new Set(ids)].map(id=>'<@'+id+'>').join(' ');
+  return [
+    '*QBO Status:* Approved',
+    '*Client Invited:* No — awaiting PM decision',
+    '*Action Required:* Pedro's team to determine whether the client should be included in the calendar invitation.',
+    ...(attention?['*Attention:* '+attention]:[]),
+    '_QBO approval is complete; this request does not delay registration or send a calendar invitation._'
+  ].join('\n');
+}
+function replyText(row,shared=null,source=null,{ops=false,pmNote=''}={}){
   const name=shared?.filename||qboRecordingFilename(row.response_id,source?.name||'');
   const lines=['*Meeting recording — '+escapeSlack(row.response_id)+'*',
     '*Recording reference:* '+escapeSlack(name)];
@@ -146,6 +161,7 @@ function replyText(row,shared=null,source=null,{ops=false}={}){
   if(url)lines.push('*Provided recording URL:* <'+url+'|Open recording link>');
   if(!row.call_recording_file_id&&!url)lines.push('_No recording was supplied._');
   if(ops)lines.push('_Accessible to authorized Ops channel members after approval._');
+  if(ops&&pmNote)lines.push(pmNote);
   return lines.join('\n');
 }
 async function recordingReply(env,row,card,key,shared=null,source=null,opts={}){
@@ -170,15 +186,16 @@ async function recordingReply(env,row,card,key,shared=null,source=null,opts={}){
 // multi-channel file share, this does not create a separate channel-level post.
 // A separate Slack file copy per authorized channel is intentional: it gives
 // each private audience direct access without public links or cross-channel ACLs.
-function recordingUploadComment(row,source){
+function recordingUploadComment(row,source,{pmNote=''}={}){
   const name=qboRecordingFilename(row.response_id,source?.name||'');
   const lines=['*Meeting recording — '+escapeSlack(row.response_id)+'*',
     '*Recording reference:* '+escapeSlack(name)];
   const url=safeExternalLink(String(row.call_recording_url||''));
   if(url)lines.push('*Provided recording URL:* <'+url+'|Open recording link>');
+  if(pmNote)lines.push(pmNote);
   return lines.join('\n');
 }
-async function deliverRecordingToCard(env,row,card,fileKey,fallbackKey,{ops=false}={}){
+async function deliverRecordingToCard(env,row,card,fileKey,fallbackKey,{ops=false,pmNote=''}={}){
   if(!card?.channelId||!card?.ts)
     return {status:'retryable',reason:'meeting-card-unavailable'};
   let issue='',fileId='';
@@ -193,7 +210,7 @@ async function deliverRecordingToCard(env,row,card,fileKey,fallbackKey,{ops=fals
           const upload=await streamRecordingToSlack(env.SLACK_BOT_TOKEN,source,{
             filename:qboRecordingFilename(row.response_id,source.name||''),
             channels:[card.channelId],threadTs:card.ts,
-            initialComment:recordingUploadComment(row,source)
+            initialComment:recordingUploadComment(row,source,{pmNote})
           });
           return {extra:upload};
         });
@@ -212,8 +229,8 @@ async function deliverRecordingToCard(env,row,card,fileKey,fallbackKey,{ops=fals
   }
   // Link-only submissions retain the existing thread reference. If uploading
   // failed, keep a visible fallback and a retryable result for queue handling.
-  if(issue||safeExternalLink(String(row.call_recording_url||''))){
-    const reply=await recordingReply(env,row,card,fallbackKey,null,null,{ops});
+  if(issue||safeExternalLink(String(row.call_recording_url||''))||pmNote){
+    const reply=await recordingReply(env,row,card,fallbackKey,null,null,{ops,pmNote});
     if(!reply.ok)return {status:'retryable',reason:issue||reply.reason||'thread-reply-failed'};
     return issue?{status:'retryable',reason:issue}:{status:'delivered',file_id:null};
   }
@@ -283,7 +300,13 @@ export async function distributeApprovedOpsRecording(env,responseId){
     return {status:'not-eligible'};
   const ops=await getCard(env,row,'OPS_HANDOFF');
   if(!ops)return {status:'retryable',reason:'ops-handoff-unavailable'};
-  return deliverRecordingToCard(env,row,ops,'OPS_RECORDING_FILE','OPS_RECORDING_REF',{ops:true});
+  const event=await getQboDecisionEvent(env,row);
+  // A queued recording delivery must derive the invitation choice from the
+  // persisted first-decision audit, not from a mutable queue message.
+  if(!event)return {status:'retryable',reason:'decision-audit-unavailable'};
+  return deliverRecordingToCard(env,row,ops,'OPS_RECORDING_FILE','OPS_RECORDING_REF',{
+    ops:true,pmNote:opsPmInvitationNote(env,event.audit)
+  });
 }
 export async function routeQboIntake(env,responseId){
   const row=await getQboIntake(env,responseId);
@@ -407,8 +430,9 @@ export async function notifyQboPendingClientInvitation(env,row,audit={}){
     '*Prospect:* '+escapeSlack(row.prospect_name),
     '*Meeting date:* '+escapeSlack(row.actual_date),
     '*Meeting time:* '+escapeSlack(row.meeting_time+' '+(row.time_zone||'')),
-    '*Client Invited:* PM Will Decide — pending confirmation',
-    '*Action required:* Please confirm whether the client should be included in the calendar invitation.',
+    '*QBO Status:* Approved',
+    '*Client Invited:* No — awaiting PM decision',
+    '*Action required:* Pedro's team to determine whether the client should be included in the calendar invitation.',
     '_CHUCK has not sent or modified a calendar invitation._'
   ].join('\n');
   const result=await sendOnce(env,row,'PM_CLIENT_INVITATION_CONFIRMATION',destination,
@@ -416,19 +440,19 @@ export async function notifyQboPendingClientInvitation(env,row,audit={}){
   if(!result.ok)logError('PM client invitation alert',new Error(result.reason||'delivery incomplete'));
   return result;
 }
+async function getQboDecisionEvent(env,row){
+  const e=await env.CHUCK_DATA_DB.prepare(
+    "SELECT actor_member_id,details_json FROM qbo_intake_events "+
+    "WHERE event_id=? LIMIT 1"
+  ).bind('qbo-decision-v1:'+row.submission_id).first();
+  if(!e)return null;
+  try{return {actor:e.actor_member_id,audit:JSON.parse(e.details_json||'{}')}}catch{return null}
+}
 export async function finalizeQboDecisionNotifications(env,responseId){
   const row=await getQboIntake(env,responseId);
   if(!permitRow(env,row)||row.qbo_type!=='Meeting'||
      !['APPROVED','REJECTED'].includes(row.approval_status))return;
-  const event=await (async()=>{
-    const db=env.CHUCK_DATA_DB;
-    const e=await db.prepare(
-      "SELECT actor_member_id,details_json FROM qbo_intake_events "+
-      "WHERE event_id=? LIMIT 1"
-    ).bind('qbo-decision-v1:'+row.submission_id).first();
-    if(!e)return null;
-    try{return {actor:e.actor_member_id,audit:JSON.parse(e.details_json||'{}')}}catch{return null}
-  })();
+  const event=await getQboDecisionEvent(env,row);
   if(!event)return;
   await updateDecisionCards(env,row,event.audit);
   await Promise.allSettled([
