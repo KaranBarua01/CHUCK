@@ -20,7 +20,14 @@ const response=await fetch(endpoint,{
   headers:{'x-qbo-audit-token':token,'Content-Type':'application/json'},
   body:JSON.stringify({request:'read-only-canonical-summary'})
 });
-if(!response.ok)throw Error('Local D1 audit unavailable: HTTP '+response.status);
+if(!response.ok){
+  const failure=await response.json().catch(()=>({}));
+  const phase=['summary','audit','metrics'].includes(failure?.phase)?failure.phase:'unknown';
+  const reason=/^[a-zA-Z0-9_.:-]{1,90}$/.test(String(failure?.reason||''))?
+    failure.reason:'unclassified';
+  throw Error('Local D1 audit unavailable: HTTP '+response.status+
+    '; phase='+phase+'; reason='+reason);
+}
 const body=await response.json();
 if(body?.ok!==true||body.database!=='injcoedb')
   throw Error('Local D1 diagnostic identity failed');
