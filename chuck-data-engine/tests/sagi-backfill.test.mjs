@@ -164,3 +164,24 @@ test('33 independent workspaces complete then hourly mode resumes',async()=>{
  assert.equal(f.calls.size,33);
  assert(!JSON.stringify(report).includes('FAKE_KEY'));
 });
+
+test('completed clients keep hourly recent updates even if another account fails backfill',async()=>{
+ const f=fakeDb(),env=config(f.db);
+ let failureKeys=0,recentCalls=0;
+ const broken=env[workspaceSecretName(SAGI_WORKSPACES[0].label)];
+ const fetchPage=async args=>{
+  if(args.pageSize===999){
+   if(args.apiKey===broken){failureKeys++;throw Error('SAGI_HTTP_503')}
+   return {page:1,perPage:999,total:1,calls:[call(1)]};
+  }
+  assert.equal(args.pageSize,50);recentCalls++;
+  return {page:1,perPage:50,total:1,calls:[call(1)]};
+ };
+ const r=await runScheduledSagi({cron:SAGI_HOURLY_CRON},env,{fetchPage});
+ assert.equal(r.status,'backfilling');
+ assert.equal(r.completed,32);
+ assert.equal(r.incrementalAttempted,32);
+ assert.equal(recentCalls,32);
+ assert.equal(failureKeys,1);
+ assert.equal(f.calls.size,32);
+});
