@@ -4,6 +4,8 @@ on:
     branches: [ops/lynx-qbo-readgrant-20261113]
     paths:
       - ".github/workflows/lynx-qbo-readgrant-once.yml"
+      - "chuck-automation/scripts/create-lynx-qbo-readgrant-local.mjs"
+      - "chuck-automation/migrations/lynx-qbo-admin-read-003.sql"
 permissions: {contents: read}
 concurrency: {group: lynx-qbo-grant, cancel-in-progress: false}
 jobs:
