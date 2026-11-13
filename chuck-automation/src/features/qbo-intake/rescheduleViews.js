@@ -39,7 +39,7 @@ export function buildReschedulePicker(token,date,rows=[],message=''){
     options:list.map(row=>({value:row.response_id,text:pt(
       String(row.company_name||'Company').slice(0,34)+' · '+
       String(row.prospect_name||'Prospect').slice(0,24)+' · '+
-      String(row.response_id).slice(0,20))}))
+      String(row.response_id).slice(0,20)+(row.origin==='QFR'?' (QFR)':' (CHUCK)'))}))
   },true));
   else blocks.push(section(many?'Too many meetings for a single dropdown. Use Response ID and email.':
     'No meetings on this date. Try another day or manual lookup.'));
@@ -93,4 +93,23 @@ export function identityReviewBlocks(responseId,requestId){
     {type:'button',action_id:RS_IDENTITY_REJECT,text:pt('Reject identity changes'),
       style:'danger',value:responseId+'|'+requestId}
   ]}];
+}
+
+/** Workbook-owned numeric QBOs: searchable and visible without inventing a
+ * CHUCK intake approval, or silently overwriting QFR in D1. */
+export function buildLegacyRescheduleInfoView(token,row){
+  const details=[
+    '*Response ID:* '+escapeSlack(row.response_id)+' (QFR)',
+    '*Client:* '+escapeSlack(row.account||'Not recorded'),
+    '*Prospect company:* '+escapeSlack(row.company_name||'Not recorded'),
+    '*Prospect:* '+escapeSlack(row.prospect_name||'Not recorded'),
+    '*Current meeting:* '+escapeSlack(
+      [row.actual_date||'',row.meeting_time||'',row.time_zone||''].filter(Boolean).join(' ')||'Not recorded'),
+    '*Current verdict:* '+escapeSlack(row.verdict||'Not recorded')
+  ];
+  return {type:'modal',callback_id:'chuck_reschedule_legacy_readonly_v1',
+    private_metadata:token,title:pt('QFR meeting details'),close:pt('Close'),
+    blocks:[section(details.join('\n')),section(
+      '*Read-only QFR record.* Changes to this numeric-ID meeting still require the original QFR workflow until synchronized writeback and immutable audit are implemented. No meeting was rescheduled.')
+    ]};
 }
