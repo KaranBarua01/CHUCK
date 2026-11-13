@@ -50,8 +50,7 @@ function parse(raw){
  const allowed=raw.kind.startsWith('account')?ACCOUNT_FIELDS:PERSON_FIELDS;
  if(Object.keys(raw.patch).length===0||
     Object.keys(raw.patch).some(f=>!allowed.includes(f)))return null;
- if(raw.kind==='account.create'&&!NAME.test(raw.key))return null;
- if(raw.kind==='account.update'&&(!NAME.test(raw.key)))return null;
+ if(raw.kind.startsWith('account')&&(!NAME.test(raw.key)||raw.key!==raw.key.trim()))return null;
  if(raw.kind==='person.update'&&!MEMBER.test(raw.key))return null;
  if(raw.kind==='account.create'&&raw.expectedUpdatedAt!==null)return null;
  for(const [field,value] of Object.entries(raw.patch)){
@@ -98,6 +97,7 @@ async function view(env,input){
  if(parsed.kind==='person.update'){
   after.team=teamForRole(after.role);
   if(!after.team||!NAME.test(after.name)||!text(after.name,120)||
+    (after.role==='SDR'&&!after.email)||
     (after.email!==null&&after.email!==''&&
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(after.email)))
    return error(400,'Invalid employee profile or team/role.');
@@ -220,6 +220,30 @@ async function commit(env,input,actor,requestId,now){
    ).bind(at,key,key));
   }
  }
+ // A deactivated employee must lose their previously issued OTP sessions and
+ // app-level administrator grants in the same transaction. Reactivation of the
+ // organizational role does not silently restore any privileged grant.
+ if(kind==='person.update'&&Number(after.active)===0){
+  statements.push(db.prepare(
+   'UPDATE lynx_otp_sessions SET revoked_ms=? WHERE revoked_ms IS NULL AND '+
+   'public_id IN (SELECT public_id FROM lynx_otp_identities WHERE slack_member_id=?)'
+  ).bind(now,key));
+  statements.push(db.prepare(
+   'UPDATE lynx_admin_full_grants SET revoked_at_utc=? WHERE revoked_at_utc IS NULL AND '+
+   'public_id IN (SELECT public_id FROM lynx_otp_identities WHERE slack_member_id=?)'
+  ).bind(at,key));
+  statements.push(db.prepare(
+   'UPDATE lynx_otp_access_grants SET revoked_at_utc=? WHERE revoked_at_utc IS NULL AND '+
+   'public_id IN (SELECT public_id FROM lynx_otp_identities WHERE slack_member_id=?)'
+  ).bind(at,key));
+  statements.push(db.prepare(
+   'UPDATE lynx_qbo_record_grants SET revoked_at_utc=? WHERE revoked_at_utc IS NULL AND '+
+   'public_id IN (SELECT public_id FROM lynx_otp_identities WHERE slack_member_id=?)'
+  ).bind(at,key));
+  statements.push(db.prepare(
+   'UPDATE lynx_otp_identities SET active=0 WHERE slack_member_id=? AND active=1'
+  ).bind(key));
+ }
  statements.push(db.prepare(
   'INSERT INTO mapping_audit_log '+
   '(change_id,entity_type,entity_key,action,field_name,old_value,new_value,changed_by_member_id,changed_at) '+
@@ -257,6 +281,7 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
    "SELECT i.slack_member_id FROM lynx_otp_identities i "+
    "JOIN lynx_otp_access_grants a ON a.public_id=i.public_id AND a.permission='lynx.admin' AND a.revoked_at_utc IS NULL "+
    "JOIN lynx_admin_full_grants g ON g.public_id=i.public_id AND g.revoked_at_utc IS NULL "+
+   "JOIN org_people p ON p.member_id=i.slack_member_id AND p.active=1 "+
    "WHERE i.public_id=? AND i.slack_member_id=? AND i.active=1 LIMIT 1",
    value.publicId,value.actorMemberId);
   if(!authorized)return output({ok:false,error:'Full administrator permission required'},403);
