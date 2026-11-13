@@ -13,7 +13,7 @@ const input=(id,label,element,optional=false)=>({
   type:'input',block_id:id,label:pt(label),element:{...element,action_id:id},optional
 });
 const field=(id,label,initial='',optional=false)=>
-  input(id,label,{type:'plain_text_input',max_length:254,initial_value:String(initial).slice(0,254)},optional);
+  input(id,label,{type:'plain_text_input',max_length:254,...(initial?{initial_value:String(initial).slice(0,254)}:{})},optional);
 const dateInput=(id,label,date)=>input(id,label,{type:'datepicker',
   ...(date?{initial_date:date}:{})});
 const zones=Object.entries(QBO_TIME_ZONES).map(([value,label])=>({text:pt(label),value}));

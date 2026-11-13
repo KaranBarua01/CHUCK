@@ -264,10 +264,14 @@ async function applyReschedule(env,row,actor,form,viewId){
       "(event_id,submission_id,event_type,actor_member_id,happened_at,details_json) "+
       "SELECT ?,submission_id,'RESCHEDULE_IDENTITY_REQUEST',?,?,? "+
       "FROM qbo_intake_submissions WHERE submission_id=? AND approval_status='APPROVED' "+
-      "AND prospect_name=? AND LOWER(prospect_email)=LOWER(?)"
+      "AND prospect_name=? AND LOWER(prospect_email)=LOWER(?) " +
+      "AND NOT EXISTS (SELECT 1 FROM qbo_intake_events r WHERE r.submission_id=? " +
+      "AND r.event_type='RESCHEDULE_IDENTITY_REQUEST' AND NOT EXISTS " +
+      "(SELECT 1 FROM qbo_intake_events d WHERE d.event_id='rs-decision:'||" +
+      "SUBSTR(r.event_id,LENGTH('rs-request:')+1)))"
     ).bind('rs-request:'+requestId,actor,now,JSON.stringify({
       request_id:requestId,...identity,requested_by:actor,requested_at:now
-    }),row.submission_id,row.prospect_name,row.prospect_email));
+    }),row.submission_id,row.prospect_name,row.prospect_email,row.submission_id));
   }
   await database.batch(statements);
   if(scheduleChanged){
@@ -345,6 +349,12 @@ async function decideIdentity(env,responseId,requestId,actor,approve){
     "SELECT event_id FROM qbo_intake_events WHERE event_id=? AND actor_member_id=?"
   ).bind('rs-decision:'+requestId,actor).first();
   if(!verified)return {ok:false,message:'A concurrent edit prevented identity approval.'};
+  const approvedEvent=await database.prepare("SELECT event_type FROM qbo_intake_events WHERE event_id=? AND actor_member_id=?")
+    .bind('rs-decision:'+requestId,actor).first();
+  const after=await meeting(env,responseId);
+  if(approvedEvent?.event_type!=='RESCHEDULE_IDENTITY_APPROVED'||
+     after?.prospect_name!==data.new_name||after?.prospect_email!==data.new_email)
+    return {ok:false,message:'Identity approval was not applied; another decision may have won.'};
   return {ok:true,message:'Prospect identity change approved and recorded.',
     row:await meeting(env,responseId),
     notify:{id:requestId,type:'identity',old:{name:data.old_name,email:data.old_email},

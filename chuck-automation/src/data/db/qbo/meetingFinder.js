@@ -77,7 +77,7 @@ export async function readMeetingsForDateSnapshot(env, date, options = {}) {
     SELECT id, account, company_name, prospect_name, actual_date, meeting_time,
            time_zone, meeting_datetime_ct, canonical_status, is_rescheduled
     FROM qbo_records
-    WHERE record_type = 'Meeting' AND actual_date = ? AND refresh_run_id = ?
+    WHERE record_type = 'Meeting' AND SUBSTR(COALESCE(NULLIF(meeting_datetime_ct,''),actual_date),1,10) = ? AND refresh_run_id = ?
     ORDER BY meeting_datetime_ct ASC, id ASC
     LIMIT ?
   `, [date, current.runId, MAX_DAILY_MEETINGS + 1]);
