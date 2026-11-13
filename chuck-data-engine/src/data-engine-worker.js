@@ -22,6 +22,7 @@ import {servePrivateInsights} from './features/management/qboInsights.js';
 import {servePublicLeaderboard} from './features/management/publicLeaderboard.js';
 import {handleSagiRead} from './features/sagi/gateway.js';
 import {SAGI_HOURLY_CRON,runScheduledSagi} from './features/sagi/hourlySync.js';
+import {runBremerFirstPageOnce} from './features/sagi/firstPageOnce.js';
 
 export default {
   async fetch(request, env) {
@@ -377,6 +378,21 @@ export default {
   },
 
   async scheduled(event, env) {
+    // Temporary, bounded one-time Bremer first-page import. Remove this
+    // minute-level trigger immediately after first verification.
+    if(event?.cron==='* * * * *'){
+      try{
+        const r=await runBremerFirstPageOnce(env);
+        console.log('SAGI_FIRST_PAGE_ONCE='+r.status);
+        if(r.stored!==undefined)console.log('SAGI_BREMER_D1_ROWS='+r.stored);
+      }catch(e){
+        const code=e instanceof Error&&/^SAGI_[A-Z0-9_]+$/.test(e.message)
+          ?e.message:'SAGI_FIRST_PAGE_ONCE_FAILED';
+        console.error('SAGI_FIRST_PAGE_ONCE_ERROR='+code);
+        throw Error(code);
+      }
+      return;
+    }
     if(event?.cron===SAGI_HOURLY_CRON){
       const report=await runScheduledSagi(event,env);
       if(report.status==='disabled')return;
