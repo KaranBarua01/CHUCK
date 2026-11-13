@@ -129,7 +129,7 @@ function fakePerson(role,team,managerMemberId=null){
  let dependencies=false
  const oldPrepare=base.db.prepare.bind(base.db)
  base.db.prepare=sql=>{
-  if(sql.includes('FROM org_people')&&sql.includes('WHERE member_id = ?')){
+  if(sql.includes('FROM org_people')&&/WHERE member_id\s*=\s*\?/.test(sql)){
    return {bind(memberId){return {async first(){return records[memberId]||null}}}}
   }
   if(sql.includes('FROM sqlite_master')&&sql.includes("name='lynx_qbo_record_grants'")){
