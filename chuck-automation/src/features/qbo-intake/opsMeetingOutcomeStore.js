@@ -113,6 +113,47 @@ export function opsOutcomeAudit(row,actor,value,attemptKey,prior=null){
     recorded_by:actor
   };
 }
+// The official UPDATE is followed by an audit insertion in a D1 atomic batch.
+// If the UPDATE does not match the canonical row/version, the audit INSERT
+// deliberately fails its NOT NULL submission_id constraint: the whole batch
+// rolls back, rather than recording a phantom meeting outcome.
+async function saveCanonicalOutcome(env,{database,row,actor,eventId,audit,verdict,attemptKey}){
+  const now=new Date(Math.max(Date.now(),
+    (Date.parse(row.canonical_updated_at)||0)+1,
+    (Date.parse(row.updated_at)||0)+1)).toISOString();
+  const testChannel=canonicalMeetingSourceId(env);
+  const sourceGuard="i.submission_id=? AND i.response_id=q.id AND i.approval_status='APPROVED' "+
+    "AND i.qbo_type='Meeting' AND i.source_channel_id<>? AND i.updated_at=? "+
+    "AND COALESCE((SELECT e.event_id FROM qbo_intake_events e "+
+      "WHERE e.submission_id=i.submission_id AND e.event_type='RESCHEDULED' "+
+      "ORDER BY e.happened_at DESC,e.event_id DESC LIMIT 1),'original')=?";
+  const statements=[
+    database.prepare(
+      'UPDATE qbo_records SET verdict=?,canonical_status=?,is_show=?,is_no_show=?,'+
+      'is_cancelled=0,updated_at=? WHERE id=? AND '+CANONICAL_OWNERSHIP_SQL+
+      ' AND updated_at=? AND actual_date=? AND meeting_time=? AND time_zone=? '+
+      'AND EXISTS (SELECT 1 FROM qbo_intake_submissions i WHERE '+sourceGuard+')'
+    ).bind(verdict,verdict,verdict==='Show'?1:0,verdict==='No Show'?1:0,
+      now,row.response_id,row.canonical_updated_at,row.actual_date,row.meeting_time,
+      row.time_zone,row.submission_id,testChannel,row.updated_at,attemptKey),
+    database.prepare(
+      'INSERT INTO qbo_intake_events '+
+      '(event_id,submission_id,event_type,actor_member_id,happened_at,details_json) '+
+      "VALUES (?,CASE WHEN EXISTS (SELECT 1 FROM qbo_records q "+
+      'JOIN qbo_intake_submissions i ON i.response_id=q.id '+
+      'WHERE '+CANONICAL_OWNERSHIP_SQL+
+      ' AND i.submission_id=? AND i.source_channel_id<>? AND i.updated_at=? '+
+      'AND q.id=? AND q.updated_at=? AND q.verdict=? AND q.canonical_status=?) '+
+      "THEN ? ELSE NULL END,'OPS_MEETING_OUTCOME',?,?,?)"
+    ).bind(eventId,row.submission_id,testChannel,row.updated_at,
+      row.response_id,now,verdict,verdict,row.submission_id,actor,now,
+      JSON.stringify(audit))
+  ];
+  const result=await database.batch(statements);
+  if(changes(result?.[0])!==1||changes(result?.[1])!==1)
+    return {ok:false,reason:'stale-or-concurrent'};
+  return {ok:true,already:false,eventId,audit,verdict};
+}
 export async function saveOpsMeetingOutcome(env,{row,actor,viewId,attemptKey,form,originChannel=''}){
   const errors=validateOpsMeetingOutcome(form);
   if(Object.keys(errors).length)return {ok:false,reason:'validation',errors};
@@ -127,6 +168,8 @@ export async function saveOpsMeetingOutcome(env,{row,actor,viewId,attemptKey,for
   if(latest.attemptKey!==attemptKey)return {ok:false,reason:'rescheduled'};
   const audit=opsOutcomeAudit(row,actor,form,attemptKey,latest.prior);
   const verdict=opsOutcomeVerdict(audit.prospect_showed,audit.client_showed);
+  if(opsLiveRecordMode(env,originChannel))
+    return saveCanonicalOutcome(env,{database,row,actor,eventId,audit,verdict,attemptKey});
   const now=new Date(Math.max(Date.now(),(Date.parse(row.tracker_updated_at)||0)+1)).toISOString();
   // Batch is atomic. Event insertion is conditioned on both stored versions
   // and original meeting schedule, so a racing reschedule fails closed.
