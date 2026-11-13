@@ -24,7 +24,7 @@ import { handleMappingAdminImmediateInteraction } from "./features/mapping-admin
 import { handleCoeDataImmediateInteraction } from "./features/coe/data/interactions.js";
 import { openQboIntakeSlashCommand, handleQboIntakeImmediateInteraction } from "./features/qbo-intake/interactions.js";
 import { handleQboReviewInteraction } from "./features/qbo-intake/approvalWorkflow.js";
-import {openRescheduleSlashCommand,handleRescheduleInteraction} from "./features/qbo-intake/reschedule.js";
+import {openRescheduleSlashCommand,handleRescheduleInteraction,isRescheduleSlashCommand} from "./features/qbo-intake/reschedule.js";
 
 import {
   enqueueSlackEvent,
@@ -319,21 +319,21 @@ export async function handleRequest(request, env, ctx) {
     if (!valid) return new Response("Invalid Slack signature",{status:401});
     const params = new URLSearchParams(rawBody);
     const command = params.get('command');
-    if (command !== '/find-meeting' && command !== '/qbo-form' && command !== '/reschedule') {
+    if (command !== '/find-meeting' && command !== '/qbo-form' && !isRescheduleSlashCommand(command)) {
       return jsonResponse({response_type:'ephemeral',text:'Unknown Slack command.'},200);
     }
     try {
       const result = command === '/qbo-form'
         ? await openQboIntakeSlashCommand(params,env,ctx)
-        : command === '/reschedule'
+        : isRescheduleSlashCommand(command)
           ? await openRescheduleSlashCommand(params,env,ctx)
           : await openFindMeetingSlashCommand(params,env,ctx);
       if (!result.ok) return jsonResponse({response_type:'ephemeral',text:result.error},200);
       return new Response('',{status:200});
     } catch (error) {
-      console.error('Find meeting slash command failed',String(error?.message||error).slice(0,160));
+      console.error('CHUCK slash command failed',String(error?.message||error).slice(0,160));
       return jsonResponse({response_type:'ephemeral',
-        text:'Find Meeting is temporarily unavailable. Please retry shortly.'},200);
+        text:'CHUCK could not open this command. Please retry or contact your ATL.'},200);
     }
   }
 
