@@ -22,7 +22,7 @@ function fake({role='COE_ATL',team='COE',active=1,manager='U_COE_TL',
         async first(){
           if(sql.includes('FROM org_people')&&sql.includes('WHERE member_id = ?'))
             return this.params[0]===TARGET?person:null;
-          if(sql.includes('FROM mapping_audit_log WHERE change_id=?'))return audit;
+          if(/FROM mapping_audit_log WHERE change_id\s*=\s*\?/.test(sql))return audit;
           throw Error('Unexpected first SQL '+sql.slice(0,95));
         },
         async all(){
@@ -68,7 +68,7 @@ function fake({role='COE_ATL',team='COE',active=1,manager='U_COE_TL',
     }
   };
   return {env:{CHUCK_DATA_DB:db,KARAN_TRANSFER_TOKEN:TOKEN,
-    KARAN_TRANSFER_TEST_ONLY_DIAGNOSTICS:'1'},
+  },
     get person(){return person},get audit(){return audit},get batches(){return batches}};
 }
 async function invoke(env,path,token=TOKEN){
