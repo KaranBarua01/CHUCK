@@ -385,7 +385,9 @@ export default {
         phase:report.status,attempted:report.attempted,
         total:report.total??report.totalWorkspaces,
         completed:report.completed,success:report.success,
-        partial:report.partial,failed:report.failed,locked:report.locked
+        partial:report.partial,failed:report.failed,locked:report.locked,
+        incrementalAttempted:report.incrementalAttempted,
+        incrementalFailed:report.incrementalFailed
       }));
       if(report.status==='backfilling')return;
       if(report.status==='backfill_rate_limited')throw Error('SAGI_BACKFILL_RATE_LIMITED');
