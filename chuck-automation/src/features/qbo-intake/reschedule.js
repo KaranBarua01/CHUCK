@@ -69,7 +69,7 @@ export function isCompletedShow(record){
     /^(show|showed|attended|completed)$/i.test(txt(record?.verdict))||
     /^(show|showed|attended|completed)$/i.test(txt(record?.canonical_status));
 }
-async function permission(env,actorId,row=null){
+export async function permission(env,actorId,row=null){
   const [person,map]=await Promise.all([
     getOrgPerson(env,actorId).catch(()=>null),
     getSdrMapping(env,actorId).catch(()=>null)
