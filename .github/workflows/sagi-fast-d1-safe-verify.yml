@@ -1,0 +1,19 @@
+name: SAGI accelerated backfill D1 safe read verification
+on:
+  push:
+    branches: [probe/sagi-fast-d1-live-counts-20261113]
+    paths:
+      - "chuck-data-engine/scripts/sagi/verify_fast_backfill_d1_read.mjs"
+      - ".github/workflows/sagi-fast-d1-safe-verify.yml"
+permissions: {contents: read}
+jobs:
+  safe-verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - name: Verify fresh live SAGI records through safe LYNX D1 aggregate
+        run: node chuck-data-engine/scripts/sagi/verify_fast_backfill_d1_read.mjs
