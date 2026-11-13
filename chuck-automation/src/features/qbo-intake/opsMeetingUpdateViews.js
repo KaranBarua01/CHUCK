@@ -40,19 +40,23 @@ export function buildOpsMeetingPicker(token,date,meetings=[],message=''){
       type:'static_select',placeholder:pt('Select existing meeting'),
       options:list.map(row=>({
         value:row.response_id,
-        text:pt([String(row.response_id||'').slice(0,18),
+        text:pt([String(row.response_id||'').slice(0,18)+' ('+(row.origin==='QFR'?'QFR':'CHUCK')+')',
           String(row.account||'Client').slice(0,28),
           String(row.company_name||'OEM').slice(0,32)].join(' · '))}))
     },true));
     if(tooMany)blocks.push(section('Only the first 95 meetings are displayed. Choose another date or narrow the selection before entering an outcome.'));
-  }else blocks.push(section('_No approved CHUCK pilot meetings found on this date. Change the date and press Continue._'));
+  }else blocks.push(section('_No approved meetings were found on this date. Choose another Central Time date._'));
+  blocks.push(field('manual_response_id','Response ID (optional direct lookup)',{
+    type:'plain_text_input',max_length:18,placeholder:pt('A5 or 997')
+  },true));
   return modal(OPS_PICK_CALLBACK,token,'Select meeting',blocks,'Continue');
 }
 export function parseOpsMeetingPick(payload){
   const v=payload?.view?.state?.values||{};
   return {
     date:String(v.lookup_date?.lookup_date?.selected_date||'').trim(),
-    responseId:String(v.selected_meeting?.selected_meeting?.selected_option?.value||'').trim()
+    responseId:String(v.selected_meeting?.selected_meeting?.selected_option?.value||'').trim(),
+    manualId:String(v.manual_response_id?.manual_response_id?.value||'').trim()
   };
 }
 function choose(id,label,options,value='',optional=false,hint=''){
@@ -114,4 +118,24 @@ export function validateOpsMeetingOutcome(value){
     errors.rating='Choose a rating from 1 to 10.';
   if(String(value?.notes||'').length>2000)errors.notes='Notes cannot exceed 2000 characters.';
   return errors;
+}
+
+// Legacy QFR records are selectable and inspectable, but the workbook remains
+// their source of truth. This view MUST NOT offer a save control until QFR
+// writeback and retry-safe, immutable numeric-ID audit are implemented.
+export function buildOpsLegacyInfoView(token,row){
+  const lines=[
+    '*Response ID:* '+escapeSlack(row.response_id)+' (QFR)',
+    '*Client:* '+escapeSlack(row.account||'Not recorded'),
+    '*Prospect company:* '+escapeSlack(row.company_name||'Not recorded'),
+    '*Prospect:* '+escapeSlack(row.prospect_name||'Not recorded'),
+    '*Meeting date:* '+escapeSlack(row.actual_date||'Not recorded'),
+    '*Meeting time:* '+escapeSlack(row.meeting_time||'Not recorded'),
+    '*Current verdict:* '+escapeSlack(row.verdict||'Not recorded')
+  ];
+  return {type:'modal',callback_id:'chuck_ops_legacy_readonly_v1',private_metadata:token,
+    title:pt('QFR meeting details'),close:pt('Close'),
+    blocks:[section(lines.join('\n')),section(
+      '*Read-only QFR record.* CHUCK can find this meeting. Outcome editing remains in the original QFR workflow until its workbook writeback and audit are connected. Nothing has been changed.')
+    ]};
 }
