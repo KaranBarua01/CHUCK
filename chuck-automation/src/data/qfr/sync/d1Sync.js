@@ -12,7 +12,7 @@ const IST_ZONE = "Asia/Kolkata";
 const ID_LOOKUP_SIZE = 80;
 const BATCH_SIZE = 40;
 
-const QBO_COLUMNS = Object.freeze([
+export const QBO_COLUMNS = Object.freeze([
   "record_type", "id", "email", "booked_date", "account",
   "prospect_name", "prospect_email", "job_title", "phone_number", "company_name",
   "os_update", "source", "qbo",
@@ -38,6 +38,8 @@ export function normalizeQfrSnapshotRows(snapshot = {}) {
 
   for (const record of meetings) {
     const row = normalizeRecord(record, "Meeting");
+    if (/^A[1-9][0-9]*$/.test(row.id))
+      throw Error('QFR workbook contains a CHUCK A-series ID; refusing to overwrite Slack-owned production records.');
     assertUniqueId(row.id, seen);
     rows.push(row);
   }
@@ -45,6 +47,8 @@ export function normalizeQfrSnapshotRows(snapshot = {}) {
     const qbo = String(record?.qboType || record?.qboRaw || "").trim().toUpperCase();
     if (!['NDA', 'RFQ'].includes(qbo)) continue;
     const row = normalizeRecord(record, "NonMeeting", qbo);
+    if (/^A[1-9][0-9]*$/.test(row.id))
+      throw Error('QFR workbook contains a CHUCK A-series ID; refusing to overwrite Slack-owned production records.');
     assertUniqueId(row.id, seen);
     rows.push(row);
   }
@@ -52,6 +56,10 @@ export function normalizeQfrSnapshotRows(snapshot = {}) {
 }
 
 export async function syncQfrSnapshotToD1(env, snapshot, options = {}) {
+  // Once the owner enables the full D1 cutover, the workbook becomes a
+  // historical input only and may not rewrite the official operational table.
+  if(String(env?.CHUCK_QBO_DB_PRIMARY_ENABLED||'').toLowerCase()==='true')
+    throw Error('QFR workbook refresh is disabled after CHUCK D1-primary cutover.');
   const db = getQboDb(env);
   const now = normalizeIsoTimestamp(options.now) || new Date().toISOString();
   const runId = clean(options.runId) || makeRunId(now);

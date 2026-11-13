@@ -18,6 +18,7 @@ import {
 } from "./workbook.js";
 
 import { auditTruthSnapshot } from "../../truth/quality/quality.js";
+import {loadD1AnalysisSnapshot} from '../../db/qbo/operationalReader.js';
 
 import {
   TRUTH_CACHE_SCHEMA,
@@ -30,6 +31,21 @@ import {
 } from "./cache.js";
 
 export async function getTruthSnapshot(env, options = {}) {
+  // Once the D1-only cutover is explicitly activated, deterministic planners
+  // read the same qbo_records canonical table as operational analytics, and
+  // cannot silently fall back to an obsolete workbook snapshot.
+  if(String(env?.CHUCK_QBO_DB_PRIMARY_ENABLED||'').toLowerCase()==='true' &&
+     !env?.__CHUCK_TEST_TRUTH_SNAPSHOT){
+    const snapshot=await loadD1AnalysisSnapshot(env,{});
+    const stamp=Date.now();
+    return {
+      ...snapshot,version:CHUCK_VERSION,loadedAt:stamp,checkedAt:stamp,
+      cacheSource:'d1-canonical-primary',
+      eTag:'D1:'+String(snapshot?.counts?.responseIds||0)+':'+
+        String(snapshot?.metadata?.lastModified||''),
+      metadata:{...snapshot.metadata,sourceAuthority:'CHUCK_DATA_DB/qbo_records'}
+    };
+  }
   // Read-only release-test seam: mock only the external SharePoint boundary.
   // It is unreachable in production unless a caller deliberately supplies the
   // private in-memory test object; no runtime environment variable enables it.
@@ -190,7 +206,9 @@ export async function getTruthSnapshot(env, options = {}) {
 }
 
 export async function getTruthDiagnostics(env, options = {}) {
-  const connection = await testSharePointQfrConnection(env);
+  const connection=String(env?.CHUCK_QBO_DB_PRIMARY_ENABLED||'').toLowerCase()==='true'
+    ?{connected:true,provider:'Cloudflare D1',source:'CHUCK_DATA_DB/qbo_records'}
+    :await testSharePointQfrConnection(env);
 
   try {
     const snapshot = await getTruthSnapshot(env, options);

@@ -2,6 +2,7 @@
 // This is never deployed or committed as a Worker. No arbitrary SQL endpoint.
 import fs from 'node:fs';
 import path from 'node:path';
+import {buildQboProductionUpsertSql} from '../src/features/qbo-intake/qboProductionWriter.js';
 const root=process.cwd();
 const intake=fs.readFileSync(path.join(root,'migrations/qbo-intake-001.sql'),'utf8');
 const tracker=fs.readFileSync(path.join(root,'migrations/qbo-tracker-test-001.sql'),'utf8');
@@ -50,6 +51,11 @@ if(!intake.includes('CREATE TABLE IF NOT EXISTS qbo_intake_submissions')||
    /\b(?:INSERT INTO|UPDATE|DELETE FROM|DROP TABLE|ALTER TABLE)\s+qbo_records\b/i.test(intake+'\n'+tracker)) {
   throw new Error('Migration contains unexpected QBO operations: refused.');
 }
+const productionBackfillSql=buildQboProductionUpsertSql({bulk:true});
+if(!productionBackfillSql.includes("ON CONFLICT(id) DO UPDATE SET")||
+   !productionBackfillSql.includes("qbo_records.refresh_run_id='CHUCK_SLACK'")||
+   !productionBackfillSql.includes("i.approval_status='APPROVED'")||
+   productionBackfillSql.includes('DELETE FROM qbo_records'))throw Error('Unsafe QBO production projection SQL');
 const cfg={
   name:'chuck-qbo-tracker-one-shot-dev',
   main:'src/qbo-tracker-one-shot-dev.js',
@@ -65,6 +71,8 @@ const cfg={
 };
 fs.writeFileSync('wrangler.qbo-tracker-one-shot.jsonc',JSON.stringify(cfg,null,2)+'\n',{mode:0o600});
 const worker=`
+const PRODUCTION_BACKFILL_SQL=${JSON.stringify(productionBackfillSql)};
+const PRODUCTION_CHANNEL='C0CGFMA9E4E';
 const LINKS_SQL=${JSON.stringify(linkStatements)};
 const FORM_COLUMNS=${JSON.stringify(FORM_COLUMNS)};
 const FORM_INSERT_TRIGGER=${JSON.stringify(formInsertTrigger)};
@@ -419,6 +427,58 @@ export default {
       return safeJson({ok:false,reason:'Enriched view or pending reset failed'},503);
     return safeJson({ok:true,database:'injcoedb',test_id:knownId,
       tracker_mirror:true,approval_sync:true,status:'PENDING',linkage_objects:names.map(x=>x.name),production_qfr_writes:0});
+   }
+
+   if(pathname==='/qbo-production-status'||pathname==='/qbo-production-backfill'){
+    // Owner-authenticated, source-controlled SQL only. Never accepts SQL,
+    // Response ID, table names, channel, or other parameters from the request.
+    // No PII is returned in status or workflow logs.
+    const original=(await db.prepare('PRAGMA table_info(qbo_records)').all()).results||[];
+    const tracker=(await db.prepare('PRAGMA table_info(qbo_tracker_test)').all()).results||[];
+    const comparable=['name','type','notnull','dflt_value','pk'];
+    const schemaOk=original.length===51&&tracker.length===51&&
+      original.every((field,i)=>comparable.every(key=>field[key]===tracker[i]?.[key]));
+    if(!schemaOk)return safeJson({ok:false,database:'injcoedb',reason:'Live official 51-column schema mismatch'},409);
+    const where="i.approval_status='APPROVED' AND i.source_channel_id=? "+
+      "AND i.response_id GLOB 'A[1-9]*' AND SUBSTR(i.response_id,2) NOT GLOB '*[^0-9]*' "+
+      'AND LENGTH(i.response_id)<=16';
+    const [eligible,missing,collision,officialBefore,legacyBefore]=await Promise.all([
+      db.prepare('SELECT COUNT(*) AS n FROM qbo_intake_submissions i WHERE '+where).bind(PRODUCTION_CHANNEL).first(),
+      db.prepare('SELECT COUNT(*) AS n FROM qbo_intake_submissions i LEFT JOIN qbo_tracker_test t ON t.id=i.response_id WHERE '+where+' AND t.id IS NULL').bind(PRODUCTION_CHANNEL).first(),
+      db.prepare("SELECT COUNT(*) AS n FROM qbo_intake_submissions i JOIN qbo_records q ON q.id=i.response_id WHERE "+where+" AND COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK'").bind(PRODUCTION_CHANNEL).first(),
+      db.prepare("SELECT COUNT(*) AS n FROM qbo_records WHERE refresh_run_id='CHUCK_SLACK'").first(),
+      db.prepare("SELECT COUNT(*) AS n FROM qbo_records WHERE COALESCE(refresh_run_id,'')<>'CHUCK_SLACK'").first()
+    ]);
+    const sources=Number(eligible?.n||0),unmirrored=Number(missing?.n||0);
+    const collisions=Number(collision?.n||0);
+    const countBefore=Number(officialBefore?.n||0),legacyCount=Number(legacyBefore?.n||0);
+    const candidateOk=unmirrored===0&&collisions===0;
+    if(pathname==='/qbo-production-status')
+      return safeJson({ok:true,database:'injcoedb',operation:'qbo-production-status',
+        schema_51_verified:schemaOk,eligible_approved_pilot:sources,
+        missing_test_mirrors:unmirrored,legacy_id_collisions:collisions,
+        official_slack_before:countBefore,legacy_rows_untouched:legacyCount,
+        can_backfill:candidateOk,production_writes:0});
+    if(!candidateOk)return safeJson({ok:false,database:'injcoedb',
+      reason:'Missing test rows or conflicting historical Response IDs',collisions,unmirrored},409);
+    const write=await db.prepare(PRODUCTION_BACKFILL_SQL).bind(PRODUCTION_CHANNEL).run();
+    const [confirmed,slackAfter,legacyAfter]=await Promise.all([
+      db.prepare("SELECT COUNT(*) AS n FROM qbo_intake_submissions i JOIN qbo_records q ON q.id=i.response_id WHERE "+where+
+        " AND q.refresh_run_id='CHUCK_SLACK' AND q.record_type=CASE WHEN i.qbo_type='Meeting' THEN 'Meeting' ELSE 'NonMeeting' END "+
+        " AND q.qbo=i.qbo_type AND q.is_approved=1").bind(PRODUCTION_CHANNEL).first(),
+      db.prepare("SELECT COUNT(*) AS n FROM qbo_records WHERE refresh_run_id='CHUCK_SLACK'").first(),
+      db.prepare("SELECT COUNT(*) AS n FROM qbo_records WHERE COALESCE(refresh_run_id,'')<>'CHUCK_SLACK'").first()
+    ]);
+    const verified=Number(confirmed?.n||0)===sources&&Number(legacyAfter?.n||0)===legacyCount;
+    if(!verified)return safeJson({ok:false,database:'injcoedb',
+      reason:'Post-backfill projection verification failed; inspect D1 before further writes',
+      expected:sources,confirmed:Number(confirmed?.n||0)},503);
+    return safeJson({ok:true,database:'injcoedb',operation:'qbo-production-backfill',
+      schema_51_verified:true,eligible_approved_pilot:sources,
+      confirmed:Number(confirmed?.n||0),
+      official_slack_before:countBefore,official_slack_after:Number(slackAfter?.n||0),
+      legacy_rows_untouched:legacyCount,
+      rows_changed:Number(write?.meta?.changes||0),historical_qfr_writes:0});
    }
    if(pathname==='/apply'){
     // Apply only the two source-controlled additive migrations. There is no SQL input.

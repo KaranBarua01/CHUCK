@@ -1,6 +1,7 @@
 import { getMappingDb } from '../../data/db/organization/store.js';
 import {QBO_RID_COUNTER_SQL,qboRidExpression,isASeriesRid} from './rid.js';
 import {calculateQboMeetingTime} from './meetingTime.js';
+import {qboProductionUpsertStatement} from './qboProductionWriter.js';
 
 const columns=[
   'submission_id','response_id','submission_key','slack_team_id','source_channel_id',
@@ -65,6 +66,12 @@ export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,
         .bind(crypto.randomUUID(),submissionId,'AUTO_ACCEPTED','CHUCK_SYSTEM',now,
           JSON.stringify({approval_required:false,policy:'NDA_RFQ_NO_REVIEW',os_update_confirmed:false}))
     );
+  }
+  // Approved NDA/RFQ are mirrored into the official D1 table in the same
+  // transaction. Pending Meetings never become QBO achievements here.
+  if(autoAccepted){
+    const official=qboProductionUpsertStatement(env,db,submissionId);
+    if(official)statements.push(official);
   }
   try{
     await db.batch(statements);

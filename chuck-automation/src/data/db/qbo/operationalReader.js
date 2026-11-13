@@ -507,7 +507,8 @@ function toCanonicalCompatibleRecord(row, accountOwnership) {
     updatedAt: clean(row.updated_at),
     leadDays: finiteOrNull(row.lead_days),
     ratingGap: finiteOrNull(row.rating_gap),
-    dataOrigin: clean(row.refresh_run_id).startsWith("HISTORICAL_") ? "LegacyTracker" : "QFR"
+    dataOrigin: clean(row.refresh_run_id)==='CHUCK_SLACK'?'CHUCK_SLACK':
+      clean(row.refresh_run_id).startsWith("HISTORICAL_")?"LegacyTracker":"QFR"
   };
 }
 

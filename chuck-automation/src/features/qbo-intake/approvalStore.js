@@ -3,6 +3,7 @@
 // Does not touch qbo_records or external OS/QFR.
 import {getMappingDb} from '../../data/db/organization/store.js';
 import {isQboIntakeRid} from './rid.js';
+import {qboProductionUpsertStatement} from './qboProductionWriter.js';
 
 const now=()=>new Date().toISOString();
 const details=value=>{try{return JSON.parse(value||'{}')}catch{return{}}};
@@ -56,7 +57,7 @@ export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,
     // its authoritative Response ID in qbo_intake_submissions.
     client_invited:decision==='APPROVED'?clientInvited:null,
     source:'CHUCK_SLACK'};
-  await db.batch([
+  const statements=[
     // D1 batch is atomic. Insert a SINGLE decision event only while Pending;
     // another concurrent TL cannot introduce a second result.
     db.prepare(
@@ -69,7 +70,15 @@ export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,
       "UPDATE qbo_intake_submissions SET approval_status=?,updated_at=? "+
       "WHERE submission_id=? AND qbo_type='Meeting' AND approval_status='PENDING'"
     ).bind(decision,time,row.submission_id)
-  ]);
+  ];
+  // The approval-status trigger updates qbo_tracker_test first. The official
+  // projection then reads that same committed decision within this D1 batch.
+  // Rejected Meetings never enter qbo_records.
+  if(decision==='APPROVED'){
+    const official=qboProductionUpsertStatement(env,db,row.submission_id);
+    if(official)statements.push(official);
+  }
+  await db.batch(statements);
   const [event,updated]=await Promise.all([
     db.prepare("SELECT actor_member_id,event_type,details_json FROM qbo_intake_events WHERE event_id=? LIMIT 1")
       .bind(eventId).first(),

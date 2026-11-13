@@ -70,6 +70,13 @@
     "CHUCK_OPS_MEETING_UPDATE_ENABLED": "true",
     "CHUCK_OPS_MEETING_UPDATE_PILOT_CHANNEL_ID": "C0CGFMA9E4E",
     "CHUCK_OPS_MEETING_UPDATE_PILOT_TESTER_ID": "U0AVDCE4CNB",
+    // Official QBO production D1 writes remain disabled until the owner-only
+    // dry-run/backfill and smoke tests verify legacy preservation.
+    "CHUCK_QBO_PRODUCTION_WRITE_ENABLED": "false",
+    "CHUCK_QBO_PRODUCTION_PILOT_CHANNEL_ID": "C0CGFMA9E4E",
+    // Separate read-path cutover. Do not retire QFR until all consumers
+    // can read the D1 canonical table independently of a workbook refresh.
+    "CHUCK_QBO_DB_PRIMARY_ENABLED": "false",
     "CHUCK_QBO_ATL_CHANNELS_JSON": "{\"U0B0T2WAKDF\":\"C0BLP1GCSE6\",\"U0B0APC1KRB\":\"C0BLP2D129Y\",\"U0B18E29108\":\"C0BLP1CN2PL\"}",
     "CHUCK_INTEL_ENABLED": "false",
     "CHUCK_CB_EVIDENCE_ENABLED": "false",
