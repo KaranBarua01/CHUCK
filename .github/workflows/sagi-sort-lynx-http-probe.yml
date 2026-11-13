@@ -1,0 +1,19 @@
+name: SAGI safe sorted diagnostic live HTTP check
+on:
+  push:
+    branches: [probe/sagi-sort-lynx-http-20261113]
+    paths:
+      - "chuck-data-engine/scripts/sagi/check_sorted_diagnostic_lynx.mjs"
+      - ".github/workflows/sagi-sort-lynx-http-probe.yml"
+permissions: {contents: read}
+jobs:
+  safe-read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - name: Read only projected Bremer sort diagnostics
+        run: node chuck-data-engine/scripts/sagi/check_sorted_diagnostic_lynx.mjs
