@@ -1,0 +1,113 @@
+// One immutable D1 event per Ops outcome submission, plus a current status
+// projection in qbo_tracker_test. No official qbo_records or QFR workbook writes.
+// Prospect/client attendance and Ops rating (1-10) are distinct from TL rating.
+import {isASeriesRid} from './rid.js';
+import {validateOpsMeetingOutcome} from './opsMeetingUpdateViews.js';
+
+const clean=v=>String(v??'').trim();
+const parse=v=>{try{return JSON.parse(v||'{}')}catch{return{}}};
+const changes=r=>Number(r?.meta?.changes??r?.changes??0);
+export const opsOutcomeVerdict=prospectShowed=>prospectShowed===true?'Show':'No Show';
+
+function db(env){
+  if(!env?.CHUCK_DATA_DB?.prepare||!env?.CHUCK_DATA_DB?.batch)
+    throw Error('CHUCK_DATA_DB is unavailable.');
+  return env.CHUCK_DATA_DB;
+}
+export async function loadOpsMeeting(env,responseId){
+  if(!isASeriesRid(responseId))return null;
+  return db(env).prepare(
+    'SELECT i.*,t.updated_at AS tracker_updated_at,'+
+    't.meeting_datetime_ct,t.meeting_datetime_ist,t.canonical_status,t.verdict,'+
+    't.is_show,t.is_no_show,t.is_cancelled,t.is_rescheduled '+
+    'FROM qbo_intake_submissions i JOIN qbo_tracker_test t ON t.id=i.response_id '+
+    "WHERE i.response_id=? AND i.qbo_type='Meeting' AND i.approval_status='APPROVED' LIMIT 1"
+  ).bind(responseId).first();
+}
+export async function listOpsMeetingsByDate(env,date){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Invalid CT meeting date');
+  const result=await db(env).prepare(
+    'SELECT i.response_id,i.account,i.company_name,i.prospect_name,i.actual_date,'+
+    't.meeting_datetime_ct,t.canonical_status '+
+    'FROM qbo_intake_submissions i JOIN qbo_tracker_test t ON t.id=i.response_id '+
+    "WHERE i.qbo_type='Meeting' AND i.approval_status='APPROVED' "+
+    "AND i.response_id LIKE 'A%' "+
+    "AND SUBSTR(COALESCE(NULLIF(t.meeting_datetime_ct,''),i.actual_date),1,10)=? "+
+    'ORDER BY t.meeting_datetime_ct ASC,i.response_id ASC LIMIT 96'
+  ).bind(date).all();
+  return (result?.results||[]).filter(row=>isASeriesRid(row.response_id));
+}
+export function ctMeetingDate(row){
+  return clean(row?.meeting_datetime_ct||row?.actual_date).slice(0,10);
+}
+export async function readOpsOutcomeAttempt(env,row){
+  const database=db(env);
+  const latestSchedule=await database.prepare(
+    "SELECT event_id FROM qbo_intake_events WHERE submission_id=? "+
+    "AND event_type='RESCHEDULED' ORDER BY happened_at DESC,event_id DESC LIMIT 1"
+  ).bind(row.submission_id).first();
+  const attemptKey=latestSchedule?.event_id||'original';
+  const existing=await database.prepare(
+    "SELECT event_id,actor_member_id,happened_at,details_json FROM qbo_intake_events "+
+    "WHERE submission_id=? AND event_type='OPS_MEETING_OUTCOME' "+
+    "AND json_extract(details_json,'$.attempt_key')=? "+
+    "ORDER BY happened_at DESC,event_id DESC LIMIT 1"
+  ).bind(row.submission_id,attemptKey).first();
+  return {attemptKey,prior:existing?{...parse(existing.details_json),
+    event_id:existing.event_id,updated_by:existing.actor_member_id,
+    updated_at:existing.happened_at}:null};
+}
+export function opsOutcomeAudit(row,actor,value,attemptKey,prior=null){
+  const rating=value.rating?Number(value.rating):null;
+  return {
+    source:'CHUCK_SLACK_OPS',response_id:row.response_id,
+    attempt_key:attemptKey,
+    meeting:{date:row.actual_date,time:row.meeting_time,timezone:row.time_zone,
+      ct:row.meeting_datetime_ct||'',ist:row.meeting_datetime_ist||''},
+    prospect_showed:value.prospectShowed==='YES',
+    client_showed:value.clientShowed==='YES',
+    rating,notes:clean(value.notes),
+    previous:prior?{event_id:prior.event_id,prospect_showed:prior.prospect_showed,
+      client_showed:prior.client_showed,rating:prior.rating,notes:prior.notes}:null,
+    recorded_by:actor
+  };
+}
+export async function saveOpsMeetingOutcome(env,{row,actor,viewId,attemptKey,form}){
+  const errors=validateOpsMeetingOutcome(form);
+  if(Object.keys(errors).length)return {ok:false,reason:'validation',errors};
+  if(!isASeriesRid(row?.response_id)||!clean(actor)||!clean(viewId))
+    return {ok:false,reason:'invalid-request'};
+  const database=db(env),eventId='ops-outcome:v1:'+row.submission_id+':'+clean(viewId);
+  const earlier=await database.prepare(
+    "SELECT event_id FROM qbo_intake_events WHERE event_id=? AND event_type='OPS_MEETING_OUTCOME' LIMIT 1"
+  ).bind(eventId).first();
+  if(earlier)return {ok:true,already:true,eventId};
+  const latest=await readOpsOutcomeAttempt(env,row);
+  if(latest.attemptKey!==attemptKey)return {ok:false,reason:'rescheduled'};
+  const audit=opsOutcomeAudit(row,actor,form,attemptKey,latest.prior);
+  const verdict=opsOutcomeVerdict(audit.prospect_showed);
+  const now=new Date(Math.max(Date.now(),(Date.parse(row.tracker_updated_at)||0)+1)).toISOString();
+  // Batch is atomic. Event insertion is conditioned on both stored versions
+  // and original meeting schedule, so a racing reschedule fails closed.
+  const result=await database.batch([
+    database.prepare(
+      'INSERT OR IGNORE INTO qbo_intake_events '+
+      '(event_id,submission_id,event_type,actor_member_id,happened_at,details_json) '+
+      "SELECT ?,i.submission_id,'OPS_MEETING_OUTCOME',?,?,? "+
+      'FROM qbo_intake_submissions i JOIN qbo_tracker_test t ON t.id=i.response_id '+
+      "WHERE i.submission_id=? AND i.response_id=? AND i.qbo_type='Meeting' "+
+      "AND i.approval_status='APPROVED' AND i.updated_at=? AND t.updated_at=? "+
+      'AND i.actual_date=? AND i.meeting_time=? AND i.time_zone=?'
+    ).bind(eventId,actor,now,JSON.stringify(audit),row.submission_id,row.response_id,
+      row.updated_at,row.tracker_updated_at,row.actual_date,row.meeting_time,row.time_zone),
+    database.prepare(
+      'UPDATE qbo_tracker_test SET verdict=?,canonical_status=?,is_show=?,is_no_show=?,'+
+      'is_cancelled=0,updated_at=? WHERE id=? AND updated_at=? '+
+      "AND EXISTS (SELECT 1 FROM qbo_intake_events WHERE event_id=? AND event_type='OPS_MEETING_OUTCOME')"
+    ).bind(verdict,verdict,audit.prospect_showed?1:0,audit.prospect_showed?0:1,
+      now,row.response_id,row.tracker_updated_at,eventId)
+  ]);
+  if(changes(result?.[0])!==1||changes(result?.[1])!==1)
+    return {ok:false,reason:'stale-or-concurrent'};
+  return {ok:true,already:false,eventId,audit,verdict};
+}
