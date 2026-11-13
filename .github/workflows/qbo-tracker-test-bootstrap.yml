@@ -201,12 +201,14 @@ jobs:
                !Number.isSafeInteger(d.legacy_rows_untouched))
               throw Error('Official production D1 verification failed');
             if(operation==='qbo-production-status'){
-              if(d.production_writes!==0||!Number.isSafeInteger(d.legacy_id_collisions)||
+              if(d.production_writes!==0||!Number.isSafeInteger(d.duplicate_staging_ids)||
+               !Number.isSafeInteger(d.legacy_id_collisions)||
                  !Number.isSafeInteger(d.missing_test_mirrors)||typeof d.can_backfill!=='boolean')
                 throw Error('QBO production preflight does not match expected read-only response');
               console.log(JSON.stringify({database:d.database,operation:d.operation,
                 eligible_approved_pilot:d.eligible_approved_pilot,missing_test_mirrors:d.missing_test_mirrors,
-                legacy_id_collisions:d.legacy_id_collisions,can_backfill:d.can_backfill,
+                legacy_id_collisions:d.legacy_id_collisions,duplicate_staging_ids:d.duplicate_staging_ids,
+              staging_constraints_match:d.staging_constraints_match,can_backfill:d.can_backfill,
                 official_slack_before:d.official_slack_before,legacy_rows_untouched:d.legacy_rows_untouched,
                 production_writes:d.production_writes},null,2));
             }else{
