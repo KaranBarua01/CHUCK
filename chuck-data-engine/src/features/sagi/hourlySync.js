@@ -19,19 +19,23 @@ const safeError=error=>{
 
 /** A complete pass attempts all 33 workspaces unless the provider rate limits us. */
 export async function syncAllSagiWorkspaces(env,{
- fetchPage=fetchSagiCallPage,concurrency=3,pageSize=50,maxPages=3
+ fetchPage=fetchSagiCallPage,concurrency=3,pageSize=50,maxPages=3,
+ workspaces=SAGI_WORKSPACES
 }={}){
  if(String(env?.SAGI_SYNC_ENABLED||'')!=='true')
   return {status:'disabled',attempted:0,total:SAGI_WORKSPACES.length};
  if(!env?.CHUCK_DATA_DB?.prepare||!env.CHUCK_DATA_DB.batch)throw Error('SAGI_D1_UNAVAILABLE');
  if(!positive(concurrency,4)||!positive(pageSize,50)||!positive(maxPages,5)||maxPages<2)
   throw Error('SAGI_INVALID_LIMIT');
+ if(!Array.isArray(workspaces)||workspaces.some(w=>
+   !w||typeof w.label!=='string'||!SAGI_WORKSPACES.some(allowed=>allowed.label===w.label))||
+   new Set(workspaces.map(w=>w.label)).size!==workspaces.length)throw Error('SAGI_INVALID_WORKSPACES');
  const keys=loadSagiWorkspaceKeysFromEnv(env);
- const totals={total:SAGI_WORKSPACES.length,attempted:0,success:0,partial:0,locked:0,failed:0,rateLimited:false};
+ const totals={total:workspaces.length,attempted:0,success:0,partial:0,locked:0,failed:0,rateLimited:false};
  const results=[];
- for(let i=0;i<SAGI_WORKSPACES.length;i+=concurrency){
+ for(let i=0;i<workspaces.length;i+=concurrency){
   // At most four concurrent SAGI calls; each workspace has its own D1 cursor.
-  const targets=SAGI_WORKSPACES.slice(i,i+concurrency);
+  const targets=workspaces.slice(i,i+concurrency);
   const settled=await Promise.all(targets.map(async target=>{
    const workspace=target.label;
    try{
@@ -72,14 +76,21 @@ export async function runScheduledSagi(event,env,options={}){
   return {status:'ignored'};
  if(String(env?.SAGI_BACKFILL_ENABLED||'')==='true'){
   const report=await runSagiBackfillBatch(env,options);
-  if(report.status!=='ready_for_incremental')return report;
-  // Only after all 33 are complete/capped, switch to sorted recent updates.
-  // Sorting is opt-in and does not alter existing production behavior while
-  // the backfill rollout flag remains disabled.
+  if(report.rateLimited)return report;
+  // Completed workspaces immediately resume hourly recency reconciliation,
+  // while unfinished workspaces continue historical backfill independently.
+  const ready=new Set(report.readyWorkspaceLabels||[]);
+  if(!ready.size)return report;
   const sorted=options.fetchPage||((args)=>fetchSagiCallPage({
    ...args,sortBy:'call_date',sortOrder:'desc'
   }));
-  return syncAllSagiWorkspaces(env,{...options,fetchPage:sorted});
+  const recency=await syncAllSagiWorkspaces(env,{
+   ...options,fetchPage:sorted,
+   workspaces:SAGI_WORKSPACES.filter(w=>ready.has(w.label))
+  });
+  if(report.status==='ready_for_incremental')return recency;
+  return {...report,incrementalAttempted:recency.attempted,
+    incrementalFailed:recency.failed};
  }
  return syncAllSagiWorkspaces(env,options);
 }
