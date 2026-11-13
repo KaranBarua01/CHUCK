@@ -48,6 +48,10 @@ test('Only exact configured signed-Slack IDs receive explicit CHUCK_ADMIN privil
   assert.equal(CHUCK_ADMIN_ROLE,'CHUCK_ADMIN');
   assert.equal(isChuckSuperAdmin(env,ADMIN),true);
   assert.equal(isChuckSuperAdmin(env,OTHER),false);
+  assert.equal(isChuckSuperAdmin({...env,CHUCK_SUPERADMIN_USER_IDS:ADMIN+','+OTHER},OTHER),false,
+   'adding an ID to the deployment list must not create a second Super Admin');
+  assert.equal(isChuckSuperAdmin({...env,CHUCK_SUPERADMIN_USER_IDS:OTHER},OTHER),false,
+   'owner-only Super Admin cannot be reassigned through configuration');
   assert.equal(isChuckSuperAdmin(env,ADMIN+'EXTRA'),false);
   assert.equal(isChuckSuperAdmin(env,'karan.b@insidejobsales.com'),false);
   assert.equal(isChuckSuperAdmin(env,'Karan'),false);
