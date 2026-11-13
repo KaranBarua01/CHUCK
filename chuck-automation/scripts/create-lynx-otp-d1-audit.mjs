@@ -71,6 +71,17 @@ export default {
    })
    const qualifiedRoles={}
    for(const p of potential){const role=clean(p.role).toUpperCase();qualifiedRoles[role]=(qualifiedRoles[role]||0)+1}
+   const adminTables=['account_team_mapping','admin_control_audit_log','mapping_audit_log']
+   const adminSchema={}
+   for(const name of adminTables){
+    const present=await exists(name)
+    adminSchema[name]={present,columns:present?
+      ((await db.prepare('PRAGMA table_info('+name+')').all()).results||[]).map(x=>x.name):[]}
+    if(present){
+     const aggregate=await db.prepare('SELECT COUNT(*) AS n FROM '+name).first()
+     adminSchema[name].count=Number(aggregate?.n||0)
+    }
+   }
    const currentMemberId='U0AVDCE4CNB'
    const connectedEmail='karan.b@insidejobsales.com'
    const currentOrg=await db.prepare(
@@ -91,7 +102,7 @@ export default {
     otpRole:currentOtp?.role||null
    }
    const output={ok:true,database:'injcoedb',tables,columns:cols,
-    currentAccount,
+    currentAccount,adminSchema,
     qualifiedRoles,excludedFromOtp:a.length-potential.length,
     activeTeamSdrPeople:a.length,activeRoles:roles,activeMappedSdr:activeMapped.length,
     discrepancies:discrepancy,
