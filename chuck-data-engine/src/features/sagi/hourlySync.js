@@ -7,6 +7,7 @@
 import {SAGI_WORKSPACES,loadSagiWorkspaceKeysFromEnv} from './workspaceConfig.js';
 import {fetchSagiCallPage} from './callsClient.js';
 import {syncSagiWorkspace} from './ingest.js';
+import {runSagiBackfillBatch} from './backfill.js';
 
 export const SAGI_HOURLY_CRON='30 12-19 * * *';
 export const SAGI_IST_HOURS=Object.freeze([18,19,20,21,22,23,0,1]);
@@ -69,5 +70,16 @@ export async function syncAllSagiWorkspaces(env,{
 export async function runScheduledSagi(event,env,options={}){
  if(event?.cron!==SAGI_HOURLY_CRON)
   return {status:'ignored'};
+ if(String(env?.SAGI_BACKFILL_ENABLED||'')==='true'){
+  const report=await runSagiBackfillBatch(env,options);
+  if(report.status!=='ready_for_incremental')return report;
+  // Only after all 33 are complete/capped, switch to sorted recent updates.
+  // Sorting is opt-in and does not alter existing production behavior while
+  // the backfill rollout flag remains disabled.
+  const sorted=options.fetchPage||((args)=>fetchSagiCallPage({
+   ...args,sortBy:'call_date',sortOrder:'desc'
+  }));
+  return syncAllSagiWorkspaces(env,{...options,fetchPage:sorted});
+ }
  return syncAllSagiWorkspaces(env,options);
 }
