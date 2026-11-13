@@ -71,7 +71,21 @@ export default {
    })
    const qualifiedRoles={}
    for(const p of potential){const role=clean(p.role).toUpperCase();qualifiedRoles[role]=(qualifiedRoles[role]||0)+1}
+   const currentMemberId='U0AVDCE4CNB'
+   const currentIdentity=await db.prepare(
+    'SELECT i.role,i.active,o.role AS org_role,o.active AS org_active, '+
+    'm.active AS map_active FROM lynx_otp_identities i '+
+    'JOIN org_people o ON o.member_id=i.slack_member_id '+
+    'LEFT JOIN sdr_reporting_mapping m ON m.sdr_member_id=i.slack_member_id '+
+    'WHERE i.slack_member_id=? LIMIT 1'
+   ).bind(currentMemberId).first()
+   const currentAccount={present:Boolean(currentIdentity),
+    active:currentIdentity?.active===1&&currentIdentity?.org_active===1,
+    otpRole:currentIdentity?.role||null,
+    orgRole:currentIdentity?.org_role||null,
+    mappingActive:currentIdentity?.map_active===1}
    const output={ok:true,database:'injcoedb',tables,columns:cols,
+    currentAccount,
     qualifiedRoles,excludedFromOtp:a.length-potential.length,
     activeTeamSdrPeople:a.length,activeRoles:roles,activeMappedSdr:activeMapped.length,
     discrepancies:discrepancy,
