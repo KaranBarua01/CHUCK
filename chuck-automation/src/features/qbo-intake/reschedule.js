@@ -6,6 +6,7 @@ import {openSlackModal,postSlackMessage,postSlackEphemeral} from '../../integrat
 import {readRuntimeValue,writeRuntimeValue} from '../../infrastructure/durableRuntimeState.js';
 import {getQboIntake,getDelivery,claimDelivery,completeDelivery} from './approvalStore.js';
 import {isASeriesRid} from './rid.js';
+import {isLegacyQfrMeetingId,loadApprovedLegacyMeeting,listApprovedProductionMeetings} from './meetingCatalog.js';
 import {qboCompanyRolloutEnabled,qboIsTestOrigin,qboProductionSourceAllowed,isAuthorizedSdrPerson} from './commandAccess.js';
 import {readQboProductionMirror} from './qboProductionWriter.js';
 import {qboProductionUpsertStatement} from './qboProductionWriter.js';
@@ -16,7 +17,8 @@ import {calculateQboMeetingTime,normalizeQboClock,QBO_TIME_ZONES,formatQboConver
 import {todayKeyInZone} from '../../core/dateTime.js';
 import {RS_PICK,RS_EDIT,RS_IDENTITY_APPROVE,RS_IDENTITY_REJECT,
   buildRescheduleLoadingView,buildReschedulePicker,parseReschedulePicker,
-  buildRescheduleEditor,parseRescheduleEditor,identityReviewBlocks} from './rescheduleViews.js';
+  buildRescheduleEditor,parseRescheduleEditor,identityReviewBlocks,
+  buildLegacyRescheduleInfoView} from './rescheduleViews.js';
 
 const TTL=7200;
 const key=token=>'qbo-reschedule:v1:'+token;
@@ -43,6 +45,9 @@ export function reschedulePilotAllowed(env,actor,channel){
   return Boolean(expectedUser&&expectedChannel&&actor===expectedUser&&channel===expectedChannel);
 }
 export function rescheduleRecordOriginAllowed(env,record,originChannel){
+  if(isLegacyQfrMeetingId(record?.response_id))
+    return qboCompanyRolloutEnabled(env)&&!qboIsTestOrigin(env,originChannel)&&
+      record?.origin==='QFR';
   return qboIsTestOrigin(env,originChannel)
     ?qboIsTestOrigin(env,record?.source_channel_id)
     :qboProductionSourceAllowed(env,record?.source_channel_id);
@@ -72,12 +77,21 @@ async function permission(env,actorId,row=null){
   const pilotOwner=Boolean(row&&txt(row.sdr_member_id)===actorId&&
     actorId===txt(env?.CHUCK_QBO_RESCHEDULE_PILOT_TESTER_ID)&&
     person?.active===1&&person.role==='COE_ATL');
-  const mine=Boolean(row&&txt(row.sdr_member_id)===actorId&&
+  const nativeMine=Boolean(row&&txt(row.sdr_member_id)===actorId&&
     (pilotOwner||(isAuthorizedSdrPerson(person)&&map?.active===1&&
       txt(map.sdr_member_id)===actorId)));
+  const legacyMine=Boolean(row?.legacy&&txt(row.sdr_email)&&txt(person?.email)&&
+    normalized(row.sdr_email)===normalized(person.email)&&
+    isAuthorizedSdrPerson(person)&&map?.active===1&&
+    txt(map.sdr_member_id)===actorId);
+  const mine=nativeMine||legacyMine;
   return {allowed:manager||mine,manager,role:manager?person.role:mine?'SDR':'',mine};
 }
 export async function loadRescheduleMeeting(env,id){
+  if(isLegacyQfrMeetingId(id)){
+    if(!qboCompanyRolloutEnabled(env))return null;
+    return loadApprovedLegacyMeeting(env,id);
+  }
   if(!isASeriesRid(id))return null;
   const intake=await getQboIntake(env,id);
   if(!intake||intake.qbo_type!=='Meeting'||intake.approval_status!=='APPROVED')return null;
@@ -110,7 +124,7 @@ async function eligible(env,userId,row,originChannel){
   const perm=await permission(env,userId,row);
   if(!perm.allowed||isCompletedShow(row)||await showInProduction(env,row.response_id))
     return false;
-  if(!qboIsTestOrigin(env,originChannel)){
+  if(!qboIsTestOrigin(env,originChannel)&&!row.legacy){
     const mirror=await readQboProductionMirror(env,row.response_id);
     if(mirror?.refresh_run_id!=='CHUCK_SLACK')return false;
   }
@@ -122,17 +136,9 @@ async function listForDate(env,userId,date,originChannel=''){
   const test=qboIsTestOrigin(env,originChannel);
   const canonical=canonicalMeetingEnabled(env,originChannel);
   if(canonical){
-    const sql="SELECT q.id AS response_id,q.company_name,q.prospect_name,i.sdr_member_id "+
-      "FROM qbo_records q JOIN qbo_intake_submissions i ON i.response_id=q.id "+
-      "WHERE "+CANONICAL_OWNERSHIP_SQL+" AND i.qbo_type='Meeting' "+
-      "AND i.approval_status='APPROVED' AND i.source_channel_id<>? "+
-      "AND SUBSTR(COALESCE(NULLIF(q.meeting_datetime_ct,''),q.actual_date),1,10)=? "+
-      "AND COALESCE(q.is_show,0)=0 "+
-      (manager?'':"AND i.sdr_member_id=? ")+
-      "ORDER BY q.meeting_datetime_ct ASC,q.id ASC LIMIT 101";
-    const args=manager?[canonicalMeetingSourceId(env),date]:
-      [canonicalMeetingSourceId(env),date,userId];
-    return rows(db(env).prepare(sql).bind(...args));
+    return listApprovedProductionMeetings(env,date,{
+      limit:96,reschedulable:true,manager,actorId:userId
+    });
   }
   const join=test?'':" INNER JOIN qbo_records q ON q.id=i.response_id AND q.refresh_run_id='CHUCK_SLACK' ";
   const sql="SELECT i.response_id,i.company_name,i.prospect_name,i.sdr_member_id "+
@@ -207,10 +213,12 @@ async function selection(env,actor,pick,originChannel){
   }
   if(!id)return {error:'Select an existing meeting or enter a Response ID and email.'};
   const row=await meeting(env,id);
-  if(!row)return {error:'That approved CHUCK meeting could not be found.'};
+  if(!row)return {error:'That approved meeting could not be found.'};
   if(pick.manualId&&normalized(pick.manualEmail)!==normalized(row.prospect_email))
     return {error:'Response ID and prospect email do not match.'};
   if(!await eligible(env,actor,row,originChannel))return {error:'Meeting unavailable, completed, or not authorized.'};
+  // Legacy QFR meetings have no CHUCK-created ATL/Ops handoff cards.
+  if(row.legacy)return {row,legacy:true};
   // Both original delivery cards must exist for thread + Ops reference.
   const [atl,ops]=await Promise.all([
     getDelivery(env,row,'ATL_CARD'),getDelivery(env,row,'OPS_HANDOFF')
@@ -265,7 +273,8 @@ export async function handleRescheduleInteraction(payload,env,ctx){
     if(!await writeRuntimeValue(env,key(token),next,TTL))
       return err(picked.manualId?'manual_response_id':'selected_meeting','Session could not advance.');
     return {handled:true,responseBody:{response_action:'update',
-      view:buildRescheduleEditor(token,chosen.row)}};
+      view:chosen.legacy?buildLegacyRescheduleInfoView(token,chosen.row):
+        buildRescheduleEditor(token,chosen.row)}};
   }
   if(session.stage!=='edit'||!isASeriesRid(session.responseId))
     return err('actual_date','Session state invalid. Reopen /qbo-reschedule.');
