@@ -1,5 +1,5 @@
 // Audited rescheduling of CHUCK-created A-series Meeting QBOs only.
-// Production qbo_records and existing workbook data are deliberately untouched.
+// Production meeting state is read and updated directly in official qbo_records.
 // Schedule changes and identity changes are independent transactions/decisions.
 import {getOrgPerson,getSdrMapping} from '../../data/db/organization/store.js';
 import {openSlackModal,postSlackMessage,postSlackEphemeral} from '../../integrations/slack/client.js';
@@ -9,6 +9,8 @@ import {isASeriesRid} from './rid.js';
 import {qboCompanyRolloutEnabled,qboIsTestOrigin,qboProductionSourceAllowed,isAuthorizedSdrPerson} from './commandAccess.js';
 import {readQboProductionMirror} from './qboProductionWriter.js';
 import {qboProductionUpsertStatement} from './qboProductionWriter.js';
+import {canonicalMeetingEnabled,canonicalMeetingColumns,hydrateCanonicalMeeting,
+  canonicalMeetingSourceId,CANONICAL_OWNERSHIP_SQL} from './canonicalMeeting.js';
 import {escapeSlack} from './approvalViews.js';
 import {calculateQboMeetingTime,normalizeQboClock,QBO_TIME_ZONES,formatQboConvertedMeeting} from './meetingTime.js';
 import {todayKeyInZone} from '../../core/dateTime.js';
@@ -75,8 +77,20 @@ async function permission(env,actorId,row=null){
       txt(map.sdr_member_id)===actorId)));
   return {allowed:manager||mine,manager,role:manager?person.role:mine?'SDR':'',mine};
 }
-async function meeting(env,id){
+export async function loadRescheduleMeeting(env,id){
   if(!isASeriesRid(id))return null;
+  const intake=await getQboIntake(env,id);
+  if(!intake||intake.qbo_type!=='Meeting'||intake.approval_status!=='APPROVED')return null;
+  if(canonicalMeetingEnabled(env,intake.source_channel_id)){
+    const record=await db(env).prepare(
+      'SELECT i.*, '+canonicalMeetingColumns('q')+' '+
+      'FROM qbo_records q JOIN qbo_intake_submissions i ON i.response_id=q.id '+
+      'WHERE q.id=? AND '+CANONICAL_OWNERSHIP_SQL+
+      " AND i.approval_status='APPROVED' AND i.qbo_type='Meeting' "+
+      'AND i.source_channel_id<>? LIMIT 1'
+    ).bind(id,canonicalMeetingSourceId(env)).first();
+    return hydrateCanonicalMeeting(record);
+  }
   return db(env).prepare(
     "SELECT i.*,t.meeting_datetime_ct,t.meeting_datetime_ist,t.canonical_status,"+
     "t.verdict,t.is_show,t.is_no_show,t.is_cancelled,t.is_rescheduled "+
@@ -84,6 +98,7 @@ async function meeting(env,id){
     "WHERE i.response_id=? AND i.qbo_type='Meeting' AND i.approval_status='APPROVED' LIMIT 1"
   ).bind(id).first();
 }
+const meeting=loadRescheduleMeeting;
 async function showInProduction(env,id){
   const prod=await db(env).prepare(
     "SELECT is_show,verdict,canonical_status FROM qbo_records WHERE id=? LIMIT 1"
@@ -105,6 +120,20 @@ async function listForDate(env,userId,date,originChannel=''){
   const p=await permission(env,userId);
   const manager=p.manager;
   const test=qboIsTestOrigin(env,originChannel);
+  const canonical=canonicalMeetingEnabled(env,originChannel);
+  if(canonical){
+    const sql="SELECT q.id AS response_id,q.company_name,q.prospect_name,i.sdr_member_id "+
+      "FROM qbo_records q JOIN qbo_intake_submissions i ON i.response_id=q.id "+
+      "WHERE "+CANONICAL_OWNERSHIP_SQL+" AND i.qbo_type='Meeting' "+
+      "AND i.approval_status='APPROVED' AND i.source_channel_id<>? "+
+      "AND SUBSTR(COALESCE(NULLIF(q.meeting_datetime_ct,''),q.actual_date),1,10)=? "+
+      "AND COALESCE(q.is_show,0)=0 "+
+      (manager?'':"AND i.sdr_member_id=? ")+
+      "ORDER BY q.meeting_datetime_ct ASC,q.id ASC LIMIT 101";
+    const args=manager?[canonicalMeetingSourceId(env),date]:
+      [canonicalMeetingSourceId(env),date,userId];
+    return rows(db(env).prepare(sql).bind(...args));
+  }
   const join=test?'':" INNER JOIN qbo_records q ON q.id=i.response_id AND q.refresh_run_id='CHUCK_SLACK' ";
   const sql="SELECT i.response_id,i.company_name,i.prospect_name,i.sdr_member_id "+
     "FROM qbo_intake_submissions i INNER JOIN qbo_tracker_test t ON t.id=i.response_id "+join+
