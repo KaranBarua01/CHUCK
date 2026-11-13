@@ -143,7 +143,9 @@ export async function openRescheduleSlashCommand(params,env,ctx){
   const channelId=txt(params.get('channel_id')),trigger=txt(params.get('trigger_id'));
   if(!actor||!channelId||!trigger)return {ok:false,error:'Invalid Slack request identity.'};
   if(!reschedulePilotAllowed(env,actor,channelId))
-    return {ok:false,error:'Open /qbo-reschedule in your CHUCK DM or an authorized SDR team channel.'};
+    return {ok:false,error:qboCompanyRolloutEnabled(env)
+      ?'Open /qbo-reschedule in your CHUCK DM or an authorized SDR team channel.'
+      :'Rescheduling is currently limited to the authorized QBO pilot user in the QBO test channel.'};
   if(!qboIsTestOrigin(env,channelId)){
     const person=await getOrgPerson(env,actor).catch(()=>null);
     const mapping=await getSdrMapping(env,actor).catch(()=>null);
