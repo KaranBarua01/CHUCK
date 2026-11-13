@@ -1,5 +1,6 @@
 // CHUCK QBO approvals: Slack view builders. No QFR/OS writes.
 import {qboIdLabel} from './rid.js';
+import {qboMeetingTimeLines,QBO_TIME_ZONES} from './meetingTime.js';
 export const QBO_APPROVE_ACTION='chuck_qbo_approve_v1';
 export const QBO_REJECT_ACTION='chuck_qbo_reject_v1';
 export const QBO_RATE_ACTION='chuck_qbo_rate_v1';
@@ -41,7 +42,8 @@ export function buildQboCard(row,{approval=false,decision='PENDING',mentionSdr=!
   ];
   if(meeting){
     lines.push(rowText('Meeting date',row.actual_date),
-      rowText('Meeting time',row.meeting_time+' '+(row.time_zone||'')),
+      rowText('Meeting time',row.meeting_time+' '+(QBO_TIME_ZONES[row.time_zone]||row.time_zone||'')),
+      ...qboMeetingTimeLines(row),
       rowText('SDR rating',row.sdr_rating?row.sdr_rating+'/5':'Not provided'));
     if(decision==='APPROVED'&&clientInvited)
       lines.push(rowText('Client Invited',clientInvitationLabel(clientInvited)));

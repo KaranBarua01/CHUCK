@@ -227,7 +227,7 @@ export async function sendFinderResult(env, session, id, kind = 'card', dedupeKe
     if (!fresh) throw new Error('The meeting is not in the current date and account scope');
     snapshot = await loadD1RecordsByIds(env,[id]);
     record = findQfrRecord(snapshot,id);
-    if (!record || record.kind!=='Meeting' || trim(record.actualDate)!==session.date ||
+    if (!record || record.kind!=='Meeting' || (trim(record.cstDateTime).slice(0,10)||trim(record.actualDate))!==session.date ||
         trim(record.refreshRunId)!==session.runId) throw new Error('Response ID failed exact D1 revalidation');
   } catch (error) {
     console.warn('Finder rejected stale record', {id,reason:String(error?.message||error).slice(0,150)});

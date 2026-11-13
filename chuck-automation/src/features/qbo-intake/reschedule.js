@@ -1,0 +1,433 @@
+// Audited rescheduling of CHUCK-created A-series Meeting QBOs only.
+// Production qbo_records and existing workbook data are deliberately untouched.
+// Schedule changes and identity changes are independent transactions/decisions.
+import {getOrgPerson,getSdrMapping} from '../../data/db/organization/store.js';
+import {openSlackModal,postSlackMessage,postSlackEphemeral} from '../../integrations/slack/client.js';
+import {readRuntimeValue,writeRuntimeValue} from '../../infrastructure/durableRuntimeState.js';
+import {getQboIntake,getDelivery,claimDelivery,completeDelivery} from './approvalStore.js';
+import {isASeriesRid} from './rid.js';
+import {escapeSlack} from './approvalViews.js';
+import {calculateQboMeetingTime,normalizeQboClock,QBO_TIME_ZONES,formatQboConvertedMeeting} from './meetingTime.js';
+import {todayKeyInZone} from '../../core/dateTime.js';
+import {RS_PICK,RS_EDIT,RS_IDENTITY_APPROVE,RS_IDENTITY_REJECT,
+  buildRescheduleLoadingView,buildReschedulePicker,parseReschedulePicker,
+  buildRescheduleEditor,parseRescheduleEditor,identityReviewBlocks} from './rescheduleViews.js';
+
+const TTL=7200;
+const key=token=>'qbo-reschedule:v1:'+token;
+const txt=value=>String(value??'').trim();
+const err=(id,message)=>({handled:true,responseBody:{response_action:'errors',errors:{[id]:message}}});
+const db=env=>{
+  if(!env?.CHUCK_DATA_DB?.prepare||!env?.CHUCK_DATA_DB?.batch)throw Error('CHUCK D1 unavailable');
+  return env.CHUCK_DATA_DB;
+};
+const rows=async(statement)=>{
+  const result=await statement.all();
+  return Array.isArray(result?.results)?result.results:[];
+};
+const parseJson=value=>{try{return JSON.parse(value||'{}')}catch{return{}}};
+const enabled=env=>String(env?.CHUCK_QBO_RESCHEDULE_ENABLED||'').toLowerCase()==='true';
+const dated=()=>new Date().toISOString();
+const stampAfter=value=>new Date(Math.max(Date.now(),(Date.parse(value)||0)+1)).toISOString();
+const normalized=v=>txt(v).toLowerCase();
+const isEmail=value=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+const at=zone=>QBO_TIME_ZONES[zone]||zone;
+const validSession=(session,payload)=>Boolean(session&&session.userId===txt(payload?.user?.id)&&
+  Date.now()-session.createdAt<TTL*1000&&
+  (!session.teamId||!payload?.team?.id||session.teamId===payload.team.id));
+
+export function isCompletedShow(record){
+  return Number(record?.is_show||0)===1 ||
+    /^(show|showed|attended|completed)$/i.test(txt(record?.verdict))||
+    /^(show|showed|attended|completed)$/i.test(txt(record?.canonical_status));
+}
+async function permission(env,actorId,row=null){
+  const [person,map]=await Promise.all([
+    getOrgPerson(env,actorId).catch(()=>null),
+    getSdrMapping(env,actorId).catch(()=>null)
+  ]);
+  const manager=person?.active===1&&person.team==='SDR'&&['ATL','TL'].includes(person.role);
+  const mine=Boolean(row&&txt(row.sdr_member_id)===actorId&&map?.active===1&&txt(map.sdr_member_id)===actorId);
+  return {allowed:manager||mine,manager,role:manager?person.role:mine?'SDR':'',mine};
+}
+async function meeting(env,id){
+  if(!isASeriesRid(id))return null;
+  return db(env).prepare(
+    "SELECT i.*,t.meeting_datetime_ct,t.meeting_datetime_ist,t.canonical_status,"+
+    "t.verdict,t.is_show,t.is_no_show,t.is_cancelled,t.is_rescheduled "+
+    "FROM qbo_intake_submissions i INNER JOIN qbo_tracker_test t ON t.id=i.response_id "+
+    "WHERE i.response_id=? AND i.qbo_type='Meeting' AND i.approval_status='APPROVED' LIMIT 1"
+  ).bind(id).first();
+}
+async function showInProduction(env,id){
+  const prod=await db(env).prepare(
+    "SELECT is_show,verdict,canonical_status FROM qbo_records WHERE id=? LIMIT 1"
+  ).bind(id).first();
+  return isCompletedShow(prod);
+}
+async function eligible(env,userId,row){
+  if(!row)return false;
+  const perm=await permission(env,userId,row);
+  return perm.allowed&&!isCompletedShow(row)&&!await showInProduction(env,row.response_id);
+}
+async function listForDate(env,userId,date){
+  const p=await permission(env,userId);
+  const manager=p.manager;
+  const sql="SELECT i.response_id,i.company_name,i.prospect_name,i.sdr_member_id "+
+    "FROM qbo_intake_submissions i INNER JOIN qbo_tracker_test t ON t.id=i.response_id "+
+    "WHERE i.qbo_type='Meeting' AND i.approval_status='APPROVED' "+
+    "AND SUBSTR(COALESCE(NULLIF(t.meeting_datetime_ct,''),i.actual_date),1,10)=? "+
+    "AND COALESCE(t.is_show,0)=0 "+
+    (manager?'':"AND i.sdr_member_id=? ")+
+    "ORDER BY t.meeting_datetime_ct ASC,i.response_id ASC LIMIT 101";
+  const found=await rows(manager?db(env).prepare(sql).bind(date):db(env).prepare(sql).bind(date,userId));
+  // Only managers can list all SDRs. Individual SDRs are still checked against
+  // current active mapping when selecting a specific meeting.
+  return found;
+}
+async function slackUpdate(env,viewId,view){
+  const resp=await fetch('https://slack.com/api/views.update',{
+    method:'POST',
+    headers:{Authorization:'Bearer '+env.SLACK_BOT_TOKEN,'Content-Type':'application/json'},
+    body:JSON.stringify({view_id:viewId,view})
+  });
+  const j=await resp.json();
+  if(!resp.ok||!j?.ok)throw Error('Slack view update failed: '+txt(j?.error).slice(0,90));
+}
+function later(ctx,promise){
+  if(ctx?.waitUntil)ctx.waitUntil(promise.catch(error=>
+    console.warn('CHUCK reschedule postcommit delivery failed',txt(error?.message).slice(0,140))));
+  else promise.catch(error=>console.warn('CHUCK reschedule delivery failed',txt(error?.message).slice(0,140)));
+}
+export async function openRescheduleSlashCommand(params,env,ctx){
+  if(!enabled(env))return {ok:false,error:'Meeting rescheduling is not enabled yet.'};
+  const actor=txt(params.get('user_id')),teamId=txt(params.get('team_id'));
+  const channelId=txt(params.get('channel_id')),trigger=txt(params.get('trigger_id'));
+  if(!actor||!channelId||!trigger)return {ok:false,error:'Invalid Slack request identity.'};
+  const token=crypto.randomUUID();
+  const date=todayKeyInZone('America/Chicago');
+  const session={userId:actor,channelId,teamId,createdAt:Date.now(),stage:'pick',date};
+  if(!await writeRuntimeValue(env,key(token),session,TTL))
+    return {ok:false,error:'Rescheduling session storage is unavailable.'};
+  const opened=await openSlackModal(env.SLACK_BOT_TOKEN,trigger,buildRescheduleLoadingView(token));
+  const viewId=txt(opened?.view?.id);
+  if(viewId)later(ctx,(async()=>{
+    try{
+      const options=await listForDate(env,actor,date);
+      await slackUpdate(env,viewId,buildReschedulePicker(token,date,options));
+    }catch(error){
+      await slackUpdate(env,viewId,buildReschedulePicker(token,date,[],'Meeting lookup unavailable. Retry.'));
+    }
+  })());
+  return {ok:true};
+}
+async function selection(env,actor,pick){
+  let id=pick.responseId;
+  if(pick.manualId||pick.manualEmail){
+    if(!pick.manualId||!pick.manualEmail)return {error:'Enter both Response ID and the current prospect email.'};
+    id=pick.manualId;
+  }
+  if(!id)return {error:'Select an existing meeting or enter a Response ID and email.'};
+  const row=await meeting(env,id);
+  if(!row)return {error:'That approved CHUCK meeting could not be found.'};
+  if(pick.manualId&&normalized(pick.manualEmail)!==normalized(row.prospect_email))
+    return {error:'Response ID and prospect email do not match.'};
+  if(!await eligible(env,actor,row))return {error:'Meeting unavailable, completed, or not authorized.'};
+  // Both original delivery cards must exist for thread + Ops reference.
+  const [atl,ops]=await Promise.all([
+    getDelivery(env,row,'ATL_CARD'),getDelivery(env,row,'OPS_HANDOFF')
+  ]);
+  if(atl.record?.status!=='SENT'||ops.record?.status!=='SENT')
+    return {error:'Original ATL/Ops cards are not yet available. Retry after QBO handoff.'};
+  return {row};
+}
+async function selectionChanged(env,token,session,newDate){
+  const found=await listForDate(env,session.userId,newDate);
+  await writeRuntimeValue(env,key(token),{...session,date:newDate},TTL);
+  return {handled:true,responseBody:{response_action:'update',
+    view:buildReschedulePicker(token,newDate,found,'Select a meeting for the updated date.')}};
+}
+const rejected=payload=>{const a=payload?.actions?.[0];return a&&a.action_id===RS_IDENTITY_REJECT;};
+async function feedback(env,payload,message){
+  const channel=txt(payload?.channel?.id),user=txt(payload?.user?.id);
+  if(channel&&user)await postSlackEphemeral(env.SLACK_BOT_TOKEN,channel,user,message);
+}
+export async function handleRescheduleInteraction(payload,env,ctx){
+  const action=payload?.type==='block_actions'?payload?.actions?.find(
+    a=>[RS_IDENTITY_APPROVE,RS_IDENTITY_REJECT].includes(a.action_id)):null;
+  const callback=payload?.view?.callback_id;
+  const isPick=payload?.type==='view_submission'&&callback===RS_PICK;
+  const isEdit=payload?.type==='view_submission'&&callback===RS_EDIT;
+  if(!action&&!isPick&&!isEdit)return {handled:false};
+  if(!enabled(env))return isEdit||isPick?err('search_date','Rescheduling is disabled.'):
+    {handled:true,responseBody:{}};
+  const actor=txt(payload?.user?.id);
+  if(action){
+    const pair=txt(action.value).split('|');
+    const msg=await decideIdentity(env,pair[0],pair[1],actor,!rejected(payload))
+      .catch(error=>({ok:false,message:txt(error?.message||'Review failed')}));
+    later(ctx,feedback(env,payload,msg.ok?msg.message||'Review recorded.':msg.message||'Review unavailable.'));
+    if(msg.ok&&msg.notify)later(ctx,notifyChanges(env,msg.row,msg.notify));
+    return {handled:true,responseBody:{}};
+  }
+  const token=txt(payload?.view?.private_metadata);
+  const session=await readRuntimeValue(env,key(token)).catch(()=>null);
+  if(!validSession(session,payload))return err(isPick?'search_date':'actual_date','Session expired or unauthorized. Reopen /reschedule.');
+  if(isPick){
+    const picked=parseReschedulePicker(payload);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(picked.date))return err('search_date','Select a valid meeting date.');
+    if(picked.date!==session.date&&!picked.manualId)return selectionChanged(env,token,session,picked.date);
+    const chosen=await selection(env,actor,picked);
+    if(chosen.error)return err(picked.manualId?'manual_response_id':'selected_meeting',chosen.error);
+    const next={...session,stage:'edit',responseId:chosen.row.response_id};
+    if(!await writeRuntimeValue(env,key(token),next,TTL))
+      return err(picked.manualId?'manual_response_id':'selected_meeting','Session could not advance.');
+    return {handled:true,responseBody:{response_action:'update',
+      view:buildRescheduleEditor(token,chosen.row)}};
+  }
+  if(session.stage!=='edit'||!isASeriesRid(session.responseId))
+    return err('actual_date','Session state invalid. Reopen /reschedule.');
+  const form=parseRescheduleEditor(payload);
+  if(!form.ampm)return err('meeting_ampm','Select AM or PM.');
+  let converted;
+  try{
+    converted=calculateQboMeetingTime(form.date,normalizeQboClock(form.clock,form.ampm),form.zone);
+  }catch(error){return err('meeting_time',txt(error?.message).slice(0,120));}
+  if(!form.prospectName||form.prospectName.length>250)return err('prospect_name','Enter a prospect name under 250 characters.');
+  if(!isEmail(form.prospectEmail)||form.prospectEmail.length>254)return err('prospect_email','Enter a valid prospect email.');
+  const current=await meeting(env,session.responseId);
+  if(!await eligible(env,actor,current))return err('actual_date','Meeting is no longer available or you are not authorized.');
+  const result=await applyReschedule(env,current,actor,{...form,converted},txt(payload?.view?.id))
+    .catch(error=>({ok:false,message:txt(error?.message)}));
+  if(!result.ok)return err('actual_date',result.message||'Reschedule could not be saved.');
+  if(result.schedule)later(ctx,notifyChanges(env,result.row,{id:result.requestId,
+    type:'schedule',old:result.schedule.old,new:result.schedule.new,actor}));
+  if(result.identity)later(ctx,requestIdentityApproval(env,result.row,result.requestId,result.identity,actor));
+  return {handled:true,responseBody:{response_action:'clear'}};
+}
+async function pendingIdentity(env,submissionId){
+  return db(env).prepare(
+    "SELECT r.event_id FROM qbo_intake_events r "+
+    "WHERE r.submission_id=? AND r.event_type='RESCHEDULE_IDENTITY_REQUEST' "+
+    "AND NOT EXISTS (SELECT 1 FROM qbo_intake_events d WHERE "+
+    "d.event_id='rs-decision:'||SUBSTR(r.event_id,LENGTH('rs-request:')+1)) "+
+    "ORDER BY r.happened_at DESC LIMIT 1"
+  ).bind(submissionId).first();
+}
+async function applyReschedule(env,row,actor,form,viewId){
+  if(!txt(viewId))return {ok:false,message:'Missing Slack view identity.'};
+  const before=calculateQboMeetingTime(row.actual_date,row.meeting_time,row.time_zone);
+  const next=form.converted;
+  const scheduleChanged=before.utc_iso!==next.utc_iso||
+    row.actual_date!==next.source_date||row.time_zone!==next.source_timezone;
+  const identityChanged=txt(row.prospect_name)!==form.prospectName||
+    normalized(row.prospect_email)!==normalized(form.prospectEmail);
+  if(!scheduleChanged&&!identityChanged)return {ok:false,message:'No meeting changes were entered.'};
+  if(identityChanged&&await pendingIdentity(env,row.submission_id))
+    return {ok:false,message:'An earlier name/email change is awaiting ATL/TL review.'};
+  const requestId=crypto.randomUUID(),now=stampAfter(row.updated_at),database=db(env);
+  const oldSchedule={date:row.actual_date,time:row.meeting_time,timezone:row.time_zone,
+    ct:before.meeting_datetime_ct,ist:before.meeting_datetime_ist,
+    status:row.canonical_status,verdict:row.verdict,
+    is_no_show:row.is_no_show,is_cancelled:row.is_cancelled};
+  const newSchedule={date:next.source_date,time:next.source_time,timezone:next.source_timezone,
+    ct:next.meeting_datetime_ct,ist:next.meeting_datetime_ist};
+  const statements=[];
+  if(scheduleChanged){
+    statements.push(database.prepare(
+      "UPDATE qbo_intake_submissions SET actual_date=?,meeting_time=?,time_zone=?,updated_at=? "+
+      "WHERE submission_id=? AND updated_at=? AND approval_status='APPROVED'"
+    ).bind(next.source_date,next.source_time,next.source_timezone,now,row.submission_id,row.updated_at));
+    statements.push(database.prepare(
+      "UPDATE qbo_tracker_test SET actual_date=?,meeting_time=?,time_zone=?,meeting_datetime_ct=?, "+
+      "meeting_datetime_ist=?,slot_ct=?,canonical_status='Rescheduled',is_rescheduled=1, "+
+      "is_show=0,is_no_show=0,is_cancelled=0,verdict=NULL,updated_at=? WHERE id=? "+
+      "AND EXISTS (SELECT 1 FROM qbo_intake_submissions WHERE submission_id=? AND updated_at=?)"
+    ).bind(next.source_date,next.source_time,next.source_timezone,next.meeting_datetime_ct,
+      next.meeting_datetime_ist,next.slot_ct,now,row.response_id,row.submission_id,now));
+    statements.push(database.prepare(
+      "INSERT OR IGNORE INTO qbo_intake_events "+
+      "(event_id,submission_id,event_type,actor_member_id,happened_at,details_json) "+
+      "SELECT ?,submission_id,'RESCHEDULED',?,?,? FROM qbo_intake_submissions "+
+      "WHERE submission_id=? AND updated_at=?"
+    ).bind('rs-schedule:'+requestId,actor,now,JSON.stringify({
+      request_id:requestId,old:oldSchedule,new:newSchedule,actor,identity_change_pending:identityChanged
+    }),row.submission_id,now));
+  }
+  const identity=identityChanged?{
+    old_name:row.prospect_name,old_email:row.prospect_email,
+    new_name:form.prospectName,new_email:form.prospectEmail
+  }:null;
+  if(identity){
+    statements.push(database.prepare(
+      "INSERT OR IGNORE INTO qbo_intake_events "+
+      "(event_id,submission_id,event_type,actor_member_id,happened_at,details_json) "+
+      "SELECT ?,submission_id,'RESCHEDULE_IDENTITY_REQUEST',?,?,? "+
+      "FROM qbo_intake_submissions WHERE submission_id=? AND approval_status='APPROVED' "+
+      "AND prospect_name=? AND LOWER(prospect_email)=LOWER(?) " +
+      "AND NOT EXISTS (SELECT 1 FROM qbo_intake_events r WHERE r.submission_id=? " +
+      "AND r.event_type='RESCHEDULE_IDENTITY_REQUEST' AND NOT EXISTS " +
+      "(SELECT 1 FROM qbo_intake_events d WHERE d.event_id='rs-decision:'||" +
+      "SUBSTR(r.event_id,LENGTH('rs-request:')+1)))"
+    ).bind('rs-request:'+requestId,actor,now,JSON.stringify({
+      request_id:requestId,...identity,requested_by:actor,requested_at:now
+    }),row.submission_id,row.prospect_name,row.prospect_email,row.submission_id));
+  }
+  await database.batch(statements);
+  if(scheduleChanged){
+    const audit=await database.prepare('SELECT event_id FROM qbo_intake_events WHERE event_id=?')
+      .bind('rs-schedule:'+requestId).first();
+    if(!audit)return {ok:false,message:'Meeting changed concurrently. Refresh and retry.'};
+  }
+  if(identity){
+    const audit=await database.prepare('SELECT event_id FROM qbo_intake_events WHERE event_id=?')
+      .bind('rs-request:'+requestId).first();
+    if(!audit)return {ok:false,message:'Prospect identity changed concurrently. Refresh and retry.'};
+  }
+  return {ok:true,row:await meeting(env,row.response_id),requestId,
+    schedule:scheduleChanged?{old:oldSchedule,new:newSchedule}:null,identity};
+}
+async function decideIdentity(env,responseId,requestId,actor,approve){
+  if(!isASeriesRid(responseId)||!/^[-0-9a-f]{36}$/i.test(requestId))
+    return {ok:false,message:'Invalid identity request.'};
+  const reviewer=await permission(env,actor);
+  if(!reviewer.manager)return {ok:false,message:'Only an active SDR ATL/TL can review identity changes.'};
+  const row=await meeting(env,responseId);
+  if(!row)return {ok:false,message:'Original meeting is not available.'};
+  const database=db(env);
+  const req=await database.prepare(
+    "SELECT actor_member_id,details_json FROM qbo_intake_events "+
+    "WHERE event_id=? AND submission_id=? AND event_type='RESCHEDULE_IDENTITY_REQUEST'"
+  ).bind('rs-request:'+requestId,row.submission_id).first();
+  if(!req)return {ok:false,message:'Identity change request not found.'};
+  if(req.actor_member_id===actor)return {ok:false,message:'Requester cannot approve their own identity change.'};
+  const data=parseJson(req.details_json);
+  const prior=await database.prepare(
+    'SELECT event_id FROM qbo_intake_events WHERE event_id=?'
+  ).bind('rs-decision:'+requestId).first();
+  if(prior)return {ok:false,message:'This identity request was already decided.'};
+  if(isCompletedShow(row)||await showInProduction(env,responseId))
+    return {ok:false,message:'Completed Show meetings cannot be modified.'};
+  if(row.prospect_name!==data.old_name||
+    normalized(row.prospect_email)!==normalized(data.old_email))
+    return {ok:false,message:'Prospect identity has changed since this request. Reopen /reschedule.'};
+  const time=stampAfter(row.updated_at);
+  if(!approve){
+    const rejected=await database.prepare(
+      "INSERT OR IGNORE INTO qbo_intake_events "+
+      "(event_id,submission_id,event_type,actor_member_id,happened_at,details_json) "+
+      "VALUES (?,?,'RESCHEDULE_IDENTITY_REJECTED',?,?,?)"
+    ).bind('rs-decision:'+requestId,row.submission_id,actor,time,
+      JSON.stringify({request_id:requestId,decision:'REJECTED',requested_by:req.actor_member_id,
+        old_name:data.old_name,old_email:data.old_email,new_name:data.new_name,new_email:data.new_email}))
+      .run();
+    return {ok:Number(rejected?.meta?.changes||0)===1,
+      message:'Prospect identity change rejected. Existing name/email preserved.'};
+  }
+  await database.batch([
+    database.prepare(
+      "UPDATE qbo_intake_submissions SET prospect_name=?,prospect_email=?,updated_at=? "+
+      "WHERE submission_id=? AND prospect_name=? AND LOWER(prospect_email)=LOWER(?) "+
+      "AND NOT EXISTS (SELECT 1 FROM qbo_intake_events WHERE event_id=?)"
+    ).bind(data.new_name,data.new_email,time,row.submission_id,data.old_name,data.old_email,'rs-decision:'+requestId),
+    database.prepare(
+      "UPDATE qbo_tracker_test SET prospect_name=?,prospect_email=?,updated_at=? WHERE id=? "+
+      "AND EXISTS (SELECT 1 FROM qbo_intake_submissions WHERE submission_id=? "+
+      "AND prospect_name=? AND prospect_email=?)"
+    ).bind(data.new_name,data.new_email,time,row.response_id,row.submission_id,data.new_name,data.new_email),
+    database.prepare(
+      "INSERT OR IGNORE INTO qbo_intake_events "+
+      "(event_id,submission_id,event_type,actor_member_id,happened_at,details_json) "+
+      "SELECT ?,submission_id,'RESCHEDULE_IDENTITY_APPROVED',?,?,? "+
+      "FROM qbo_intake_submissions WHERE submission_id=? AND prospect_name=? AND prospect_email=?"
+    ).bind('rs-decision:'+requestId,actor,time,
+      JSON.stringify({request_id:requestId,decision:'APPROVED',requested_by:req.actor_member_id,
+        old_name:data.old_name,old_email:data.old_email,new_name:data.new_name,new_email:data.new_email}),
+      row.submission_id,data.new_name,data.new_email)
+  ]);
+  const verified=await database.prepare(
+    "SELECT event_id FROM qbo_intake_events WHERE event_id=? AND actor_member_id=?"
+  ).bind('rs-decision:'+requestId,actor).first();
+  if(!verified)return {ok:false,message:'A concurrent edit prevented identity approval.'};
+  const approvedEvent=await database.prepare("SELECT event_type FROM qbo_intake_events WHERE event_id=? AND actor_member_id=?")
+    .bind('rs-decision:'+requestId,actor).first();
+  const after=await meeting(env,responseId);
+  if(approvedEvent?.event_type!=='RESCHEDULE_IDENTITY_APPROVED'||
+     after?.prospect_name!==data.new_name||after?.prospect_email!==data.new_email)
+    return {ok:false,message:'Identity approval was not applied; another decision may have won.'};
+  return {ok:true,message:'Prospect identity change approved and recorded.',
+    row:await meeting(env,responseId),
+    notify:{id:requestId,type:'identity',old:{name:data.old_name,email:data.old_email},
+      new:{name:data.new_name,email:data.new_email},actor:req.actor_member_id,approver:actor}};
+}
+function linkTo(card){
+  const channel=txt(card?.channel_id),stamp=txt(card?.ts);
+  return /^C[A-Z0-9]+$/.test(channel)&&/^\d{9,13}\.\d{1,9}$/.test(stamp)
+    ?'https://app.slack.com/archives/'+channel+'/p'+stamp.replace('.',''):'';
+}
+export function rescheduleNotificationText(row,change,opsUrl=''){
+  const lines=['*Meeting Update — '+escapeSlack(row.response_id)+'*',
+    '*Client:* '+escapeSlack(row.account),
+    '*Company:* '+escapeSlack(row.company_name),
+    '*Changed by:* <@'+change.actor+'>'];
+  if(change.type==='schedule'){
+    lines.push('*Change:* Rescheduled',
+      '*Previous meeting:* '+escapeSlack(change.old.date+' '+change.old.time+' '+at(change.old.timezone)),
+      '*New meeting:* '+escapeSlack(change.new.date+' '+change.new.time+' '+at(change.new.timezone)),
+      '*New PM time:* '+escapeSlack(formatQboConvertedMeeting(change.new.ct,'CT')),
+      '*New India time:* '+escapeSlack(formatQboConvertedMeeting(change.new.ist,'IST')));
+    if(change.old.verdict||change.old.status)lines.push(
+      '*Prior attempt:* '+escapeSlack(change.old.verdict||change.old.status)+' (preserved in audit history)');
+  }else{
+    lines.push('*Change:* Prospect identity update',
+      '*Name:* '+escapeSlack(change.old.name)+' → '+escapeSlack(change.new.name),
+      '*Email:* '+escapeSlack(change.old.email)+' → '+escapeSlack(change.new.email),
+      '*ATL/TL approval:* <@'+change.approver+'>');
+  }
+  if(opsUrl)lines.push('*Original Ops meeting card:* <'+opsUrl+'|Open original card>');
+  lines.push('*Original Response ID:* '+escapeSlack(row.response_id)+' (unchanged)',
+    '*QBO achievement:* Unchanged');
+  return lines.join('\n');
+}
+async function sendOnce(env,row,deliveryKey,channel,text,options={}){
+  const claim=await claimDelivery(env,row,deliveryKey);
+  if(!claim.claimed)return {ok:claim.done};
+  try{
+    const result=await postSlackMessage(env.SLACK_BOT_TOKEN,channel,text,options);
+    await completeDelivery(env,claim.id,{ok:true,channelId:channel,ts:result.ts||''});
+    return {ok:true};
+  }catch(error){
+    await completeDelivery(env,claim.id,{ok:false,error:txt(error?.message)});
+    return {ok:false};
+  }
+}
+async function notifyChanges(env,row,change){
+  if(!row)return;
+  const [atl,ops]=await Promise.all([getDelivery(env,row,'ATL_CARD'),getDelivery(env,row,'OPS_HANDOFF')]);
+  if(atl.record?.status!=='SENT'||ops.record?.status!=='SENT')return;
+  const opsUrl=linkTo(ops.record);
+  if(!opsUrl)return;
+  const text=rescheduleNotificationText(row,change);
+  const opsText=rescheduleNotificationText(row,change,opsUrl)+
+    '\n*Ops action:* Review the existing meeting invitation and operational calendar; CHUCK has not changed any calendar event.';
+  await Promise.all([
+    sendOnce(env,row,'RS_ATL_'+change.type+'_'+change.id,atl.record.channel_id,text,
+      {threadTs:atl.record.ts}),
+    sendOnce(env,row,'RS_OPS_'+change.type+'_'+change.id,ops.record.channel_id,opsText)
+  ]);
+}
+async function requestIdentityApproval(env,row,requestId,change,actor){
+  const channel=txt(env?.CHUCK_QBO_APPROVAL_CHANNEL_ID);
+  if(!channel)throw Error('QBO approval channel missing');
+  const text=['*Prospect Identity Change — Approval Required*',
+    '*Response ID:* '+escapeSlack(row.response_id),
+    '*Client:* '+escapeSlack(row.account),
+    '*Company:* '+escapeSlack(row.company_name),
+    '*Requested by:* <@'+actor+'>',
+    '*Name:* '+escapeSlack(change.old_name)+' → '+escapeSlack(change.new_name),
+    '*Email:* '+escapeSlack(change.old_email)+' → '+escapeSlack(change.new_email),
+    '_Schedule changes have already been applied independently, if any. Only this identity correction awaits approval._'].join('\n');
+  return sendOnce(env,row,'RS_APPROVAL_'+requestId,channel,text,
+    {blocks:[{type:'section',text:{type:'mrkdwn',text:text.slice(0,2900)}},
+      ...identityReviewBlocks(row.response_id,requestId)]});
+}

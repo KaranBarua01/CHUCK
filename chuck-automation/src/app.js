@@ -24,6 +24,7 @@ import { handleMappingAdminImmediateInteraction } from "./features/mapping-admin
 import { handleCoeDataImmediateInteraction } from "./features/coe/data/interactions.js";
 import { openQboIntakeSlashCommand, handleQboIntakeImmediateInteraction } from "./features/qbo-intake/interactions.js";
 import { handleQboReviewInteraction } from "./features/qbo-intake/approvalWorkflow.js";
+import {openRescheduleSlashCommand,handleRescheduleInteraction} from "./features/qbo-intake/reschedule.js";
 
 import {
   enqueueSlackEvent,
@@ -318,13 +319,15 @@ export async function handleRequest(request, env, ctx) {
     if (!valid) return new Response("Invalid Slack signature",{status:401});
     const params = new URLSearchParams(rawBody);
     const command = params.get('command');
-    if (command !== '/find-meeting' && command !== '/qbo-form') {
+    if (command !== '/find-meeting' && command !== '/qbo-form' && command !== '/reschedule') {
       return jsonResponse({response_type:'ephemeral',text:'Unknown Slack command.'},200);
     }
     try {
       const result = command === '/qbo-form'
         ? await openQboIntakeSlashCommand(params,env,ctx)
-        : await openFindMeetingSlashCommand(params,env,ctx);
+        : command === '/reschedule'
+          ? await openRescheduleSlashCommand(params,env,ctx)
+          : await openFindMeetingSlashCommand(params,env,ctx);
       if (!result.ok) return jsonResponse({response_type:'ephemeral',text:result.error},200);
       return new Response('',{status:200});
     } catch (error) {
@@ -367,6 +370,10 @@ export async function handleRequest(request, env, ctx) {
       return jsonResponse(finderImmediate.responseBody || {});
     }
 
+    const rescheduleImmediate = await handleRescheduleInteraction(payload, env, ctx);
+    if (rescheduleImmediate.handled) {
+      return jsonResponse(rescheduleImmediate.responseBody || {});
+    }
     const qboImmediate = await handleQboIntakeImmediateInteraction(payload, env, ctx);
     if (qboImmediate.handled) {
       return jsonResponse(qboImmediate.responseBody || {});
