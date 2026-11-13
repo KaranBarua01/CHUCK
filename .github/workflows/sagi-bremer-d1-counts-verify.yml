@@ -1,0 +1,19 @@
+name: SAGI first page D1 read-only verification
+on:
+  push:
+    branches: [probe/sagi-first-page-verify-20261113]
+    paths:
+      - "chuck-data-engine/scripts/sagi/probe_bremer_d1_counts.mjs"
+      - ".github/workflows/sagi-bremer-d1-counts-verify.yml"
+permissions: {contents: read}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - name: Poll read-only LYNX D1 aggregate for first Bremer outbound row
+        run: node chuck-data-engine/scripts/sagi/probe_bremer_d1_counts.mjs
