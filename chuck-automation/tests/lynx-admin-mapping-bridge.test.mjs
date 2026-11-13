@@ -43,7 +43,7 @@ function fake(){
  return {env,db,sql,batches,account,revoke:()=>{allowed=false}}
 }
 function req(mode,body,secret=token){
- return new Request(origin+'/v1/private/lynx-admin/'+mode,{
+ return new Request(origin+'/internal/lynx-admin/'+mode,{
   method:'POST',headers:{'Content-Type':'application/json','x-lynx-admin-internal':secret},
   body:JSON.stringify(body)
  })

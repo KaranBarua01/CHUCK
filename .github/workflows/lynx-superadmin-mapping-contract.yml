@@ -3,16 +3,16 @@ on:
   push:
     branches: [feat/lynx-superadmin-mapping-adapter-20261114]
     paths:
-      - "chuck-data-engine/src/features/admin/**"
-      - "chuck-data-engine/src/data-engine-worker.js"
-      - "chuck-data-engine/migrations/lynx-superadmin-mapping-001.sql"
-      - "chuck-data-engine/tests/lynx-admin-mapping-bridge.test.mjs"
+      - "chuck-automation/src/features/admin/**"
+      - "chuck-automation/src/app.js"
+      - "chuck-automation/migrations/lynx-superadmin-mapping-001.sql"
+      - "chuck-automation/tests/lynx-admin-mapping-bridge.test.mjs"
   pull_request:
     paths:
-      - "chuck-data-engine/src/features/admin/**"
-      - "chuck-data-engine/src/data-engine-worker.js"
-      - "chuck-data-engine/migrations/lynx-superadmin-mapping-001.sql"
-      - "chuck-data-engine/tests/lynx-admin-mapping-bridge.test.mjs"
+      - "chuck-automation/src/features/admin/**"
+      - "chuck-automation/src/data-engine-worker.js"
+      - "chuck-automation/migrations/lynx-superadmin-mapping-001.sql"
+      - "chuck-automation/tests/lynx-admin-mapping-bridge.test.mjs"
 permissions: {contents: read}
 jobs:
   contract:
@@ -25,6 +25,6 @@ jobs:
         with: {node-version: '22'}
       - name: Validate CHUCK private bridge and transactional guard
         run: |
-          node --test chuck-data-engine/tests/lynx-admin-mapping-bridge.test.mjs
-          node --check chuck-data-engine/src/features/admin/lynxBridge.js
-          node --check chuck-data-engine/src/data-engine-worker.js
+          node --test chuck-automation/tests/lynx-admin-mapping-bridge.test.mjs
+          node --check chuck-automation/src/features/admin/lynxBridge.js
+          node --check chuck-automation/src/app.js

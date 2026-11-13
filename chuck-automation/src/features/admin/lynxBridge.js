@@ -263,8 +263,8 @@ async function commit(env,input,actor,requestId,now){
 }
 export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
  const path=new URL(request.url).pathname;
- if(!['/v1/private/lynx-admin/preview','/v1/private/lynx-admin/apply',
-  '/v1/private/lynx-admin/status'].includes(path))return output({ok:false},404);
+ if(!['/internal/lynx-admin/preview','/internal/lynx-admin/apply',
+  '/internal/lynx-admin/status'].includes(path))return output({ok:false},404);
  if(env.CHUCK_LYNX_ADMIN_BRIDGE_ENABLED!=='true'||!timingSafe(
   request.headers.get('x-lynx-admin-internal'),env.LYNX_ADMIN_BRIDGE_TOKEN))
   return output({ok:false},404);
