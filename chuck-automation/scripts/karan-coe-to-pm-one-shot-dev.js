@@ -23,14 +23,17 @@ export async function inspectTransfer(env){
   const db=getMappingDb(env);
   const person=await getOrgPerson(env,TARGET);
   const deps=await getPersonDependencies(env,TARGET);
-  const [sdr,otherEmail,audit]=await Promise.all([
+  const [sdr,otherEmail,audit,candidates]=await Promise.all([
     db.prepare('SELECT sdr_member_id,atl_member_id,tl_member_id,active FROM sdr_reporting_mapping '+
       'WHERE active=1 AND (sdr_member_id=? OR atl_member_id=? OR tl_member_id=?)')
       .bind(TARGET,TARGET,TARGET).all(),
     db.prepare('SELECT member_id FROM org_people WHERE LOWER(TRIM(email))=? AND member_id<>?')
       .bind(VERIFIED_EMAIL,TARGET).all(),
     db.prepare('SELECT change_id,entity_type,entity_key,action FROM mapping_audit_log WHERE change_id=?')
-      .bind(AUDIT_ID).first()
+      .bind(AUDIT_ID).first(),
+    db.prepare("SELECT member_id,name,team,role,manager_member_id FROM org_people "+
+      "WHERE active=1 AND role IN ('COE_ATL','COE_TL','ATL','TL') "+
+      "ORDER BY role,name COLLATE NOCASE,member_id LIMIT 80").all()
   ]);
   const allAccountRoles=(deps.accounts||[]).filter(a=>
     [a.coe_member_id,a.sdr_member_id,a.apm_member_id].some(x=>trim(x)===TARGET));
@@ -66,7 +69,21 @@ export async function inspectTransfer(env){
     audit_exists:Boolean(audit),
     already_pm:alreadyPm,
     safe_to_transfer:issues.length===0,
-    issues
+    issues,
+    dependency_details:{
+      direct_reports:(deps.subordinates||[]).map(x=>({
+        member_id:x.member_id,name:x.name,team:x.team,role:x.role,
+        current_manager:x.manager_member_id
+      })),
+      active_sdr_reporting_links:legacyLinks.map(x=>({
+        sdr_member_id:x.sdr_member_id,atl_member_id:x.atl_member_id,
+        tl_member_id:x.tl_member_id
+      })),
+      available_managers:(candidates.results||[]).map(x=>({
+        member_id:x.member_id,name:x.name,team:x.team,role:x.role,
+        manager_member_id:x.manager_member_id
+      }))
+    }
   };
 }
 export default {
