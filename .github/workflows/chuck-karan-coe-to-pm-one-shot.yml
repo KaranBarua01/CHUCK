@@ -137,6 +137,7 @@ jobs:
             other_account_assignments:info.account_assignments_other_than_pm,
             duplicate_email_owners:info.duplicate_email_owners,
             issues:info.issues,
+            dependency_details:info.dependency_details||{},
             updated:result.updated||0,
             audit_verified:result.audit_verified===true,
             error:result.error||''
