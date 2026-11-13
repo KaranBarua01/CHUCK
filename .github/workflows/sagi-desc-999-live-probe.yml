@@ -1,0 +1,21 @@
+name: SAGI read-only 999 record sorted backfill probe
+on:
+  push:
+    branches: [probe/sagi-desc-999-live-20261113]
+    paths:
+      - "chuck-data-engine/scripts/sagi/probe_sorted_backfill_live.mjs"
+      - ".github/workflows/sagi-desc-999-live-probe.yml"
+permissions: {contents: read}
+jobs:
+  validate-source-sort:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - name: Read only two sorted pages, no sensitive fields or D1 mutations
+        env:
+          SAGI_BREMER_API_KEY: ${{ secrets.SAGI_BREMER_API_KEY }}
+        run: node chuck-data-engine/scripts/sagi/probe_sorted_backfill_live.mjs
