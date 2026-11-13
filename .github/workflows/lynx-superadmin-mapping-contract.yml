@@ -1,0 +1,30 @@
+name: CHUCK LYNX admin mapping service contract
+on:
+  push:
+    branches: [feat/lynx-superadmin-mapping-adapter-20261114]
+    paths:
+      - "chuck-data-engine/src/features/admin/**"
+      - "chuck-data-engine/src/data-engine-worker.js"
+      - "chuck-data-engine/migrations/lynx-superadmin-mapping-001.sql"
+      - "chuck-data-engine/tests/lynx-admin-mapping-bridge.test.mjs"
+  pull_request:
+    paths:
+      - "chuck-data-engine/src/features/admin/**"
+      - "chuck-data-engine/src/data-engine-worker.js"
+      - "chuck-data-engine/migrations/lynx-superadmin-mapping-001.sql"
+      - "chuck-data-engine/tests/lynx-admin-mapping-bridge.test.mjs"
+permissions: {contents: read}
+jobs:
+  contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - name: Validate CHUCK private bridge and transactional guard
+        run: |
+          node --test chuck-data-engine/tests/lynx-admin-mapping-bridge.test.mjs
+          node --check chuck-data-engine/src/features/admin/lynxBridge.js
+          node --check chuck-data-engine/src/data-engine-worker.js
