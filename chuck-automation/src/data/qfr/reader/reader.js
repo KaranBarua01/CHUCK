@@ -35,8 +35,17 @@ export async function getTruthSnapshot(env, options = {}) {
   // read the same qbo_records canonical table as operational analytics, and
   // cannot silently fall back to an obsolete workbook snapshot.
   if(String(env?.CHUCK_QBO_DB_PRIMARY_ENABLED||'').toLowerCase()==='true' &&
-     !env?.__CHUCK_TEST_TRUTH_SNAPSHOT)
-    return loadD1AnalysisSnapshot(env,{});
+     !env?.__CHUCK_TEST_TRUTH_SNAPSHOT){
+    const snapshot=await loadD1AnalysisSnapshot(env,{});
+    const stamp=Date.now();
+    return {
+      ...snapshot,version:CHUCK_VERSION,loadedAt:stamp,checkedAt:stamp,
+      cacheSource:'d1-canonical-primary',
+      eTag:'D1:'+String(snapshot?.counts?.responseIds||0)+':'+
+        String(snapshot?.metadata?.lastModified||''),
+      metadata:{...snapshot.metadata,sourceAuthority:'CHUCK_DATA_DB/qbo_records'}
+    };
+  }
   // Read-only release-test seam: mock only the external SharePoint boundary.
   // It is unreachable in production unless a caller deliberately supplies the
   // private in-memory test object; no runtime environment variable enables it.
