@@ -7,7 +7,7 @@ import {
 } from '../src/features/qbo-intake/approvalViews.js';
 import {
   reviewPermission,resolveAtlChannel,handleQboReviewInteraction,
-  routeQboIntake,finalizeQboDecisionNotifications,postQboKudos,sdrDisplayName,notifyQboPendingClientInvitation
+  routeQboIntake,distributeApprovedOpsRecording,finalizeQboDecisionNotifications,postQboKudos,sdrDisplayName,notifyQboPendingClientInvitation
 } from '../src/features/qbo-intake/approvalWorkflow.js';
 import {decideQboMeeting,getQboRating,rateQboMeeting} from '../src/features/qbo-intake/approvalStore.js';
 import {qboRecordingFilename} from '../src/features/qbo-intake/recordingNaming.js';
@@ -89,7 +89,8 @@ function fakeEnv(){
     CHUCK_QBO_ATL_CHANNELS_JSON:JSON.stringify({U_ATL_TEST:'C0BLP1GCSE6'}),
     CHUCK_QBO_APPROVAL_CHANNEL_ID:'C0BLHNCKE78',
     CHUCK_QBO_OPS_CHANNEL_ID:'C0BHCU4DH4L',
-    CHUCK_QBO_MEETING_CONFIRMATIONS_CHANNEL_ID:'C0C99QFK6TY'
+    CHUCK_QBO_MEETING_CONFIRMATIONS_CHANNEL_ID:'C0C99QFK6TY',
+    CHUCK_QBO_PEDRO_MEMBER_ID:'U0B07Q1JREX',CHUCK_QBO_VIKTOR_MEMBER_ID:'U0C0FJBDRGC'
   };
   return {env,get row(){return submission},events,people};
 }
@@ -396,7 +397,7 @@ test('Recording upload stays in Approval thread and later Ops; never in ATL',asy
     assert.equal(uploads.length,1);
     assert.equal(posts.length,2);
     await decideQboMeeting(db.env,{row:db.row,actorId:'U_TL_OTHER',actorRole:'TL',
-      decision:'APPROVED',rating:5,reason:'',clientInvited:'NO'});
+      decision:'APPROVED',rating:5,reason:'',clientInvited:'PM_WILL_DECIDE'});
     await finalizeQboDecisionNotifications(db.env,db.row.response_id);
     assert.equal(uploads.length,2);
     const opsUpload=completions.find(item=>item.channel_id==='C0BHCU4DH4L');
@@ -406,6 +407,11 @@ test('Recording upload stays in Approval thread and later Ops; never in ATL',asy
     assert.equal(opsUpload.thread_ts,'1777777777.'+
       String(posts.indexOf(opsCards[0])+1).padStart(6,'0'));
     assert.equal(opsUpload.channels,undefined);
+    assert.match(opsUpload.initial_comment,/QBO Status:\* Approved/);
+    assert.match(opsUpload.initial_comment,/Client Invited:\* No — awaiting PM decision/);
+    assert.match(opsUpload.initial_comment,/<@U0B07Q1JREX>/);
+    assert.match(opsUpload.initial_comment,/<@U0C0FJBDRGC>/);
+    assert.doesNotMatch(completions.find(item=>item.channel_id==='C0BLHNCKE78').initial_comment,/<@U0B07Q1JREX>/);
     assert.equal(posts.filter(p=>p.channel==='C0BHCU4DH4L'&&p.thread_ts).length,0);
     await finalizeQboDecisionNotifications(db.env,db.row.response_id);
     assert.equal(uploads.length,2);
@@ -598,8 +604,9 @@ test('Approved PM Will Decide sends one channel-wide invitation confirmation and
     assert.match(messages[0].text,/Alex/);
     assert.match(messages[0].text,/2026-11-19/);
     assert.match(messages[0].text,/America\/Chicago/);
-    assert.match(messages[0].text,/PM Will Decide/);
-    assert.match(messages[0].text,/confirm whether the client should be included/);
+    assert.match(messages[0].text,/No — awaiting PM decision/);
+    assert.match(messages[0].text,/QBO Status:\* Approved/);
+    assert.match(messages[0].text,/determine whether the client should be included/);
     assert.match(messages[0].text,/has not sent or modified a calendar invitation/);
     assert.ok(messages[0].client_msg_id,'Slack API receives a deterministic retry ID');
     const delivery=db.events.get('qbo-delivery-v1:'+db.row.submission_id+
@@ -607,7 +614,23 @@ test('Approved PM Will Decide sends one channel-wide invitation confirmation and
     assert.equal(JSON.parse(delivery.details_json).status,'SENT');
     const ops=posts.find(p=>p.channel==='C0BHCU4DH4L'&&!p.thread_ts);
     assert.ok(ops);
-    assert.match(ops.text,/Client Invited:\* PM Will Decide/);
+    assert.match(ops.text,/Client Invited:\* No — awaiting PM decision/);
+    // Link-only submissions have one Ops thread message containing both
+    // the recording URL and the actual Pedro/Viktor PM follow-up.
+    const delivered=await distributeApprovedOpsRecording(db.env,db.row.response_id);
+    assert.equal(delivered.status,'delivered');
+    await distributeApprovedOpsRecording(db.env,db.row.response_id);
+    const opsReplies=posts.filter(p=>p.channel==='C0BHCU4DH4L'&&p.thread_ts);
+    assert.equal(opsReplies.length,1);
+    assert.match(opsReplies[0].text,/Recording reference/);
+    assert.match(opsReplies[0].text,/Provided recording URL/);
+    assert.match(opsReplies[0].text,/QBO Status:\* Approved/);
+    assert.match(opsReplies[0].text,/Client Invited:\* No — awaiting PM decision/);
+    assert.match(opsReplies[0].text,/Pedro/);
+    assert.match(opsReplies[0].text,/<@U0B07Q1JREX>/);
+    assert.match(opsReplies[0].text,/<@U0C0FJBDRGC>/);
+    assert.equal(opsReplies[0].thread_ts,'1777777777.'+
+      String(posts.indexOf(ops)+1).padStart(6,'0'));
   }finally{global.fetch=previous}
 });
 test('Yes or No never create a PM confirmation alert',async()=>{
@@ -619,4 +642,48 @@ test('Yes or No never create a PM confirmation alert',async()=>{
     assert.equal(result.reason,'not-pending-pm-decision');
     assert.equal(db.events.size,0);
   }
+});
+
+
+test('PM Will Decide allows optional no-recording QBO and still tags Pedro/Viktor in Ops thread',async()=>{
+  const db=fakeEnv(),posts=[],previous=global.fetch;
+  db.row.response_id='A4';
+  db.row.call_recording_file_id=null;
+  db.row.call_recording_url='';
+  global.fetch=async(url,init={})=>{
+    if(!String(url).endsWith('/chat.postMessage')&&!String(url).endsWith('/chat.update'))
+      throw Error('Unexpected file upload or Slack request when recording is optional: '+url);
+    if(String(url).endsWith('/chat.postMessage')){
+      posts.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ok:true,ts:'1777777777.'+
+        String(posts.length).padStart(6,'0')}),{status:200});
+    }
+    return new Response(JSON.stringify({ok:true}),{status:200});
+  };
+  try{
+    const decided=await decideQboMeeting(db.env,{
+      row:db.row,actorId:'U_TL_OTHER',actorRole:'TL',decision:'APPROVED',
+      rating:5,clientInvited:'PM_WILL_DECIDE'
+    });
+    assert.equal(decided.applied,true);
+    await finalizeQboDecisionNotifications(db.env,db.row.response_id);
+    await finalizeQboDecisionNotifications(db.env,db.row.response_id);
+    assert.equal(db.row.approval_status,'APPROVED');
+    const opsTopLevel=posts.filter(p=>p.channel==='C0BHCU4DH4L'&&!p.thread_ts);
+    const opsReplies=posts.filter(p=>p.channel==='C0BHCU4DH4L'&&p.thread_ts);
+    assert.equal(opsTopLevel.length,1,'one Ops meeting card');
+    assert.equal(opsReplies.length,1,'one PM follow-up inside the Ops thread');
+    assert.equal(opsReplies[0].thread_ts,'1777777777.'+
+      String(posts.indexOf(opsTopLevel[0])+1).padStart(6,'0'));
+    assert.match(opsReplies[0].text,/No recording was supplied/);
+    assert.match(opsReplies[0].text,/QBO Status:\* Approved/);
+    assert.match(opsReplies[0].text,/Client Invited:\* No — awaiting PM decision/);
+    assert.match(opsReplies[0].text,/Action Required/);
+    assert.match(opsReplies[0].text,/<@U0B07Q1JREX>/);
+    assert.match(opsReplies[0].text,/<@U0C0FJBDRGC>/);
+    assert.doesNotMatch(opsReplies[0].text,/Accessible to authorized Ops channel members/);
+    assert.equal(posts.filter(p=>p.channel==='C0C99QFK6TY').length,1,'existing channel alert retained');
+    assert.equal(posts.filter(p=>p.channel==='C0BLP1GCSE6'&&p.thread_ts).length,0,
+      'no recording or follow-up copy in ATL');
+  }finally{global.fetch=previous}
 });
