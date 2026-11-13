@@ -134,6 +134,8 @@ jobs:
             accounts_coe_active:info.accounts_coe_active,
             active_direct_reports:info.active_direct_reports,
             active_sdr_reporting_links:info.active_sdr_reporting_links,
+            blocking_sdr_manager_links:info.blocking_sdr_manager_links,
+            own_sdr_projection_deactivated_on_transfer:info.own_sdr_projection_deactivated_on_transfer,
             other_account_assignments:info.account_assignments_other_than_pm,
             duplicate_email_owners:info.duplicate_email_owners,
             issues:info.issues,

@@ -125,7 +125,7 @@ test('Never orphan active COE subordinate or leave active SDR compatibility refe
   const res=await invoke(f.env,'apply');
   assert.equal(res.status,409);
   assert.match(res.json.before.issues.join(','),/active_subordinates/);
-  assert.match(res.json.before.issues.join(','),/active_sdr_reporting/);
+  assert.match(res.json.before.issues.join(','),/active_sdr_manager_links/);
   assert.equal(f.batches,0);
 });
 test('Non-COE or inactive roles and mismatched email fail closed',async()=>{
@@ -173,4 +173,20 @@ test('synthetic D1 adapter implements application organization transfer SQL',asy
   assert.equal(outcome.status,'updated');
   assert.equal(f.person.role,'PM');
   assert.equal(f.audit.entity_key,TARGET);
+});
+
+test('Own stale SDR projection is automatically retired by audited PM transfer',async()=>{
+  const f=fake({reporting:[{
+    sdr_member_id:TARGET,atl_member_id:'U_OTHER_ATL',
+    tl_member_id:'U_OTHER_TL',active:1
+  }]});
+  const preview=await invoke(f.env,'preview');
+  assert.equal(preview.status,200);
+  assert.equal(preview.json.preview.active_sdr_reporting_links,1);
+  assert.equal(preview.json.preview.blocking_sdr_manager_links,0);
+  assert.equal(preview.json.preview.own_sdr_projection_deactivated_on_transfer,true);
+  assert.equal(preview.json.preview.safe_to_transfer,true);
+  const applied=await invoke(f.env,'apply');
+  assert.equal(applied.status,200);
+  assert.equal(f.person.role,'PM');
 });
