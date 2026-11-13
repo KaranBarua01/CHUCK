@@ -82,3 +82,42 @@ test('aggregate endpoint exposes no sample data when database is empty',async()=
  const json=await res.json();
  assert.equal(json.total,0);assert.deepEqual(json.rows,[]);
 });
+
+test('temporary sorted 999 Bremer diagnostics validates descending dates, emits only safe counts',async()=>{
+ let calls=0;
+ const res=await handleSagiRead(emptyRequest,{
+  SAGI_BREMER_API_KEY:'fake-bremer-key-long-12345',SAGI_SORT_DIAGNOSTIC_ENABLED:'true'
+ },{fetchPage:async args=>{
+  calls++;assert.equal(args.sortBy,'call_date');assert.equal(args.sortOrder,'desc');
+  assert.equal(args.pageSize,999);assert.equal(args.maxResponseBytes,2097152);
+  return {page:1,perPage:999,total:2,invalidRecords:0,requestedPageSize:999,calls:[
+   {callId:'1',workspaceId:'42203',callDate:'2026-11-13',direction:'outbound',
+    disposition:'Unmarked',sdrName:'Private One'},
+   {callId:'2',workspaceId:'42203',callDate:'2026-11-12',direction:'outbound',
+    disposition:'Connected',sdrName:'Private Two'}
+  ]};
+ }});
+ assert.equal(calls,1);assert.equal(res.status,200);
+ const obj=await res.json();
+ assert.equal(obj.requestedPageSize,999);
+ assert.equal(obj.timeZone,'unverified');assert.equal(obj.outboundOnPage,2);
+ assert(!JSON.stringify(obj).includes('Private One'));
+});
+test('temporary diagnostics downshifts oversized page without raw call disclosure',async()=>{
+ const sizes=[];
+ const res=await handleSagiRead(emptyRequest,{
+  SAGI_BREMER_API_KEY:'fake-bremer-key-long-12345',SAGI_SORT_DIAGNOSTIC_ENABLED:'true'
+ },{fetchPage:async args=>{
+  sizes.push(args.pageSize);
+  if(args.pageSize===999)throw Error('SAGI_RESPONSE_TOO_LARGE');
+  return {page:1,perPage:500,total:1,invalidRecords:0,requestedPageSize:500,calls:[
+   {callId:'1',workspaceId:'42203',callDate:'2026-11-13',direction:'outbound',
+    disposition:'Unmarked',sdrName:'Private One'}
+  ]};
+ }});
+ assert.equal(res.status,200);
+ assert.deepEqual(sizes,[999,500]);
+ const data=await res.json();
+ assert.equal(data.requestedPageSize,500);
+ assert(!JSON.stringify(data).includes('Private One'));
+});

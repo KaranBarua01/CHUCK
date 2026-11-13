@@ -23,6 +23,7 @@
     "CHUCK_INTEL_PROCESS_ENABLED": "false",
     "SAGI_SYNC_ENABLED": "true",
     "SAGI_BACKFILL_ENABLED": "false",
+    "SAGI_SORT_DIAGNOSTIC_ENABLED": "true",
     "SAGI_BREMER_ONE_SHOT_ENABLED": "false"
   },
 
