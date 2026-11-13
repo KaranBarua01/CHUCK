@@ -45,16 +45,19 @@ const fields={
   month_key:'SUBSTR(i.booked_date,1,7)',
   week_start:"DATE(i.booked_date,'-'||STRFTIME('%w',i.booked_date)||' days')",
   slot_ct:'t.slot_ct',
-  is_approved:'1',is_show:'t.is_show',is_no_show:'t.is_no_show',
-  is_cancelled:'t.is_cancelled',is_rescheduled:'t.is_rescheduled',
-  is_confirmed:'t.is_confirmed',
+  // The live test tracker is a historical CTAS clone with nullable INT
+  // flags. Normalize every production NOT NULL flag inside the SELECT; D1
+  // must never depend on staging defaults to satisfy official constraints.
+  is_approved:'1',is_show:'COALESCE(t.is_show,0)',is_no_show:'COALESCE(t.is_no_show,0)',
+  is_cancelled:'COALESCE(t.is_cancelled,0)',is_rescheduled:'COALESCE(t.is_rescheduled,0)',
+  is_confirmed:'COALESCE(t.is_confirmed,0)',
   lead_days:"CASE WHEN i.actual_date IS NOT NULL AND i.booked_date IS NOT NULL "+
     "THEN CAST(JULIANDAY(i.actual_date)-JULIANDAY(i.booked_date) AS INTEGER) ELSE NULL END",
   rating_gap:"CASE WHEN i.sdr_rating IS NOT NULL AND "+
     "json_extract(d.details_json,'$.rating') IS NOT NULL "+
     "THEN ROUND(i.sdr_rating-CAST(json_extract(d.details_json,'$.rating') AS REAL),6) ELSE NULL END",
   refresh_run_id:"'CHUCK_SLACK'",
-  updated_at:'t.updated_at'
+  updated_at:'COALESCE(t.updated_at,i.updated_at)'
 };
 const missing=QBO_COLUMNS.filter(col=>!Object.hasOwn(fields,col));
 const extra=Object.keys(fields).filter(col=>!QBO_COLUMNS.includes(col));

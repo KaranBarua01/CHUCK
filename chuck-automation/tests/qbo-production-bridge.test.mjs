@@ -13,6 +13,9 @@ test('official projection contains exactly canonical 51 columns',()=>{
  assert.match(sql,/i\.approval_status='APPROVED'/);
  assert.match(sql,/i\.source_channel_id=\?/);
  assert.match(sql,/i\.submission_id=\?/);
+ for(const flag of ['is_show','is_no_show','is_cancelled','is_rescheduled','is_confirmed'])
+   assert.ok(sql.includes('COALESCE(t.'+flag+',0)'),'Expected nullable stage normalization for '+flag);
+ assert.ok(sql.includes('COALESCE(t.updated_at,i.updated_at)'));
  assert.ok(!sql.includes('DELETE FROM qbo_records'));
  assert.equal(CHUCK_QBO_PRODUCTION_SOURCE,'CHUCK_SLACK');
 });
