@@ -1,0 +1,56 @@
+name: CHUCK QBO Canonical D1 Audit (read-only)
+
+# Fixed, owner-only diagnostic. Never accepts arbitrary SQL or client data.
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: chuck-qbo-canonical-readonly-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: >-
+      github.event.issue.number == 5 &&
+      !github.event.issue.pull_request &&
+      github.event.repository.private == true &&
+      github.actor == 'KaranBarua01' &&
+      github.event.comment.user.login == 'KaranBarua01' &&
+      github.event.comment.author_association == 'OWNER' &&
+      github.event.comment.body == '/qbo-canonical AUDIT'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+
+    steps:
+      - name: Require default branch and private repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_NAME" = "main"
+          test "${{ github.event.repository.private }}" = "true"
+
+      - name: Check out audited code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate read-only script syntax
+        run: node --check scripts/qbo-canonical-live-audit.mjs
+
+      - name: Check current D1 canonical records and audited operations
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          node scripts/qbo-canonical-live-audit.mjs
