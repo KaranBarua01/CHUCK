@@ -47,22 +47,24 @@ export default {
       }catch{return json({ok:false,reason:'D1 preflight failed'},503)}
     }
     if(path!=='/audit')return new Response('Not Found',{status:404});
-    try{
-      const db=env.CHUCK_DATA_DB;
-      const [summary,audits]=await Promise.all([
-        db.prepare(SUMMARY_SQL).bind(TEST_CHANNEL).first(),
-        db.prepare(AUDIT_SQL).bind(TEST_CHANNEL).first()
-      ]);
-      if(!summary||!audits||[summary,audits].some(group=>
-        Object.values(group).some(v=>!Number.isSafeInteger(Number(v))||Number(v)<0)))
-        return json({ok:false,reason:'Metric validation failed'},503);
-      return json({ok:true,database:'injcoedb',summary,audits,
-        changes_performed:0});
-    }catch(error){
-      // Intentionally do not expose SQL, identifiers or sensitive D1 errors.
-      console.warn('QBO canonical D1 audit query failed');
-      return json({ok:false,reason:'D1 read failed'},503);
-    }
+    const classify=error=>{
+      const message=String(error?.message||'');
+      const missing=message.match(/no such column: ([A-Za-z_][A-Za-z0-9_.]*)/i);
+      if(missing)return 'missing-column:'+missing[1];
+      if(message.includes('syntax error'))return 'sql-syntax';
+      if(message.includes('permission')||message.includes('denied'))return 'permission';
+      return 'other';
+    };
+    const db=env.CHUCK_DATA_DB;
+    let summary,audits;
+    try{summary=await db.prepare(SUMMARY_SQL).bind(TEST_CHANNEL).first()}
+    catch(error){return json({ok:false,phase:'summary',reason:classify(error)},503)}
+    try{audits=await db.prepare(AUDIT_SQL).bind(TEST_CHANNEL).first()}
+    catch(error){return json({ok:false,phase:'audit',reason:classify(error)},503)}
+    if(!summary||!audits||[summary,audits].some(group=>
+      Object.values(group).some(v=>!Number.isSafeInteger(Number(v))||Number(v)<0)))
+      return json({ok:false,phase:'metrics',reason:'validation'},503);
+    return json({ok:true,database:'injcoedb',summary,audits,changes_performed:0});
   }
 };
 `;
