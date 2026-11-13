@@ -8,10 +8,11 @@ import {todayKeyInZone,parseDateKey} from '../../core/dateTime.js';
 import {getDelivery,claimDelivery,completeDelivery} from './approvalStore.js';
 import {escapeSlack} from './approvalViews.js';
 import {isASeriesRid} from './rid.js';
+import {isAnyMeetingId,isLegacyQfrMeetingId} from './meetingCatalog.js';
 import {
   OPS_PICK_CALLBACK,OPS_OUTCOME_CALLBACK,buildOpsMeetingLoadingView,
   buildOpsMeetingPicker,parseOpsMeetingPick,buildOpsMeetingOutcomeView,
-  parseOpsMeetingOutcome,validateOpsMeetingOutcome
+  parseOpsMeetingOutcome,validateOpsMeetingOutcome,buildOpsLegacyInfoView
 } from './opsMeetingUpdateViews.js';
 import {
   loadOpsMeeting,listOpsMeetingsByDate,ctMeetingDate,
@@ -156,7 +157,7 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
     if(state.stage!=='pick')return errors('lookup_date','This selection is no longer active.');
     const chosen=parseOpsMeetingPick(payload);
     if(!parseDateKey(chosen.date))return errors('lookup_date','Choose a valid calendar date.');
-    if(chosen.date!==state.date){
+    if(chosen.date!==state.date&&!chosen.manualId){
       const view=await loadPicker(env,token,chosen.date,
         'Now showing meetings on the selected CT date.',state.channelId).catch(()=>
           buildOpsMeetingPicker(token,chosen.date,[],'Meeting lookup failed.'));
@@ -164,12 +165,16 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
         return errors('lookup_date','Could not update your meeting search.');
       return viewUpdate(view);
     }
-    if(!isASeriesRid(chosen.responseId))
-      return errors(chosen.responseId?'selected_meeting':'lookup_date',
-        'Select an approved meeting from the list.');
-    const row=await loadOpsMeeting(env,chosen.responseId,state.channelId).catch(()=>null);
-    if(!row||ctMeetingDate(row)!==state.date)
-      return errors('lookup_date','The meeting is unavailable or its scheduled day changed.');
+    const id=chosen.manualId||chosen.responseId;
+    const chosenField=chosen.manualId?'manual_response_id':'selected_meeting';
+    if(!isAnyMeetingId(id))
+      return errors(id?chosenField:'lookup_date',
+        'Choose an approved meeting or enter its Response ID.');
+    const row=await loadOpsMeeting(env,id,state.channelId).catch(()=>null);
+    if(!row||(!chosen.manualId&&ctMeetingDate(row)!==state.date))
+      return errors(chosenField,'The meeting is unavailable or its scheduled day changed.');
+    if(isLegacyQfrMeetingId(id))
+      return viewUpdate(buildOpsLegacyInfoView(token,row));
     const attempt=await readOpsOutcomeAttempt(env,row);
     const next={...state,stage:'outcome',responseId:row.response_id,
       intakeVersion:row.updated_at,trackerVersion:row.tracker_updated_at,

@@ -2,6 +2,8 @@
 // projection in qbo_tracker_test. No official qbo_records or QFR workbook writes.
 // Prospect/client attendance and Ops rating (1-10) are distinct from TL rating.
 import {isASeriesRid} from './rid.js';
+import {isLegacyQfrMeetingId,loadApprovedLegacyMeeting,listApprovedProductionMeetings} from './meetingCatalog.js';
+import {qboIsTestOrigin} from './commandAccess.js';
 import {validateOpsMeetingOutcome} from './opsMeetingUpdateViews.js';
 import {qboProductionUpsertStatement} from './qboProductionWriter.js';
 import {qboCompanyRolloutEnabled} from './commandAccess.js';
@@ -31,6 +33,10 @@ const recordSourceValue=(env,origin)=>clean(legacyLiveMode(env,origin)
   ?env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID
   :env.CHUCK_OPS_MEETING_UPDATE_PILOT_CHANNEL_ID);
 export async function loadOpsMeeting(env,responseId,originChannel=''){
+  if(isLegacyQfrMeetingId(responseId)){
+    if(!qboCompanyRolloutEnabled(env)||qboIsTestOrigin(env,originChannel))return null;
+    return loadApprovedLegacyMeeting(env,responseId);
+  }
   if(!isASeriesRid(responseId))return null;
   if(opsLiveRecordMode(env,originChannel)){
     const result=await db(env).prepare(
@@ -55,16 +61,7 @@ export async function loadOpsMeeting(env,responseId,originChannel=''){
 export async function listOpsMeetingsByDate(env,date,originChannel=''){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Invalid CT meeting date');
   if(opsLiveRecordMode(env,originChannel)){
-    const result=await db(env).prepare(
-      'SELECT q.id AS response_id,q.account,q.company_name,q.prospect_name,q.actual_date,'+
-      'q.meeting_datetime_ct,q.canonical_status '+
-      'FROM qbo_records q JOIN qbo_intake_submissions i ON i.response_id=q.id '+
-      'WHERE '+CANONICAL_OWNERSHIP_SQL+" AND i.approval_status='APPROVED' "+
-      "AND i.qbo_type='Meeting' AND i.source_channel_id<>? "+
-      "AND SUBSTR(COALESCE(NULLIF(q.meeting_datetime_ct,''),q.actual_date),1,10)=? "+
-      'ORDER BY q.meeting_datetime_ct ASC,q.id ASC LIMIT 96'
-    ).bind(canonicalMeetingSourceId(env),date).all();
-    return (result?.results||[]).filter(row=>isASeriesRid(row.response_id));
+    return listApprovedProductionMeetings(env,date,{limit:96});
   }
   const result=await db(env).prepare(
     'SELECT i.response_id,i.account,i.company_name,i.prospect_name,i.actual_date,'+
