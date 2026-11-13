@@ -60,7 +60,8 @@ const make=()=>{
         if(sql.includes('FROM qbo_intake_events')&&sql.includes('event_id=?'))
           return requests.get(this.args[0])||null;
         if(sql.includes("event_type='RESCHEDULE_IDENTITY_REQUEST'"))
-          return null;
+          return sql.includes('SELECT actor_member_id,details_json')
+            ?requests.get(this.args[0])||null:null;
         throw Error('Unexpected first SQL '+sql);
       },
       async all(){
