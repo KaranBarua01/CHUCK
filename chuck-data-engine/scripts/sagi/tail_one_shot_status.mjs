@@ -1,10 +1,10 @@
 import {spawn} from 'node:child_process';
 const exe='./node_modules/.bin/wrangler';
-const p=spawn(exe,['tail','chuck-data-engine','--format','json','--search','SAGI_FIRST_PAGE_ONCE'],{
+const p=spawn(exe,['tail','chuck-data-engine','--format','json'],{
  env:process.env,stdio:['ignore','pipe','pipe']
 });
 let buf='',seen=false,partial='';
-const expire=setTimeout(()=>{console.log('SAGI_ONE_SHOT_TAIL=NO_EVENT_SEEN');p.kill('SIGTERM')},210000);
+const expire=setTimeout(()=>{console.log('SAGI_ONE_SHOT_TAIL=NO_EVENT_SEEN');p.kill('SIGTERM')},480000);
 p.stdout.setEncoding('utf8');
 p.stdout.on('data',s=>{
  buf+=s;if(buf.length>200000)buf=buf.slice(-100000);
