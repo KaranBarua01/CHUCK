@@ -17,6 +17,7 @@ import {
 
 const row=()=>({
   submission_id:'uuid-a124',response_id:'A124',account:'Bremer',
+  source_channel_id:'C_TEST',
   company_name:'ABC Manufacturing',prospect_name:'John Smith',
   prospect_email:'john@example.com',qbo_type:'Meeting',approval_status:'APPROVED',
   actual_date:'2026-11-20',meeting_time:'2:30 PM',time_zone:'America/New_York',
@@ -109,14 +110,14 @@ test('formatted Ops reply keeps client and prospect attendance independent',()=>
 function fixture(){
   const source=row(),events=new Map(),sqls=[],operations=[];
   return {source,events,sqls,operations,
-    env:{CHUCK_DATA_DB:{
+    env:{CHUCK_OPS_MEETING_UPDATE_PILOT_CHANNEL_ID:'C_TEST',CHUCK_DATA_DB:{
       prepare(sql){let args=[];
         const stmt={
           bind(...values){args=values;return this;},
           async first(){
             sqls.push({sql,args,kind:'first'});
             if(sql.includes('FROM qbo_intake_submissions i JOIN qbo_tracker_test t'))
-              return source.response_id===args[0]?source:null;
+              return source.response_id===args[0]&&source.source_channel_id===args[1]?source:null;
             if(sql.includes("event_type='RESCHEDULED'"))
               return [...events.values()].filter(e=>e.event_type==='RESCHEDULED')
                 .sort((a,b)=>b.happened_at.localeCompare(a.happened_at))[0]||null;
@@ -132,7 +133,8 @@ function fixture(){
           async all(){
             sqls.push({sql,args,kind:'all'});
             if(sql.includes('ORDER BY t.meeting_datetime_ct'))
-              return {results:source.response_id==='A124'&&source.meeting_datetime_ct.slice(0,10)===args[0]
+              return {results:source.response_id==='A124'&&source.source_channel_id===args[0]&&
+                  source.meeting_datetime_ct.slice(0,10)===args[1]
                 ?[source]:[]};
             throw Error('unexpected all SQL '+sql);
           },
@@ -140,9 +142,10 @@ function fixture(){
             sqls.push({sql,args,kind:'run'});
             if(sql.startsWith('INSERT OR IGNORE INTO qbo_intake_events')){
               const [eventId,actor,happenedAt,detailsJson,submissionId,rid,
-                intakeVersion,trackerVersion,date,time,zone]=args;
+                channel,intakeVersion,trackerVersion,date,time,zone]=args;
               if(events.has(eventId)||source.submission_id!==submissionId||
-                 source.response_id!==rid||source.updated_at!==intakeVersion||
+                 source.response_id!==rid||source.source_channel_id!==channel||
+                 source.updated_at!==intakeVersion||
                  source.tracker_updated_at!==trackerVersion||
                  source.actual_date!==date||source.meeting_time!==time||
                  source.time_zone!==zone)return {meta:{changes:0}};

@@ -19,7 +19,7 @@ The meeting picker defaults to **today in America/Chicago (Central Time)**. The 
 
 This implementation is **only** for approved CHUCK A-series meetings in `qbo_intake_submissions` plus `qbo_tracker_test`. The current `qbo_records` table, QFR workbook, and OS are **never modified**.
 
-Pilot flags:
+Pilot flags (only meetings originally submitted from the QBO test channel can be updated):
 - `CHUCK_OPS_MEETING_UPDATE_ENABLED=true`
 - `CHUCK_OPS_MEETING_UPDATE_PILOT_CHANNEL_ID=C0CGFMA9E4E`
 - `CHUCK_OPS_MEETING_UPDATE_PILOT_TESTER_ID=U0AVDCE4CNB`

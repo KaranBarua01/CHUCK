@@ -24,8 +24,9 @@ export async function loadOpsMeeting(env,responseId){
     't.meeting_datetime_ct,t.meeting_datetime_ist,t.canonical_status,t.verdict,'+
     't.is_show,t.is_no_show,t.is_cancelled,t.is_rescheduled '+
     'FROM qbo_intake_submissions i JOIN qbo_tracker_test t ON t.id=i.response_id '+
-    "WHERE i.response_id=? AND i.qbo_type='Meeting' AND i.approval_status='APPROVED' LIMIT 1"
-  ).bind(responseId).first();
+    "WHERE i.response_id=? AND i.qbo_type='Meeting' AND i.approval_status='APPROVED' " +
+    'AND i.source_channel_id=? LIMIT 1'
+  ).bind(responseId,clean(env.CHUCK_OPS_MEETING_UPDATE_PILOT_CHANNEL_ID)).first();
 }
 export async function listOpsMeetingsByDate(env,date){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Invalid CT meeting date');
@@ -34,10 +35,10 @@ export async function listOpsMeetingsByDate(env,date){
     't.meeting_datetime_ct,t.canonical_status '+
     'FROM qbo_intake_submissions i JOIN qbo_tracker_test t ON t.id=i.response_id '+
     "WHERE i.qbo_type='Meeting' AND i.approval_status='APPROVED' "+
-    "AND i.response_id LIKE 'A%' "+
+    "AND i.response_id LIKE 'A%' AND i.source_channel_id=? "+
     "AND SUBSTR(COALESCE(NULLIF(t.meeting_datetime_ct,''),i.actual_date),1,10)=? "+
     'ORDER BY t.meeting_datetime_ct ASC,i.response_id ASC LIMIT 96'
-  ).bind(date).all();
+  ).bind(clean(env.CHUCK_OPS_MEETING_UPDATE_PILOT_CHANNEL_ID),date).all();
   return (result?.results||[]).filter(row=>isASeriesRid(row.response_id));
 }
 export function ctMeetingDate(row){
@@ -99,10 +100,12 @@ export async function saveOpsMeetingOutcome(env,{row,actor,viewId,attemptKey,for
       "SELECT ?,i.submission_id,'OPS_MEETING_OUTCOME',?,?,? "+
       'FROM qbo_intake_submissions i JOIN qbo_tracker_test t ON t.id=i.response_id '+
       "WHERE i.submission_id=? AND i.response_id=? AND i.qbo_type='Meeting' "+
-      "AND i.approval_status='APPROVED' AND i.updated_at=? AND t.updated_at=? "+
+      "AND i.approval_status='APPROVED' AND i.source_channel_id=? " +
+      'AND i.updated_at=? AND t.updated_at=? '+
       'AND i.actual_date=? AND i.meeting_time=? AND i.time_zone=?'
     ).bind(eventId,actor,now,JSON.stringify(audit),row.submission_id,row.response_id,
-      row.updated_at,row.tracker_updated_at,row.actual_date,row.meeting_time,row.time_zone),
+      clean(env.CHUCK_OPS_MEETING_UPDATE_PILOT_CHANNEL_ID),row.updated_at,
+      row.tracker_updated_at,row.actual_date,row.meeting_time,row.time_zone),
     database.prepare(
       'UPDATE qbo_tracker_test SET verdict=?,canonical_status=?,is_show=?,is_no_show=?,'+
       'is_cancelled=0,updated_at=? WHERE id=? AND updated_at=? '+
