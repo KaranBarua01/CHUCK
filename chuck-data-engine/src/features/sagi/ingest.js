@@ -46,6 +46,21 @@ const normalize=(call,{zone,workspace,client})=>{
   direction:call.direction,disp:call.disposition||'Unmarked',status:call.status,
   duration:call.durationSeconds};
 };
+
+/** Persist a validated, complete provider page in small D1 batches. */
+export async function upsertSagiBackfillPage(db,{workspace,client=null,calls,batchSize=50}={}){
+ if(!db?.batch||!db?.prepare||!Array.isArray(calls)||
+    !Number.isInteger(batchSize)||batchSize<1||batchSize>50)
+  fail('SAGI_INVALID_BACKFILL_WRITE');
+ const rows=calls.map(call=>normalize(call,{zone:'UTC',workspace,client}));
+ for(let i=0;i<rows.length;i+=batchSize){
+  await db.batch(rows.slice(i,i+batchSize).map(r=>db.prepare(UPSERT).bind(
+   r.workspace,r.id,r.client,r.sd,r.utc,r.day,r.hour,r.zone,
+   r.direction,r.disp,r.status,r.duration)));
+ }
+ return rows.length;
+}
+
 const UPSERT=`INSERT INTO sagi_call_logs
 (workspace_label,sagi_call_id,client_account,sdr_name,started_at_utc,call_date_local,
  call_hour_local,call_timezone,direction,disposition,call_status,duration_seconds,
