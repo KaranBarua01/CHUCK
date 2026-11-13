@@ -4,7 +4,7 @@ import {handleLynxAdminBridge} from '../src/features/admin/lynxBridge.js'
 const token='signed-bridge-secret-not-for-production-'.repeat(2)
 const origin='https://chuck-data-engine.internal'
 const NOW=Date.parse('2026-11-14T00:00:00Z')
-const employee='U012345678A'
+const employee='U0AVDCE4CNB'
 const updated='2026-11-13T10:00:00Z'
 const input={
  kind:'account.update',key:'Test Account',
@@ -39,6 +39,7 @@ function fake(){
  }}
  const env={CHUCK_LYNX_ADMIN_BRIDGE_ENABLED:'true',
   CHUCK_LYNX_ADMIN_WRITES_ENABLED:'false',
+  CHUCK_SUPERADMIN_USER_IDS:employee,
   LYNX_ADMIN_BRIDGE_TOKEN:token,CHUCK_DATA_DB:db}
  return {env,db,sql,batches,account,revoke:()=>{allowed=false}}
 }
@@ -53,6 +54,13 @@ test('private bridge rejects absent or incorrect internal token before opening D
  const m=fake()
  const bad=await handleLynxAdminBridge(req('preview',{...actor,input},'incorrect'),m.env)
  assert.equal(bad.status,404)
+ assert.equal(m.sql.length,0)
+})
+test('a second identity is blocked even if its D1 grant and internal token pass',async()=>{
+ const m=fake()
+ const other={...actor,actorMemberId:'U0B0000000X'}
+ const result=await handleLynxAdminBridge(req('preview',{...other,input}),m.env)
+ assert.equal(result.status,403)
  assert.equal(m.sql.length,0)
 })
 test('full-admin D1 entitlement is checked again inside CHUCK',async()=>{
