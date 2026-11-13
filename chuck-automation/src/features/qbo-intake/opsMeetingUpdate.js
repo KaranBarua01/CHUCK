@@ -64,8 +64,8 @@ async function updateSlackView(env,viewId,view){
   const answer=await response.json().catch(()=>({}));
   if(!response.ok||!answer.ok)throw Error('Slack views.update failed: '+clean(answer.error||response.status));
 }
-async function loadPicker(env,token,date,message=''){
-  const meetings=await listOpsMeetingsByDate(env,date);
+async function loadPicker(env,token,date,message='',originChannel=''){
+  const meetings=await listOpsMeetingsByDate(env,date,originChannel);
   return buildOpsMeetingPicker(token,date,meetings,message);
 }
 export async function openOpsMeetingUpdateCommand(params,env,ctx){
@@ -90,7 +90,7 @@ export async function openOpsMeetingUpdateCommand(params,env,ctx){
   if(!id)return {ok:false,error:'Slack did not return a modal ID.'};
   const load=async()=>{
     let view;
-    try{view=await loadPicker(env,token,date)}
+    try{view=await loadPicker(env,token,date,'',channel)}
     catch{view=buildOpsMeetingPicker(token,date,[],'Meeting lookup unavailable. Retry shortly.');}
     await updateSlackView(env,id,view);
   };
@@ -99,8 +99,8 @@ export async function openOpsMeetingUpdateCommand(params,env,ctx){
   return {ok:true};
 }
 
-export function formatOpsOutcomeReply(row,audit,verdict){
-  const lines=['*Ops Meeting Outcome Recorded*',
+export function formatOpsOutcomeReply(row,audit,verdict,isTest=false){
+  const lines=[isTest?'*TEST — Ops Meeting Outcome Recorded*':'*Ops Meeting Outcome Recorded*',
     '*Client:* '+escapeSlack(row.account),
     '*Response ID:* '+escapeSlack(row.response_id),
     '*OEM / Prospect:* '+escapeSlack(row.company_name)+' / '+escapeSlack(row.prospect_name),
@@ -124,7 +124,7 @@ async function postOpsOutcomeReply(env,row,result){
   if(!claim.claimed)return;
   try{
     const response=await postSlackMessage(env.SLACK_BOT_TOKEN,
-      ops.record.channel_id,formatOpsOutcomeReply(row,result.audit,result.verdict),
+      ops.record.channel_id,formatOpsOutcomeReply(row,result.audit,result.verdict,qboIsTestOrigin(env,row?.source_channel_id)),
       {threadTs:ops.record.ts});
     await completeDelivery(env,claim.id,{ok:true,channelId:ops.record.channel_id,
       ts:response.ts||''});
@@ -158,7 +158,7 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
     if(!parseDateKey(chosen.date))return errors('lookup_date','Choose a valid calendar date.');
     if(chosen.date!==state.date){
       const view=await loadPicker(env,token,chosen.date,
-        'Now showing meetings on the selected CT date.').catch(()=>
+        'Now showing meetings on the selected CT date.',state.channelId).catch(()=>
           buildOpsMeetingPicker(token,chosen.date,[],'Meeting lookup failed.'));
       if(!await writeRuntimeValue(env,stateKey(token),{...state,date:chosen.date},TTL))
         return errors('lookup_date','Could not update your meeting search.');
@@ -167,7 +167,7 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
     if(!isASeriesRid(chosen.responseId))
       return errors(chosen.responseId?'selected_meeting':'lookup_date',
         'Select an approved meeting from the list.');
-    const row=await loadOpsMeeting(env,chosen.responseId).catch(()=>null);
+    const row=await loadOpsMeeting(env,chosen.responseId,state.channelId).catch(()=>null);
     if(!row||ctMeetingDate(row)!==state.date)
       return errors('lookup_date','The meeting is unavailable or its scheduled day changed.');
     const attempt=await readOpsOutcomeAttempt(env,row);
@@ -184,13 +184,13 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
   const issues=validateOpsMeetingOutcome(form);
   if(Object.keys(issues).length)return {handled:true,responseBody:{
     response_action:'errors',errors:issues}};
-  const row=await loadOpsMeeting(env,state.responseId).catch(()=>null);
+  const row=await loadOpsMeeting(env,state.responseId,state.channelId).catch(()=>null);
   if(!row||row.updated_at!==state.intakeVersion||
       row.tracker_updated_at!==state.trackerVersion)
     return errors('prospect_showed',
       'Meeting details or outcome changed since you opened this form. Reopen /ops-meeting-update.');
   const result=await saveOpsMeetingOutcome(env,{row,actor,
-    viewId:clean(payload?.view?.id),attemptKey:state.attemptKey,form}).catch(error=>{
+    viewId:clean(payload?.view?.id),attemptKey:state.attemptKey,form,originChannel:state.channelId}).catch(error=>{
       console.warn('Ops meeting outcome save failed',clean(error?.message).slice(0,130));
       return {ok:false,reason:'database-failure'};
     });
