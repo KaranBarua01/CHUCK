@@ -214,9 +214,10 @@ async function selection(env,actor,pick,originChannel){
   if(!id)return {error:'Select an existing meeting or enter a Response ID and email.'};
   const row=await meeting(env,id);
   if(!row)return {error:'That approved meeting could not be found.'};
+  // Check authorization before exposing whether a manual prospect email matches.
+  if(!await eligible(env,actor,row,originChannel))return {error:'Meeting unavailable, completed, or not authorized.'};
   if(pick.manualId&&normalized(pick.manualEmail)!==normalized(row.prospect_email))
     return {error:'Response ID and prospect email do not match.'};
-  if(!await eligible(env,actor,row,originChannel))return {error:'Meeting unavailable, completed, or not authorized.'};
   // Legacy QFR meetings have no CHUCK-created ATL/Ops handoff cards.
   if(row.legacy)return {row,legacy:true};
   // Both original delivery cards must exist for thread + Ops reference.
@@ -383,6 +384,8 @@ async function applyCanonicalReschedule(env,row,actor,{
     schedule:scheduleChanged?{old:oldSchedule,new:newSchedule}:null,identity};
 }
 export async function applyReschedule(env,row,actor,form,viewId){
+  if(row?.legacy||isLegacyQfrMeetingId(row?.response_id))
+    return {ok:false,message:'QFR-owned meetings require workbook-synchronized reschedule processing.'};
   if(!txt(viewId))return {ok:false,message:'Missing Slack view identity.'};
   const before=calculateQboMeetingTime(row.actual_date,row.meeting_time,row.time_zone);
   const next=form.converted;
