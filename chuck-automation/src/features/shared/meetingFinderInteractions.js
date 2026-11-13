@@ -8,8 +8,7 @@ import { todayKeyInZone, parseDateKey } from '../../core/dateTime.js';
 import { readRuntimeValue, writeRuntimeValue, claimRuntimeKey } from '../../infrastructure/durableRuntimeState.js';
 import { loadD1RecordsByIds } from '../qbo-d1/operationalReader.js';
 import { findQfrRecord, buildCanonicalQfrRecord, renderCanonicalQfrRecord } from './records/canonical.js';
-import {getOrgPerson} from '../../data/db/organization/store.js';
-import {qboCompanyRolloutEnabled,qboMeetingFinderInvocationAllowed,isAuthorizedFinderPerson}
+import {qboCompanyRolloutEnabled,qboMeetingFinderInvocationAllowed}
   from '../qbo-intake/commandAccess.js';
 
 export const FINDER_ACTION = 'chuck_meeting_finder_select';
@@ -341,9 +340,10 @@ export async function openFindMeetingSlashCommand(params, env, ctx) {
   if(qboCompanyRolloutEnabled(env)){
     if(!qboMeetingFinderInvocationAllowed(env,channelId))
       return {ok:false,error:'Use /find-meeting only in #meeting-confirmations or #ops-meetings.'};
-    const person=await getOrgPerson(env,requesterId).catch(()=>null);
-    if(!isAuthorizedFinderPerson(person))
-      return {ok:false,error:'An active SDR, ATL, TL, PM, or APM role is required.'};
+    // /find-meeting is read-only. A signed Slack command originating in one
+    // of the two explicitly approved channels is sufficient for lookup;
+    // guests and employees without an org_people role may use it there.
+    // Session-bound actions and private detail delivery remain unchanged.
   }
   const date = todayKeyInZone(MEETING_TIME_ZONE,now());
   const token = crypto.randomUUID();
@@ -382,12 +382,12 @@ export async function handleMeetingFinderImmediateInteraction(payload,env,ctx) {
     }
     return {handled:true,responseBody:{ok:true}};
   }
-  if(qboCompanyRolloutEnabled(env)){
-    const person=await getOrgPerson(env,session.requesterId).catch(()=>null);
-    if(!qboMeetingFinderInvocationAllowed(env,session.channelId)||!isAuthorizedFinderPerson(person))
-      return {handled:true,responseBody:payload?.type==='view_submission'
-        ?{response_action:'clear'}:{ok:true}};
-  }
+  // Recheck the original approved channel for every interaction, not the
+  // employee's org role. Other command permissions are not affected.
+  if(qboCompanyRolloutEnabled(env)&&
+      !qboMeetingFinderInvocationAllowed(env,session.channelId))
+    return {handled:true,responseBody:payload?.type==='view_submission'
+      ?{response_action:'clear'}:{ok:true}};
   session.token=token;
 
   if (action?.action_id===FINDER_ACTION) {
