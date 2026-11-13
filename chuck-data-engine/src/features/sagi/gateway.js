@@ -31,6 +31,39 @@ export async function readSagiAggregates(env,{from,to}={}){
  return {ok:true,schema:'SAGI_CALLING_AGGREGATES/v1',from,to,source:'injcoedb.sagi_call_logs',
   timeZone:'source-reported',truncated,total:rows.reduce((n,r)=>n+r.n,0),rows};
 }
+
+/** Temporary read-only 999/500/250/100/50 sorted probe; returns counters only. */
+async function readSortedBremerDiagnostic(apiKey,fetchPage){
+ for(const size of [999,500,250,100,50]){
+  try{
+   const get=page=>fetchPage({apiKey,page,pageSize:size,
+    sortBy:'call_date',sortOrder:'desc',maxResponseBytes:2097152,timeoutMs:20000});
+   const one=await get(1);
+   if(one?.page!==1||one.perPage!==size||one.invalidRecords!==0||
+    !Array.isArray(one.calls)||one.calls.length!==Math.min(size,one.total))
+    throw Error('SAGI_SORT_BAD_RESPONSE');
+   if(one.calls.some((c,i,a)=>i>0&&c.callDate>a[i-1].callDate))
+    throw Error('SAGI_SORT_NOT_HONORED');
+   if(one.total>size){
+    const two=await get(2);
+    if(two?.page!==2||two.perPage!==size||two.invalidRecords!==0||
+      !Array.isArray(two.calls)||two.calls.length!==Math.min(size,Math.max(0,two.total-size)))
+     throw Error('SAGI_SORT_BAD_RESPONSE');
+    if(two.calls.some((c,i,a)=>i>0&&c.callDate>a[i-1].callDate)||
+       two.calls[0]?.callDate>one.calls.at(-1)?.callDate)
+     throw Error('SAGI_SORT_NOT_HONORED');
+    const ids=[...one.calls,...two.calls].map(x=>x.callId);
+    if(new Set(ids).size!==ids.length)throw Error('SAGI_SORT_UNSTABLE_PAGE_BOUNDARY');
+   }
+   return summarizeSagiCallPage(one,'SAGI_Bremer');
+  }catch(e){
+   if(['SAGI_RESPONSE_TOO_LARGE','SAGI_HTTP_500','SAGI_HTTP_413'].includes(e?.message))continue;
+   throw e;
+  }
+ }
+ throw Error('SAGI_SORT_NO_VALID_PAGE_SIZE');
+}
+
 export async function handleSagiRead(request,env,{fetchPage=fetchSagiCallPage}={}){
  const url=new URL(request.url);
  if(!['/v1/sagi/diagnostics','/v1/sagi/aggregates'].includes(url.pathname))return err('NOT_FOUND',404);
@@ -40,8 +73,9 @@ export async function handleSagiRead(request,env,{fetchPage=fetchSagiCallPage}={
   const apiKey=env?.SAGI_BREMER_API_KEY;
   if(typeof apiKey!=='string'||apiKey.length<12)return err('SAGI_CREDENTIAL_UNAVAILABLE');
   try{
-   const result=await fetchPage({apiKey,page:1,pageSize:2});
-   const safe=summarizeSagiCallPage(result,'SAGI_Bremer');
+   const sorted=String(env.SAGI_SORT_DIAGNOSTIC_ENABLED||'')==='true';
+   const safe=sorted?await readSortedBremerDiagnostic(apiKey,fetchPage):
+    summarizeSagiCallPage(await fetchPage({apiKey,page:1,pageSize:2}),'SAGI_Bremer');
    return respond({...safe,schema:'SAGI_PROBE/v1'});
   }catch(e){
    const message=e instanceof Error?e.message:'';
