@@ -39,6 +39,12 @@ export async function inspectTransfer(env){
     [a.coe_member_id,a.sdr_member_id,a.apm_member_id].some(x=>trim(x)===TARGET));
   const coeAccounts=allAccountRoles.filter(a=>trim(a.coe_member_id)===TARGET);
   const legacyLinks=(sdr.results||[]).filter(x=>Number(x.active)===1);
+  // This user's own stale SDR compatibility row is safe to deactivate:
+  // applyMappingMutation adds the PM identity and deactivates its SDR
+  // projection in the same audited D1 batch. Links where the user is ATL/TL
+  // for someone else are NOT safe to drop without reassigning that employee.
+  const managerLinks=legacyLinks.filter(x=>
+    trim(x.atl_member_id)===TARGET||trim(x.tl_member_id)===TARGET);
   const issues=[];
   if(person && !allowedBefore.has(person.role))issues.push('non_coe_role');
   if(person && lower(person.email)!==VERIFIED_EMAIL)issues.push('email_identity_conflict');
@@ -51,7 +57,7 @@ export async function inspectTransfer(env){
   if((otherEmail.results||[]).length)issues.push('duplicate_email_other_member');
   if((deps.subordinates||[]).length)issues.push('active_subordinates_must_be_reassigned');
   if(allAccountRoles.length)issues.push('active_non_pm_account_assignments_must_be_reassigned');
-  if(legacyLinks.length)issues.push('active_sdr_reporting_links_must_be_reassigned');
+  if(managerLinks.length)issues.push('active_sdr_manager_links_must_be_reassigned');
   if(audit&&!(audit.entity_type==='person'&&audit.entity_key===TARGET&&
       ['transfer','add'].includes(audit.action)))issues.push('audit_id_conflict');
 
@@ -65,6 +71,9 @@ export async function inspectTransfer(env){
     account_assignments_other_than_pm:allAccountRoles.length,
     active_direct_reports:(deps.subordinates||[]).length,
     active_sdr_reporting_links:legacyLinks.length,
+    blocking_sdr_manager_links:managerLinks.length,
+    own_sdr_projection_deactivated_on_transfer:legacyLinks.some(x=>
+      trim(x.sdr_member_id)===TARGET),
     duplicate_email_owners:(otherEmail.results||[]).length,
     audit_exists:Boolean(audit),
     already_pm:alreadyPm,
