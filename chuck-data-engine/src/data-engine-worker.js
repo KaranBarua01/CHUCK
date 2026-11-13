@@ -382,6 +382,18 @@ export default {
       const result=await runFastSagiBackfill(env);
       // Safe counters only; no provider call metadata, keys or contacts.
       console.log('SAGI_FAST_BACKFILL',JSON.stringify(result));
+      // Read-only verification of the pilot workspace's actual D1 records,
+      // not merely the number of attempted UPSERT statements.
+      if(result.attempted>0){
+        try{
+          const count=await env.CHUCK_DATA_DB.prepare(
+            "SELECT COUNT(*) AS n FROM sagi_call_logs WHERE workspace_label='SAGI_Bremer'"
+          ).first();
+          console.log('SAGI_BREMER_VERIFIED_D1_ROWS='+Number(count?.n||0));
+        }catch{
+          console.warn('SAGI_D1_COUNT_CHECK=UNAVAILABLE');
+        }
+      }
       if(result.status==='partial_failure'||result.status==='rate_limited')
         console.warn('SAGI_FAST_BACKFILL_WARNING='+result.status);
       return;
