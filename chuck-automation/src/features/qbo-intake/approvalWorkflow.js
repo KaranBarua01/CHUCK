@@ -18,6 +18,7 @@ import {
   getDelivery,claimDelivery,completeDelivery
 } from './approvalStore.js';
 
+import {qboIntakeOriginAllowed} from './commandAccess.js';
 const clean=v=>String(v??'').trim();
 const validChannel=id=>/^C[A-Z0-9]{8,}$/.test(clean(id));
 export const qboReviewEnabled=env=>String(env?.CHUCK_QBO_REVIEW_ENABLED||'').toLowerCase()==='true';
@@ -29,7 +30,7 @@ export function resolveAtlChannel(env,atlId){
 }
 const channel=(env,key)=>validChannel(env?.[key])?clean(env[key]):'';
 const permitRow=(env,row)=>Boolean(qboReviewEnabled(env)&&row &&
-  row.source_channel_id===clean(env?.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID)&&
+  qboIntakeOriginAllowed(env,row.source_channel_id)&&
   isQboIntakeRid(row.response_id));
 const logError=(action,error)=>console.warn('CHUCK QBO '+action+' failed',
   clean(error?.message||error).slice(0,180));

@@ -6,6 +6,7 @@
 // Legacy QFR / HISTORICAL rows are NEVER overwritten. The QBO pilot source
 // channel and explicit activation gate must both match.
 import {QBO_COLUMNS} from '../../data/qfr/sync/d1Sync.js';
+import {qboCompanyRolloutEnabled,qboSdrTeamChannelIds} from './commandAccess.js';
 
 export const CHUCK_QBO_PRODUCTION_SOURCE='CHUCK_SLACK';
 const clean=value=>String(value??'').trim();
@@ -68,7 +69,19 @@ const protectedOnUpdate=new Set([
   // silently reset their later external changes when a meeting is edited.
   'os_update','invite_accepted','event','qt_msop','slack_update'
 ]);
-export function buildQboProductionUpsertSql({bulk=false}={}){
+export function buildQboProductionUpsertSql({bulk=false,sourceMode='pilot',teamChannelCount=0}={}){
+  if(!['pilot','production'].includes(sourceMode))throw Error('Unsupported QBO source mode.');
+  if(!Number.isInteger(teamChannelCount)||teamChannelCount<0||teamChannelCount>100)
+    throw Error('Invalid SDR channel count.');
+  // The owner-only historical BACKFILL retains its original exact pilot SQL.
+  // Live production writes exclude the QBO test channel and require an active
+  // SDR mapping. The signed Slack intake has already verified the role.
+  const sourceClause=sourceMode==='pilot'?'AND i.source_channel_id=?':
+    "AND i.source_channel_id<>? AND m.active=1 AND ("+
+    "i.source_channel_id LIKE 'D%'"+
+    (teamChannelCount?' OR i.source_channel_id IN ('+
+      Array(teamChannelCount).fill('?').join(',')+')':'')+
+    ')';
   const columns=QBO_COLUMNS.join(', ');
   const projection=QBO_COLUMNS.map(col=>fields[col]).join(',\n    ');
   const update=QBO_COLUMNS.filter(c=>c!=='id'&&!protectedOnUpdate.has(c))
@@ -84,7 +97,7 @@ WHERE i.approval_status='APPROVED'
   AND i.response_id GLOB 'A[1-9]*'
   AND SUBSTR(i.response_id,2) NOT GLOB '*[^0-9]*'
   AND LENGTH(i.response_id)<=16
-  AND i.source_channel_id=?
+  ${sourceClause}
   ${bulk?'':'AND i.submission_id=?'}
 ON CONFLICT(id) DO UPDATE SET
     ${update}
@@ -92,9 +105,17 @@ WHERE qbo_records.refresh_run_id='CHUCK_SLACK'`;
 }
 export function qboProductionUpsertStatement(env,db,submissionId){
   if(!qboProductionWriteEnabled(env))return null;
-  const channel=clean(env.CHUCK_QBO_PRODUCTION_PILOT_CHANNEL_ID);
   const id=clean(submissionId);
   if(!id)throw Error('QBO production projection requires a submission_id.');
+  if(qboCompanyRolloutEnabled(env)){
+    const channels=qboSdrTeamChannelIds(env);
+    const excluded=clean(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID);
+    if(!excluded)throw Error('Cannot exclude test-channel QBOs without an explicit test channel.');
+    return db.prepare(buildQboProductionUpsertSql({
+      sourceMode:'production',teamChannelCount:channels.length
+    })).bind(excluded,...channels,id);
+  }
+  const channel=clean(env.CHUCK_QBO_PRODUCTION_PILOT_CHANNEL_ID);
   return db.prepare(buildQboProductionUpsertSql()).bind(channel,id);
 }
 export async function readQboProductionMirror(env,responseId){
