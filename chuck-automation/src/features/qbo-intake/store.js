@@ -1,5 +1,6 @@
 import { getMappingDb } from '../../data/db/organization/store.js';
 import {QBO_RID_COUNTER_SQL,qboRidExpression,isASeriesRid} from './rid.js';
+import {calculateQboMeetingTime} from './meetingTime.js';
 
 const columns=[
   'submission_id','response_id','submission_key','slack_team_id','source_channel_id',
@@ -22,6 +23,8 @@ export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,
   // The A-series RID is allocated by D1 INSIDE the record's insert transaction.
   // Never generate a number in JavaScript or reuse the old CHQ-* format.
   const now=new Date().toISOString();
+  const converted=values.qbo_type==='Meeting'
+    ?calculateQboMeetingTime(values.actual_date,values.meeting_time,values.time_zone):null;
   const record={
     submission_id:submissionId,submission_key:viewId,
     slack_team_id:teamId||null,source_channel_id:channelId||null,
@@ -44,6 +47,12 @@ export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,
     db.prepare('INSERT INTO qbo_intake_events (event_id,submission_id,event_type,actor_member_id,happened_at,details_json) VALUES (?,?,?,?,?,?)')
       .bind(crypto.randomUUID(),submissionId,'SUBMITTED',userId,now,JSON.stringify({version:2,identity:'A_SERIES',approval_status:'PENDING'}))
   ];
+  // Test mirror trigger fires on INSERT. Fill its existing CT/IST columns in
+  // this same D1 transaction; no production qbo_records writes occur here.
+  if(converted)statements.push(
+    db.prepare('UPDATE qbo_tracker_test SET meeting_datetime_ct=?,meeting_datetime_ist=?,slot_ct=? WHERE id=(SELECT response_id FROM qbo_intake_submissions WHERE submission_id=?)')
+      .bind(converted.meeting_datetime_ct,converted.meeting_datetime_ist,converted.slot_ct,submissionId)
+  );
   // NDA and RFQ are valid without a human approval. Auto-accept atomically,
   // recording the distinction from TL-approved Meetings in the audit history.
   // The existing test mirror's status trigger handles the PENDING -> APPROVED change.

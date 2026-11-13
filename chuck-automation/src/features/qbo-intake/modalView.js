@@ -1,4 +1,5 @@
 // CHUCK QBO intake — two-stage, type-specific Slack modal.
+import {normalizeQboClock,calculateQboMeetingTime} from './meetingTime.js';
 // This is pending intake only. QFR/Vik logging and approvals are separate workflows.
 export const QBO_INTAKE_CALLBACK = 'chuck_qbo_intake_submit_v1';
 export const QBO_PICK_CALLBACK = 'chuck_qbo_intake_pick_v2';
@@ -40,10 +41,12 @@ const date=(id,label,{optional=false,initial='',hint=''}={})=>input(id,label,{
   type:'datepicker',placeholder:plain('Select date'),
   ...(/^\d{4}-\d{2}-\d{2}$/.test(initial)?{initial_date:initial}:{})
 },optional,hint);
-const time=(id,label,initial='')=>input(id,label,{
-  type:'timepicker',placeholder:plain('Select time'),
-  ...(/^\d{2}:\d{2}$/.test(initial)?{initial_time:initial}:{})
-});
+// Explicit 12-hour input: never ask SDRs to interpret 24-hour time.
+const time=(id,label,initial='')=>textField(id,label,{max:5,
+  initial:String(initial||'').replace(/\s*(?:AM|PM)$/i,''),
+  hint:'12-hour format, for example 2:30. Select AM or PM below.'});
+const period=(initial='')=>choice('meeting_ampm','AM / PM',['AM','PM'],
+  {initial:String(initial||'').toUpperCase()});
 const section=text=>({type:'section',text:{type:'mrkdwn',text}});
 
 export function buildQboIntakeLoadingView(token,message='Loading authorized clients and team assignments...'){
@@ -95,8 +98,9 @@ export function buildQboIntakeDetailView(token,selection,draft={},options={}){
   if(meeting){
     blocks.push(
       date('actual_date','Scheduled Meeting Date',{initial:draft.actual_date}),
-      time('meeting_time','Meeting Time',draft.meeting_time),
-      choice('time_zone','Time Zone',TIME_ZONES,{initial:draft.time_zone}),
+      time('meeting_time','Meeting Time (h:mm)',draft.meeting_time),
+      period(draft.meeting_ampm||String(draft.meeting_time||'').match(/\b(AM|PM)$/i)?.[1]||''),
+      choice('time_zone','Prospect Time Zone',TIME_ZONES,{initial:draft.time_zone}),
       textField('call_summary','Call Summary',{
         multiline:true,max:3000,initial:draft.call_summary,
         hint:'What does the prospect need, what was discussed, and what happens next?'
@@ -173,7 +177,10 @@ export function parseQboIntakeValues(values={}){
     prospect_email:value('prospect_email'),job_title:value('job_title'),
     phone_number:value('phone_number'),booked_date:day('booked_date'),
     source:selected('source'),
-    actual_date:day('actual_date'),meeting_time:clock('meeting_time'),
+    actual_date:day('actual_date'),
+    meeting_time:clock('meeting_time') || (value('meeting_time')
+      ? value('meeting_time')+(selected('meeting_ampm')?' '+selected('meeting_ampm'):''):''),
+    meeting_ampm:selected('meeting_ampm'),
     time_zone:selected('time_zone'),material:value('material'),
     volume:value('volume'),commodity_offered:value('commodity_offered'),
     specific_part:value('specific_part'),urgency:'',
@@ -195,7 +202,12 @@ export function validateQboIntakeValues(values,activeAccounts){
     if(!values.call_summary)errors.call_summary='Summarize the conversation and next steps.';
     if(!/^\d{4}-\d{2}-\d{2}$/.test(values.actual_date))
       errors.actual_date='Scheduled meeting date is required.';
-    if(!/^\d{2}:\d{2}$/.test(values.meeting_time))errors.meeting_time='Meeting time is required.';
+    try{
+      const time=normalizeQboClock(values.meeting_time);
+      if(!time)throw Error('Missing time');
+      if(!errors.actual_date&&!errors.time_zone)
+        calculateQboMeetingTime(values.actual_date,time,values.time_zone);
+    }catch(error){errors.meeting_time=String(error?.message||'Enter meeting time and AM/PM.');}
     if(!TIME_ZONES.some(t=>t.value===values.time_zone))
       errors.time_zone='Select a supported time zone.';
     if(values.call_recording_file_id&&!/^F[A-Z0-9]{6,}$/.test(values.call_recording_file_id))
