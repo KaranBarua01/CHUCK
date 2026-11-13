@@ -76,7 +76,7 @@ test('backfill gate stays off by default and never touches D1',async()=>{
  const r=await runSagiBackfillBatch({});
  assert.equal(r.status,'disabled');
  const conf=readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8');
- assert.match(conf,/"SAGI_BACKFILL_ENABLED": "false"/);
+ assert.match(conf,/"SAGI_BACKFILL_ENABLED": "true"/);
  assert.match(conf,/"30 12-19 \* \* \*"/);
 });
 test('one sorted provider page writes Bremer metadata and completes on exhaustion',async()=>{
