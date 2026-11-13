@@ -133,6 +133,8 @@ jobs:
             ready:states.ready,
             records_to_insert:states.new_records,
             existing_pm:states.existing_pm,
+            audit_entries:states.audit_entries,
+            audit_by_id:states.audit_by_id||[],
             updated:j.updated||0,
             people:states.rows||[],
             error:j.error||''
