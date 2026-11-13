@@ -51,3 +51,16 @@ These commands execute a fixed source-controlled SQL projection through a tempor
 - `/ops-meeting-update`'s NONE/unbooked form path is not yet implemented.
 - Current Slack setup is still pilot-restricted; all-user rollout is a separate controlled step.
 - Slack live E2E and post-backfill database row parity require verification independently from CI.
+
+## Verified 2026-11-13 pilot activation evidence
+
+Owner-only live D1 preflight on the actual `injcoedb` verified exact 51 production column names/order and strict production constraints. The older CTAS-based `qbo_tracker_test` has nullable flags; the projection now normalizes these to zero.
+
+- Successful owner preflight: workflow `43423274486`, one eligible approved A-series record, zero missing mirrors, zero duplicate stage IDs, zero collisions.
+- Successful owner backfill: workflow `43423399470`, **one** approved A-series record projected into official `qbo_records`, source-owned count from 0 to 1; **1,972 historical QFR records** retained, no historical QFR writes.
+- Activate ONLY `CHUCK_QBO_PRODUCTION_WRITE_ENABLED=true` with `CHUCK_QBO_PRODUCTION_PILOT_CHANNEL_ID=C0CGFMA9E4E` in the approved `chuck-automation` deployment.
+- Leave `CHUCK_QBO_DB_PRIMARY_ENABLED=false` and `CHUCK_QFR_SCHEDULED_REFRESH_ENABLED=true` during staged E2E verification.
+- This enables automatic official D1 projection on new **approved pilot** Meeting and NDA/RFQ workflows, approved reschedule identity corrections, schedule edits, and Ops Show/No Show. No OS/calendar invite automation.
+- **Not** full rollout: Slack intake still restricts user/channel; all-SDR access, historical numeric ID edits, independent Ops roles, the NONE/unbooked-meeting path, and D1-only Truth reader cutover are pending.
+
+Live end-to-end Slack submission tests and post-deployment read parity still need to be verified. Count-preserving SQL safeguards cannot replace a tested D1 recovery/backup procedure.
