@@ -1,6 +1,7 @@
 // Read-only observation: only count outbound SAGI_Bremer rows in the LYNX
 // CHUCK-D1 aggregate gateway. No API keys, record-level data, or writes.
 const url='https://lynx.injindiaops.workers.dev/api/sagi/aggregates?from=2026-10-13&to=2026-11-13';
+// Recheck after verified first-page D1 writer completion.
 let last='UNAVAILABLE';
 for(let n=0;n<1;n++){
  try{
