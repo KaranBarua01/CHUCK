@@ -70,9 +70,10 @@
     "CHUCK_OPS_MEETING_UPDATE_ENABLED": "true",
     "CHUCK_OPS_MEETING_UPDATE_PILOT_CHANNEL_ID": "C0CGFMA9E4E",
     "CHUCK_OPS_MEETING_UPDATE_PILOT_TESTER_ID": "U0AVDCE4CNB",
-    // Official QBO production D1 writes remain disabled until the owner-only
-    // dry-run/backfill and smoke tests verify legacy preservation.
-    "CHUCK_QBO_PRODUCTION_WRITE_ENABLED": "false",
+    // Enabled only for the existing signed Slack QBO test-channel submissions.
+    // Official A-series backfill verified 1 owned row, 1972 historical rows,
+    // 0 source collisions (owner workflow #43423399470).
+    "CHUCK_QBO_PRODUCTION_WRITE_ENABLED": "true",
     "CHUCK_QBO_PRODUCTION_PILOT_CHANNEL_ID": "C0CGFMA9E4E",
     // Separate read-path cutover. Do not retire QFR until all consumers
     // can read the D1 canonical table independently of a workbook refresh.
