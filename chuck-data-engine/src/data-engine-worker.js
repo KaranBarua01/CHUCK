@@ -22,6 +22,7 @@ import {servePrivateInsights} from './features/management/qboInsights.js';
 import {servePublicLeaderboard} from './features/management/publicLeaderboard.js';
 import {handleSagiRead} from './features/sagi/gateway.js';
 import {SAGI_HOURLY_CRON,runScheduledSagi} from './features/sagi/hourlySync.js';
+import {SAGI_FAST_BACKFILL_CRON,runFastSagiBackfill} from './features/sagi/fastBackfill.js';
 
 export default {
   async fetch(request, env) {
@@ -377,6 +378,14 @@ export default {
   },
 
   async scheduled(event, env) {
+    if(event?.cron===SAGI_FAST_BACKFILL_CRON){
+      const result=await runFastSagiBackfill(env);
+      // Safe counters only; no provider call metadata, keys or contacts.
+      console.log('SAGI_FAST_BACKFILL',JSON.stringify(result));
+      if(result.status==='partial_failure'||result.status==='rate_limited')
+        console.warn('SAGI_FAST_BACKFILL_WARNING='+result.status);
+      return;
+    }
     if(event?.cron===SAGI_HOURLY_CRON){
       const report=await runScheduledSagi(event,env);
       if(report.status==='disabled')return;
