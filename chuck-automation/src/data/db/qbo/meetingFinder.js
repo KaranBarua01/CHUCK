@@ -3,6 +3,10 @@ const MAX_DAILY_MEETINGS = 500;
 const MAX_CLIENTS = 500;
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const ACTIVE_RUN_MS = 30 * 60 * 1000;
+export const qboD1PrimaryEnabled=env=>
+  String(env?.CHUCK_QBO_DB_PRIMARY_ENABLED||'').toLowerCase()==='true';
+const slackMirrorEnabled=env=>
+  String(env?.CHUCK_QBO_PRODUCTION_WRITE_ENABLED||'').toLowerCase()==='true';
 
 export class MeetingFinderSourceError extends Error {
   constructor(message) {
@@ -28,6 +32,19 @@ async function rows(db, sql, params = []) {
 export async function readPublishedQfrRun(env, options = {}) {
   const db = dbFrom(env);
   const now = Number.isFinite(options.now) ? options.now : Date.now();
+  if(qboD1PrimaryEnabled(env)){
+    // Independent of QFR workbook freshness, a D1-only source snapshot is
+    // verified before and after meeting lookups. Stable across idle periods.
+    const stats=await rows(db,`
+      SELECT COUNT(*) AS n, MAX(updated_at) AS most_recent
+      FROM qbo_records
+    `);
+    const total=Number(stats[0]?.n||0);
+    if(!Number.isSafeInteger(total)||total<=0)
+      throw new MeetingFinderSourceError('No canonical D1 QBO records are available.');
+    const last=String(stats[0]?.most_recent||'');
+    return {runId:'D1:'+last+':'+total,completedAt:last,expectedRows:total,d1Primary:true};
+  }
   const runs = await rows(db, `
     SELECT run_id, completed_at, rows_inserted, rows_updated
     FROM qfr_refresh_runs AS r
@@ -73,14 +90,21 @@ function validDate(date) {
 export async function readMeetingsForDateSnapshot(env, date, options = {}) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || "")) || !validDate(date)) throw new Error("Invalid meeting date.");
   const current = await readPublishedQfrRun(env, options);
-  const found = await rows(dbFrom(env), `
+  const dateFilter="record_type = 'Meeting' AND SUBSTR(COALESCE(NULLIF(meeting_datetime_ct,''),actual_date),1,10) = ?";
+  const sourceFilter=current.d1Primary?'':slackMirrorEnabled(env)
+    ?" AND (refresh_run_id = ? OR refresh_run_id = 'CHUCK_SLACK')"
+    :" AND refresh_run_id = ?";
+  const query=`
     SELECT id, account, company_name, prospect_name, actual_date, meeting_time,
            time_zone, meeting_datetime_ct, canonical_status, is_rescheduled
     FROM qbo_records
-    WHERE record_type = 'Meeting' AND SUBSTR(COALESCE(NULLIF(meeting_datetime_ct,''),actual_date),1,10) = ? AND refresh_run_id = ?
+    WHERE ${dateFilter}${sourceFilter}
     ORDER BY meeting_datetime_ct ASC, id ASC
     LIMIT ?
-  `, [date, current.runId, MAX_DAILY_MEETINGS + 1]);
+  `;
+  const queryArgs=current.d1Primary?[date,MAX_DAILY_MEETINGS+1]:
+    [date,current.runId,MAX_DAILY_MEETINGS+1];
+  const found=await rows(dbFrom(env),query,queryArgs);
   if (found.length > MAX_DAILY_MEETINGS) throw new MeetingFinderSourceError("Daily meeting count exceeds the safe lookup limit.");
   await assertStillPublished(env, current, options);
   return { rows: found, ...current };
@@ -92,13 +116,20 @@ export async function readMeetingsForDate(env, date, options = {}) {
 
 export async function readKnownClientNames(env, options = {}) {
   const current = await readPublishedQfrRun(env, options);
-  const found = await rows(dbFrom(env), `
+  const sourceFilter=current.d1Primary
+    ? "account IS NOT NULL AND TRIM(account) <> ''"
+    : slackMirrorEnabled(env)
+      ? "(refresh_run_id = ? OR refresh_run_id = 'CHUCK_SLACK') AND account IS NOT NULL AND TRIM(account) <> ''"
+      : "refresh_run_id = ? AND account IS NOT NULL AND TRIM(account) <> ''";
+  const sql=`
     SELECT account FROM (
-      SELECT account FROM qbo_records WHERE refresh_run_id = ? AND account IS NOT NULL AND TRIM(account) <> ''
+      SELECT account FROM qbo_records WHERE ${sourceFilter}
       UNION
       SELECT account FROM account_team_mapping WHERE active = 1 AND account IS NOT NULL AND TRIM(account) <> ''
     ) ORDER BY account COLLATE NOCASE ASC LIMIT ?
-  `, [current.runId, MAX_CLIENTS + 1]);
+  `;
+  const params=current.d1Primary?[MAX_CLIENTS+1]:[current.runId,MAX_CLIENTS+1];
+  const found=await rows(dbFrom(env),sql,params);
   if (found.length > MAX_CLIENTS) throw new MeetingFinderSourceError("Client directory exceeds the safe lookup limit.");
   await assertStillPublished(env, current, options);
   return found.map(r => String(r.account || "").trim()).filter(Boolean);
