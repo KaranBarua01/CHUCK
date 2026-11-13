@@ -1,0 +1,26 @@
+name: SAGI accelerated backfill safe Worker log count
+on:
+  push:
+    branches: [probe/sagi-fast-d1-live-counts-20261113]
+    paths:
+      - "chuck-data-engine/scripts/sagi/verify_fast_backfill_worker_tail.mjs"
+      - ".github/workflows/sagi-fast-safe-worker-tail.yml"
+permissions: {contents: read}
+jobs:
+  observe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - name: Install pinned Wrangler
+        working-directory: chuck-data-engine
+        run: npm ci --ignore-scripts
+      - name: Observe only safe counts from production Worker
+        working-directory: chuck-data-engine
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/sagi/verify_fast_backfill_worker_tail.mjs
