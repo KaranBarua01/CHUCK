@@ -1,0 +1,62 @@
+name: LYNX OTP D1 roster audit (read-only)
+on:
+  push:
+    branches: [ops/lynx-otp-d1-readiness-20261113]
+    paths:
+      - ".github/workflows/lynx-otp-d1-audit.yml"
+      - "chuck-automation/scripts/create-lynx-otp-d1-audit.mjs"
+permissions: {contents: read}
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22"}
+      - name: Run existing CHUCK Wrangler dependency installation
+        working-directory: chuck-automation
+        run: npm ci
+      - name: Generate temporary localhost-only Worker (never deploy)
+        working-directory: chuck-automation
+        run: |
+          node --check scripts/create-lynx-otp-d1-audit.mjs
+          node scripts/create-lynx-otp-d1-audit.mjs
+          node --check src/lynx-otp-d1-audit-local.js
+      - name: Inspect remote D1 schema and roster COUNTS only
+        shell: bash
+        working-directory: chuck-automation
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          token="$(node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))")"
+          printf 'OTP_LOCAL_AUDIT_TOKEN="%s"\n' "$token" > .dev.vars
+          chmod 600 .dev.vars
+          cleanup() { kill "$pid" 2>/dev/null || true; rm -f .dev.vars src/lynx-otp-d1-audit-local.js wrangler.lynx-otp-d1-audit.jsonc; }
+          trap cleanup EXIT
+          ./node_modules/.bin/wrangler dev --config wrangler.lynx-otp-d1-audit.jsonc --ip 127.0.0.1 --port 8877 --log-level error > "$RUNNER_TEMP/lynx-otp-d1-audit.log" 2>&1 &
+          pid=$!
+          code=000
+          for i in $(seq 1 25); do
+            code="$(curl -s --max-time 7 -o "$RUNNER_TEMP/lynx-otp-d1-audit.json" -w '%{http_code}' -X POST http://127.0.0.1:8877/status -H "x-otp-local-token: $token" || true)"
+            if [ "$code" = 200 ]; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          if [ "$code" != 200 ]; then
+            echo "LYNX_OTP_D1_AUDIT=UNAVAILABLE HTTP_$code"
+            exit 1
+          fi
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const v=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/lynx-otp-d1-audit.json','utf8'));
+          if(v.ok!==true||v.database!=='injcoedb'||v.readOnly!==true)throw Error('Unverified D1 response');
+          const safe={database:v.database,tables:v.tables,columns:v.columns,
+            activeTeamSdrPeople:v.activeTeamSdrPeople,activeRoles:v.activeRoles,
+            activeMappedSdr:v.activeMappedSdr,discrepancies:v.discrepancies,
+            totals:v.totals,otpPeople:v.otpPeople||[]};
+          console.log('LYNX_OTP_D1_AUDIT='+JSON.stringify(safe));
+          NODE
