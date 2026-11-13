@@ -12,6 +12,7 @@ import {
 import {
   verifySlackRequest
 } from "./integrations/slack/security.js";
+import {handleLynxOtpDispatch} from './features/lynxOtpDispatch.js';
 
 import {
   handleSlackEvent
@@ -63,6 +64,11 @@ import {
 
 export async function handleRequest(request, env, ctx) {
   const url = new URL(request.url);
+
+  // Dedicated service-bound OTP delivery; secret checked server side only.
+  if(url.pathname==='/internal/lynx-otp/deliver')
+    return handleLynxOtpDispatch(request,env);
+
 
   if (request.method === "GET" && url.pathname === "/") {
     const config = getQfrConfig(env);
