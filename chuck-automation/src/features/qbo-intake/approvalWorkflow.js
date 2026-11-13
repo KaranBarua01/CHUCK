@@ -144,7 +144,7 @@ export function opsPmInvitationNote(env,audit={}){
   return [
     '*QBO Status:* Approved',
     '*Client Invited:* No — awaiting PM decision',
-    '*Action Required:* Pedro's team to determine whether the client should be included in the calendar invitation.',
+    "*Action Required:* Pedro\u2019s team to determine whether the client should be included in the calendar invitation.",
     ...(attention?['*Attention:* '+attention]:[]),
     '_QBO approval is complete; this request does not delay registration or send a calendar invitation._'
   ].join('\n');
@@ -432,7 +432,7 @@ export async function notifyQboPendingClientInvitation(env,row,audit={}){
     '*Meeting time:* '+escapeSlack(row.meeting_time+' '+(row.time_zone||'')),
     '*QBO Status:* Approved',
     '*Client Invited:* No — awaiting PM decision',
-    '*Action required:* Pedro's team to determine whether the client should be included in the calendar invitation.',
+    "*Action required:* Pedro\u2019s team to determine whether the client should be included in the calendar invitation.",
     '_CHUCK has not sent or modified a calendar invitation._'
   ].join('\n');
   const result=await sendOnce(env,row,'PM_CLIENT_INVITATION_CONFIRMATION',destination,
