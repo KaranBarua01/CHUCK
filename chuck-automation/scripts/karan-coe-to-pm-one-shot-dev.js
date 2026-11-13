@@ -118,8 +118,6 @@ export default {
     }catch(error){
       // Distinguish failure without printing SQL or private personnel records.
       console.warn('One-shot CHUCK org transfer failed');
-      if(env?.KARAN_TRANSFER_TEST_ONLY_DIAGNOSTICS==='1')
-        console.warn('Synthetic transfer test failure:',String(error?.message||''));
       return output({ok:false,error:'org_transfer_failed',changes:'unknown_verify_preview'},503);
     }
   }
