@@ -27,8 +27,8 @@ function fixture(options = {}) {
       if (sql.includes('FROM qfr_refresh_runs AS r')) return {results:runs.filter(r=>r.status==='Success'&&records.some(q=>q.refresh_run_id===r.run_id)).slice(0,1)};
       if (sql.includes("WHERE status = 'Running'")) return {results:runs.filter(r=>r.status==='Running'&&r.started_at>=params[0])};
       if (sql.includes('COUNT(*) AS n')) return {results:[{n:records.filter(r=>r.refresh_run_id===params[0]).length}]};
-      if (sql.includes("WHERE record_type = 'Meeting' AND actual_date = ?")) {
-        const found=records.filter(r=>r.record_type==='Meeting'&&r.actual_date===params[0]&&r.refresh_run_id===params[1]);
+      if (sql.includes("WHERE record_type = 'Meeting' AND SUBSTR(COALESCE(")) {
+        const found=records.filter(r=>r.record_type==='Meeting'&&(String(r.meeting_datetime_ct||r.actual_date).slice(0,10)===params[0])&&r.refresh_run_id===params[1]);
         if (options.race) records[0].refresh_run_id='ABORTED';
         return {results:found};
       }
@@ -39,7 +39,7 @@ function fixture(options = {}) {
   return {env,records,calls};
 }
 
-test('current CT actual_date lookup excludes historical meeting and other QBO types', async () => {
+test('current CT-date lookup excludes historical meeting and other QBO types', async () => {
   const {env,calls}=fixture();
   const result=await readMeetingsForDateSnapshot(env,'2026-11-06',{now:NOW});
   assert.deepEqual(result.rows.map(r=>r.id),['889','890']);
@@ -78,6 +78,13 @@ test('reader detects interrupted refresh that modified rows during lookup',async
 test('old successful refresh is not accepted as current',async()=>{
   const {env}=fixture({stale:true});
   await assert.rejects(readMeetingsForDate(env,'2026-11-06',{now:NOW}),/not recent enough/);
+});
+
+test('midnight boundary uses converted Central date, not prospect date',async()=>{
+  const {env,records}=fixture();
+  records[2].meeting_datetime_ct='2026-11-06T23:30:00';
+  const selected=await readMeetingsForDate(env,'2026-11-06',{now:NOW});
+  assert.deepEqual(selected.map(x=>x.id),['889','890','891']);
 });
 
 test('wrong date is an empty current result and invalid date is rejected',async()=>{

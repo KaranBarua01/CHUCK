@@ -286,7 +286,7 @@ test('real static_select actions resolve verified D1 details privately',async()=
           }]};
           if(sql.includes("WHERE status = 'Running'")) return {results:[]};
           if(sql.includes('COUNT(*) AS n')) return {results:[{n:1}]};
-          if(sql.includes("WHERE record_type = 'Meeting' AND actual_date = ?")) return {results:[sourceRow]};
+          if(sql.includes("WHERE record_type = 'Meeting' AND SUBSTR(COALESCE(")) return {results:[sourceRow]};
           throw new Error('Unexpected test SQL: '+sql.slice(0,70));
         }
       };
@@ -396,9 +396,9 @@ test('Find meeting slash opens today in CT and changing date reloads verified dr
           }]};
           if(sql.includes("WHERE status = 'Running'")) return {results:[]};
           if(sql.includes('COUNT(*) AS n')) return {results:[{n:2}]};
-          if(sql.includes("WHERE record_type = 'Meeting' AND actual_date = ?")){
+          if(sql.includes("WHERE record_type = 'Meeting' AND SUBSTR(COALESCE(")){
             readDates.push(this.params[0]);
-            return {results:source.filter(row=>row.actual_date===this.params[0])};
+            return {results:source.filter(row=>String(row.meeting_datetime_ct||row.actual_date).slice(0,10)===this.params[0])};
           }
           throw new Error('Unexpected test SQL: '+sql.slice(0,90));
         }
