@@ -48,17 +48,18 @@ production change. Does not add Workers, expose keys, or store prospect PII.
    SELECT workspace_label, phase, page_size, next_page,
           source_total, rows_fetched, last_error_code, completed_at_utc
    FROM sagi_backfill_state ORDER BY workspace_label;
-6. When every workspace has phase=complete (exhausted) or capped (29,970
-   positions processed), that same scheduled handler automatically resumes
-   the prior hourly recent-page D1 reconciler, with opt-in descending sort.
+6. Each workspace independently resumes sorted hourly recent-page reconciliation
+   once its backfill phase becomes complete (exhausted) or capped (29,970
+   positions processed). Other workspaces continue historical backfill.
 7. Compare D1 unique call counts to provider totals; do not label 'capped'
    as complete historical coverage.
 
 ## Important caveat
-Until all backfill workspaces complete or cap, incremental-only refresh is
-deferred. A persistent API failure on one workspace can delay the global
-transition; consider allowing each completed workspace to move to incremental
-mode independently once that behavior is tested.
+A failed or rate-limited workspace must not prevent already completed accounts
+from returning to hourly updates. A provider-wide 429 pauses additional batches
+for the current cron invocation, while preserving all checkpoints.
+The sorted by-date API provides no verified secondary tie-breaker, so identical
+call_date values across page boundaries can still produce offset drift.
 
 ## Monitoring queries
 Historical progress:
