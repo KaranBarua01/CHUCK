@@ -155,6 +155,9 @@ export async function runSagiBackfillBatch(env,{
   totalWorkspaces:SAGI_WORKSPACES.length,completed,fullyExhausted:statuses.get('complete')||0,
   capped:statuses.get('capped')||0,
   attempted:rows.length,failed:rows.filter(x=>x.status==='error').length,
+  // Completed workspaces may safely resume hourly recent-call updates even
+  // while another workspace's provider is still backfilling or failing.
+  readyWorkspaceLabels:rows.filter(x=>completePhases.has(x.status)).map(x=>x.workspace),
   rateLimited,results:rows
  };
 }
