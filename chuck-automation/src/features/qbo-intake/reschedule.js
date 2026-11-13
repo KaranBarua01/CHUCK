@@ -1,7 +1,7 @@
 // Audited rescheduling of CHUCK-created A-series Meeting QBOs only.
 // Production meeting state is read and updated directly in official qbo_records.
 // Schedule changes and identity changes are independent transactions/decisions.
-import {getOrgPerson,getSdrMapping} from '../../data/db/organization/store.js';
+import {getOrgPerson,getSdrMapping,listAccountMappings} from '../../data/db/organization/store.js';
 import {openSlackModal,postSlackMessage,postSlackEphemeral} from '../../integrations/slack/client.js';
 import {readRuntimeValue,writeRuntimeValue} from '../../infrastructure/durableRuntimeState.js';
 import {getQboIntake,getDelivery,claimDelivery,completeDelivery} from './approvalStore.js';
@@ -130,37 +130,45 @@ async function eligible(env,userId,row,originChannel){
   }
   return true;
 }
-async function listForDate(env,userId,date,originChannel=''){
+async function activeClients(env){
+  const mappings=await listAccountMappings(env,{activeOnly:true});
+  const clients=[...new Set(mappings.filter(x=>Number(x.active)===1)
+    .map(x=>txt(x.account)).filter(Boolean))];
+  if(!clients.length||clients.length>100)throw Error('Active client list unavailable');
+  return clients;
+}
+async function listForDate(env,userId,date,originChannel='',client=''){
   const p=await permission(env,userId);
   const manager=p.manager;
   const test=qboIsTestOrigin(env,originChannel);
   const canonical=canonicalMeetingEnabled(env,originChannel);
   if(canonical){
     return listApprovedProductionMeetings(env,date,{
-      limit:96,reschedulable:true,manager,actorId:userId
+      limit:96,reschedulable:true,manager,actorId:userId,client
     });
   }
   const join=test?'':" INNER JOIN qbo_records q ON q.id=i.response_id AND q.refresh_run_id='CHUCK_SLACK' ";
-  const sql="SELECT i.response_id,i.company_name,i.prospect_name,i.sdr_member_id "+
+  const sql="SELECT i.response_id,i.account,i.company_name,i.prospect_name,i.sdr_member_id "+
     "FROM qbo_intake_submissions i INNER JOIN qbo_tracker_test t ON t.id=i.response_id "+join+
     "WHERE i.qbo_type='Meeting' AND i.approval_status='APPROVED' "+
     "AND SUBSTR(COALESCE(NULLIF(t.meeting_datetime_ct,''),i.actual_date),1,10)=? "+
     "AND COALESCE(t.is_show,0)=0 AND "+
     (test?'i.source_channel_id=? ':"i.source_channel_id<>? ")+
     (manager?'':"AND i.sdr_member_id=? ")+
+    (client?"AND LOWER(TRIM(i.account))=LOWER(TRIM(?)) ":"")+
     "ORDER BY t.meeting_datetime_ct ASC,i.response_id ASC LIMIT 101";
   const source=txt(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID);
-  const args=manager?[date,source]:[date,source,userId];
+  const args=[date,source,...(manager?[]:[userId]),...(client?[client]:[])];
   const found=await rows(db(env).prepare(sql).bind(...args));
   // Only managers can list all SDRs. Individual SDRs are still checked against
   // current active mapping when selecting a specific meeting.
   return found;
 }
-async function slackUpdate(env,viewId,view){
+async function slackUpdate(env,viewId,view,hash=''){
   const resp=await fetch('https://slack.com/api/views.update',{
     method:'POST',
     headers:{Authorization:'Bearer '+env.SLACK_BOT_TOKEN,'Content-Type':'application/json'},
-    body:JSON.stringify({view_id:viewId,view})
+    body:JSON.stringify({view_id:viewId,view,...(hash?{hash}:{})})
   });
   const j=await resp.json();
   if(!resp.ok||!j?.ok)throw Error('Slack view update failed: '+txt(j?.error).slice(0,90));
@@ -190,17 +198,20 @@ export async function openRescheduleSlashCommand(params,env,ctx){
   }
   const token=crypto.randomUUID();
   const date=todayKeyInZone('America/Chicago');
-  const session={userId:actor,channelId,teamId,createdAt:Date.now(),stage:'pick',date};
+  const session={userId:actor,channelId,teamId,createdAt:Date.now(),stage:'pick',date,client:'',accounts:[]};
   if(!await writeRuntimeValue(env,key(token),session,TTL))
     return {ok:false,error:'Rescheduling session storage is unavailable.'};
   const opened=await openSlackModal(env.SLACK_BOT_TOKEN,trigger,buildRescheduleLoadingView(token));
   const viewId=txt(opened?.view?.id);
   if(viewId)later(ctx,(async()=>{
     try{
-      const options=await listForDate(env,actor,date,channelId);
-      await slackUpdate(env,viewId,buildReschedulePicker(token,date,options));
+      const accounts=await activeClients(env);
+      if(!await writeRuntimeValue(env,key(token),{...session,accounts},TTL))
+        throw Error('Reschedule session could not load active clients');
+      await slackUpdate(env,viewId,buildReschedulePicker(token,date,[],'',accounts));
     }catch(error){
-      await slackUpdate(env,viewId,buildReschedulePicker(token,date,[],'Meeting lookup unavailable. Retry.'));
+      await slackUpdate(env,viewId,buildReschedulePicker(token,date,[],
+        'Client lookup unavailable. Retry the command.'));
     }
   })());
   return {ok:true};
@@ -228,11 +239,26 @@ async function selection(env,actor,pick,originChannel){
     return {error:'Original ATL/Ops cards are not yet available. Retry after QBO handoff.'};
   return {row};
 }
-async function selectionChanged(env,token,session,newDate){
-  const found=await listForDate(env,session.userId,newDate,session.channelId);
-  await writeRuntimeValue(env,key(token),{...session,date:newDate},TTL);
-  return {handled:true,responseBody:{response_action:'update',
-    view:buildReschedulePicker(token,newDate,found,'Select a meeting for the updated date.')}};
+// Date and client changes are block_actions: acknowledge immediately, then
+// update the existing Slack modal with views.update and its optimistic hash.
+// The selected-meeting action_id changes across filters to clear stale choices.
+async function refreshPicker(env,payload,token,session){
+  if(session.stage!=='pick')return;
+  const action=payload.actions?.[0]||{};
+  const picked=parseReschedulePicker(payload);
+  const date=action.action_id==='search_date'?
+    txt(action.selected_date||picked.date):txt(picked.date||session.date);
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))return;
+  const client=action.action_id==='client_account'?
+    txt(action.selected_option?.value):txt(picked.client||session.client);
+  if(client&&!session.accounts?.includes(client))return;
+  const meetings=client?
+    await listForDate(env,session.userId,date,session.channelId,client):[];
+  const current=await readRuntimeValue(env,key(token)).catch(()=>null);
+  if(!current||!validSession(current,payload,env)||current.stage!=='pick')return;
+  await slackUpdate(env,txt(payload.view?.id),buildReschedulePicker(
+    token,date,meetings,'',session.accounts||[],client),txt(payload.view?.hash));
+  await writeRuntimeValue(env,key(token),{...current,date,client},TTL);
 }
 const rejected=payload=>{const a=payload?.actions?.[0];return a&&a.action_id===RS_IDENTITY_REJECT;};
 async function feedback(env,payload,message){
@@ -245,7 +271,9 @@ export async function handleRescheduleInteraction(payload,env,ctx){
   const callback=payload?.view?.callback_id;
   const isPick=payload?.type==='view_submission'&&callback===RS_PICK;
   const isEdit=payload?.type==='view_submission'&&callback===RS_EDIT;
-  if(!action&&!isPick&&!isEdit)return {handled:false};
+  const filterAction=payload?.type==='block_actions'&&callback===RS_PICK&&
+    ['search_date','client_account'].includes(payload.actions?.[0]?.action_id);
+  if(!action&&!filterAction&&!isPick&&!isEdit)return {handled:false};
   if(!enabled(env))return isEdit||isPick?err('search_date','Rescheduling is disabled.'):
     {handled:true,responseBody:{}};
   const actor=txt(payload?.user?.id);
@@ -263,11 +291,25 @@ export async function handleRescheduleInteraction(payload,env,ctx){
   }
   const token=txt(payload?.view?.private_metadata);
   const session=await readRuntimeValue(env,key(token)).catch(()=>null);
-  if(!validSession(session,payload,env))return err(isPick?'search_date':'actual_date','Session expired or unauthorized. Reopen /qbo-reschedule.');
+  if(!validSession(session,payload,env))
+    return filterAction?{handled:true,responseBody:{}}:
+      err(isPick?'search_date':'actual_date','Session expired or unauthorized. Reopen /qbo-reschedule.');
+  if(filterAction){
+    if(session.stage!=='pick')return {handled:true,responseBody:{}};
+    later(ctx,refreshPicker(env,payload,token,session));
+    return {handled:true,responseBody:{}};
+  }
   if(isPick){
     const picked=parseReschedulePicker(payload);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(picked.date))return err('search_date','Select a valid meeting date.');
-    if(picked.date!==session.date&&!picked.manualId)return selectionChanged(env,token,session,picked.date);
+    if(!picked.manualId){
+      if(!picked.client||!session.accounts?.includes(picked.client))
+        return err('client_account','Choose an active client.');
+      const matches=await listForDate(env,actor,picked.date,session.channelId,picked.client)
+        .catch(()=>[]);
+      if(!picked.responseId||!matches.some(row=>row.response_id===picked.responseId))
+        return err('selected_meeting','Choose a meeting for the selected client and date.');
+    }
     const chosen=await selection(env,actor,picked,session.channelId);
     if(chosen.error)return err(picked.manualId?'manual_response_id':'selected_meeting',chosen.error);
     const next={...session,stage:'edit',responseId:chosen.row.response_id};
