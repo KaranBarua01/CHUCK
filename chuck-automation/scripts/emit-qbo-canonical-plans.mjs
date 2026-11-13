@@ -66,8 +66,9 @@ const make=()=>{
       },
       async all(){
         queries.push(sql);
-        if(sql.includes('FROM qbo_records q JOIN qbo_intake_submissions i'))
-          return {results:[{response_id:official.id,account:official.account,
+        if(sql.includes('FROM qbo_records q JOIN qbo_intake_submissions i') ||
+          sql.includes('FROM qbo_records q LEFT JOIN qbo_intake_submissions i'))
+          return {results:[{response_id:official.id,origin:'CHUCK',account:official.account,
             company_name:official.company_name,prospect_name:official.prospect_name,
             actual_date:official.actual_date,
             meeting_datetime_ct:official.meeting_datetime_ct}]};
