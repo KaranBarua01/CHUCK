@@ -8,7 +8,7 @@ const cfg={name:'chuck-lynx-otp-d1-audit-local',main:'src/lynx-otp-d1-audit-loca
  d1_databases:[{binding:'CHUCK_DATA_DB',database_name:'injcoedb',
  database_id:'c1de84d1-1068-44e5-a59a-39a22cba4a84',remote:true}]}
 fs.writeFileSync('wrangler.lynx-otp-d1-audit.jsonc',JSON.stringify(cfg,null,2)+'\n',{mode:0o600})
-const worker=String.raw\`
+const worker=String.raw`
 const response=(x,status=200)=>Response.json(x,{status,headers:{'Cache-Control':'no-store'}})
 const clean=x=>String(x||'').trim()
 export default {
@@ -60,6 +60,6 @@ export default {
   }catch(e){return response({ok:false,reason:'unavailable'},503)}
  }
 }
-\`
+`
 fs.writeFileSync('src/lynx-otp-d1-audit-local.js',worker,{mode:0o600})
 console.log('LOCAL_OTP_D1_AUDIT_GENERATED=YES')
