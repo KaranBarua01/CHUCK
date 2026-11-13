@@ -6,6 +6,7 @@ import {openSlackModal,postSlackMessage,postSlackEphemeral} from '../../integrat
 import {readRuntimeValue,writeRuntimeValue} from '../../infrastructure/durableRuntimeState.js';
 import {getQboIntake,getDelivery,claimDelivery,completeDelivery} from './approvalStore.js';
 import {isASeriesRid} from './rid.js';
+import {qboProductionUpsertStatement} from './qboProductionWriter.js';
 import {escapeSlack} from './approvalViews.js';
 import {calculateQboMeetingTime,normalizeQboClock,QBO_TIME_ZONES,formatQboConvertedMeeting} from './meetingTime.js';
 import {todayKeyInZone} from '../../core/dateTime.js';
@@ -296,6 +297,12 @@ async function applyReschedule(env,row,actor,form,viewId){
       request_id:requestId,...identity,requested_by:actor,requested_at:now
     }),row.submission_id,row.prospect_name,row.prospect_email,row.submission_id));
   }
+  // A schedule change is mirrored after the existing tracker projection is
+  // updated. Pending prospect identity edits must NOT flow into production.
+  if(scheduleChanged){
+    const official=qboProductionUpsertStatement(env,database,row.submission_id);
+    if(official)statements.push(official);
+  }
   await database.batch(statements);
   if(scheduleChanged){
     const audit=await database.prepare('SELECT event_id FROM qbo_intake_events WHERE event_id=?')
@@ -347,7 +354,7 @@ async function decideIdentity(env,responseId,requestId,actor,approve){
     return {ok:Number(rejected?.meta?.changes||0)===1,
       message:'Prospect identity change rejected. Existing name/email preserved.'};
   }
-  await database.batch([
+  const approvedStatements=[
     database.prepare(
       "UPDATE qbo_intake_submissions SET prospect_name=?,prospect_email=?,updated_at=? "+
       "WHERE submission_id=? AND prospect_name=? AND LOWER(prospect_email)=LOWER(?) "+
@@ -367,7 +374,12 @@ async function decideIdentity(env,responseId,requestId,actor,approve){
       JSON.stringify({request_id:requestId,decision:'APPROVED',requested_by:req.actor_member_id,
         old_name:data.old_name,old_email:data.old_email,new_name:data.new_name,new_email:data.new_email}),
       row.submission_id,data.new_name,data.new_email)
-  ]);
+  ];
+  // Only the ATL/TL approved name/email is propagated; rejected requests
+  // never touch qbo_records. Preserve any earlier independent schedule update.
+  const official=qboProductionUpsertStatement(env,database,row.submission_id);
+  if(official)approvedStatements.push(official);
+  await database.batch(approvedStatements);
   const verified=await database.prepare(
     "SELECT event_id FROM qbo_intake_events WHERE event_id=? AND actor_member_id=?"
   ).bind('rs-decision:'+requestId,actor).first();

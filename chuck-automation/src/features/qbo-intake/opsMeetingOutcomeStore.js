@@ -3,6 +3,7 @@
 // Prospect/client attendance and Ops rating (1-10) are distinct from TL rating.
 import {isASeriesRid} from './rid.js';
 import {validateOpsMeetingOutcome} from './opsMeetingUpdateViews.js';
+import {qboProductionUpsertStatement} from './qboProductionWriter.js';
 
 const clean=v=>String(v??'').trim();
 const parse=v=>{try{return JSON.parse(v||'{}')}catch{return{}}};
@@ -93,7 +94,7 @@ export async function saveOpsMeetingOutcome(env,{row,actor,viewId,attemptKey,for
   const now=new Date(Math.max(Date.now(),(Date.parse(row.tracker_updated_at)||0)+1)).toISOString();
   // Batch is atomic. Event insertion is conditioned on both stored versions
   // and original meeting schedule, so a racing reschedule fails closed.
-  const result=await database.batch([
+  const statements=[
     database.prepare(
       'INSERT OR IGNORE INTO qbo_intake_events '+
       '(event_id,submission_id,event_type,actor_member_id,happened_at,details_json) '+
@@ -112,7 +113,10 @@ export async function saveOpsMeetingOutcome(env,{row,actor,viewId,attemptKey,for
       "AND EXISTS (SELECT 1 FROM qbo_intake_events WHERE event_id=? AND event_type='OPS_MEETING_OUTCOME')"
     ).bind(verdict,verdict,verdict==='Show'?1:0,verdict==='No Show'?1:0,
       now,row.response_id,row.tracker_updated_at,eventId)
-  ]);
+  ];
+  const official=qboProductionUpsertStatement(env,database,row.submission_id);
+  if(official)statements.push(official);
+  const result=await database.batch(statements);
   if(changes(result?.[0])!==1||changes(result?.[1])!==1)
     return {ok:false,reason:'stale-or-concurrent'};
   return {ok:true,already:false,eventId,audit,verdict};

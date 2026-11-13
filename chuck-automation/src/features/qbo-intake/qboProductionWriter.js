@@ -70,9 +70,9 @@ export function buildQboProductionUpsertSql({bulk=false}={}){
   const projection=QBO_COLUMNS.map(col=>fields[col]).join(',\n    ');
   const update=QBO_COLUMNS.filter(c=>c!=='id'&&!protectedOnUpdate.has(c))
     .map(c=>c+'=excluded.'+c).join(',\n    ');
-  return \`INSERT INTO qbo_records (\${columns})
+  return `INSERT INTO qbo_records (${columns})
 SELECT
-    \${projection}
+    ${projection}
 FROM qbo_intake_submissions AS i
 JOIN qbo_tracker_test AS t ON t.id=i.response_id
 LEFT JOIN sdr_reporting_mapping AS m ON m.sdr_member_id=i.sdr_member_id
@@ -82,10 +82,10 @@ WHERE i.approval_status='APPROVED'
   AND SUBSTR(i.response_id,2) NOT GLOB '*[^0-9]*'
   AND LENGTH(i.response_id)<=16
   AND i.source_channel_id=?
-  \${bulk?'':'AND i.submission_id=?'}
+  ${bulk?'':'AND i.submission_id=?'}
 ON CONFLICT(id) DO UPDATE SET
-    \${update}
-WHERE qbo_records.refresh_run_id='CHUCK_SLACK'\`;
+    ${update}
+WHERE qbo_records.refresh_run_id='CHUCK_SLACK'`;
 }
 export function qboProductionUpsertStatement(env,db,submissionId){
   if(!qboProductionWriteEnabled(env))return null;
