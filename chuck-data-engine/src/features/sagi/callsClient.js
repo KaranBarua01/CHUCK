@@ -43,9 +43,9 @@ function cleanCall(record){
     durationSeconds:Number.isSafeInteger(duration)&&duration>=0?duration:null
   };
 }
-async function readBoundedJson(response){
+async function readBoundedJson(response,maxResponseBytes=MAX_RESPONSE_BYTES){
   const claimed=Number(response.headers.get('content-length')||0);
-  if(claimed>MAX_RESPONSE_BYTES)fail('SAGI_RESPONSE_TOO_LARGE');
+  if(claimed>maxResponseBytes)fail('SAGI_RESPONSE_TOO_LARGE');
   if(!response.body)fail('SAGI_BAD_RESPONSE');
   const reader=response.body.getReader(),decoder=new TextDecoder();
   let total=0,raw='';
@@ -54,7 +54,7 @@ async function readBoundedJson(response){
     try{next=await reader.read()}catch{fail('SAGI_READ_ERROR')}
     if(next.done)break;
     total+=next.value.byteLength;
-    if(total>MAX_RESPONSE_BYTES){await reader.cancel().catch(()=>{});fail('SAGI_RESPONSE_TOO_LARGE')}
+    if(total>maxResponseBytes){await reader.cancel().catch(()=>{});fail('SAGI_RESPONSE_TOO_LARGE')}
     raw+=decoder.decode(next.value,{stream:true});
   }
   raw+=decoder.decode();
@@ -65,14 +65,21 @@ async function readBoundedJson(response){
  * Fetch exactly one SAGI calls/list page. Only whitelisted fields are retained.
  * The provider timezone is unverified: do not guess it from call_date/call_time.
  */
-export async function fetchSagiCallPage({apiKey,page=1,pageSize=2,fetchImpl=fetch,timeoutMs=10000}={}){
+export async function fetchSagiCallPage({apiKey,page=1,pageSize=2,fetchImpl=fetch,timeoutMs=10000,
+  sortBy=null,sortOrder=null,maxResponseBytes=MAX_RESPONSE_BYTES}={}){
   if(typeof apiKey!=='string'||apiKey.trim().length<12||/[\r\n]/.test(apiKey))fail('SAGI_API_KEY_MISSING');
   asPositiveInteger(page,100000,'SAGI_INVALID_PAGE');
   asPositiveInteger(pageSize,1000,'SAGI_INVALID_PAGE_SIZE');
   asPositiveInteger(timeoutMs,30000,'SAGI_INVALID_TIMEOUT');
+  asPositiveInteger(maxResponseBytes,2097152,'SAGI_INVALID_RESPONSE_LIMIT');
+  if((sortBy!==null||sortOrder!==null)&&(sortBy!=='call_date'||sortOrder!=='desc'))fail('SAGI_INVALID_SORT');
   const url=new URL(ENDPOINT);
   url.searchParams.set('page',String(page));
   url.searchParams.set('page_size',String(pageSize));
+  if(sortBy==='call_date'){
+    url.searchParams.set('sort_by','call_date');
+    url.searchParams.set('sort_order','desc');
+  }
   let response;
   try{
     response=await fetchImpl(url.toString(),{
@@ -82,7 +89,7 @@ export async function fetchSagiCallPage({apiKey,page=1,pageSize=2,fetchImpl=fetc
   }catch{fail('SAGI_NETWORK_ERROR')}
   if(!response||!Number.isInteger(response.status))fail('SAGI_BAD_RESPONSE');
   if(response.status!==200)fail('SAGI_HTTP_'+String(response.status));
-  const body=await readBoundedJson(response);
+  const body=await readBoundedJson(response,maxResponseBytes);
   if(!body||typeof body!=='object'||Array.isArray(body)||!Array.isArray(body.data)||
      !Number.isSafeInteger(body.total)||body.total<0||
      !Number.isSafeInteger(body.page)||body.page!==page||
