@@ -52,15 +52,18 @@ function fake(){
           async all(){
             sqls.push(this);
             if(sql.includes('FROM account_team_mapping'))
-              return {results:[{account:'Acro',active:1},{account:'Bremer',active:1}]};
+              throw Error('Reschedule client selector must not read global client mappings');
             if(sql.includes('FROM qbo_records q LEFT JOIN qbo_intake_submissions i')){
-              const date=this.params[1],client=this.params.at(-2);
-              const matches=client==='Acro'?
+              const date=this.params[1],withClient=sql.includes('LOWER(TRIM(q.account))=LOWER(TRIM(?))');
+              const client=withClient?this.params.at(-2):'';
+              const today=todayKeyInZone('America/Chicago');
+              const meetings=date===today?
                 [{response_id:'A1',origin:'CHUCK',account:'Acro',company_name:'Acro Manufacturer',
                   prospect_name:'Prospect One',actual_date:date,meeting_datetime_ct:date+'T09:00:00'}]:
+                date===dateAfter(today,7)?
                 [{response_id:'997',origin:'QFR',account:'Bremer',company_name:'Bremer Vendor',
-                  prospect_name:'Prospect Two',actual_date:date,meeting_datetime_ct:date+'T10:00:00'}];
-              return {results:matches};
+                  prospect_name:'Prospect Two',actual_date:date,meeting_datetime_ct:date+'T10:00:00'}]:[];
+              return {results:withClient?meetings.filter(m=>m.account===client):meetings};
             }
             throw Error('Unexpected all '+sql);
           }
@@ -116,7 +119,8 @@ test('datepicker and client changes refresh the same modal without requiring Con
     assert.equal(first.blocks.find(b=>b.block_id==='search_date').dispatch_action,true);
     const clients=first.blocks.find(b=>b.block_id==='client_account');
     assert.equal(clients.dispatch_action,true);
-    assert.deepEqual(clients.element.options.map(o=>o.value),['Acro','Bremer']);
+    assert.deepEqual(clients.element.options.map(o=>o.value),['Acro']);
+    assert.equal(x.sqls.some(q=>q.sql.includes('FROM account_team_mapping')),false);
     assert.equal(first.blocks.some(b=>b.block_id==='selected_meeting'),false);
     const token=first.private_metadata;
     const chosen=actionPayload({token,date,client:'Acro'});
@@ -138,9 +142,12 @@ test('datepicker and client changes refresh the same modal without requiring Con
     await x.flush();
     const third=x.views.at(-1).view;
     assert.equal(third.blocks.find(b=>b.block_id==='search_date').element.initial_date,newDate);
-    assert.equal(third.blocks.find(b=>b.block_id==='selected_meeting').element.options[0].value,'A1');
-    assert.notEqual(third.blocks.find(b=>b.block_id==='selected_meeting').element.action_id,
-      meeting.element.action_id,'changing date must clear any old meeting selection');
+    assert.deepEqual(third.blocks.find(b=>b.block_id==='client_account')
+      .element.options.map(o=>o.value),['Bremer']);
+    assert.equal(third.blocks.find(b=>b.block_id==='client_account').element.initial_option,undefined,
+      'client from prior date must not remain selected');
+    assert.equal(third.blocks.some(b=>b.block_id==='selected_meeting'),false,
+      'changing date clears stale meeting until the user chooses eligible client');
     const switchClient=actionPayload({token,date:newDate,client:'Bremer',
       action:'client_account',hash:'HASH3'});
     await handleRescheduleInteraction(switchClient,x.env,x.ctx);
@@ -148,7 +155,7 @@ test('datepicker and client changes refresh the same modal without requiring Con
     const fourth=x.views.at(-1).view;
     assert.equal(fourth.blocks.find(b=>b.block_id==='selected_meeting').element.options[0].value,'997');
     assert.notEqual(fourth.blocks.find(b=>b.block_id==='selected_meeting').element.action_id,
-      third.blocks.find(b=>b.block_id==='selected_meeting').element.action_id);
+      meeting.element.action_id);
     const key=fourth.blocks.find(b=>b.block_id==='selected_meeting').element.action_id;
     const values={selected_meeting:{[key]:{selected_option:{value:'997'}}},
       client_account:{client_account:{selected_option:{value:'Bremer'}}},
@@ -174,7 +181,12 @@ test('forged client change is ignored and cannot display another company',async(
     const ack=await handleRescheduleInteraction(payload,x.env,x.ctx);
     assert.deepEqual(ack,{handled:true,responseBody:{}});
     await x.flush();
-    assert.equal(x.views.length,0);
+    assert.equal(x.views.length,1);
+    const view=x.views[0].view;
+    assert.deepEqual(view.blocks.find(b=>b.block_id==='client_account').element.options
+      .map(o=>o.value),['Acro']);
+    assert.equal(view.blocks.find(b=>b.block_id==='client_account').element.initial_option,undefined);
+    assert.equal(view.blocks.some(b=>b.block_id==='selected_meeting'),false);
   }finally{x.restore()}
 });
 test('client filtering and meeting action IDs are stable and reset when changed',()=>{
@@ -188,4 +200,30 @@ test('client filtering and meeting action IDs are stable and reset when changed'
   assert.notEqual(get(a),get(b));
   assert.notEqual(get(b),get(c));
   assert.equal(get(a),get(buildReschedulePicker('token','2026-11-13',rows,'',['Acro','Bremer'],'Acro')));
+});
+
+test('a date without the SDR\'s meetings shows no client options and retains manual lookup',async()=>{
+  const x=fake();
+  try{
+    const result=await openRescheduleSlashCommand(new URLSearchParams({
+      command:'/qbo-reschedule',user_id:'U_SDR',channel_id:'D1234567890',
+      team_id:'T_WORK',trigger_id:'trig.124'
+    }),x.env,x.ctx);
+    assert.equal(result.ok,true);
+    await x.flush();
+    const first=x.views.at(-1).view;
+    const date=dateAfter(todayKeyInZone('America/Chicago'),1);
+    const token=first.private_metadata;
+    const changed=await handleRescheduleInteraction(actionPayload({
+      token,date,client:'',action:'search_date',hash:'HASH-EMPTY'
+    }),x.env,x.ctx);
+    assert.deepEqual(changed,{handled:true,responseBody:{}});
+    await x.flush();
+    const empty=x.views.at(-1).view;
+    assert.equal(empty.blocks.find(b=>b.block_id==='search_date').element.initial_date,date);
+    assert.equal(empty.blocks.some(b=>b.block_id==='client_account'),false);
+    assert.equal(empty.blocks.some(b=>b.block_id==='selected_meeting'),false);
+    assert.ok(empty.blocks.some(b=>b.text?.text?.includes('no eligible meetings')));
+    assert.ok(empty.blocks.some(b=>b.block_id==='manual_response_id'));
+  }finally{x.restore()}
 });
