@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {buildQboProductionUpsertSql} from '../src/features/qbo-intake/qboProductionWriter.js';
+import {QBO_COLUMNS} from '../src/data/qfr/sync/d1Sync.js';
 const root=process.cwd();
 const intake=fs.readFileSync(path.join(root,'migrations/qbo-intake-001.sql'),'utf8');
 const tracker=fs.readFileSync(path.join(root,'migrations/qbo-tracker-test-001.sql'),'utf8');
@@ -71,6 +72,7 @@ const cfg={
 };
 fs.writeFileSync('wrangler.qbo-tracker-one-shot.jsonc',JSON.stringify(cfg,null,2)+'\n',{mode:0o600});
 const worker=`
+const EXPECTED_PRODUCTION_COLUMNS=${JSON.stringify(QBO_COLUMNS)};
 const PRODUCTION_BACKFILL_SQL=${JSON.stringify(productionBackfillSql)};
 const PRODUCTION_CHANNEL='C0CGFMA9E4E';
 const LINKS_SQL=${JSON.stringify(linkStatements)};
@@ -436,45 +438,69 @@ export default {
     const original=(await db.prepare('PRAGMA table_info(qbo_records)').all()).results||[];
     const tracker=(await db.prepare('PRAGMA table_info(qbo_tracker_test)').all()).results||[];
     const comparable=['name','type','notnull','dflt_value','pk'];
-    const schemaOk=original.length===51&&tracker.length===51&&
-      original.every((field,i)=>comparable.every(key=>field[key]===tracker[i]?.[key]));
+    const allNames=original.length===EXPECTED_PRODUCTION_COLUMNS.length&&
+      tracker.length===EXPECTED_PRODUCTION_COLUMNS.length&&
+      original.every((f,i)=>f.name===EXPECTED_PRODUCTION_COLUMNS[i]&&
+        tracker[i]?.name===f.name);
+    const flags=['is_approved','is_show','is_no_show','is_cancelled','is_rescheduled','is_confirmed'];
+    const required=['record_type','id','qbo','updated_at'];
+    const originalByName=Object.fromEntries(original.map(item=>[item.name,item]));
+    const strictTarget=required.every(name=>originalByName[name]?.notnull===1)&&
+      originalByName.id?.pk===1&&
+      flags.every(name=>originalByName[name]?.notnull===1&&
+        String(originalByName[name]?.dflt_value)==='0'&&
+        String(originalByName[name]?.type).toUpperCase()==='INTEGER');
+    const sourceTable=await db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='qbo_records'").first();
+    const sourceDdl=String(sourceTable?.sql||'');
+    const hasChecks=sourceDdl.includes('CHECK')&&sourceDdl.includes('PRIMARY KEY');
+    // Live stage is an older CTAS clone: all 51 names match but staging
+    // constraints/defaults are looser. Strict constraints belong to the
+    // official destination; do not rewrite or drop the populated test table.
+    const stageStrictMatches=allNames&&
+      original.every((f,i)=>comparable.every(key=>f[key]===tracker[i]?.[key]));
+    const schemaOk=allNames&&strictTarget&&hasChecks;
     if(!schemaOk){
+      // Metadata-only failure: never inspect prospect/customer values.
       const discrepancy=[];
       for(let i=0;i<Math.max(original.length,tracker.length);i++){
         const source=original[i]||{},test=tracker[i]||{};
-        const unequal=comparable.filter(key=>source[key]!==test[key]);
-        if(unequal.length)discrepancy.push({ordinal:i,
+        const mismatch=comparable.filter(key=>source[key]!==test[key]);
+        if(mismatch.length)discrepancy.push({ordinal:i,
           source:comparable.reduce((out,key)=>(out[key]=source[key]??null,out),{}),
           test:comparable.reduce((out,key)=>(out[key]=test[key]??null,out),{}),
-          fields:unequal});
+          fields:mismatch});
       }
-      // Schema metadata only. Never expose prospect fields or record values.
-      return safeJson({ok:false,database:'injcoedb',reason:'Live official 51-column schema mismatch',
+      return safeJson({ok:false,database:'injcoedb',reason:'Official target 51-column contract failed',
         source_column_count:original.length,test_column_count:tracker.length,
-        schema_differences:discrepancy.slice(0,55)},409);
+        columns_in_order:allNames,production_constraints_valid:strictTarget,
+        checks_in_production:hasChecks,schema_differences:discrepancy.slice(0,55)},409);
     }
     const where="i.approval_status='APPROVED' AND i.source_channel_id=? "+
       "AND i.response_id GLOB 'A[1-9]*' AND SUBSTR(i.response_id,2) NOT GLOB '*[^0-9]*' "+
       'AND LENGTH(i.response_id)<=16';
-    const [eligible,missing,collision,officialBefore,legacyBefore]=await Promise.all([
+    const [eligible,missing,collision,duplicates,officialBefore,legacyBefore]=await Promise.all([
       db.prepare('SELECT COUNT(*) AS n FROM qbo_intake_submissions i WHERE '+where).bind(PRODUCTION_CHANNEL).first(),
       db.prepare('SELECT COUNT(*) AS n FROM qbo_intake_submissions i LEFT JOIN qbo_tracker_test t ON t.id=i.response_id WHERE '+where+' AND t.id IS NULL').bind(PRODUCTION_CHANNEL).first(),
       db.prepare("SELECT COUNT(*) AS n FROM qbo_intake_submissions i JOIN qbo_records q ON q.id=i.response_id WHERE "+where+" AND COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK'").bind(PRODUCTION_CHANNEL).first(),
+      db.prepare('SELECT COUNT(*) AS n FROM (SELECT t.id FROM qbo_tracker_test t JOIN qbo_intake_submissions i ON i.response_id=t.id WHERE '+where+' GROUP BY t.id HAVING COUNT(*)>1)').bind(PRODUCTION_CHANNEL).first(),
       db.prepare("SELECT COUNT(*) AS n FROM qbo_records WHERE refresh_run_id='CHUCK_SLACK'").first(),
       db.prepare("SELECT COUNT(*) AS n FROM qbo_records WHERE COALESCE(refresh_run_id,'')<>'CHUCK_SLACK'").first()
     ]);
     const sources=Number(eligible?.n||0),unmirrored=Number(missing?.n||0);
-    const collisions=Number(collision?.n||0);
+    const collisions=Number(collision?.n||0),duplicateIds=Number(duplicates?.n||0);
     const countBefore=Number(officialBefore?.n||0),legacyCount=Number(legacyBefore?.n||0);
-    const candidateOk=unmirrored===0&&collisions===0;
+    const candidateOk=unmirrored===0&&collisions===0&&duplicateIds===0;
     if(pathname==='/qbo-production-status')
       return safeJson({ok:true,database:'injcoedb',operation:'qbo-production-status',
-        schema_51_verified:schemaOk,eligible_approved_pilot:sources,
+        schema_51_verified:schemaOk,staging_constraints_match:stageStrictMatches,
+        eligible_approved_pilot:sources,
         missing_test_mirrors:unmirrored,legacy_id_collisions:collisions,
+        duplicate_staging_ids:duplicateIds,
         official_slack_before:countBefore,legacy_rows_untouched:legacyCount,
         can_backfill:candidateOk,production_writes:0});
     if(!candidateOk)return safeJson({ok:false,database:'injcoedb',
-      reason:'Missing test rows or conflicting historical Response IDs',collisions,unmirrored},409);
+      reason:'Missing/duplicated test rows or conflicting historical Response IDs',
+      collisions,unmirrored,duplicateIds},409);
     const write=await db.prepare(PRODUCTION_BACKFILL_SQL).bind(PRODUCTION_CHANNEL).run();
     const [confirmed,slackAfter,legacyAfter]=await Promise.all([
       db.prepare("SELECT COUNT(*) AS n FROM qbo_intake_submissions i JOIN qbo_records q ON q.id=i.response_id WHERE "+where+
