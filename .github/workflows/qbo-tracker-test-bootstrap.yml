@@ -23,7 +23,7 @@ jobs:
       github.actor == 'KaranBarua01' &&
       github.event.comment.user.login == 'KaranBarua01' &&
       github.event.comment.author_association == 'OWNER' &&
-      (github.event.comment.body == '/qbo-tracker-test CREATE' || github.event.comment.body == '/qbo-tracker-test STATUS' || github.event.comment.body == '/qbo-tracker-test SMOKE' || github.event.comment.body == '/qbo-self-mapping STATUS' || github.event.comment.body == '/qbo-self-mapping ADD-SDR-PILOT' || github.event.comment.body == '/qbo-intake-form MIGRATE' || github.event.comment.body == '/qbo-nda-delivery INSPECT' || github.event.comment.body == '/qbo-reviewers STATUS' || github.event.comment.body == '/qbo-rid MIGRATE' || github.event.comment.body == '/qbo-rid STATUS')
+      (github.event.comment.body == '/qbo-tracker-test CREATE' || github.event.comment.body == '/qbo-tracker-test STATUS' || github.event.comment.body == '/qbo-tracker-test SMOKE' || github.event.comment.body == '/qbo-self-mapping STATUS' || github.event.comment.body == '/qbo-self-mapping ADD-SDR-PILOT' || github.event.comment.body == '/qbo-intake-form MIGRATE' || github.event.comment.body == '/qbo-nda-delivery INSPECT' || github.event.comment.body == '/qbo-reviewers STATUS' || github.event.comment.body == '/qbo-rid MIGRATE' || github.event.comment.body == '/qbo-rid STATUS' || github.event.comment.body == '/qbo-production STATUS' || github.event.comment.body == '/qbo-production BACKFILL')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -122,6 +122,8 @@ jobs:
           if [ "$QBO_TRACKER_COMMAND" = "/qbo-reviewers STATUS" ]; then path="/qbo-reviewers-status"; fi
           if [ "$QBO_TRACKER_COMMAND" = "/qbo-rid MIGRATE" ]; then path="/rid-migrate"; fi
           if [ "$QBO_TRACKER_COMMAND" = "/qbo-rid STATUS" ]; then path="/rid-status"; fi
+          if [ "$QBO_TRACKER_COMMAND" = "/qbo-production STATUS" ]; then path="/qbo-production-status"; fi
+          if [ "$QBO_TRACKER_COMMAND" = "/qbo-production BACKFILL" ]; then path="/qbo-production-backfill"; fi
           result="$(curl -s --max-time 100 -o "$RUNNER_TEMP/qbo-applied.json" -w '%{http_code}' \
             -X POST "http://127.0.0.1:8879$path" \
             -H "x-qbo-tracker-token: $token" || true)"
@@ -191,6 +193,32 @@ jobs:
               throw Error('QBO delivery read-only inspection failed');
             console.log(JSON.stringify({database:d.database,purpose:d.purpose,
               items:d.items,atlMap:d.atlMap,production_qfr_writes:d.production_qfr_writes},null,2));
+          } else if(['/qbo-production STATUS','/qbo-production BACKFILL'].includes(process.env.QBO_TRACKER_COMMAND)){
+            const operation=process.env.QBO_TRACKER_COMMAND==='/qbo-production STATUS'
+              ?'qbo-production-status':'qbo-production-backfill';
+            if(d.operation!==operation||d.schema_51_verified!==true||
+               !Number.isSafeInteger(d.eligible_approved_pilot)||
+               !Number.isSafeInteger(d.legacy_rows_untouched))
+              throw Error('Official production D1 verification failed');
+            if(operation==='qbo-production-status'){
+              if(d.production_writes!==0||!Number.isSafeInteger(d.legacy_id_collisions)||
+                 !Number.isSafeInteger(d.missing_test_mirrors)||typeof d.can_backfill!=='boolean')
+                throw Error('QBO production preflight does not match expected read-only response');
+              console.log(JSON.stringify({database:d.database,operation:d.operation,
+                eligible_approved_pilot:d.eligible_approved_pilot,missing_test_mirrors:d.missing_test_mirrors,
+                legacy_id_collisions:d.legacy_id_collisions,can_backfill:d.can_backfill,
+                official_slack_before:d.official_slack_before,legacy_rows_untouched:d.legacy_rows_untouched,
+                production_writes:d.production_writes},null,2));
+            }else{
+              if(d.confirmed!==d.eligible_approved_pilot||d.historical_qfr_writes!==0||
+                 !Number.isSafeInteger(d.official_slack_before)||!Number.isSafeInteger(d.official_slack_after))
+                throw Error('Official CHUCK A-series backfill did not preserve historical records');
+              console.log(JSON.stringify({database:d.database,operation:d.operation,
+                eligible_approved_pilot:d.eligible_approved_pilot,confirmed:d.confirmed,
+                official_slack_before:d.official_slack_before,official_slack_after:d.official_slack_after,
+                legacy_rows_untouched:d.legacy_rows_untouched,
+                rows_changed:d.rows_changed,historical_qfr_writes:d.historical_qfr_writes},null,2));
+            }
           } else if(process.env.QBO_TRACKER_COMMAND==='/qbo-tracker-test SMOKE'){
             if(!d.tracker_mirror||!d.approval_sync||d.status!=='PENDING'||d.production_qfr_writes!==0)
               throw Error('Synthetic QBO smoke test incomplete');
@@ -216,6 +244,10 @@ jobs:
             echo 'Upgraded pending QBO intake metadata columns and test-only mirror trigger; production QFR table unchanged.' >> "$GITHUB_STEP_SUMMARY"
           elif [ "$QBO_TRACKER_COMMAND" = "/qbo-rid MIGRATE" ]; then
             echo 'A-series QBO RID allocator initialized in D1; no intake/QFR records altered.' >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$QBO_TRACKER_COMMAND" = "/qbo-production STATUS" ]; then
+            echo 'Read-only 51-column official schema, approved Slack source and legacy-ID collision preflight. No D1 writes.' >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$QBO_TRACKER_COMMAND" = "/qbo-production BACKFILL" ]; then
+            echo 'Owner-only approved CHUCK A-series projection into official qbo_records with verified legacy preservation.' >> "$GITHUB_STEP_SUMMARY"
           elif [ "$QBO_TRACKER_COMMAND" = "/qbo-rid STATUS" ]; then
             echo 'Read-only A-series QBO RID sequence inspection; no D1 mutation.' >> "$GITHUB_STEP_SUMMARY"
           elif [ "$QBO_TRACKER_COMMAND" = "/qbo-reviewers STATUS" ]; then
