@@ -1,6 +1,6 @@
 name: CHUCK QBO Canonical D1 Audit (read-only)
 
-# Fixed, owner-only diagnostic. Never accepts arbitrary SQL or client data.
+# Fixed, owner-only diagnostic; never accepts arbitrary SQL or client data.
 on:
   issue_comment:
     types: [created]
@@ -24,10 +24,9 @@ jobs:
       github.event.comment.author_association == 'OWNER' &&
       github.event.comment.body == '/qbo-canonical AUDIT'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
-
+    timeout-minutes: 12
     steps:
-      - name: Require default branch and private repository
+      - name: Require main branch and private repository
         shell: bash
         run: |
           set -euo pipefail
@@ -44,13 +43,62 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Validate read-only script syntax
-        run: node --check scripts/qbo-canonical-live-audit.mjs
+      - name: Install existing Wrangler
+        working-directory: chuck-automation
+        run: npm ci
 
-      - name: Check current D1 canonical records and audited operations
+      - name: Verify fixed read-only audit and generate temp D1 Worker
+        working-directory: chuck-automation
+        run: |
+          set -euo pipefail
+          node --check ../scripts/qbo-canonical-live-audit.mjs
+          node --check ../scripts/qbo-canonical-audit-queries.mjs
+          node --check scripts/create-qbo-canonical-audit-dev.mjs
+          node scripts/create-qbo-canonical-audit-dev.mjs
+          node --check src/qbo-canonical-audit-one-shot-dev.js
+
+      - name: Run localhost-only D1 audit; never deploy Worker
+        shell: bash
+        working-directory: chuck-automation
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -euo pipefail
-          node scripts/qbo-canonical-live-audit.mjs
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          test -n "$CLOUDFLARE_API_TOKEN"
+          token="$(node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))")"
+          printf 'QBO_AUDIT_TOKEN="%s"\n' "$token" > .dev.vars
+          chmod 600 .dev.vars
+          cleanup(){
+            kill "$pid" 2>/dev/null || true
+            rm -f .dev.vars src/qbo-canonical-audit-one-shot-dev.js \
+              wrangler.qbo-canonical-audit.jsonc
+          }
+          trap cleanup EXIT
+          ./node_modules/.bin/wrangler dev --config wrangler.qbo-canonical-audit.jsonc \
+            --ip 127.0.0.1 --port 8881 --log-level error \
+            > "$RUNNER_TEMP/qbo-canonical-audit.log" 2>&1 &
+          pid=$!
+          status=000
+          for i in $(seq 1 30); do
+            status="$(curl -s --max-time 6 -o "$RUNNER_TEMP/qbo-canonical-preflight.json" \
+              -w '%{http_code}' -X POST http://127.0.0.1:8881/preflight \
+              -H "x-qbo-audit-token: $token" || true)"
+            if [ "$status" = 200 ]; then break; fi
+            if ! kill -0 "$pid" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          if [ "$status" != 200 ]; then
+            echo "Temporary local D1 binding unavailable (HTTP $status). No database changes."
+            exit 1
+          fi
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const j=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/qbo-canonical-preflight.json'));
+          if(j.ok!==true||j.database!=='injcoedb'||j.preflight!=='ready')
+            throw Error('Local D1 identity preflight failed');
+          console.log('Verified CHUCK D1 binding and three required tables; read-only.');
+          NODE
+          export QBO_AUDIT_TOKEN="$token"
+          node ../scripts/qbo-canonical-live-audit.mjs
