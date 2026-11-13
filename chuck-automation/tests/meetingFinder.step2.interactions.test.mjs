@@ -498,3 +498,90 @@ test('Find meeting date header stays usable with zero meetings and existing opti
   assert.equal(current.blocks.find(block=>block.block_id===FINDER_CLIENT).element.initial_option.value,'Focal Point');
   assert.ok(current.blocks.some(block=>block.block_id===FINDER_PROSPECT));
 });
+
+test('company rollout lets any requester find meetings in approved channels without an org role',async()=>{
+  const env=makeEnv(),calls=[],queued=[],queries=[];
+  const allowed=['C0C99QFK6TY','C0BHCU4DH4L'];
+  env.CHUCK_QBO_COMPANY_ROLLOUT_ENABLED='true';
+  env.CHUCK_QBO_MEETING_CONFIRMATIONS_CHANNEL_ID=allowed[0];
+  env.CHUCK_QBO_OPS_CHANNEL_ID=allowed[1];
+  env.CHUCK_DATA_DB={
+    prepare(sql){
+      queries.push(sql);
+      assert.equal(sql.includes('org_people'),false,'Finder must not require org role lookup');
+      assert.equal(sql.includes('sdr_reporting_mapping'),false,
+        'Finder must not require SDR mapping lookup');
+      return {params:[],bind(...args){this.params=args;return this;},
+        async all(){
+          if(sql.includes('FROM qfr_refresh_runs AS r'))
+            return {results:[{run_id:'RUN_APPROVED',completed_at:new Date().toISOString(),
+              rows_inserted:1,rows_updated:0}]};
+          if(sql.includes("WHERE status = 'Running'"))return {results:[]};
+          if(sql.includes('COUNT(*) AS n'))return {results:[{n:1}]};
+          if(sql.includes("WHERE record_type = 'Meeting' AND SUBSTR(COALESCE(")){
+            return {results:[{id:'997',account:'Acro',company_name:'Test company',
+              prospect_name:'Test prospect',
+              actual_date:todayKeyInZone('America/Chicago',Date.now()),
+              meeting_datetime_ct:todayKeyInZone('America/Chicago',Date.now())+'T10:00:00'}]};
+          }
+          throw Error('Unexpected Finder SQL '+sql.slice(0,110));
+        }
+      };
+    }
+  };
+  const original=globalThis.fetch;
+  globalThis.fetch=async(url,options={})=>{
+    const method=String(url).split('/').at(-1);
+    calls.push({method,body:JSON.parse(options.body||'{}')});
+    if(method==='views.open')return new Response(JSON.stringify({
+      ok:true,view:{id:'V_ROLELESS',hash:'H0'}}),{status:200});
+    if(method==='views.update')return new Response(JSON.stringify({ok:true}),{status:200});
+    throw Error('Unexpected Slack API '+method);
+  };
+  const ctx={waitUntil(promise){queued.push(promise)}};
+  try{
+    for(const channel of allowed){
+      const requester='U_NO_ROLE';
+      const form=new URLSearchParams({command:'/find-meeting',user_id:requester,
+        channel_id:channel,team_id:'T_TEAM',trigger_id:'trigger.123'});
+      const before=calls.filter(x=>x.method==='views.open').length;
+      assert.deepEqual(await openFindMeetingSlashCommand(form,env,ctx),{ok:true});
+      assert.equal(calls.filter(x=>x.method==='views.open').length,before+1);
+      await Promise.all(queued.splice(0));
+      const opened=calls.filter(x=>x.method==='views.open').at(-1).body.view;
+      const token=opened.private_metadata;
+      const event={type:'block_actions',user:{id:requester},team:{id:'T_TEAM'},
+        channel:{id:channel},view:{id:'V_ROLELESS',hash:'H0',
+          callback_id:FINDER_SUBMIT,private_metadata:token,state:{values:{}}},
+        actions:[{action_id:FINDER_DATE_CHANGE,action_ts:'101.1'}]};
+      const updates=calls.filter(x=>x.method==='views.update').length;
+      const ack=await handleMeetingFinderImmediateInteraction(event,env,ctx);
+      assert.equal(ack.handled,true);
+      await Promise.all(queued.splice(0));
+      assert.equal(calls.filter(x=>x.method==='views.update').length,updates+1,
+        'Role-free requester must be able to continue using their modal');
+      const otherUser={...event,user:{id:'U_OTHER'}};
+      const beforeDenied=calls.length;
+      await handleMeetingFinderImmediateInteraction(otherUser,env,ctx);
+      await Promise.all(queued.splice(0));
+      assert.equal(calls.length,beforeDenied,'Other users cannot reuse finder sessions');
+      const otherChannel={...event,channel:{id:'C0BH0D13GQK'}};
+      await handleMeetingFinderImmediateInteraction(otherChannel,env,ctx);
+      await Promise.all(queued.splice(0));
+      assert.equal(calls.length,beforeDenied,'Finder action stays bound to approved channel');
+    }
+    for(const channel of ['C0BH0D13GQK','D1234567890']){
+      const before=calls.length;
+      const denied=await openFindMeetingSlashCommand(new URLSearchParams({
+        command:'/find-meeting',user_id:'U_NO_ROLE',channel_id:channel,
+        team_id:'T_TEAM',trigger_id:'trigger.124'
+      }),env,ctx);
+      assert.equal(denied.ok,false);
+      assert.match(denied.error,/meeting-confirmations.*ops-meetings/);
+      assert.equal(calls.length,before,'No Slack modal may open outside approved channels');
+    }
+    assert.ok(queries.length>0,'Authorized lookup still uses verified D1 snapshot');
+    assert.ok(queries.every(sql=>/^\s*SELECT\b/i.test(sql)),
+      'Read-only meeting finder must not write records');
+  }finally{globalThis.fetch=original;}
+});
