@@ -29,7 +29,7 @@ const origin=env=>{
  * ATL/TL managers follow the established manager-visible policy.
  */
 export async function listApprovedProductionMeetings(env,date,{
-  limit=96,reschedulable=false,manager=true,actorId=''
+  limit=96,reschedulable=false,manager=true,actorId='',client=''
 }={}){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(value(date)))
     throw Error('Invalid Central Time date');
@@ -40,6 +40,7 @@ export async function listApprovedProductionMeetings(env,date,{
     +"SELECT 1 FROM org_people me WHERE me.member_id=? AND me.active=1 "
     +"AND me.team='SDR' AND me.role='SDR' "
     +"AND LOWER(TRIM(me.email))=LOWER(TRIM(q.email)) AND TRIM(COALESCE(q.email,''))<>'')))";
+  const clientFilter=value(client);
   const noShow=reschedulable?" AND COALESCE(q.is_show,0)=0 "+
     "AND LOWER(TRIM(COALESCE(q.verdict,''))) NOT IN ('show','showed','attended','completed') ":'';
   const sql="SELECT q.id AS response_id,q.account,q.company_name,q.prospect_name,"
@@ -49,8 +50,10 @@ export async function listApprovedProductionMeetings(env,date,{
     +"ON i.response_id=q.id AND q.refresh_run_id='CHUCK_SLACK' "
     +"WHERE "+approved+" AND "+source+" "
     +"AND SUBSTR(COALESCE(NULLIF(q.meeting_datetime_ct,''),q.actual_date),1,10)=? "
-    +noShow+ownership+" ORDER BY q.meeting_datetime_ct ASC,q.id ASC LIMIT ?";
-  const args=[origin(env),date,...(manager?[]:[actorId,actorId]),cap];
+    +noShow+ownership+(clientFilter?" AND LOWER(TRIM(q.account))=LOWER(TRIM(?)) ":"")+
+    " ORDER BY q.meeting_datetime_ct ASC,q.id ASC LIMIT ?";
+  const args=[origin(env),date,...(manager?[]:[actorId,actorId]),
+    ...(clientFilter?[clientFilter]:[]),cap];
   const found=results(await database(env).prepare(sql).bind(...args).all());
   // The exact ID parser protects against SQLite GLOB prefix matches.
   return found.filter(x=>isAnyMeetingId(x.response_id)&&
