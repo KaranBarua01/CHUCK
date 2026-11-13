@@ -34,3 +34,5 @@ for(let i=0;i<75;i++){
 console.log('SAGI_ACCELERATED_D1_READ=NOT_YET_OBSERVED');
 console.log('SAGI_D1_GATEWAY_STATUS='+latest);
 process.exitCode=1;
+
+// Follow-up read snapshot after first verified 500-row Bremer D1 import.
