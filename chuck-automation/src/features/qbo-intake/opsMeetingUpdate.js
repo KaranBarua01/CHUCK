@@ -1,6 +1,8 @@
 // /ops-meeting-update pilot: date-scoped, selected meeting, separate
 // prospect/client attendance, Ops rating and immutable audit. Test D1 only.
 import {openSlackModal,postSlackMessage,postSlackEphemeral} from '../../integrations/slack/client.js';
+import {getOrgPerson} from '../../data/db/organization/store.js';
+import {qboOpsInvocationAllowed,isAuthorizedOpsPerson,qboIsTestOrigin} from './commandAccess.js';
 import {readRuntimeValue,writeRuntimeValue} from '../../infrastructure/durableRuntimeState.js';
 import {todayKeyInZone,parseDateKey} from '../../core/dateTime.js';
 import {getDelivery,claimDelivery,completeDelivery} from './approvalStore.js';
@@ -27,11 +29,17 @@ export const opsMeetingUpdateEnabled=env=>
 // The first rollout is deliberately a TEST pilot, not an undocumented grant
 // to every Slack user. Production PM/APM authorization comes at cutover.
 export function opsMeetingPilotAllowed(env,actor,channel){
+  if(!opsMeetingUpdateEnabled(env))return false;
+  if(qboOpsInvocationAllowed(env,channel))return true;
   const user=clean(env?.CHUCK_OPS_MEETING_UPDATE_PILOT_TESTER_ID);
   const where=clean(env?.CHUCK_OPS_MEETING_UPDATE_PILOT_CHANNEL_ID);
-  return Boolean(opsMeetingUpdateEnabled(env)&&user&&where&&
-    user===clean(actor)&&where===clean(channel));
+  return Boolean(user&&where&&user===clean(actor)&&where===clean(channel));
 }
+const opsLiveRoleAllowed=async(env,user,channel)=>{
+  if(qboIsTestOrigin(env,channel))return true; // existing isolated pilot
+  const person=await getOrgPerson(env,user).catch(()=>null);
+  return isAuthorizedOpsPerson(person);
+};
 const errors=(field,message)=>({handled:true,responseBody:{
   response_action:'errors',errors:{[field]:message}
 }});
@@ -69,7 +77,9 @@ export async function openOpsMeetingUpdateCommand(params,env,ctx){
   const teamId=clean(params.get('team_id')),trigger=clean(params.get('trigger_id'));
   if(!actor||!channel||!trigger)return {ok:false,error:'Invalid Slack command identity.'};
   if(!opsMeetingPilotAllowed(env,actor,channel))
-    return {ok:false,error:'Ops meeting update is currently limited to the configured tester and QBO pilot channel.'};
+    return {ok:false,error:'Open /ops-meeting-update in your CHUCK DM or #ops-meetings.'};
+  if(!await opsLiveRoleAllowed(env,actor,channel))
+    return {ok:false,error:'An active PM/APM organization role is required for meeting outcomes.'};
   const date=todayKeyInZone('America/Chicago'),token=crypto.randomUUID();
   const state={userId:actor,channelId:channel,teamId,createdAt:Date.now(),
     date,stage:'pick'};
@@ -90,7 +100,7 @@ export async function openOpsMeetingUpdateCommand(params,env,ctx){
 }
 
 export function formatOpsOutcomeReply(row,audit,verdict){
-  const lines=['*TEST — Ops Meeting Outcome Recorded*',
+  const lines=['*Ops Meeting Outcome Recorded*',
     '*Client:* '+escapeSlack(row.account),
     '*Response ID:* '+escapeSlack(row.response_id),
     '*OEM / Prospect:* '+escapeSlack(row.company_name)+' / '+escapeSlack(row.prospect_name),
@@ -140,6 +150,8 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
   if(!sessionOk(state,payload,env))
     return errors(field,'This session expired or is not authorized. Reopen /ops-meeting-update.');
   const actor=state.userId;
+  if(!await opsLiveRoleAllowed(env,actor,state.channelId))
+    return errors(field,'Your PM/APM meeting-outcome permission is no longer active.');
   if(isPicker){
     if(state.stage!=='pick')return errors('lookup_date','This selection is no longer active.');
     const chosen=parseOpsMeetingPick(payload);
