@@ -7,7 +7,10 @@ import {validateOpsMeetingOutcome} from './opsMeetingUpdateViews.js';
 const clean=v=>String(v??'').trim();
 const parse=v=>{try{return JSON.parse(v||'{}')}catch{return{}}};
 const changes=r=>Number(r?.meta?.changes??r?.changes??0);
-export const opsOutcomeVerdict=prospectShowed=>prospectShowed===true?'Show':'No Show';
+// Show denotes a meeting that actually occurred, not just one attendee arriving.
+// Retain the independent attendance booleans in the immutable event.
+export const opsOutcomeVerdict=(prospectShowed,clientShowed)=>
+  prospectShowed===true&&clientShowed===true?'Show':'No Show';
 
 function db(env){
   if(!env?.CHUCK_DATA_DB?.prepare||!env?.CHUCK_DATA_DB?.batch)
@@ -85,7 +88,7 @@ export async function saveOpsMeetingOutcome(env,{row,actor,viewId,attemptKey,for
   const latest=await readOpsOutcomeAttempt(env,row);
   if(latest.attemptKey!==attemptKey)return {ok:false,reason:'rescheduled'};
   const audit=opsOutcomeAudit(row,actor,form,attemptKey,latest.prior);
-  const verdict=opsOutcomeVerdict(audit.prospect_showed);
+  const verdict=opsOutcomeVerdict(audit.prospect_showed,audit.client_showed);
   const now=new Date(Math.max(Date.now(),(Date.parse(row.tracker_updated_at)||0)+1)).toISOString();
   // Batch is atomic. Event insertion is conditioned on both stored versions
   // and original meeting schedule, so a racing reschedule fails closed.
@@ -104,7 +107,7 @@ export async function saveOpsMeetingOutcome(env,{row,actor,viewId,attemptKey,for
       'UPDATE qbo_tracker_test SET verdict=?,canonical_status=?,is_show=?,is_no_show=?,'+
       'is_cancelled=0,updated_at=? WHERE id=? AND updated_at=? '+
       "AND EXISTS (SELECT 1 FROM qbo_intake_events WHERE event_id=? AND event_type='OPS_MEETING_OUTCOME')"
-    ).bind(verdict,verdict,audit.prospect_showed?1:0,audit.prospect_showed?0:1,
+    ).bind(verdict,verdict,verdict==='Show'?1:0,verdict==='No Show'?1:0,
       now,row.response_id,row.tracker_updated_at,eventId)
   ]);
   if(changes(result?.[0])!==1||changes(result?.[1])!==1)

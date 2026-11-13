@@ -7,7 +7,7 @@ import {
 } from '../src/features/qbo-intake/opsMeetingUpdateViews.js';
 import {
   loadOpsMeeting,listOpsMeetingsByDate,ctMeetingDate,
-  readOpsOutcomeAttempt,saveOpsMeetingOutcome
+  readOpsOutcomeAttempt,saveOpsMeetingOutcome,opsOutcomeVerdict
 } from '../src/features/qbo-intake/opsMeetingOutcomeStore.js';
 import {
   OPS_MEETING_UPDATE_COMMAND,isOpsMeetingUpdateCommand,
@@ -57,6 +57,12 @@ test('form auto-populates client/Response ID/OEM/date and keeps Ops rating separ
     event_id:'EVENT',prospect_showed:true,client_showed:false,rating:8,notes:'Call went well'});
   assert.equal(updated.blocks.find(x=>x.block_id==='rating').element.initial_option.value,'8');
   assert.equal(updated.blocks.find(x=>x.block_id==='notes').element.initial_value,'Call went well');
+});
+test('meeting Show requires both attendees; absent client still permits rescheduling',()=>{
+  assert.equal(opsOutcomeVerdict(true,true),'Show');
+  assert.equal(opsOutcomeVerdict(true,false),'No Show');
+  assert.equal(opsOutcomeVerdict(false,true),'No Show');
+  assert.equal(opsOutcomeVerdict(false,false),'No Show');
 });
 test('rating is mandatory exactly when prospect showed; attendance flags independent',()=>{
   assert.ok(validateOpsMeetingOutcome({prospectShowed:'YES',clientShowed:'NO',rating:''}).rating);
@@ -191,11 +197,21 @@ test('D1 outcome stores event first and updates test tracker, without touching q
     actor:'U_TEST',viewId:'V_SECOND',attemptKey:'original',
     form:{prospectShowed:'YES',clientShowed:'NO',rating:'7',notes:'Correction'}});
   assert.equal(corrected.ok,true);
-  assert.equal(f.source.is_show,1);
+  assert.equal(corrected.verdict,'No Show');
+  assert.equal(f.source.is_show,0);
+  assert.equal(f.source.is_no_show,1);
   const audit=JSON.parse(f.events.get(corrected.eventId).details_json);
   assert.equal(audit.previous.prospect_showed,false);
   assert.equal(audit.rating,7);
   assert.equal(f.source.response_id,'A124');
+  const newest={...f.source};
+  const completeMeeting=await saveOpsMeetingOutcome(f.env,{row:newest,
+    actor:'U_TEST',viewId:'V_THIRD',attemptKey:'original',
+    form:{prospectShowed:'YES',clientShowed:'YES',rating:'9',notes:'Both attended'}});
+  assert.equal(completeMeeting.ok,true);
+  assert.equal(completeMeeting.verdict,'Show');
+  assert.equal(f.source.is_show,1);
+  assert.equal(f.source.is_no_show,0);
 });
 test('after rescheduling, new attempt has no previous outcome and keeps earlier audit',async()=>{
   const f=fixture(),original=await loadOpsMeeting(f.env,'A124');

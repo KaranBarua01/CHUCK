@@ -12,7 +12,7 @@ The meeting picker defaults to **today in America/Chicago (Central Time)**. The 
 - Notes optional (up to 2000 characters).
 - A new submission for an already-recorded attempt is an **audited correction**.
 - A reschedule produces a new attempt key. Prior Show / No Show events remain permanent.
-- When Prospect showed = YES, test tracker gets `verdict=Show,is_show=1`. When NO, it gets `verdict=No Show,is_no_show=1`. Client attendance and Ops rating are stored separately in `qbo_intake_events.details_json`.
+- A completed `Show` requires **both** prospect and client attendance. If either is absent, current test tracker gets `verdict=No Show,is_no_show=1` while the independent attendance flags remain in the `OPS_MEETING_OUTCOME` event. The 1–10 rating is still required whenever the prospect attended. The resulting No Show can be rescheduled.
 - Existing Response ID, QBO approval, achievement count, and prior attempt events are preserved.
 
 ## Pilot safety
