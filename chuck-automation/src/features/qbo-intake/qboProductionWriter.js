@@ -1,0 +1,104 @@
+// CHUCK Slack -> official 51-column qbo_records projection.
+//
+// This is a guarded, atomic D1 UPSERT assembled exclusively from the existing
+// canonical CHUCK intake + test mirror + approval audit; no additional table,
+// calendar invite or official QFR Response ID is fabricated.
+// Legacy QFR / HISTORICAL rows are NEVER overwritten. The QBO pilot source
+// channel and explicit activation gate must both match.
+import {QBO_COLUMNS} from '../../data/qfr/sync/d1Sync.js';
+
+export const CHUCK_QBO_PRODUCTION_SOURCE='CHUCK_SLACK';
+const clean=value=>String(value??'').trim();
+export const qboProductionWriteEnabled=env=>
+  String(env?.CHUCK_QBO_PRODUCTION_WRITE_ENABLED||'').toLowerCase()==='true'&&
+  Boolean(clean(env?.CHUCK_QBO_PRODUCTION_PILOT_CHANNEL_ID));
+
+const fields={
+  record_type:"CASE WHEN i.qbo_type='Meeting' THEN 'Meeting' ELSE 'NonMeeting' END",
+  id:'i.response_id',
+  email:"COALESCE(NULLIF(m.sdr_email,''),t.email)",
+  booked_date:'i.booked_date',account:'i.account',
+  prospect_name:'i.prospect_name',prospect_email:'i.prospect_email',
+  job_title:'i.job_title',phone_number:'i.phone_number',
+  company_name:'i.company_name',
+  os_update:'t.os_update',source:'i.source',qbo:'i.qbo_type',
+  actual_date:'i.actual_date',meeting_time:'i.meeting_time',time_zone:'i.time_zone',
+  material:'i.material',volume:'i.volume',commodity_offered:'i.commodity_offered',
+  specific_part:'i.specific_part',urgency:'i.urgency',
+  call_summary:'i.call_summary',
+  call_recording:"COALESCE(NULLIF(i.call_recording_url,''),NULLIF(i.call_recording_file_id,''))",
+  sdr_rating:'i.sdr_rating',
+  atl:"COALESCE(NULLIF(m.atl_name,''),t.atl,i.atl_member_id)",
+  team_lead:"COALESCE(NULLIF(m.tl_name,''),t.team_lead,i.tl_member_id)",
+  tl_rating:"CAST(json_extract(d.details_json,'$.rating') AS REAL)",
+  approved:"'Yes'",
+  client_invited:"CASE json_extract(d.details_json,'$.client_invited') "+
+    "WHEN 'YES' THEN 'Yes' WHEN 'NO' THEN 'No' "+
+    "WHEN 'PM_WILL_DECIDE' THEN 'PM Will Decide' ELSE t.client_invited END",
+  invite_accepted:'t.invite_accepted',
+  verdict:'t.verdict',event:'t.event',qt_msop:'t.qt_msop',
+  slack_update:'t.slack_update',
+  meeting_datetime_ist:'t.meeting_datetime_ist',
+  meeting_datetime_ct:'t.meeting_datetime_ct',
+  canonical_status:'t.canonical_status',
+  achievement_date:'i.booked_date',
+  month_key:'SUBSTR(i.booked_date,1,7)',
+  week_start:"DATE(i.booked_date,'-'||STRFTIME('%w',i.booked_date)||' days')",
+  slot_ct:'t.slot_ct',
+  is_approved:'1',is_show:'t.is_show',is_no_show:'t.is_no_show',
+  is_cancelled:'t.is_cancelled',is_rescheduled:'t.is_rescheduled',
+  is_confirmed:'t.is_confirmed',
+  lead_days:"CASE WHEN i.actual_date IS NOT NULL AND i.booked_date IS NOT NULL "+
+    "THEN CAST(JULIANDAY(i.actual_date)-JULIANDAY(i.booked_date) AS INTEGER) ELSE NULL END",
+  rating_gap:"CASE WHEN i.sdr_rating IS NOT NULL AND "+
+    "json_extract(d.details_json,'$.rating') IS NOT NULL "+
+    "THEN ROUND(i.sdr_rating-CAST(json_extract(d.details_json,'$.rating') AS REAL),6) ELSE NULL END",
+  refresh_run_id:"'CHUCK_SLACK'",
+  updated_at:'t.updated_at'
+};
+const missing=QBO_COLUMNS.filter(col=>!Object.hasOwn(fields,col));
+const extra=Object.keys(fields).filter(col=>!QBO_COLUMNS.includes(col));
+if(missing.length||extra.length)
+  throw Error('CHUCK production QBO column mapping mismatch: '+[...missing,...extra].join(','));
+const protectedOnUpdate=new Set([
+  // These fields can be amended by Vik/OS or PM independently. Never
+  // silently reset their later external changes when a meeting is edited.
+  'os_update','invite_accepted','event','qt_msop','slack_update'
+]);
+export function buildQboProductionUpsertSql({bulk=false}={}){
+  const columns=QBO_COLUMNS.join(', ');
+  const projection=QBO_COLUMNS.map(col=>fields[col]).join(',\n    ');
+  const update=QBO_COLUMNS.filter(c=>c!=='id'&&!protectedOnUpdate.has(c))
+    .map(c=>c+'=excluded.'+c).join(',\n    ');
+  return \`INSERT INTO qbo_records (\${columns})
+SELECT
+    \${projection}
+FROM qbo_intake_submissions AS i
+JOIN qbo_tracker_test AS t ON t.id=i.response_id
+LEFT JOIN sdr_reporting_mapping AS m ON m.sdr_member_id=i.sdr_member_id
+LEFT JOIN qbo_intake_events AS d ON d.event_id='qbo-decision-v1:'||i.submission_id
+WHERE i.approval_status='APPROVED'
+  AND i.response_id GLOB 'A[1-9]*'
+  AND SUBSTR(i.response_id,2) NOT GLOB '*[^0-9]*'
+  AND LENGTH(i.response_id)<=16
+  AND i.source_channel_id=?
+  \${bulk?'':'AND i.submission_id=?'}
+ON CONFLICT(id) DO UPDATE SET
+    \${update}
+WHERE qbo_records.refresh_run_id='CHUCK_SLACK'\`;
+}
+export function qboProductionUpsertStatement(env,db,submissionId){
+  if(!qboProductionWriteEnabled(env))return null;
+  const channel=clean(env.CHUCK_QBO_PRODUCTION_PILOT_CHANNEL_ID);
+  const id=clean(submissionId);
+  if(!id)throw Error('QBO production projection requires a submission_id.');
+  return db.prepare(buildQboProductionUpsertSql()).bind(channel,id);
+}
+export async function readQboProductionMirror(env,responseId){
+  if(!env?.CHUCK_DATA_DB?.prepare)return null;
+  return env.CHUCK_DATA_DB.prepare(
+    "SELECT id,record_type,qbo,approved,is_approved,canonical_status,verdict,"+
+    "meeting_datetime_ct,meeting_datetime_ist,refresh_run_id,updated_at "+
+    "FROM qbo_records WHERE id=? LIMIT 1"
+  ).bind(clean(responseId)).first();
+}
