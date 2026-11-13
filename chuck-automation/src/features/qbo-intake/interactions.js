@@ -3,15 +3,14 @@ import { listAccountMappings, getAccountMapping, getSdrMapping, getOrgPerson } f
 import { readRuntimeValue,writeRuntimeValue } from '../../infrastructure/durableRuntimeState.js';
 import { QBO_INTAKE_CALLBACK,QBO_PICK_CALLBACK,QBO_BACK_ACTION,QBO_MORE_ACTION,QBO_INTAKE_TTL_SECONDS,buildQboIntakeView,buildQboIntakeDetailView,buildQboIntakeLoadingView,parseQboSelection,validateQboSelection,parseQboIntakeValues,validateQboIntakeValues } from './modalView.js';
 import { savePendingQboIntake } from './store.js';
-import { routeQboIntake } from './approvalWorkflow.js';
+import {routeQboIntake,resolveAtlChannel} from './approvalWorkflow.js';
+import {qboIntakeOriginAllowed,qboProductionSourceAllowed,isAuthorizedSdrPerson} from './commandAccess.js';
 
 const clean=v=>String(v??'').trim();
 const stateKey=token=>'qbo-intake:v1:'+token;
 export const qboIntakeEnabled=env=>String(env?.CHUCK_QBO_INTAKE_ENABLED||'').toLowerCase()==='true';
 export const qboIntakeChannelAllowed=(env,channelId)=>Boolean(
-  qboIntakeEnabled(env) &&
-  clean(env?.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID) &&
-  clean(channelId)===clean(env?.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID)
+  qboIntakeEnabled(env)&&qboIntakeOriginAllowed(env,channelId)
 );
 const slackApi=async(env,method,payload)=>{
   const response=await fetch('https://slack.com/api/'+method,{
@@ -51,18 +50,28 @@ export async function loadAuthorizedQboFormData(env,userId,channelId=''){
     await scopedQboTestMapping(env,userId,channelId);
   if(!sdr||sdr.active!==1||!sdr.atl_member_id||!sdr.tl_member_id)
     throw new Error('Active SDR to ATL to TL mapping is required.');
+  if(qboProductionSourceAllowed(env,channelId)){
+    const [person,atl,tl]=await Promise.all([
+      getOrgPerson(env,userId),getOrgPerson(env,sdr.atl_member_id),getOrgPerson(env,sdr.tl_member_id)
+    ]);
+    if(!isAuthorizedSdrPerson(person)||
+       atl?.active!==1||atl.role!=='ATL'||atl.team!=='SDR'||
+       tl?.active!==1||tl.role!=='TL'||tl.team!=='SDR'||
+       !resolveAtlChannel(env,sdr.atl_member_id))
+      throw new Error('Your active SDR role, reporting chain, or ATL channel is not configured.');
+  }
   const options=[...new Set(accounts.filter(row=>row.active===1).map(row=>clean(row.account)).filter(Boolean))];
   options.sort((a,b)=>a.localeCompare(b));
   if(options.length===0||options.length>100)throw new Error('Active-client list missing or exceeds Slack modal limit.');
   return {sdr,accounts:options};
 }
 export async function openQboIntakeSlashCommand(params,env,ctx){
-  if(!qboIntakeEnabled(env))return {ok:false,error:'QBO intake pilot is not enabled.'};
+  if(!qboIntakeEnabled(env))return {ok:false,error:'QBO intake is not enabled.'};
   const userId=clean(params.get('user_id')),teamId=clean(params.get('team_id')),
     channelId=clean(params.get('channel_id')),triggerId=clean(params.get('trigger_id'));
   if(!userId||!channelId||!triggerId)return {ok:false,error:'Missing signed Slack request identity.'};
   if(!qboIntakeChannelAllowed(env,channelId))
-    return {ok:false,error:'QBO pilot is restricted to the private CHUCK QBO test channel.'};
+    return {ok:false,error:'Open /qbo-form in your CHUCK DM or an authorized SDR team channel.'};
   const token=crypto.randomUUID();
   const session={userId,teamId,channelId,createdAt:Date.now(),ready:false};
   if(!await writeRuntimeValue(env,stateKey(token),session,QBO_INTAKE_TTL_SECONDS))

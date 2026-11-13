@@ -8,6 +8,9 @@ import { todayKeyInZone, parseDateKey } from '../../core/dateTime.js';
 import { readRuntimeValue, writeRuntimeValue, claimRuntimeKey } from '../../infrastructure/durableRuntimeState.js';
 import { loadD1RecordsByIds } from '../qbo-d1/operationalReader.js';
 import { findQfrRecord, buildCanonicalQfrRecord, renderCanonicalQfrRecord } from './records/canonical.js';
+import {getOrgPerson} from '../../data/db/organization/store.js';
+import {qboCompanyRolloutEnabled,qboMeetingFinderInvocationAllowed,isAuthorizedFinderPerson}
+  from '../qbo-intake/commandAccess.js';
 
 export const FINDER_ACTION = 'chuck_meeting_finder_select';
 export const FINDER_PICK = 'chuck_meeting_finder_pick';
@@ -227,8 +230,12 @@ export async function sendFinderResult(env, session, id, kind = 'card', dedupeKe
     if (!fresh) throw new Error('The meeting is not in the current date and account scope');
     snapshot = await loadD1RecordsByIds(env,[id]);
     record = findQfrRecord(snapshot,id);
-    if (!record || record.kind!=='Meeting' || (trim(record.cstDateTime).slice(0,10)||trim(record.actualDate))!==session.date ||
-        trim(record.refreshRunId)!==session.runId) throw new Error('Response ID failed exact D1 revalidation');
+    const ownedRow=trim(record?.refreshRunId)==='CHUCK_SLACK'&&
+      String(env?.CHUCK_QBO_PRODUCTION_WRITE_ENABLED||'').toLowerCase()==='true';
+    if (!record || record.kind!=='Meeting' ||
+        (trim(record.cstDateTime).slice(0,10)||trim(record.actualDate))!==session.date ||
+        !(current.d1Primary||trim(record.refreshRunId)===session.runId||ownedRow))
+      throw new Error('Response ID failed exact D1 revalidation');
   } catch (error) {
     console.warn('Finder rejected stale record', {id,reason:String(error?.message||error).slice(0,150)});
     const notify = kind === 'card' ? notifyOriginChannel : notifyRequester;
@@ -331,6 +338,13 @@ export async function openFindMeetingSlashCommand(params, env, ctx) {
   const teamId = trim(params.get('team_id'));
   const triggerId = trim(params.get('trigger_id'));
   if (!requesterId || !channelId || !triggerId) return {ok:false,error:'Missing Slack command identity.'};
+  if(qboCompanyRolloutEnabled(env)){
+    if(!qboMeetingFinderInvocationAllowed(env,channelId))
+      return {ok:false,error:'Use /find-meeting only in #meeting-confirmations or #ops-meetings.'};
+    const person=await getOrgPerson(env,requesterId).catch(()=>null);
+    if(!isAuthorizedFinderPerson(person))
+      return {ok:false,error:'An active SDR, ATL, TL, PM, or APM role is required.'};
+  }
   const date = todayKeyInZone(MEETING_TIME_ZONE,now());
   const token = crypto.randomUUID();
   const nonce = crypto.randomUUID();
@@ -367,6 +381,12 @@ export async function handleMeetingFinderImmediateInteraction(payload,env,ctx) {
       }};
     }
     return {handled:true,responseBody:{ok:true}};
+  }
+  if(qboCompanyRolloutEnabled(env)){
+    const person=await getOrgPerson(env,session.requesterId).catch(()=>null);
+    if(!qboMeetingFinderInvocationAllowed(env,session.channelId)||!isAuthorizedFinderPerson(person))
+      return {handled:true,responseBody:payload?.type==='view_submission'
+        ?{response_action:'clear'}:{ok:true}};
   }
   session.token=token;
 

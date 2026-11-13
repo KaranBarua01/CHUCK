@@ -6,6 +6,8 @@ import {openSlackModal,postSlackMessage,postSlackEphemeral} from '../../integrat
 import {readRuntimeValue,writeRuntimeValue} from '../../infrastructure/durableRuntimeState.js';
 import {getQboIntake,getDelivery,claimDelivery,completeDelivery} from './approvalStore.js';
 import {isASeriesRid} from './rid.js';
+import {qboCompanyRolloutEnabled,qboIsTestOrigin,qboProductionSourceAllowed,isAuthorizedSdrPerson} from './commandAccess.js';
+import {readQboProductionMirror} from './qboProductionWriter.js';
 import {qboProductionUpsertStatement} from './qboProductionWriter.js';
 import {escapeSlack} from './approvalViews.js';
 import {calculateQboMeetingTime,normalizeQboClock,QBO_TIME_ZONES,formatQboConvertedMeeting} from './meetingTime.js';
@@ -32,10 +34,16 @@ export const isRescheduleSlashCommand=command=>['/qbo-reschedule','/reschedule']
 // Restrict the initially enabled command to the existing pilot tester and
 // QBO test channel. Remove both pilot bindings only after production signoff.
 export function reschedulePilotAllowed(env,actor,channel){
+  if(qboProductionSourceAllowed(env,channel))return true;
   const expectedUser=txt(env?.CHUCK_QBO_RESCHEDULE_PILOT_TESTER_ID);
   const expectedChannel=txt(env?.CHUCK_QBO_RESCHEDULE_PILOT_CHANNEL_ID);
-  if(!expectedUser&&!expectedChannel)return true;
+  if(!expectedUser&&!expectedChannel)return !qboCompanyRolloutEnabled(env);
   return Boolean(expectedUser&&expectedChannel&&actor===expectedUser&&channel===expectedChannel);
+}
+export function rescheduleRecordOriginAllowed(env,record,originChannel){
+  return qboIsTestOrigin(env,originChannel)
+    ?qboIsTestOrigin(env,record?.source_channel_id)
+    :qboProductionSourceAllowed(env,record?.source_channel_id);
 }
 const dated=()=>new Date().toISOString();
 const stampAfter=value=>new Date(Math.max(Date.now(),(Date.parse(value)||0)+1)).toISOString();
@@ -63,7 +71,8 @@ async function permission(env,actorId,row=null){
     actorId===txt(env?.CHUCK_QBO_RESCHEDULE_PILOT_TESTER_ID)&&
     person?.active===1&&person.role==='COE_ATL');
   const mine=Boolean(row&&txt(row.sdr_member_id)===actorId&&
-    (pilotOwner||(map?.active===1&&txt(map.sdr_member_id)===actorId)));
+    (pilotOwner||(isAuthorizedSdrPerson(person)&&map?.active===1&&
+      txt(map.sdr_member_id)===actorId)));
   return {allowed:manager||mine,manager,role:manager?person.role:mine?'SDR':'',mine};
 }
 async function meeting(env,id){
@@ -81,22 +90,33 @@ async function showInProduction(env,id){
   ).bind(id).first();
   return isCompletedShow(prod);
 }
-async function eligible(env,userId,row){
-  if(!row)return false;
+async function eligible(env,userId,row,originChannel){
+  if(!row||!rescheduleRecordOriginAllowed(env,row,originChannel))return false;
   const perm=await permission(env,userId,row);
-  return perm.allowed&&!isCompletedShow(row)&&!await showInProduction(env,row.response_id);
+  if(!perm.allowed||isCompletedShow(row)||await showInProduction(env,row.response_id))
+    return false;
+  if(!qboIsTestOrigin(env,originChannel)){
+    const mirror=await readQboProductionMirror(env,row.response_id);
+    if(mirror?.refresh_run_id!=='CHUCK_SLACK')return false;
+  }
+  return true;
 }
-async function listForDate(env,userId,date){
+async function listForDate(env,userId,date,originChannel=''){
   const p=await permission(env,userId);
   const manager=p.manager;
+  const test=qboIsTestOrigin(env,originChannel);
+  const join=test?'':" INNER JOIN qbo_records q ON q.id=i.response_id AND q.refresh_run_id='CHUCK_SLACK' ";
   const sql="SELECT i.response_id,i.company_name,i.prospect_name,i.sdr_member_id "+
-    "FROM qbo_intake_submissions i INNER JOIN qbo_tracker_test t ON t.id=i.response_id "+
+    "FROM qbo_intake_submissions i INNER JOIN qbo_tracker_test t ON t.id=i.response_id "+join+
     "WHERE i.qbo_type='Meeting' AND i.approval_status='APPROVED' "+
     "AND SUBSTR(COALESCE(NULLIF(t.meeting_datetime_ct,''),i.actual_date),1,10)=? "+
-    "AND COALESCE(t.is_show,0)=0 "+
+    "AND COALESCE(t.is_show,0)=0 AND "+
+    (test?'i.source_channel_id=? ':"i.source_channel_id<>? ")+
     (manager?'':"AND i.sdr_member_id=? ")+
     "ORDER BY t.meeting_datetime_ct ASC,i.response_id ASC LIMIT 101";
-  const found=await rows(manager?db(env).prepare(sql).bind(date):db(env).prepare(sql).bind(date,userId));
+  const source=txt(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID);
+  const args=manager?[date,source]:[date,source,userId];
+  const found=await rows(db(env).prepare(sql).bind(...args));
   // Only managers can list all SDRs. Individual SDRs are still checked against
   // current active mapping when selecting a specific meeting.
   return found;
@@ -123,7 +143,14 @@ export async function openRescheduleSlashCommand(params,env,ctx){
   const channelId=txt(params.get('channel_id')),trigger=txt(params.get('trigger_id'));
   if(!actor||!channelId||!trigger)return {ok:false,error:'Invalid Slack request identity.'};
   if(!reschedulePilotAllowed(env,actor,channelId))
-    return {ok:false,error:'Rescheduling is currently limited to the authorized QBO pilot user in the QBO test channel.'};
+    return {ok:false,error:'Open /qbo-reschedule in your CHUCK DM or an authorized SDR team channel.'};
+  if(!qboIsTestOrigin(env,channelId)){
+    const person=await getOrgPerson(env,actor).catch(()=>null);
+    const mapping=await getSdrMapping(env,actor).catch(()=>null);
+    const manager=person?.active===1&&person?.team==='SDR'&&['ATL','TL'].includes(person?.role);
+    if(!manager&&!(isAuthorizedSdrPerson(person)&&mapping?.active===1))
+      return {ok:false,error:'An active SDR, ATL, or TL role is required for rescheduling.'};
+  }
   const token=crypto.randomUUID();
   const date=todayKeyInZone('America/Chicago');
   const session={userId:actor,channelId,teamId,createdAt:Date.now(),stage:'pick',date};
@@ -133,7 +160,7 @@ export async function openRescheduleSlashCommand(params,env,ctx){
   const viewId=txt(opened?.view?.id);
   if(viewId)later(ctx,(async()=>{
     try{
-      const options=await listForDate(env,actor,date);
+      const options=await listForDate(env,actor,date,channelId);
       await slackUpdate(env,viewId,buildReschedulePicker(token,date,options));
     }catch(error){
       await slackUpdate(env,viewId,buildReschedulePicker(token,date,[],'Meeting lookup unavailable. Retry.'));
@@ -141,7 +168,7 @@ export async function openRescheduleSlashCommand(params,env,ctx){
   })());
   return {ok:true};
 }
-async function selection(env,actor,pick){
+async function selection(env,actor,pick,originChannel){
   let id=pick.responseId;
   if(pick.manualId||pick.manualEmail){
     if(!pick.manualId||!pick.manualEmail)return {error:'Enter both Response ID and the current prospect email.'};
@@ -152,7 +179,7 @@ async function selection(env,actor,pick){
   if(!row)return {error:'That approved CHUCK meeting could not be found.'};
   if(pick.manualId&&normalized(pick.manualEmail)!==normalized(row.prospect_email))
     return {error:'Response ID and prospect email do not match.'};
-  if(!await eligible(env,actor,row))return {error:'Meeting unavailable, completed, or not authorized.'};
+  if(!await eligible(env,actor,row,originChannel))return {error:'Meeting unavailable, completed, or not authorized.'};
   // Both original delivery cards must exist for thread + Ops reference.
   const [atl,ops]=await Promise.all([
     getDelivery(env,row,'ATL_CARD'),getDelivery(env,row,'OPS_HANDOFF')
@@ -162,7 +189,7 @@ async function selection(env,actor,pick){
   return {row};
 }
 async function selectionChanged(env,token,session,newDate){
-  const found=await listForDate(env,session.userId,newDate);
+  const found=await listForDate(env,session.userId,newDate,session.channelId);
   await writeRuntimeValue(env,key(token),{...session,date:newDate},TTL);
   return {handled:true,responseBody:{response_action:'update',
     view:buildReschedulePicker(token,newDate,found,'Select a meeting for the updated date.')}};
@@ -201,7 +228,7 @@ export async function handleRescheduleInteraction(payload,env,ctx){
     const picked=parseReschedulePicker(payload);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(picked.date))return err('search_date','Select a valid meeting date.');
     if(picked.date!==session.date&&!picked.manualId)return selectionChanged(env,token,session,picked.date);
-    const chosen=await selection(env,actor,picked);
+    const chosen=await selection(env,actor,picked,session.channelId);
     if(chosen.error)return err(picked.manualId?'manual_response_id':'selected_meeting',chosen.error);
     const next={...session,stage:'edit',responseId:chosen.row.response_id};
     if(!await writeRuntimeValue(env,key(token),next,TTL))
@@ -220,7 +247,7 @@ export async function handleRescheduleInteraction(payload,env,ctx){
   if(!form.prospectName||form.prospectName.length>250)return err('prospect_name','Enter a prospect name under 250 characters.');
   if(!isEmail(form.prospectEmail)||form.prospectEmail.length>254)return err('prospect_email','Enter a valid prospect email.');
   const current=await meeting(env,session.responseId);
-  if(!await eligible(env,actor,current))return err('actual_date','Meeting is no longer available or you are not authorized.');
+  if(!await eligible(env,actor,current,session.channelId))return err('actual_date','Meeting is no longer available or you are not authorized.');
   const result=await applyReschedule(env,current,actor,{...form,converted},txt(payload?.view?.id))
     .catch(error=>({ok:false,message:txt(error?.message)}));
   if(!result.ok)return err('actual_date',result.message||'Reschedule could not be saved.');
