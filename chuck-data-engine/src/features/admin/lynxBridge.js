@@ -236,7 +236,9 @@ async function commit(env,input,actor,requestId,now){
    'UPDATE lynx_otp_access_grants SET revoked_at_utc=? WHERE revoked_at_utc IS NULL AND '+
    'public_id IN (SELECT public_id FROM lynx_otp_identities WHERE slack_member_id=?)'
   ).bind(at,key));
-  statements.push(db.prepare(
+  const qboGrantTable=await fetchOne(db,
+   "SELECT name FROM sqlite_master WHERE type='table' AND name='lynx_qbo_record_grants'");
+  if(qboGrantTable)statements.push(db.prepare(
    'UPDATE lynx_qbo_record_grants SET revoked_at_utc=? WHERE revoked_at_utc IS NULL AND '+
    'public_id IN (SELECT public_id FROM lynx_otp_identities WHERE slack_member_id=?)'
   ).bind(at,key));
