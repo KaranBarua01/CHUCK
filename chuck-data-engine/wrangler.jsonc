@@ -23,13 +23,14 @@
     "CHUCK_INTEL_PROCESS_ENABLED": "false",
     "SAGI_SYNC_ENABLED": "true",
     "SAGI_BACKFILL_ENABLED": "true",
+    "SAGI_FAST_BACKFILL_ENABLED": "true",
     "SAGI_SORT_DIAGNOSTIC_ENABLED": "false",
     "SAGI_BREMER_ONE_SHOT_ENABLED": "false"
   },
 
   // Shared D1, authorized by project owner: Domain Engine owns its existing tables.
   // CHUCK may read/write ONLY intel_* tables. No Domain Engine schema mutations.
-  "triggers": { "crons": ["0 4 * * *", "30 12-19 * * *"] },
+  "triggers": { "crons": ["0 4 * * *", "30 12-19 * * *", "*/2 * * * *"] },
 
   "observability": {
     "enabled": true,
