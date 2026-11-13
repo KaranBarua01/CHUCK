@@ -19,6 +19,7 @@ import {
 } from './approvalStore.js';
 
 import {qboIntakeOriginAllowed} from './commandAccess.js';
+import {isChuckSuperAdmin,CHUCK_ADMIN_ROLE} from '../../admin/permissions.js';
 const clean=v=>String(v??'').trim();
 const validChannel=id=>/^C[A-Z0-9]{8,}$/.test(clean(id));
 export const qboReviewEnabled=env=>String(env?.CHUCK_QBO_REVIEW_ENABLED||'').toLowerCase()==='true';
@@ -67,9 +68,13 @@ export async function sdrDisplayName(env,row){
 export async function reviewPermission(env,actorId,row,action){
   if(!row||row.qbo_type!=='Meeting')return false;
   const person=await reader(env,actorId);
-  if(!person||person.active!==1||person.team!=='SDR')return false;
+  if(!person||person.active!==1)return false;
+  // An administrator can review other people's requests but never their own.
+  // This is separate from the original SDR/ATL/TL organizational role.
+  if(isChuckSuperAdmin(env,actorId))
+    return clean(row.sdr_member_id)!==clean(actorId);
+  if(person.team!=='SDR')return false;
   // Pooled manager review: any ACTIVE SDR ATL or TL may rate, approve, or reject.
-  // Never rely on the original ATL/TL assignment for authorization.
   return person.role==='ATL'||person.role==='TL';
 }
 const uuidFor=async(row,kind)=>{
@@ -502,7 +507,7 @@ export async function handleQboReviewInteraction(payload,env,ctx){
     }
     if(!await reviewPermission(env,actor,row,decision)){
       if(ctx?.waitUntil)ctx.waitUntil(feedback(env,payload,
-        'Any active SDR ATL or TL can approve, reject, or rate this Meeting.'));
+        'An active ATL/TL or CHUCK admin can review other people\'s Meeting submissions.'));
       return {handled:true,responseBody:{}};
     }
     try{
@@ -535,16 +540,18 @@ export async function handleQboReviewInteraction(payload,env,ctx){
     return err('Enter a reason for rejection.');
   if(parsed.action==='RATED'){
     const who=await getOrgPerson(env,actor);
-    const rated=await rateQboMeeting(env,{row,actorId:actor,actorRole:who.role,
+    const actorRole=isChuckSuperAdmin(env,actor)?CHUCK_ADMIN_ROLE:who.role;
+    const rated=await rateQboMeeting(env,{row,actorId:actor,actorRole,
       rating:parsed.rating,viewId:clean(payload?.view?.id)});
     if(!rated.applied)return err('This rating could not be saved; Meeting may be processed.');
-    if(ctx?.waitUntil)ctx.waitUntil(postRatingReplies(env,row,actor,parsed.rating,who.role));
+    if(ctx?.waitUntil)ctx.waitUntil(postRatingReplies(env,row,actor,parsed.rating,actorRole));
     return {handled:true,responseBody:{response_action:'clear'}};
   }
   const previous=await getQboRating(env,row.submission_id);
   const ratedBy=previous?.rating===parsed.rating?previous.actor_member_id:actor;
   const manager=await getOrgPerson(env,actor);
-  const decided=await decideQboMeeting(env,{row,actorId:actor,actorRole:manager.role,
+  const actorRole=isChuckSuperAdmin(env,actor)?CHUCK_ADMIN_ROLE:manager.role;
+  const decided=await decideQboMeeting(env,{row,actorId:actor,actorRole,
     decision:parsed.action,rating:parsed.rating,reason:parsed.reason,ratedBy,
     clientInvited:parsed.clientInvited});
   if(!decided.applied)return err('Another TL has already decided this Meeting.');

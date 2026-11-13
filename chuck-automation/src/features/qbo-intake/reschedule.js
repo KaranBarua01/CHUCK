@@ -2,6 +2,7 @@
 // Production meeting state is read and updated directly in official qbo_records.
 // Schedule changes and identity changes are independent transactions/decisions.
 import {getOrgPerson,getSdrMapping} from '../../data/db/organization/store.js';
+import {isChuckSuperAdmin,CHUCK_ADMIN_ROLE} from '../../admin/permissions.js';
 import {openSlackModal,postSlackMessage,postSlackEphemeral} from '../../integrations/slack/client.js';
 import {readRuntimeValue,writeRuntimeValue} from '../../infrastructure/durableRuntimeState.js';
 import {getQboIntake,getDelivery,claimDelivery,completeDelivery} from './approvalStore.js';
@@ -68,12 +69,13 @@ export function isCompletedShow(record){
     /^(show|showed|attended|completed)$/i.test(txt(record?.verdict))||
     /^(show|showed|attended|completed)$/i.test(txt(record?.canonical_status));
 }
-async function permission(env,actorId,row=null){
+export async function permission(env,actorId,row=null){
   const [person,map]=await Promise.all([
     getOrgPerson(env,actorId).catch(()=>null),
     getSdrMapping(env,actorId).catch(()=>null)
   ]);
-  const manager=person?.active===1&&person.team==='SDR'&&['ATL','TL'].includes(person.role);
+  const admin=Number(person?.active)===1&&isChuckSuperAdmin(env,actorId);
+  const manager=admin||(person?.active===1&&person.team==='SDR'&&['ATL','TL'].includes(person.role));
   const pilotOwner=Boolean(row&&txt(row.sdr_member_id)===actorId&&
     actorId===txt(env?.CHUCK_QBO_RESCHEDULE_PILOT_TESTER_ID)&&
     person?.active===1&&person.role==='COE_ATL');
@@ -85,7 +87,7 @@ async function permission(env,actorId,row=null){
     isAuthorizedSdrPerson(person)&&map?.active===1&&
     txt(map.sdr_member_id)===actorId);
   const mine=nativeMine||legacyMine;
-  return {allowed:manager||mine,manager,role:manager?person.role:mine?'SDR':'',mine};
+  return {allowed:manager||mine,manager,role:admin?CHUCK_ADMIN_ROLE:manager?person.role:mine?'SDR':'',mine};
 }
 export async function loadRescheduleMeeting(env,id){
   if(isLegacyQfrMeetingId(id)){
@@ -192,9 +194,10 @@ export async function openRescheduleSlashCommand(params,env,ctx){
   if(!qboIsTestOrigin(env,channelId)){
     const person=await getOrgPerson(env,actor).catch(()=>null);
     const mapping=await getSdrMapping(env,actor).catch(()=>null);
-    const manager=person?.active===1&&person?.team==='SDR'&&['ATL','TL'].includes(person?.role);
+    const manager=(Number(person?.active)===1&&isChuckSuperAdmin(env,actor))||
+      (person?.active===1&&person?.team==='SDR'&&['ATL','TL'].includes(person?.role));
     if(!manager&&!(isAuthorizedSdrPerson(person)&&mapping?.active===1))
-      return {ok:false,error:'An active SDR, ATL, or TL role is required for rescheduling.'};
+      return {ok:false,error:'An active SDR, ATL, TL, or CHUCK admin role is required for rescheduling.'};
   }
   const token=crypto.randomUUID();
   const date=todayKeyInZone('America/Chicago');

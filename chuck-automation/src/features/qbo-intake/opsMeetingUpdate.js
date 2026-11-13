@@ -3,6 +3,7 @@
 import {openSlackModal,postSlackMessage,postSlackEphemeral} from '../../integrations/slack/client.js';
 import {getOrgPerson} from '../../data/db/organization/store.js';
 import {qboOpsInvocationAllowed,isAuthorizedOpsPerson,qboIsTestOrigin} from './commandAccess.js';
+import {isChuckSuperAdmin} from '../../admin/permissions.js';
 import {readRuntimeValue,writeRuntimeValue} from '../../infrastructure/durableRuntimeState.js';
 import {todayKeyInZone,parseDateKey} from '../../core/dateTime.js';
 import {getDelivery,claimDelivery,completeDelivery} from './approvalStore.js';
@@ -36,10 +37,11 @@ export function opsMeetingPilotAllowed(env,actor,channel){
   const where=clean(env?.CHUCK_OPS_MEETING_UPDATE_PILOT_CHANNEL_ID);
   return Boolean(user&&where&&user===clean(actor)&&where===clean(channel));
 }
-const opsLiveRoleAllowed=async(env,user,channel)=>{
+export const opsLiveRoleAllowed=async(env,user,channel)=>{
   if(qboIsTestOrigin(env,channel))return true; // existing isolated pilot
   const person=await getOrgPerson(env,user).catch(()=>null);
-  return isAuthorizedOpsPerson(person);
+  return isAuthorizedOpsPerson(person)||
+    (Number(person?.active)===1&&isChuckSuperAdmin(env,user));
 };
 const errors=(field,message)=>({handled:true,responseBody:{
   response_action:'errors',errors:{[field]:message}

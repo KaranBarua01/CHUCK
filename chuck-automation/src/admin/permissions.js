@@ -1,22 +1,28 @@
-// ======================================================
-// CHUCK V3 - ADMIN PERMISSIONS
-// ======================================================
-// Optional allow-list on top of the existing password + channel rules.
-// If CHUCK_ADMIN_USER_IDS is blank, the legacy password/channel policy
-// remains the authority.
-// ======================================================
+// CHUCK application-level administrative permission overlay.
+// This does NOT change org_people's operational role, Slack workspace admins,
+// Cloudflare/GitHub permissions or external provider access.
+//
+// Strict allowlist of signed Slack user IDs. Never grant from a display name,
+// email address, user-provided text, a Slack mention or a request parameter.
+const value=x=>String(x??'').trim();
+const allowlist=raw=>new Set(value(raw).split(',').map(value)
+  .filter(id=>/^U[A-Z0-9]{8,}$/.test(id)));
 
-export function isAdminUserAllowed(env, userId) {
-  const configured = String(
-    env?.CHUCK_ADMIN_USER_IDS || ""
-  )
-    .split(",")
-    .map(value => value.trim())
-    .filter(Boolean);
+export const CHUCK_ADMIN_ROLE='CHUCK_ADMIN';
+export function isChuckSuperAdmin(env,userId){
+  const id=value(userId);
+  return /^U[A-Z0-9]{8,}$/.test(id)&&allowlist(env?.CHUCK_SUPERADMIN_USER_IDS).has(id);
+}
+export function effectiveChuckRole(env,userId,person=null){
+  return isChuckSuperAdmin(env,userId)?CHUCK_ADMIN_ROLE:value(person?.role);
+}
 
-  if (configured.length === 0) {
-    return true;
-  }
-
-  return configured.includes(userId);
+// Existing explicit Mapping/Drive Admin permission continues to require
+// its own password, source channel, request signature and audit controls.
+// Do not displace previous administrators using CHUCK_ADMIN_USER_IDS.
+export function isAdminUserAllowed(env,userId){
+  if(isChuckSuperAdmin(env,userId))return true;
+  const configured=allowlist(env?.CHUCK_ADMIN_USER_IDS);
+  if(configured.size===0)return true; // preserve legacy password/channel policy
+  return configured.has(value(userId));
 }
