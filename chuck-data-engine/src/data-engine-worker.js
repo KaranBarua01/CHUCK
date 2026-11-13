@@ -1,3 +1,4 @@
+import {handleLynxAdminBridge} from './features/admin/lynxBridge.js';
 import { handleCleanerDatabaseQueue, queueCleanerDatabaseImport } from './data/db/cleaner/d1Pipeline.js';
 import { loadEligibilitySnapshot } from './features/coe/data/eligibility.js';
 import { previewDbUpsert, dispatchAuthorizedCoeDataAction } from './data/db/cleaner/coeDataQueue.js';
@@ -31,6 +32,10 @@ export default {
       if (request.method === 'GET' && url.pathname === '/') {
         return json({ ok: true, service: 'chuck-data-engine', version: '3.9.99.8-two-worker' });
       }
+      // Full administrator mapping bridge: private service token + live OTP D1 grants.
+      // The bridge and writes are independently OFF unless explicitly provisioned.
+      if(url.pathname.startsWith('/v1/private/lynx-admin/'))
+        return handleLynxAdminBridge(request,env);
       // SAGI pilot: internal service-binding read only, no direct Worker public hostname.
       if(url.pathname.startsWith('/v1/sagi/'))
         return handleSagiRead(request,env);
