@@ -2,7 +2,7 @@
 // CHUCK-D1 aggregate gateway. No API keys, record-level data, or writes.
 const url='https://lynx.injindiaops.workers.dev/api/sagi/aggregates?from=2026-10-13&to=2026-11-13';
 let last='UNAVAILABLE';
-for(let n=0;n<24;n++){
+for(let n=0;n<1;n++){
  try{
   const r=await fetch(url,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(10000)});
   if(r.status===200){
@@ -18,7 +18,7 @@ for(let n=0;n<24;n++){
    }else last='INVALID_SCHEMA';
   }else last='HTTP_'+r.status;
  }catch{last='NETWORK_ERROR'}
- if(n<23)await new Promise(resolve=>setTimeout(resolve,15000));
+ if(n<0)await new Promise(resolve=>setTimeout(resolve,15000));
 }
 console.error('SAGI_FIRST_PAGE_STORED_OBSERVED=NOT_YET_CONFIRMED');
 console.error('SAGI_READ_CHECK='+last);
