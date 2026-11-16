@@ -5,6 +5,8 @@
   "workers_dev": true,
   "preview_urls": false,
   "compatibility_date": "2026-08-17",
+  // Isolated preview smoke test. Do not inherit production D1/R2/Slack bindings.
+  "previews": {},
 
   // Preserve existing dashboard secrets such as Slack/Microsoft/Google credentials.
   // Moved COE/CAR text variables are listed in TWO-WORKER-MIGRATION.md for manual deletion.
