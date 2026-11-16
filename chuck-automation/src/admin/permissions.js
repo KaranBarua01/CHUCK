@@ -25,12 +25,9 @@ export function effectiveChuckRole(env,userId,person=null){
   return isChuckSuperAdmin(env,userId)?CHUCK_ADMIN_ROLE:value(person?.role);
 }
 
-// Existing explicit Mapping/Drive Admin permission continues to require
-// its own password, source channel, request signature and audit controls.
-// Do not displace previous administrators using CHUCK_ADMIN_USER_IDS.
+// Mapping Admin mutation access is Super Admin ONLY for the current rollout.
+// Operational TL/ATL and legacy CHUCK_ADMIN_USER_IDS must never silently
+// inherit write access. Admin is a second, read-only LYNX application role.
 export function isAdminUserAllowed(env,userId){
-  if(isChuckSuperAdmin(env,userId))return true;
-  const configured=allowlist(env?.CHUCK_ADMIN_USER_IDS);
-  if(configured.size===0)return true; // preserve legacy password/channel policy
-  return configured.has(value(userId));
+  return isChuckSuperAdmin(env,userId);
 }
