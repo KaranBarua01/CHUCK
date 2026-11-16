@@ -1,0 +1,7 @@
+CLOUDFLARE BUILDS SMOKE TEST — NOVEMBER 16, 2026
+Target: KaranBarua01/CHUCK / chuck-data-engine
+Purpose: Detect a harmless repository change through Cloudflare Workers Builds, NOT GitHub Actions.
+No runtime code, bindings, secrets, database contents, or deployment configuration are modified.
+This TXT file is a source-control marker; its existence does not prove the running Worker serves the file.
+Staging branch: test/cloudflare-builds-smoke-20261116
+Production promotion is NOT authorized.
