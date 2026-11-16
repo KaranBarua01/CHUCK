@@ -27,20 +27,22 @@ function make({member=SECOND,operational='COE_ATL',baseAdmin=false,
  const db={
   prepare(statement){
    sql.push(statement)
-   return {bind(...args){
-    return {sql:statement,args,
-     async first(){
-      if(statement.includes('FROM lynx_admin_mapping_action_audit WHERE request_id=?'))
-       return previousAudit
-      if(statement.includes('FROM org_people p LEFT JOIN lynx_otp_identities'))
-       return row
-      throw Error('Unexpected first SQL: '+statement)
-     },
-     async all(){
-      if(statement.includes('FROM sqlite_master'))return {results:[...exists].map(name=>({name}))}
-      throw Error('Unexpected all SQL: '+statement)
-     }}
-   }}
+   return {
+    sql:statement,args:[],
+    bind(...args){this.args=args;return this},
+    async first(){
+     if(statement.includes('FROM lynx_admin_mapping_action_audit WHERE request_id=?'))
+      return previousAudit
+     if(statement.includes('FROM org_people p LEFT JOIN lynx_otp_identities'))
+      return row
+     throw Error('Unexpected first SQL: '+statement)
+    },
+    async all(){
+     if(statement.includes('FROM sqlite_master'))
+      return {results:[...exists].map(name=>({name}))}
+     throw Error('Unexpected all SQL: '+statement)
+    }
+   }
   },
   async batch(stmts){batched.push(stmts);return stmts.map(()=>({meta:{changes:1}}))}
  }
