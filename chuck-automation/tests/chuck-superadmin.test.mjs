@@ -63,8 +63,10 @@ test('Only exact configured signed-Slack IDs receive explicit CHUCK_ADMIN privil
   assert.equal(effectiveChuckRole({...env,CHUCK_SUPERADMIN_USER_IDS:''},ADMIN,people[ADMIN]),'COE_ATL');
   assert.equal(isAdminUserAllowed(env,ADMIN),true);
   assert.equal(isAdminUserAllowed(env,SECOND),true);
-  assert.equal(isAdminUserAllowed(env,LEGACY),true,'existing admin allowlist must continue to work');
+  assert.equal(isAdminUserAllowed(env,LEGACY),false,'legacy list cannot grant Mapping Admin write access');
   assert.equal(isAdminUserAllowed(env,OTHER),false);
+  assert.equal(isAdminUserAllowed({...env,CHUCK_ADMIN_USER_IDS:OTHER},OTHER),false,
+    'ATL and TL must not gain mapping-write privileges from a legacy allowlist');
   const repoConfig=readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8');
   assert.match(repoConfig,/"CHUCK_SUPERADMIN_USER_IDS"\s*:\s*"U0AVDCE4CNB,U0BGWJ4LFBM"/);
 });
