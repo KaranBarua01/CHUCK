@@ -10,6 +10,7 @@ import {
 } from '../../data/db/organization/store.js';
 import {teamForRole,normalizeOrgRole} from '../../universal/organization/roles.js';
 import {isChuckSuperAdmin} from '../../admin/permissions.js';
+import {parseAccessRoleChange,previewAccessRole,applyAccessRole} from './accessRoles.js';
 
 const OWNER_FIELDS=['coe_member_id','sdr_member_id','apm_member_id','pm_member_id'];
 const ACCOUNT_FIELDS=[...OWNER_FIELDS,'sagi_workspace_label','active'];
@@ -294,14 +295,21 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
   if(!authorized)return output({ok:false,error:'Full administrator permission required'},403);
   const migration=await fetchOne(db,
    "SELECT name FROM sqlite_master WHERE type='table' AND name='lynx_admin_mapping_action_audit'");
-  if(path.endsWith('/status'))
-   return output({ok:true,ready:!!migration,writesEnabled:env.CHUCK_LYNX_ADMIN_WRITES_ENABLED==='true'});
+  if(path.endsWith('/status')){
+   const roleSchema=await fetchOne(db,
+    "SELECT name FROM sqlite_master WHERE type='table' AND name='lynx_admin_role_versions'");
+   return output({ok:true,ready:!!migration,
+    roleEditingReady:!!migration&&!!roleSchema,
+    writesEnabled:env.CHUCK_LYNX_ADMIN_WRITES_ENABLED==='true'});
+  }
   if(!migration)return output({ok:false,error:'Admin audit migration unavailable'},503);
-  const input=parse(value.input);
+  const accessKind=value.input?.kind==='person.access';
+  const input=accessKind?parseAccessRoleChange(value.input):parse(value.input);
   if(!input)return output({ok:false,error:'Invalid admin change'},400);
-  const result=path.endsWith('/apply')?
-   await commit(env,input,value.actorMemberId,value.requestId,now):
-   await view(env,input);
+  const result=path.endsWith('/apply')
+   ?(accessKind?await applyAccessRole(env,input,value.actorMemberId,value.requestId,now)
+     :await commit(env,input,value.actorMemberId,value.requestId,now))
+   :(accessKind?await previewAccessRole(env,input):await view(env,input));
   return output(result.body,result.status);
  }catch{return output({ok:false,error:'Administrator mapping operation unavailable'},503);}
 }

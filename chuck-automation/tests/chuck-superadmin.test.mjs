@@ -9,6 +9,7 @@ import {permission as reschedulePermission} from '../src/features/qbo-intake/res
 import {reviewPermission} from '../src/features/qbo-intake/approvalWorkflow.js';
 import {decideQboMeeting} from '../src/features/qbo-intake/approvalStore.js';
 import {parseMappingAdminCommand} from '../src/features/admin/mapping/commands.js';
+import {canRunMappingAdminCommand} from '../src/features/admin/mappingAdmin.js';
 
 const ADMIN='U0AVDCE4CNB',SECOND='U0BGWJ4LFBM',OTHER='U0B0000000X',LEGACY='U0C0000000X';
 const people={
@@ -63,8 +64,10 @@ test('Only exact configured signed-Slack IDs receive explicit CHUCK_ADMIN privil
   assert.equal(effectiveChuckRole({...env,CHUCK_SUPERADMIN_USER_IDS:''},ADMIN,people[ADMIN]),'COE_ATL');
   assert.equal(isAdminUserAllowed(env,ADMIN),true);
   assert.equal(isAdminUserAllowed(env,SECOND),true);
-  assert.equal(isAdminUserAllowed(env,LEGACY),true,'existing admin allowlist must continue to work');
+  assert.equal(isAdminUserAllowed(env,LEGACY),true,'legacy mapping users retain read-only and cancel access');
   assert.equal(isAdminUserAllowed(env,OTHER),false);
+  assert.equal(isAdminUserAllowed({...env,CHUCK_ADMIN_USER_IDS:OTHER},OTHER),true,
+    'legacy allowlist permits read-only mapping introspection, not writes');
   const repoConfig=readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8');
   assert.match(repoConfig,/"CHUCK_SUPERADMIN_USER_IDS"\s*:\s*"U0AVDCE4CNB,U0BGWJ4LFBM"/);
 });
@@ -116,3 +119,15 @@ test('Admin self-check command is recognized; operational role is not overwritte
   assert.equal(people[ADMIN].role,'COE_ATL');
   assert.equal(people[ADMIN].team,'COE');
 });
+
+test('TL, ATL and legacy Admin may inspect mapping but never change roles or records',()=>{
+ const {env}=fakeEnv({legacyIds:OTHER})
+ for(const kind of ['help','health','team-show','person-show','history','cancel']){
+  assert.equal(canRunMappingAdminCommand(env,OTHER,kind),true)
+ }
+ for(const kind of ['person-promote','person-add','person-deactivate',
+  'account-direct-change','account-owners-start','sdr-email-change','flow-done','']){
+  assert.equal(canRunMappingAdminCommand(env,OTHER,kind),false)
+  assert.equal(canRunMappingAdminCommand(env,ADMIN,kind),true)
+ }
+})

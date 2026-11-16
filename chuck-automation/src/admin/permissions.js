@@ -25,12 +25,12 @@ export function effectiveChuckRole(env,userId,person=null){
   return isChuckSuperAdmin(env,userId)?CHUCK_ADMIN_ROLE:value(person?.role);
 }
 
-// Existing explicit Mapping/Drive Admin permission continues to require
-// its own password, source channel, request signature and audit controls.
-// Do not displace previous administrators using CHUCK_ADMIN_USER_IDS.
+// Legacy Mapping Admin allowlist may see health, mapping records, help,
+// history and cancel their own pending flows, but MUST NOT mutate records.
+// CHUCK Mapping Admin's run handler separately gates every write to Super Admin.
 export function isAdminUserAllowed(env,userId){
   if(isChuckSuperAdmin(env,userId))return true;
   const configured=allowlist(env?.CHUCK_ADMIN_USER_IDS);
-  if(configured.size===0)return true; // preserve legacy password/channel policy
+  if(configured.size===0)return true; // preserve existing read/cancel policy
   return configured.has(value(userId));
 }

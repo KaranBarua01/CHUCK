@@ -38,6 +38,18 @@ import {
 import { teamForRole, requiredManagerRole } from "../../universal/organization/roles.js";
 import { isAdminMutationIntent } from "../../conversation/routing/adminMutationGate.js";
 
+// Only authenticated Super Admin identities can mutate CHUCK mappings.
+// Other permitted Mapping Admin users retain read-only introspection and
+// the ability to cancel a preexisting workflow. An unknown/stateful command
+// is NEVER implicitly authorized for a non-Super-Admin.
+const MAPPING_ADMIN_READ_ACTIONS=new Set([
+  'access-status','help','health','conflicts','history',
+  'person-show','team-show','account-show','sdr-show','cancel'
+]);
+export function canRunMappingAdminCommand(env,userId,kind){
+  return isChuckSuperAdmin(env,userId)||
+   (MAPPING_ADMIN_READ_ACTIONS.has(kind));
+}
 const ACCOUNT_ROLE_FIELDS = Object.freeze({
   COE: "coe_member_id",
   SDR: "sdr_member_id",
@@ -81,6 +93,12 @@ export default {
       await reply(context, "Mapping Admin action cancelled.");
       return;
     }
+    // Never infer write authority from TL, ATL, Admin read access or the
+    // historical password/channel mapping administration allowlist.
+    if (!canRunMappingAdminCommand(context.env,context.userId,command.kind)) {
+      await reply(context, "Mapping changes are restricted to Super Admin. This command is read-only for your current access.");
+      return;
+    }
     if (command.kind === "access-status") {
       const person=await getOrgPerson(context.env,context.userId).catch(()=>null);
       const role=effectiveChuckRole(context.env,context.userId,person);
@@ -88,7 +106,7 @@ export default {
       await reply(context, [
         '*CHUCK administrator status*',
         'Slack ID: <@'+context.userId+'>',
-        'Application privilege: '+(isChuckSuperAdmin(context.env,context.userId)?'*Super Admin — approved verified identity*':'Standard admin policy'),
+        'Application privilege: '+(isChuckSuperAdmin(context.env,context.userId)?'*Super Admin — CHUCK management write access*':'Standard admin policy'),
         'Operational role: '+(person?.role||'Not registered'),
         'Operational active: '+(active?'Yes':'No'),
         'Effective application role: '+(role||'Not assigned'),
