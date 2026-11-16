@@ -25,9 +25,12 @@ export function effectiveChuckRole(env,userId,person=null){
   return isChuckSuperAdmin(env,userId)?CHUCK_ADMIN_ROLE:value(person?.role);
 }
 
-// Mapping Admin mutation access is Super Admin ONLY for the current rollout.
-// Operational TL/ATL and legacy CHUCK_ADMIN_USER_IDS must never silently
-// inherit write access. Admin is a second, read-only LYNX application role.
+// Legacy Mapping Admin allowlist may see health, mapping records, help,
+// history and cancel their own pending flows, but MUST NOT mutate records.
+// CHUCK Mapping Admin's run handler separately gates every write to Super Admin.
 export function isAdminUserAllowed(env,userId){
-  return isChuckSuperAdmin(env,userId);
+  if(isChuckSuperAdmin(env,userId))return true;
+  const configured=allowlist(env?.CHUCK_ADMIN_USER_IDS);
+  if(configured.size===0)return true; // preserve existing read/cancel policy
+  return configured.has(value(userId));
 }
