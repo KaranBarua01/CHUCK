@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {handleLynxAdminBridge} from '../src/features/admin/lynxBridge.js'
 const token='signed-bridge-secret-not-for-production-'.repeat(2)
-const origin='https://chuck-data-engine.internal'
+const origin='https://chuck-automation.internal'
 const NOW=Date.parse('2026-11-14T00:00:00Z')
 const employee='U0AVDCE4CNB',second='U0BGWJ4LFBM'
 const updated='2026-11-13T10:00:00Z'
