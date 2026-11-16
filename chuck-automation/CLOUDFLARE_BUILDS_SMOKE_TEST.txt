@@ -5,3 +5,5 @@ No runtime code, bindings, secrets, database contents, or deployment configurati
 This TXT file is a source-control marker; its existence does not prove the running Worker serves the file.
 Staging branch: test/cloudflare-builds-smoke-20261116
 Production promotion is NOT authorized.
+
+SMOKE TEST ROUND 2 — TXT-only change. Cloudflare Builds should detect this preview-branch commit; production activation is not authorized.
