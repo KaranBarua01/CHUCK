@@ -7,3 +7,5 @@ Staging branch: test/cloudflare-builds-smoke-20261116
 Production promotion is NOT authorized.
 
 SMOKE TEST ROUND 2 — TXT-only change. Cloudflare Builds should detect this preview-branch commit; production activation is not authorized.
+
+FRESH PREVIEW TEST, v2 — Created a new branch after Cloudflare Previews Base settings were saved; verifies new Preview copies its own build_command, root_directory and token. No application changes. No production deploy.
