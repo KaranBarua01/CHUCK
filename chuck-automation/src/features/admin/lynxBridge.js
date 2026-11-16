@@ -277,10 +277,10 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
   if(!safeObject(value)||!exact(value,['publicId','actorMemberId','input','requestId'],
     ['publicId','actorMemberId'])||typeof value.publicId!=='string'||
     value.publicId.length>100||!MEMBER.test(value.actorMemberId))return output({ok:false},400);
-  // Defense-in-depth: no other Slack identity can become LYNX Super Admin,
-  // even if a D1 grant is inserted or a deployment allowlist is widened.
+  // Defense-in-depth: only the two authorized Slack identities can become
+  // LYNX Super Admin, even if D1 grants or env allowlists are widened.
   if(!isChuckSuperAdmin(env,value.actorMemberId))
-   return output({ok:false,error:'Owner-only Super Admin permission required'},403);
+   return output({ok:false,error:'Two-person approved Super Admin permission required'},403);
   const db=env.CHUCK_DATA_DB;
   if(!db?.prepare)return output({ok:false,error:'Database unavailable'},503);
   // Both permissions and Slack attribution are independently confirmed here.

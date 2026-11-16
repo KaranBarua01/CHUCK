@@ -4,7 +4,7 @@ import {handleLynxAdminBridge} from '../src/features/admin/lynxBridge.js'
 const token='signed-bridge-secret-not-for-production-'.repeat(2)
 const origin='https://chuck-data-engine.internal'
 const NOW=Date.parse('2026-11-14T00:00:00Z')
-const employee='U0AVDCE4CNB'
+const employee='U0AVDCE4CNB',second='U0BGWJ4LFBM'
 const updated='2026-11-13T10:00:00Z'
 const input={
  kind:'account.update',key:'Test Account',
@@ -39,7 +39,7 @@ function fake(){
  }}
  const env={CHUCK_LYNX_ADMIN_BRIDGE_ENABLED:'true',
   CHUCK_LYNX_ADMIN_WRITES_ENABLED:'false',
-  CHUCK_SUPERADMIN_USER_IDS:employee,
+  CHUCK_SUPERADMIN_USER_IDS:employee+','+second,
   LYNX_ADMIN_BRIDGE_TOKEN:token,CHUCK_DATA_DB:db}
  return {env,db,sql,batches,account,revoke:()=>{allowed=false}}
 }
@@ -62,6 +62,14 @@ test('a second identity is blocked even if its D1 grant and internal token pass'
  const result=await handleLynxAdminBridge(req('preview',{...other,input}),m.env)
  assert.equal(result.status,403)
  assert.equal(m.sql.length,0)
+})
+test('the second explicitly approved Slack member can preview mappings',async()=>{
+ const m=fake()
+ const actor2={...actor,actorMemberId:second}
+ const result=await handleLynxAdminBridge(req('preview',{...actor2,input}),m.env)
+ assert.equal(result.status,200)
+ assert.equal((await result.json()).applied,false)
+ assert.equal(m.batches.length,0)
 })
 test('full-admin D1 entitlement is checked again inside CHUCK',async()=>{
  const m=fake();m.revoke()

@@ -88,7 +88,7 @@ export default {
       await reply(context, [
         '*CHUCK administrator status*',
         'Slack ID: <@'+context.userId+'>',
-        'Application privilege: '+(isChuckSuperAdmin(context.env,context.userId)?'*Super Admin — verified owner only*':'Standard admin policy'),
+        'Application privilege: '+(isChuckSuperAdmin(context.env,context.userId)?'*Super Admin — approved verified identity*':'Standard admin policy'),
         'Operational role: '+(person?.role||'Not registered'),
         'Operational active: '+(active?'Yes':'No'),
         'Effective application role: '+(role||'Not assigned'),
