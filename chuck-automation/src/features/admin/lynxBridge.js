@@ -1,0 +1,307 @@
+/**
+ * Private, centrally validated LYNX full-administrator mapping adapter.
+ * Uses injcoedb and CHUCK's authoritative role/manager/owner validation.
+ * Requires a CHUCK internal token, a live LYNX full-admin D1 grant,
+ * explicit audit reason and a compare-and-swap in the SAME D1 transaction
+ * as its immutable audit. No arbitrary column names, raw SQL or public actor.
+ */
+import {
+ getPersonDependencies,validateAccountOwnerRole,validateManagerAssignment
+} from '../../data/db/organization/store.js';
+import {teamForRole,normalizeOrgRole} from '../../universal/organization/roles.js';
+import {isChuckSuperAdmin} from '../../admin/permissions.js';
+
+const OWNER_FIELDS=['coe_member_id','sdr_member_id','apm_member_id','pm_member_id'];
+const ACCOUNT_FIELDS=[...OWNER_FIELDS,'sagi_workspace_label','active'];
+const PERSON_FIELDS=['name','email','role','manager_member_id','active'];
+const ACCOUNT_COLUMNS=['account',...ACCOUNT_FIELDS,'updated_at','updated_by_member_id'];
+const PERSON_COLUMNS=['member_id',...PERSON_FIELDS,'team','created_at','updated_at','updated_by_member_id'];
+const MEMBER=/^[UW][A-Z0-9]{8,16}$/;
+const REQUEST=/^[0-9a-f]{32}$/i;
+const NAME=/^[^\u0000-\u001f<>]{2,120}$/;
+const REASON=/^[^\u0000-\u001f]{12,500}$/;
+const noStore={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
+const output=(payload,status=200)=>Response.json(payload,{status,headers:noStore});
+const error=(status,message)=>({status,body:{ok:false,error:message}});
+const safeObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+const exact=(x,allowed,required=allowed)=>safeObject(x)&&
+ Object.keys(x).every(k=>allowed.includes(k))&&required.every(k=>Object.hasOwn(x,k));
+const text=(v,max)=>typeof v==='string'&&v.length<=max&&v===v.trim()&&
+ !/[\u0000-\u001f<>]/.test(v);
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function timingSafe(a,b){
+ if(typeof a!=='string'||typeof b!=='string'||a.length<32||b.length<32)return false;
+ const left=new TextEncoder().encode(a),right=new TextEncoder().encode(b);
+ let diff=left.length^right.length;
+ for(let i=0;i<Math.max(left.length,right.length);i++)diff|=(left[i]||0)^(right[i]||0);
+ return diff===0;
+}
+const isoNow=(previous,now)=>{
+ const old=typeof previous==='string'?Date.parse(previous):NaN;
+ return new Date(Math.max(now,Number.isFinite(old)?old+1:now)).toISOString();
+};
+const nullable=v=>v===''||v===null?null:v;
+function parse(raw){
+ if(!exact(raw,['kind','key','patch','expectedUpdatedAt','reason'],
+  ['kind','key','patch','expectedUpdatedAt','reason']))return null;
+ if(!['account.create','account.update','person.update'].includes(raw.kind)||
+  !safeObject(raw.patch)||!REASON.test(raw.reason)||raw.reason!==raw.reason.trim()||
+  (raw.expectedUpdatedAt!==null&&(typeof raw.expectedUpdatedAt!=='string'||
+    raw.expectedUpdatedAt.length>75)))return null;
+ const allowed=raw.kind.startsWith('account')?ACCOUNT_FIELDS:PERSON_FIELDS;
+ if(Object.keys(raw.patch).length===0||
+    Object.keys(raw.patch).some(f=>!allowed.includes(f)))return null;
+ if(raw.kind.startsWith('account')&&(!NAME.test(raw.key)||raw.key!==raw.key.trim()))return null;
+ if(raw.kind==='person.update'&&!MEMBER.test(raw.key))return null;
+ if(raw.kind==='account.create'&&raw.expectedUpdatedAt!==null)return null;
+ for(const [field,value] of Object.entries(raw.patch)){
+  if(field==='active'){if(value!==0&&value!==1)return null;continue;}
+  if(field==='role'){if(!normalizeOrgRole(value)||normalizeOrgRole(value)!==value)return null;continue;}
+  if(field==='email'){
+   if(value!==null&&(typeof value!=='string'||value.length>200||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)))return null;
+   continue;
+  }
+  if(field==='manager_member_id'||OWNER_FIELDS.includes(field)){
+   if(value!==null&&!MEMBER.test(value))return null;
+   continue;
+  }
+  if(field==='sagi_workspace_label'){
+   if(value!==null&&!text(value,140))return null;continue;
+  }
+  if(field==='name'){if(typeof value!=='string'||!NAME.test(value)||value!==value.trim())return null;continue;}
+  return null;
+ }
+ return raw;
+}
+const fetchOne=(db,sql,...args)=>db.prepare(sql).bind(...args).first();
+const recordSql={
+ 'account.create':'SELECT '+ACCOUNT_COLUMNS.join(',')+' FROM account_team_mapping WHERE lower(account)=lower(?) LIMIT 1',
+ 'account.update':'SELECT '+ACCOUNT_COLUMNS.join(',')+' FROM account_team_mapping WHERE account=? LIMIT 1',
+ 'person.update':'SELECT '+PERSON_COLUMNS.join(',')+' FROM org_people WHERE member_id=? LIMIT 1'
+};
+async function view(env,input){
+ const db=env.CHUCK_DATA_DB;
+ const parsed=parse(input);
+ if(!parsed)return error(400,'Invalid operation or field value.');
+ const row=await fetchOne(db,recordSql[parsed.kind],parsed.key);
+ if(parsed.kind==='account.create'&&row)return error(409,'This account already exists.');
+ if(parsed.kind!=='account.create'&&!row)return error(404,'Record not found.');
+ if(row&&(row.updated_at??null)!==parsed.expectedUpdatedAt)
+  return error(409,'Record changed. Reload before editing.');
+ const before=row||null;
+ const after=row?{...row,...parsed.patch}:{
+  account:parsed.key,coe_member_id:null,sdr_member_id:null,
+  apm_member_id:null,pm_member_id:null,sagi_workspace_label:null,
+  active:1,updated_at:null,updated_by_member_id:null,...parsed.patch
+ };
+ if(parsed.kind==='person.update'){
+  after.team=teamForRole(after.role);
+  if(!after.team||!NAME.test(after.name)||!text(after.name,120)||
+    (after.role==='SDR'&&!after.email)||
+    (after.email!==null&&after.email!==''&&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(after.email)))
+   return error(400,'Invalid employee profile or team/role.');
+  if(after.manager_member_id!==null&&after.manager_member_id!==''&&!MEMBER.test(after.manager_member_id))
+   return error(400,'Invalid manager member ID.');
+  const changedRole=before.role!==after.role||before.team!==after.team;
+  const deactivating=Number(before.active)===1&&Number(after.active)===0;
+  if(changedRole||deactivating){
+   const dep=await getPersonDependencies(env,parsed.key);
+   if(dep.accounts.length||dep.subordinates.length)
+    return error(409,'Reassign active account owners and subordinate employees before changing this role or deactivating.');
+  }
+  if(Number(after.active)===1){
+   const manager=await validateManagerAssignment(env,{
+    memberId:parsed.key,role:after.role,managerMemberId:after.manager_member_id||''
+   });
+   if(!manager.ok)return error(409,manager.reason);
+  }
+ }else{
+  for(const field of OWNER_FIELDS){
+   if(!Object.hasOwn(parsed.patch,field)||!after[field])continue;
+   const test=await validateAccountOwnerRole(env,field,after[field]);
+   if(!test.ok)return error(400,test.reason);
+  }
+  if(after.apm_member_id&&after.pm_member_id&&
+    (Object.hasOwn(parsed.patch,'apm_member_id')||Object.hasOwn(parsed.patch,'pm_member_id'))){
+   const apm=await fetchOne(db,'SELECT manager_member_id FROM org_people WHERE member_id=?',after.apm_member_id);
+   if(!apm||apm.manager_member_id!==after.pm_member_id)
+    return error(409,'Selected APM must report to the selected PM.');
+  }
+ }
+ const differences={};
+ for(const field of Object.keys(parsed.patch)){
+  if(before?.[field]!==after[field])differences[field]={before:before?.[field]??null,after:after[field]};
+ }
+ if(parsed.kind!=='account.create'&&!Object.keys(differences).length)
+  return error(409,'Proposed change has no differences.');
+ return {status:200,body:{ok:true,kind:parsed.kind,key:parsed.key,before,after,
+  differences,reason:parsed.reason,expectedUpdatedAt:parsed.expectedUpdatedAt,
+  destructive:parsed.kind==='person.update'&&Number(before.active)===1&&Number(after.active)===0||
+   parsed.kind==='account.update'&&Number(before.active)===1&&Number(after.active)===0,
+  applied:false}};
+}
+async function sha256(data){
+ const bytes=new TextEncoder().encode(data);
+ return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+  b=>b.toString(16).padStart(2,'0')).join('');
+}
+function canonical(input){
+ return JSON.stringify({kind:input.kind,key:input.key,reason:input.reason,
+  expectedUpdatedAt:input.expectedUpdatedAt,
+  patch:Object.fromEntries(Object.entries(input.patch).sort(([x],[y])=>x.localeCompare(y)))});
+}
+async function commit(env,input,actor,requestId,now){
+ if(env.CHUCK_LYNX_ADMIN_WRITES_ENABLED!=='true')
+  return error(503,'Full-admin writes are not enabled.');
+ if(!REQUEST.test(requestId)||!MEMBER.test(actor))return error(400,'Invalid audit request.');
+ const db=env.CHUCK_DATA_DB,hash=await sha256(canonical(input));
+ const prior=await fetchOne(db,'SELECT payload_hash,actor_member_id FROM lynx_admin_mapping_action_audit WHERE request_id=?',requestId);
+ if(prior)return prior.payload_hash===hash&&prior.actor_member_id===actor?
+  {status:200,body:{ok:true,applied:true,idempotent:true}}:
+  error(409,'Audit request already used for another change.');
+ const preview=await view(env,input);
+ if(preview.status!==200)return preview;
+ const {before,after,kind,key,reason}=preview.body;
+ const at=isoNow(before?.updated_at,now);
+ const entity=kind.startsWith('account')?'account':'person';
+ const event=crypto.randomUUID();
+ const statements=[];
+ if(kind==='person.update'){
+  statements.push(db.prepare('UPDATE org_people SET name=?,email=?,team=?,role=?,manager_member_id=?,active=?,updated_at=?,updated_by_member_id=? '+
+   'WHERE member_id=? AND updated_at IS ?').bind(
+   after.name,nullable(after.email),after.team,after.role,nullable(after.manager_member_id),
+   after.active,at,actor,key,input.expectedUpdatedAt));
+ }else if(kind==='account.update'){
+  statements.push(db.prepare('UPDATE account_team_mapping SET coe_member_id=?,sdr_member_id=?,apm_member_id=?,pm_member_id=?,sagi_workspace_label=?,active=?,updated_at=?,updated_by_member_id=? '+
+   'WHERE account=? AND updated_at IS ?').bind(
+   ...OWNER_FIELDS.map(f=>nullable(after[f])),nullable(after.sagi_workspace_label),
+   after.active,at,actor,key,input.expectedUpdatedAt));
+ }else{
+  statements.push(db.prepare('INSERT INTO account_team_mapping '+
+   '(account,coe_member_id,sdr_member_id,apm_member_id,pm_member_id,sagi_workspace_label,active,updated_at,updated_by_member_id) '+
+   'VALUES(?,?,?,?,?,?,?,?,?)').bind(key,...OWNER_FIELDS.map(f=>nullable(after[f])),
+   nullable(after.sagi_workspace_label),after.active,at,actor));
+ }
+ // CHECK(guard=1) aborts the whole D1 batch for a raced version or absent row.
+ statements.push(db.prepare(
+  'INSERT INTO lynx_admin_mapping_action_audit '+
+  '(event_id,request_id,payload_hash,entity_type,entity_key,action,actor_member_id,reason,before_json,after_json,recorded_at,guard) '+
+  'VALUES(?,?,?,?,?,?,?,?,?,?,?,changes())'
+ ).bind(event,requestId,hash,entity,key,kind==='account.create'?'create':'update',
+  actor,reason,before?JSON.stringify(before):null,JSON.stringify(after),at));
+ if(kind==='person.update'){
+  if(after.role==='SDR'&&Number(after.active)===1){
+   statements.push(db.prepare(
+    'INSERT INTO sdr_reporting_mapping '+
+    '(sdr_member_id,sdr_name,sdr_email,atl_member_id,atl_name,atl_email,tl_member_id,tl_name,tl_email,active,updated_at) '+
+    'SELECT s.member_id,s.name,s.email,a.member_id,a.name,a.email,t.member_id,t.name,t.email,1,? '+
+    'FROM org_people s JOIN org_people a ON a.member_id=s.manager_member_id AND a.role=\'ATL\' AND a.active=1 '+
+    'JOIN org_people t ON t.member_id=a.manager_member_id AND t.role=\'TL\' AND t.active=1 '+
+    'WHERE s.member_id=? AND s.active=1 AND s.role=\'SDR\' '+
+    'ON CONFLICT(sdr_member_id) DO UPDATE SET sdr_name=excluded.sdr_name,sdr_email=excluded.sdr_email,'+
+    'atl_member_id=excluded.atl_member_id,atl_name=excluded.atl_name,atl_email=excluded.atl_email,'+
+    'tl_member_id=excluded.tl_member_id,tl_name=excluded.tl_name,tl_email=excluded.tl_email,'+
+    'active=1,updated_at=excluded.updated_at'
+   ).bind(at,key));
+   statements.push(db.prepare('INSERT INTO lynx_admin_mapping_write_guard(request_id,step,guard) VALUES(?,?,changes())')
+    .bind(requestId,'sdr_projection'));
+  }else{
+   statements.push(db.prepare('UPDATE sdr_reporting_mapping SET active=0,updated_at=? WHERE sdr_member_id=?').bind(at,key));
+  }
+  if(after.role==='ATL'||after.role==='TL'){
+   statements.push(db.prepare(
+    'UPDATE sdr_reporting_mapping SET '+
+    'atl_name=(SELECT name FROM org_people WHERE member_id=atl_member_id),'+
+    'atl_email=(SELECT email FROM org_people WHERE member_id=atl_member_id),'+
+    'tl_name=(SELECT name FROM org_people WHERE member_id=tl_member_id),'+
+    'tl_email=(SELECT email FROM org_people WHERE member_id=tl_member_id),updated_at=? '+
+    'WHERE atl_member_id=? OR tl_member_id=?'
+   ).bind(at,key,key));
+  }
+ }
+ // A deactivated employee must lose their previously issued OTP sessions and
+ // app-level administrator grants in the same transaction. Reactivation of the
+ // organizational role does not silently restore any privileged grant.
+ if(kind==='person.update'&&Number(after.active)===0){
+  statements.push(db.prepare(
+   'UPDATE lynx_otp_sessions SET revoked_ms=? WHERE revoked_ms IS NULL AND '+
+   'public_id IN (SELECT public_id FROM lynx_otp_identities WHERE slack_member_id=?)'
+  ).bind(now,key));
+  statements.push(db.prepare(
+   'UPDATE lynx_admin_full_grants SET revoked_at_utc=? WHERE revoked_at_utc IS NULL AND '+
+   'public_id IN (SELECT public_id FROM lynx_otp_identities WHERE slack_member_id=?)'
+  ).bind(at,key));
+  statements.push(db.prepare(
+   'UPDATE lynx_otp_access_grants SET revoked_at_utc=? WHERE revoked_at_utc IS NULL AND '+
+   'public_id IN (SELECT public_id FROM lynx_otp_identities WHERE slack_member_id=?)'
+  ).bind(at,key));
+  const qboGrantTable=await fetchOne(db,
+   "SELECT name FROM sqlite_master WHERE type='table' AND name='lynx_qbo_record_grants'");
+  if(qboGrantTable)statements.push(db.prepare(
+   'UPDATE lynx_qbo_record_grants SET revoked_at_utc=? WHERE revoked_at_utc IS NULL AND '+
+   'public_id IN (SELECT public_id FROM lynx_otp_identities WHERE slack_member_id=?)'
+  ).bind(at,key));
+  statements.push(db.prepare(
+   'UPDATE lynx_otp_identities SET active=0 WHERE slack_member_id=? AND active=1'
+  ).bind(key));
+ }
+ statements.push(db.prepare(
+  'INSERT INTO mapping_audit_log '+
+  '(change_id,entity_type,entity_key,action,field_name,old_value,new_value,changed_by_member_id,changed_at) '+
+  'VALUES(?,?,?,?,?,?,?,?,?)'
+ ).bind(requestId,entity,key,kind==='account.create'?'insert':'update',
+  Object.keys(input.patch).join(','),before?JSON.stringify(before):'',
+  JSON.stringify(after),actor,at));
+ try{
+  await db.batch(statements);
+  return {status:200,body:{ok:true,applied:true,eventId:event,
+   kind,key,newVersion:at,fields:Object.keys(input.patch)}};
+ }catch{
+  return error(409,'Change was not committed; check record version, manager hierarchy or audit constraints.');
+ }
+}
+export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
+ const path=new URL(request.url).pathname;
+ if(!['/internal/lynx-admin/preview','/internal/lynx-admin/apply',
+  '/internal/lynx-admin/status'].includes(path))return output({ok:false},404);
+ if(env.CHUCK_LYNX_ADMIN_BRIDGE_ENABLED!=='true'||!timingSafe(
+  request.headers.get('x-lynx-admin-internal'),env.LYNX_ADMIN_BRIDGE_TOKEN))
+  return output({ok:false},404);
+ if(request.method!=='POST')return output({ok:false},405);
+ try{
+  const raw=await request.text();
+  if(raw.length>12000)return output({ok:false,error:'Request too large'},413);
+  const value=JSON.parse(raw);
+  if(!safeObject(value)||!exact(value,['publicId','actorMemberId','input','requestId'],
+    ['publicId','actorMemberId'])||typeof value.publicId!=='string'||
+    value.publicId.length>100||!MEMBER.test(value.actorMemberId))return output({ok:false},400);
+  // Defense-in-depth: only the two authorized Slack identities can become
+  // LYNX Super Admin, even if D1 grants or env allowlists are widened.
+  if(!isChuckSuperAdmin(env,value.actorMemberId))
+   return output({ok:false,error:'Two-person approved Super Admin permission required'},403);
+  const db=env.CHUCK_DATA_DB;
+  if(!db?.prepare)return output({ok:false,error:'Database unavailable'},503);
+  // Both permissions and Slack attribution are independently confirmed here.
+  const authorized=await fetchOne(db,
+   "SELECT i.slack_member_id FROM lynx_otp_identities i "+
+   "JOIN lynx_otp_access_grants a ON a.public_id=i.public_id AND a.permission='lynx.admin' AND a.revoked_at_utc IS NULL "+
+   "JOIN lynx_admin_full_grants g ON g.public_id=i.public_id AND g.revoked_at_utc IS NULL "+
+   "JOIN org_people p ON p.member_id=i.slack_member_id AND p.active=1 "+
+   "WHERE i.public_id=? AND i.slack_member_id=? AND i.active=1 LIMIT 1",
+   value.publicId,value.actorMemberId);
+  if(!authorized)return output({ok:false,error:'Full administrator permission required'},403);
+  const migration=await fetchOne(db,
+   "SELECT name FROM sqlite_master WHERE type='table' AND name='lynx_admin_mapping_action_audit'");
+  if(path.endsWith('/status'))
+   return output({ok:true,ready:!!migration,writesEnabled:env.CHUCK_LYNX_ADMIN_WRITES_ENABLED==='true'});
+  if(!migration)return output({ok:false,error:'Admin audit migration unavailable'},503);
+  const input=parse(value.input);
+  if(!input)return output({ok:false,error:'Invalid admin change'},400);
+  const result=path.endsWith('/apply')?
+   await commit(env,input,value.actorMemberId,value.requestId,now):
+   await view(env,input);
+  return output(result.body,result.status);
+ }catch{return output({ok:false,error:'Administrator mapping operation unavailable'},503);}
+}

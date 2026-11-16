@@ -13,6 +13,7 @@ import {
   verifySlackRequest
 } from "./integrations/slack/security.js";
 import {handleLynxOtpDispatch} from './features/lynxOtpDispatch.js';
+import {handleLynxAdminBridge} from './features/admin/lynxBridge.js';
 
 import {
   handleSlackEvent
@@ -68,6 +69,11 @@ export async function handleRequest(request, env, ctx) {
   // Dedicated service-bound OTP delivery; secret checked server side only.
   if(url.pathname==='/internal/lynx-otp/deliver')
     return handleLynxOtpDispatch(request,env);
+
+  // Same CHUCK Mapping Admin owner as Slack, never routed through Data Engine.
+  // A service-only, grant-verified and separately gated administrator adapter.
+  if(url.pathname.startsWith('/internal/lynx-admin/'))
+    return handleLynxAdminBridge(request,env);
 
 
   if (request.method === "GET" && url.pathname === "/") {
