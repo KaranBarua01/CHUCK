@@ -7,12 +7,18 @@ on:
       - "chuck-automation/src/app.js"
       - "chuck-automation/migrations/lynx-superadmin-mapping-001.sql"
       - "chuck-automation/tests/lynx-admin-mapping-bridge.test.mjs"
+      - "chuck-automation/tests/lynx-admin-dual-role.test.mjs"
+      - "chuck-automation/migrations/lynx-admin-dual-role-002.sql"
+      - "chuck-automation/src/admin/permissions.js"
   pull_request:
     paths:
       - "chuck-automation/src/features/admin/**"
       - "chuck-automation/src/data-engine-worker.js"
       - "chuck-automation/migrations/lynx-superadmin-mapping-001.sql"
       - "chuck-automation/tests/lynx-admin-mapping-bridge.test.mjs"
+      - "chuck-automation/tests/lynx-admin-dual-role.test.mjs"
+      - "chuck-automation/migrations/lynx-admin-dual-role-002.sql"
+      - "chuck-automation/src/admin/permissions.js"
 permissions: {contents: read}
 jobs:
   contract:
@@ -26,5 +32,8 @@ jobs:
       - name: Validate CHUCK private bridge and transactional guard
         run: |
           node --test chuck-automation/tests/lynx-admin-mapping-bridge.test.mjs
+          node --test chuck-automation/tests/lynx-admin-dual-role.test.mjs
+          node --test chuck-automation/tests/chuck-superadmin.test.mjs
+          node --check chuck-automation/src/features/admin/accessRoles.js
           node --check chuck-automation/src/features/admin/lynxBridge.js
           node --check chuck-automation/src/app.js
