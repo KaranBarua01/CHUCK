@@ -1,18 +1,26 @@
+# Pull requests keep the complete GitHub CI baseline until Cloudflare preview
+# parity is verified independently. This prevents an untested gap on PRs.
 name: Chuck CI
 
 on:
   pull_request:
     branches:
       - main
+  # The two Cloudflare Workers Builds triggers now validate Automation and Data Engine.
+  # Keep a main-branch fallback ONLY for Client Intelligence-only changes,
+  # whose separate Cloudflare build trigger is not configured yet.
   push:
     branches:
       - main
+    paths:
+      - 'chuck-client-intelligence/**'
 
 permissions:
   contents: read
 
 jobs:
   validate:
+    if: github.event_name == 'pull_request'
     name: Validate ${{ matrix.worker }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -66,6 +74,7 @@ jobs:
         run: npm run dry-run
 
   intelligence-contract:
+    if: github.event_name == 'pull_request'
     name: Validate intelligence contract v1
     runs-on: ubuntu-latest
     timeout-minutes: 5
