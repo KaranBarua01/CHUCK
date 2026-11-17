@@ -18,7 +18,7 @@ Step 03 of the uploaded CHUCK Championship + COO Intelligence 10-Step Implementa
 - Only canonical \`qbo_records\` may initiate scoring. CHUCK \`qbo_intake_submissions\` and \`qbo_intake_events\` are cross-checked for every A-series record. Staging-only submissions never score.
 - For QFR: known \`QFR:\` or \`SCHEDULE_\` refresh owner; a successful latest refresh not older than 24 hours is required for *new* awards. Stale refreshes do not erase existing points.
 - Legacy \`HISTORICAL_TRACKER_BACKFILL_V1\` rows are excluded from the November MVP.
-- For CHUCK Slack: original A-series Response ID, approved canonical projection, matching intake type, reviewer event for meetings and auto-acceptance event for NDA/RFQ, documented source-member ID. PILOT/test/unknown channels are excluded. \`CHUCK_CHAMPIONSHIP_SLACK_RELEASE_ENABLED\` is independently off unless explicitly activated after company rollout.
+- For CHUCK Slack: original A-series Response ID, approved canonical projection, matching intake type, reviewer event for meetings and auto-acceptance event for NDA/RFQ, documented source-member ID. PILOT/test/unknown channels are excluded, and \`CHUCK_CHAMPIONSHIP_ALLOWED_SLACK_CHANNEL_IDS\` must explicitly list approved company channels (empty by default). Missing source-channel or excluded-channel bindings fail closed. \`CHUCK_CHAMPIONSHIP_SLACK_RELEASE_ENABLED\` is independently off unless explicitly activated after company rollout.
 - For QFR Meetings: \`approved='Yes'\` **and** \`is_approved=1\`; contradictory flags are pending. Rejected Meetings earn zero.
 - For NDA/RFQ: \`championship_qbo_verification_events\` requires a current \`VERIFY\` proof event with independent evidence. Source presence or automatic Slack approval alone is never enough. A \`REVOKE\` correction marks later processing ineligible but does not secretly mutate prior published entries.
 - Event date is validated \`achievement_date\`, not meeting date; source \`month_key\`/Sunday \`week_start\` must agree. Slack also must preserve original \`booked_date\`.
@@ -62,6 +62,7 @@ Immutable triggers reject UPDATE/DELETE on all four tables. Re-awarding an ident
 
 - \`CHUCK_CHAMPIONSHIP_SCORING_WRITES_ENABLED=false\`
 - \`CHUCK_CHAMPIONSHIP_SLACK_RELEASE_ENABLED=false\`
+- \`CHUCK_CHAMPIONSHIP_ALLOWED_SLACK_CHANNEL_IDS=\` (empty; no approved production channel)
 - \`CHUCK_CHAMPIONSHIP_LEDGER_HEALTH_ENABLED=false\`
 
 No changes to Admin Control write switches, LYNX OTP grants, CHUCK intake approval rules, SAGI scopes or existing public leaderboard.
