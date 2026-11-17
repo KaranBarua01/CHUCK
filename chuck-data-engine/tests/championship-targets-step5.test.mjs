@@ -32,7 +32,7 @@ function make(){
   'CREATE TABLE lynx_admin_full_grants(public_id TEXT PRIMARY KEY,revoked_at_utc TEXT)',
   'CREATE TABLE qbo_records(id TEXT PRIMARY KEY,record_type TEXT,qbo TEXT,email TEXT,booked_date TEXT,achievement_date TEXT,month_key TEXT,week_start TEXT,approved TEXT,is_approved INTEGER,refresh_run_id TEXT)',
   'CREATE TABLE qfr_refresh_runs(status TEXT,started_at TEXT,completed_at TEXT)',
-  'CREATE TABLE qbo_intake_submissions(response_id TEXT PRIMARY KEY,external_qfr_rid TEXT,booked_date TEXT,approval_status TEXT,source_channel_id TEXT)'
+  'CREATE TABLE qbo_intake_submissions(response_id TEXT PRIMARY KEY,qbo_type TEXT,external_qfr_rid TEXT,booked_date TEXT,approval_status TEXT,source_channel_id TEXT)'
  ].join(';')+';');
  const people=[
   [SDR,'sdr@sample.invalid','SDR','SDR',1],[SDR2,'sdr2@sample.invalid','SDR','SDR',1],
@@ -89,7 +89,8 @@ function make(){
    catch(e){sql.exec('ROLLBACK');throw e;}
   }
  };
- const env={CHUCK_DATA_DB:db,CHUCK_CHAMPIONSHIP_TARGET_WRITES_ENABLED:'true',
+ const env={CHUCK_DATA_DB:db,CHUCK_CHAMPIONSHIP_SEASON_WRITES_ENABLED:'true',
+  CHUCK_CHAMPIONSHIP_TARGET_WRITES_ENABLED:'true',
   CHUCK_CHAMPIONSHIP_WORKDAY_WRITES_ENABLED:'true',
   CHUCK_CHAMPIONSHIP_SCORING_WRITES_ENABLED:'true',
   CHUCK_CHAMPIONSHIP_SLACK_RELEASE_ENABLED:'false',
