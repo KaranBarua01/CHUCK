@@ -59,7 +59,10 @@ export async function resolveChampionshipPrincipal(db,{publicId,slackMemberId}={
     const record=members[0],role=upperRole(record.role);
     if (Number(record.org_active)!==1 || Number(record.otp_active)!==1 ||
         !safe(record.verified_at_utc) || !safe(record.verified_by) ||
-        !ROLES.has(role)) return pending('IDENTITY_INACTIVE_OR_UNVERIFIED');
+        !ROLES.has(role) ||
+        safe(record.team)!==(['SDR','ATL','TL'].includes(role)?'SDR':
+          ['COE','COE_ATL','COE_TL'].includes(role)?'COE':'APM'))
+      return pending('IDENTITY_INACTIVE_OR_UNVERIFIED');
     let adminRole='NONE';
     try {
       const base=await one(db,
