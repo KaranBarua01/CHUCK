@@ -17,7 +17,7 @@ const KNOWN_ACTIONS = new Set([
   'championship.team.summary.read','championship.constructor.read',
   'championship.sagi.calls.read','championship.client.read',
   'championship.employee.role.write','championship.employee.status.write',
-  'championship.mapping.write'
+  'championship.mapping.write','championship.points.reverse'
 ]);
 const safe = x => String(x ?? '').trim();
 const upperRole = x => safe(x).toUpperCase().replace(/[\s-]+/g,'_');
@@ -185,7 +185,8 @@ export function canAccessChampionship(principal,action,record={}) {
   const superAdmin=principal.adminRole==='SUPER_ADMIN';
   if (action==='championship.employee.role.write' ||
       action==='championship.employee.status.write' ||
-      action==='championship.mapping.write') return superAdmin;
+      action==='championship.mapping.write' ||
+      action==='championship.points.reverse') return superAdmin;
   if (action==='championship.aggregate.read')
     return record.aggregateOnly===true && record.containsClientOrPersonDetails!==true;
   const self=record.sdrMemberId===principal.memberId;
