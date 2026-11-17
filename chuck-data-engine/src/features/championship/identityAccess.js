@@ -18,7 +18,10 @@ const KNOWN_ACTIONS = new Set([
   'championship.sagi.calls.read','championship.client.read',
   'championship.employee.role.write','championship.employee.status.write',
   'championship.mapping.write','championship.points.reverse',
-  'championship.season.manage','championship.season.exclusion.write'
+  'championship.season.manage','championship.season.exclusion.write',
+  'championship.target.sdr.write','championship.target.atl.write',
+  'championship.target.workdays.write','championship.target.exception.write',
+  'championship.target.read'
 ]);
 const safe = x => String(x ?? '').trim();
 const upperRole = x => safe(x).toUpperCase().replace(/[\s-]+/g,'_');
@@ -190,6 +193,28 @@ export function canAccessChampionship(principal,action,record={}) {
       action==='championship.points.reverse' ||
       action==='championship.season.manage' ||
       action==='championship.season.exclusion.write') return superAdmin;
+  if (action==='championship.target.workdays.write') return superAdmin;
+  if (action==='championship.target.sdr.write')
+    return superAdmin || (principal.role==='ATL' &&
+      record.sdrMemberId!==principal.memberId && record.atlMemberId===principal.memberId);
+  if (action==='championship.target.atl.write')
+    return superAdmin || (principal.role==='TL' &&
+      record.atlMemberId!==principal.memberId && record.tlMemberId===principal.memberId);
+  if (action==='championship.target.exception.write')
+    return superAdmin ||
+      (record.subjectKind==='SDR' && principal.role==='ATL' &&
+        record.sdrMemberId!==principal.memberId && record.atlMemberId===principal.memberId) ||
+      (record.subjectKind==='ATL' && principal.role==='TL' &&
+        record.atlMemberId!==principal.memberId && record.tlMemberId===principal.memberId);
+  if (action==='championship.target.read')
+    return admin ||
+      (record.subjectKind==='SDR' &&
+       ((principal.role==='SDR' && record.sdrMemberId===principal.memberId)||
+        (principal.role==='ATL' && record.atlMemberId===principal.memberId)||
+        (principal.role==='TL' && record.tlMemberId===principal.memberId))) ||
+      (record.subjectKind==='ATL' &&
+       ((principal.role==='ATL' && record.atlMemberId===principal.memberId)||
+        (principal.role==='TL' && record.tlMemberId===principal.memberId)));
   if (action==='championship.aggregate.read')
     return record.aggregateOnly===true && record.containsClientOrPersonDetails!==true;
   const self=record.sdrMemberId===principal.memberId;
