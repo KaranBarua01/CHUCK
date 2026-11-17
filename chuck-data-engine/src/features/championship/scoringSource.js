@@ -79,7 +79,8 @@ async function sourceApproval(db,r,kind,owner,env){
    if(Number(r.is_approved)!==1)
     return fail('PENDING_VERIFICATION','MEETING_APPROVAL_CONFLICT');
   }
-  return {ok:true,approvalEvidenceRef:'QFR-APPROVAL:'+r.id,sourceMemberId:null,stage:null};
+  return {ok:true,approvalEvidenceRef:(kind==='Meeting'?'QFR-APPROVAL:':'QFR-SOURCE:')+r.id,
+   sourceMemberId:null,stage:null};
  }
  if(env?.CHUCK_CHAMPIONSHIP_SLACK_RELEASE_ENABLED!=='true')
   return fail('PENDING_SOURCE','SLACK_CHAMPIONSHIP_ROLLOUT_DISABLED');
@@ -120,9 +121,22 @@ async function sourceEquivalence(db,r,kind,owner){
  if(eq?.ambiguous)return fail('PENDING_SOURCE','AMBIGUOUS_CROSS_SOURCE_EQUIVALENCE');
  if(eq?.action==='LINK')return fail('DUPLICATE','REVIEWED_CROSS_SOURCE_ALIAS');
  if(owner==='QFR'){
-  const conflict=await first(db,
-   'SELECT 1 AS matched FROM qbo_intake_submissions WHERE external_qfr_rid=? LIMIT 1',[r.id]);
-  if(conflict)return fail('PENDING_SOURCE','CROSS_SOURCE_REFERENCE_UNREVIEWED');
+  const linked=await rows(db,
+   'SELECT response_id,qbo_type FROM qbo_intake_submissions '+
+   'WHERE external_qfr_rid=? LIMIT 3',[r.id]);
+  // If CHUCK already names this QFR Response ID, the source link must have
+  // independent signed equivalence evidence before the primary can score.
+  for(const item of linked){
+   if(item.qbo_type!==kind)
+    return fail('PENDING_SOURCE','CROSS_SOURCE_TYPE_CONFLICT');
+   const review=await latestTip(db,'championship_source_equivalence_events',
+    'alias_namespace','alias_response_id','CHUCK_SLACK',item.response_id,kind);
+   if(!review||review.ambiguous||review.action!=='LINK'||
+     review.canonical_namespace!=='QFR'||review.canonical_response_id!==r.id)
+    return fail('PENDING_SOURCE','CROSS_SOURCE_REFERENCE_UNREVIEWED');
+  }
+  if(linked.length>=3)
+   return fail('PENDING_SOURCE','CROSS_SOURCE_REFERENCE_LIMIT');
  }
  return {ok:true};
 }
