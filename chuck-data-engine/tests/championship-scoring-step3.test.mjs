@@ -5,7 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {classifyChampionshipQbo,sundayWeekStart} from '../src/features/championship/scoringSource.js';
 import {
  awardVerifiedChampionshipQbo,reverseChampionshipAward,
- reconcileChampionshipLedger,championshipProductionTotals
+ reconcileChampionshipLedger,championshipProductionTotals,auditChampionshipSourceAlignment
 } from '../src/features/championship/scoringLedger.js';
 import {resolveChampionshipPrincipal} from '../src/features/championship/identityAccess.js';
 import {serveChampionshipLedgerHealth} from '../src/features/championship/scoringGateway.js';
@@ -447,5 +447,37 @@ test('source equivalence corrections with a different QBO type are held pending'
   .run('NDA','A101');
  assert.equal((await f.classify('A101')).reason,'SOURCE_EQUIVALENCE_TYPE_CONFLICT');
  assert.equal(f.count('championship_point_entries'),0);
+ f.close();
+});
+
+test('source-drift audit detects upstream rejection but does not silently reverse points',async()=>{
+ const f=fixture();
+ const a=await f.award();assert.equal(a.status,'AWARDED');
+ const first=await auditChampionshipSourceAlignment(f.env,{seasonMonth:'2026-11',now:NOW});
+ assert.equal(first.ok,true);assert.equal(first.sourceAlignmentVerified,true);
+ assert.equal(first.aligned,1);
+ f.sqlite.prepare('UPDATE qbo_records SET approved=?,is_approved=? WHERE id=?')
+  .run('No',0,'4001');
+ const drift=await auditChampionshipSourceAlignment(f.env,{seasonMonth:'2026-11',now:NOW});
+ assert.equal(drift.ok,true);assert.equal(drift.sourceAlignmentVerified,false);
+ assert.equal(drift.needsReview,1);
+ assert.equal(drift.reasons.MEETING_REJECTED,1);
+ assert.equal((await reconcileChampionshipLedger(f.env)).driver.points,10,
+  'A source rejection must not silently edit an existing award');
+ assert.equal((await f.reverse(a.eventId)).status,'REVERSED');
+ const cleared=await auditChampionshipSourceAlignment(f.env,{seasonMonth:'2026-11',now:NOW});
+ assert.equal(cleared.inspected,0);assert.equal(cleared.sourceAlignmentVerified,true);
+ f.close();
+});
+test('stale QFR refresh disables source revalidation without forfeiting settled points',async()=>{
+ const f=fixture();
+ assert.equal((await f.award()).status,'AWARDED');
+ f.sqlite.prepare('UPDATE qfr_refresh_runs SET completed_at=?')
+  .run('2026-11-14T13:00:00Z');
+ const audit=await auditChampionshipSourceAlignment(f.env,{seasonMonth:'2026-11',now:NOW});
+ assert.equal(audit.aligned,0);
+ assert.equal(audit.cannotRevalidate,1);
+ assert.equal(audit.needsReview,0);
+ assert.equal((await reconcileChampionshipLedger(f.env)).driver.points,10);
  f.close();
 });
