@@ -291,6 +291,7 @@ test('mid-month transfer changes edit authority, not earlier historical award or
  assert.equal((await f.target('SDR',SDR,7,ATL)).status,'FORBIDDEN');
  assert.equal((await f.target('SDR',SDR,7,ALT)).status,'TARGET_SET');
  assert.equal((await f.progress()).targetQbos,7);
+ f.refresh('2026-11-03T13:55:00Z');
  await f.start(EARLY);
  const award=await awardVerifiedChampionshipQbo(f.env,'4001',{now:EARLY});
  assert.equal(award.status,'AWARDED');
