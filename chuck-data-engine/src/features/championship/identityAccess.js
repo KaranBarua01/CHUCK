@@ -78,8 +78,10 @@ export async function resolveChampionshipPrincipal(db,{publicId,slackMemberId}={
       // Missing production grant migration does NOT fabricate an administrator.
       adminRole='NONE';
     }
-    return Object.freeze({ok:true,memberId:record.member_id,role,
-      team:safe(record.team),adminRole,[VERIFIED]:true});
+    const principal={ok:true,memberId:record.member_id,role,
+      team:safe(record.team),adminRole};
+    Object.defineProperty(principal,VERIFIED,{value:true,enumerable:false});
+    return Object.freeze(principal);
   } catch {
     return pending('AUTHORIZATION_DATA_UNAVAILABLE');
   }
@@ -181,7 +183,8 @@ export function canAccessChampionship(principal,action,record={}) {
   if (action==='championship.employee.role.write' ||
       action==='championship.employee.status.write' ||
       action==='championship.mapping.write') return superAdmin;
-  if (action==='championship.aggregate.read') return true;
+  if (action==='championship.aggregate.read')
+    return record.aggregateOnly===true && record.containsClientOrPersonDetails!==true;
   const self=record.sdrMemberId===principal.memberId;
   const inAtl=record.atlMemberId===principal.memberId;
   const inTl=record.tlMemberId===principal.memberId;
