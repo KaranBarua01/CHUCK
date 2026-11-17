@@ -282,10 +282,9 @@ test('explicit cross-source reference requires review; audited equivalence block
  f.link('A101','4001');
  assert.equal((await f.classify('A101')).status,'DUPLICATE');
  assert.equal((await f.award('A101')).ok,false);
- // Reference-review state for original source remains explicit until the
- // source projection is reconciled. The ledger does not guess equivalence.
- assert.equal((await f.award('4001')).ok,false);
- assert.equal(f.count('championship_scoring_events'),0);
+ // The reviewed canonical QFR source, rather than the CHUCK alias, scores once.
+ assert.equal((await f.award('4001')).status,'AWARDED');
+ assert.equal(f.count('championship_scoring_events'),1);
  f.close();
 });
 test('a source already holding live points cannot be aliased without reversal',async()=>{
@@ -335,6 +334,8 @@ test('after evidenced reversal, changed source achievement receives a new versio
 test('DB rejects direct mutation, second live award, altered reversal and tampered points',async()=>{
  const f=fixture();
  const a=await f.award();assert.equal(a.status,'AWARDED');
+ f.verify('5001','NDA');
+ f.stage('A101');f.link('A101','4001');
  assert.throws(()=>f.sqlite.exec("UPDATE championship_point_entries SET points=0"));
  assert.throws(()=>f.sqlite.exec("DELETE FROM championship_scoring_events"));
  assert.throws(()=>f.sqlite.exec("UPDATE championship_qbo_verification_events SET reason='X'"));
