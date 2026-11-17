@@ -23,6 +23,7 @@ import {servePrivateInsights} from './features/management/qboInsights.js';
 import {serveChampionshipIdentityContext} from './features/championship/identityGateway.js';
 import {serveChampionshipLedgerHealth} from './features/championship/scoringGateway.js';
 import {serveChampionshipSeasonHealth} from './features/championship/seasonGateway.js';
+import {serveChampionshipTargetHealth} from './features/championship/targetGateway.js';
 import {servePublicLeaderboard} from './features/management/publicLeaderboard.js';
 import {handleSagiRead} from './features/sagi/gateway.js';
 import {SAGI_HOURLY_CRON,runScheduledSagi} from './features/sagi/hourlySync.js';
@@ -50,6 +51,8 @@ export default {
         return serveChampionshipLedgerHealth(request,env);
       if(url.pathname === '/v1/private/championship/season-health')
         return serveChampionshipSeasonHealth(request,env);
+      if(url.pathname === '/v1/private/championship/target-health')
+        return serveChampionshipTargetHealth(request,env);
       if(url.pathname === '/v1/private/qbo/audit')
         return servePrivateQboAudit(request,env);
       // LYNX_MI_01: separate read-only service-binding capability.
