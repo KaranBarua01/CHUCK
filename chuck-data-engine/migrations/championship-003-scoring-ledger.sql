@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS championship_source_equivalence_events (
   )
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_champ_source_equiv_initial
- ON championship_source_equivalence_events(alias_namespace,alias_response_id,qbo_kind)
+ ON championship_source_equivalence_events(alias_namespace,alias_response_id)
  WHERE supersedes_event_id IS NULL;
 CREATE INDEX IF NOT EXISTS ix_champ_source_equiv_lookup
  ON championship_source_equivalence_events(alias_namespace,alias_response_id,qbo_kind,recorded_at_utc DESC);
@@ -130,7 +130,6 @@ BEGIN
    WHERE x.event_id=NEW.supersedes_event_id
    AND x.alias_namespace=NEW.alias_namespace
    AND x.alias_response_id=NEW.alias_response_id
-   AND x.qbo_kind=NEW.qbo_kind
    AND NOT EXISTS(SELECT 1 FROM championship_source_equivalence_events child
                   WHERE child.supersedes_event_id=x.event_id)
  );
@@ -147,7 +146,6 @@ BEGIN
    WHERE a.action='AWARD'
      AND a.canonical_namespace=NEW.alias_namespace
      AND a.canonical_response_id=NEW.alias_response_id
-     AND a.qbo_kind=NEW.qbo_kind
      AND NOT EXISTS(
        SELECT 1 FROM championship_scoring_events r
        WHERE r.action='REVERSE' AND r.reverses_event_id=a.event_id
@@ -155,7 +153,7 @@ BEGIN
  );
 END;
 
--- Exactly one live AWARD per canonical achievement, even when two sources
+-- Exactly one live AWARD per canonical Response ID across QBO types, even when two sources
 -- race with different snapshots or fingerprint values.
 CREATE TRIGGER IF NOT EXISTS trg_champ_single_live_award
 BEFORE INSERT ON championship_scoring_events
@@ -167,7 +165,6 @@ BEGIN
    WHERE a.action='AWARD'
      AND a.canonical_namespace=NEW.canonical_namespace
      AND a.canonical_response_id=NEW.canonical_response_id
-     AND a.qbo_kind=NEW.qbo_kind
      AND NOT EXISTS(
        SELECT 1 FROM championship_scoring_events r
        WHERE r.action='REVERSE' AND r.reverses_event_id=a.event_id
