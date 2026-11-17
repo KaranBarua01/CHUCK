@@ -51,6 +51,7 @@
     // Cloudflare or external API access. Role-specific approval safeguards remain.
     "CHUCK_SUPERADMIN_USER_IDS": "U0AVDCE4CNB,U0BGWJ4LFBM",
     "CHUCK_QBO_INTAKE_ENABLED": "true",
+    "CHUCK_COE_CV_ENABLED": "false",
     // Company rollout: signed Slack commands + role checks + configured
     // ATL/SDR team channels; test channel remains isolated from official writes.
     "CHUCK_QBO_COMPANY_ROLLOUT_ENABLED": "true",
