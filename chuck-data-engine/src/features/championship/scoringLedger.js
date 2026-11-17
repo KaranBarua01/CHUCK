@@ -57,9 +57,9 @@ function canonicalArgs(candidate){
 async function activeAwards(db,canonical){
  return rows(db,
   'SELECT a.* FROM championship_scoring_events a WHERE a.action=\'AWARD\' '+
-  'AND a.canonical_namespace=? AND a.canonical_response_id=? AND a.qbo_kind=? '+
+  'AND a.canonical_namespace=? AND a.canonical_response_id=? '+
   'AND NOT EXISTS (SELECT 1 FROM championship_scoring_events r '+
-  'WHERE r.action=\'REVERSE\' AND r.reverses_event_id=a.event_id) LIMIT 2',canonical);
+  'WHERE r.action=\'REVERSE\' AND r.reverses_event_id=a.event_id) LIMIT 2',canonical.slice(0,2));
 }
 async function allVersion(db,c){
  return first(db,'SELECT event_id,action,source_fingerprint FROM championship_scoring_events '+
@@ -211,12 +211,12 @@ export async function reconcileChampionshipLedger(env,{seasonMonth=null}={}){
    'WHERE s.event_id IS NULL'+(seasonMonth===null?'':' AND p.season_month=?'),bind);
   const duplicates=await first(db,
    'SELECT COUNT(*) n FROM ('+
-   'SELECT a.canonical_namespace,a.canonical_response_id,a.qbo_kind,COUNT(*) active '+
+   'SELECT a.canonical_namespace,a.canonical_response_id,COUNT(*) active '+
    "FROM championship_scoring_events a WHERE a.action='AWARD' "+
    (seasonMonth===null?'':'AND a.season_month=? ')+
    'AND NOT EXISTS(SELECT 1 FROM championship_scoring_events r '+
    "WHERE r.action='REVERSE' AND r.reverses_event_id=a.event_id) "+
-   'GROUP BY a.canonical_namespace,a.canonical_response_id,a.qbo_kind HAVING active>1)',bind);
+   'GROUP BY a.canonical_namespace,a.canonical_response_id HAVING active>1)',bind);
   const count=Number(events?.scoringEvents||0),
    awards=Number(events?.awards||0),reversals=Number(events?.reversals||0),
    expected=POINTS_PER_QUALIFIED_QBO*(awards-reversals);
