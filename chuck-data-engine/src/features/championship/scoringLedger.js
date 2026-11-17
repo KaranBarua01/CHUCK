@@ -243,3 +243,60 @@ export async function championshipProductionTotals(env,{seasonMonth,bucket}={}){
   return {ok:true,seasonMonth,bucket,source:'IMMUTABLE_LEDGER',totals:results};
  }catch{return deny('UNAVAILABLE','LEDGER_TOTALS_UNAVAILABLE')}
 }
+
+/**
+ * Read-only bounded source-versus-ledger drift audit. This deliberately does
+ * NOT reverse points: an independent reviewer must establish true invalidity.
+ * A stale refresh is a separate "cannot revalidate" state, not a reversal.
+ * Use the nextCursor to review larger seasons in multiple bounded pages.
+ */
+export async function auditChampionshipSourceAlignment(env,{
+ seasonMonth,afterEventId='',limit=50,now=Date.now()
+}={}){
+ if(typeof seasonMonth!=='string'||!/^\d{4}-\d{2}$/.test(seasonMonth)||
+    typeof afterEventId!=='string'||afterEventId.length>100||
+    !Number.isInteger(limit)||limit<1||limit>100||!Number.isFinite(now))
+  return deny('INVALID','INVALID_AUDIT_PAGINATION');
+ const db=env?.CHUCK_DATA_DB;
+ try{
+  const sample=await rows(db,
+   'SELECT a.event_id,a.source_response_id,a.source_fingerprint,'+
+   'a.source_namespace,a.canonical_namespace,a.canonical_response_id,a.qbo_kind '+
+   'FROM championship_scoring_events a '+
+   "WHERE a.action='AWARD' AND a.season_month=? AND a.event_id>? "+
+   'AND NOT EXISTS(SELECT 1 FROM championship_scoring_events r '+
+   "WHERE r.action='REVERSE' AND r.reverses_event_id=a.event_id) "+
+   'ORDER BY a.event_id LIMIT ?',
+   [seasonMonth,afterEventId,limit+1]);
+  const batch=sample.slice(0,limit),reasonCounts={};
+  let aligned=0,changed=0,cannotRevalidate=0,needsReview=0;
+  for(const award of batch){
+   const candidate=await classifyChampionshipQbo(env,award.source_response_id,{now});
+   if(candidate.ok &&
+      candidate.sourceNamespace===award.source_namespace &&
+      candidate.canonicalNamespace===award.canonical_namespace &&
+      candidate.canonicalResponseId===award.canonical_response_id &&
+      candidate.qboKind===award.qbo_kind &&
+      candidate.sourceFingerprint===award.source_fingerprint){
+    aligned++;continue;
+   }
+   if(candidate.ok){
+    changed++;reasonCounts.SOURCE_MATERIAL_CHANGED=(reasonCounts.SOURCE_MATERIAL_CHANGED||0)+1;
+   }else if(['QFR_REFRESH_STALE','QFR_REFRESH_UNAVAILABLE'].includes(candidate.reason)){
+    cannotRevalidate++;
+    reasonCounts.SOURCE_FRESHNESS_UNAVAILABLE=(reasonCounts.SOURCE_FRESHNESS_UNAVAILABLE||0)+1;
+   }else{
+    needsReview++;
+    const key=/^[A-Z_]{4,64}$/.test(candidate.reason||'')
+      ?candidate.reason:'SOURCE_REVIEW_NEEDED';
+    reasonCounts[key]=(reasonCounts[key]||0)+1;
+   }
+  }
+  return {ok:true,readOnly:true,seasonMonth,inspected:batch.length,
+   aligned,sourceChanged:changed,needsReview,cannotRevalidate,
+   fullyScanned:sample.length<=limit,
+   nextCursor:sample.length>limit?batch[batch.length-1].event_id:null,
+   sourceAlignmentVerified:sample.length<=limit&&changed===0&&needsReview===0&&cannotRevalidate===0,
+   reasons:reasonCounts};
+ }catch{return deny('UNAVAILABLE','SOURCE_DRIFT_AUDIT_UNAVAILABLE')}
+}
