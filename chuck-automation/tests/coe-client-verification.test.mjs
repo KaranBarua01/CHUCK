@@ -27,3 +27,9 @@ test('storage-only route preserves explicit approval boundary and active role me
   assert.match(source,/type:'file_input'/);
   assert.match(source,/Sent to Client/);
 });
+
+test('slash command uses the requested hyphenated name only',()=>{
+  const code=readFileSync(new URL('../src/app.js',import.meta.url),'utf8');
+  assert.match(code,/\x27\/coe-client-verification\x27/);
+  assert.doesNotMatch(code,/\x27\/coe_client_verify\x27/);
+});

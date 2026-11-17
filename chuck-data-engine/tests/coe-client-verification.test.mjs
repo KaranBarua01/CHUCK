@@ -44,3 +44,11 @@ test('SQL tracking changes are limited to the requested tables',()=>{
   assert.match(code,/30\*86400000/);
   assert.match(code,/notification_ts/);
 });
+
+test('client verification archive uses existing COE bucket folder',()=>{
+  const code=readFileSync(new URL('../src/features/coe/clientVerification.js',import.meta.url),'utf8');
+  assert.match(code,/Client Verification Workbooks\//);
+  const config=readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8');
+  assert.match(config, /"binding": "CHUCK_COE_CV_R2", "bucket_name": "coe"/);
+  assert.doesNotMatch(config,/chuck-coe-client-verification/);
+});

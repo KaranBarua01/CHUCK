@@ -1,4 +1,4 @@
-// /coe_client_verify — assigned-client upload and storage-only tracking.
+// /coe-client-verification — assigned-client upload and storage-only tracking.
 // Role-driven COE manager mentions: no SDR ATL fallback and no approval inference.
 import {openSlackModal,postSlackMessage,postSlackEphemeral,updateSlackMessage}
   from '../../integrations/slack/client.js';
@@ -191,7 +191,7 @@ export async function handleCoeClientVerificationInteraction(payload,env,ctx){
   if(!session?.ready||Date.now()-session.createdAt>SESSION_TTL*1000||
      session.userId!==clean(payload?.user?.id)||
      (session.teamId&&payload?.team?.id&&session.teamId!==payload.team.id))
-    return {handled:true,responseBody:formError('client','Session expired; run /coe_client_verify again.')};
+    return {handled:true,responseBody:formError('client','Session expired; run /coe-client-verification again.')};
   const values=payload?.view?.state?.values||{};
   const client=clean(values.client?.client?.selected_option?.value);
   if(!session.clients?.includes(client))

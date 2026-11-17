@@ -48,7 +48,7 @@
 
   "r2_buckets": [
     { "binding": "CHUCK_CB_ARCHIVE", "bucket_name": "chuck-intel-archive" },
-    { "binding": "CHUCK_COE_CV_R2", "bucket_name": "chuck-coe-client-verification" }
+    { "binding": "CHUCK_COE_CV_R2", "bucket_name": "coe" }
   ],
 
   "d1_databases": [

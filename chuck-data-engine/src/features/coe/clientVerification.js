@@ -128,7 +128,7 @@ export async function archiveClientVerification(env,body={}){
   if(!valid)throw Error('The uploaded file does not appear to be a valid Excel workbook.');
   const now=new Date(),stamp=now.toISOString(),day=isoDay(now);
   const storedFilename=safeClient(assigned)+'_CV_'+day+'.'+ext;
-  const r2Key='client-verification/'+day+'/'+crypto.randomUUID()+'/'+storedFilename;
+  const r2Key='Client Verification Workbooks/'+day+'/'+crypto.randomUUID()+'/'+storedFilename;
   const expiresAt=new Date(now.getTime()+30*86400000).toISOString();
   await env.CHUCK_COE_CV_R2.put(r2Key,bytes,{
     httpMetadata:{contentType:ext==='xlsx'

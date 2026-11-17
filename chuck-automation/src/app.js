@@ -334,12 +334,12 @@ export async function handleRequest(request, env, ctx) {
     if (!valid) return new Response("Invalid Slack signature",{status:401});
     const params = new URLSearchParams(rawBody);
     const command = params.get('command');
-    if (command !== '/find-meeting' && command !== '/qbo-form' && command !== '/coe_client_verify' &&
+    if (command !== '/find-meeting' && command !== '/qbo-form' && command !== '/coe-client-verification' &&
       !isRescheduleSlashCommand(command) && !isOpsMeetingUpdateCommand(command)) {
       return jsonResponse({response_type:'ephemeral',text:'Unknown Slack command.'},200);
     }
     try {
-      const result = command === '/coe_client_verify'
+      const result = command === '/coe-client-verification'
         ? await openCoeClientVerificationCommand(params,env,ctx)
         : command === '/qbo-form'
           ? await openQboIntakeSlashCommand(params,env,ctx)
