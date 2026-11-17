@@ -11,7 +11,7 @@
 
   "vars": {
     "CHUCK_INTEL_ENABLED": "false",
-    "CHUCK_COE_CV_ENABLED": "false",
+    "CHUCK_COE_CV_ENABLED": "true",
     "CHUCK_INTEL_RETENTION_DAYS": "90",
     "CHUCK_INTEL_AUTO_PRUNE_ENABLED": "false",
     "CHUCK_CB_EVIDENCE_ENABLED": "false",
