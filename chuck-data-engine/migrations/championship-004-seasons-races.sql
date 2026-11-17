@@ -121,6 +121,42 @@ BEGIN
   );
 END;
 
+-- A reviewed exclusion cannot coexist with a new positive scoring award.
+-- This guard protects old callers as well as the new Step 04 service.
+CREATE TRIGGER IF NOT EXISTS trg_champ_scoring_honors_reviewed_exclusions
+BEFORE INSERT ON championship_scoring_events
+WHEN NEW.action='AWARD'
+BEGIN
+  SELECT RAISE(ABORT,'Scoring source has an active reviewed exclusion')
+  WHERE EXISTS(
+    SELECT 1 FROM championship_season_exclusion_events ex
+    WHERE ex.season_month=NEW.season_month
+      AND ex.source_namespace=NEW.source_namespace
+      AND ex.source_response_id=NEW.source_response_id
+      AND ex.action='EXCLUDE'
+      AND NOT EXISTS(
+        SELECT 1 FROM championship_season_exclusion_events newer
+        WHERE newer.previous_event_id=ex.event_id
+      )
+  );
+END;
+
+-- An additional source QBO inserted concurrently with finalization must not
+-- be missing from the signed candidate inventory. QBO source updates remain
+-- independently checked by the source-alignment audit.
+CREATE TRIGGER IF NOT EXISTS trg_champ_season_final_source_inventory
+BEFORE INSERT ON championship_season_events
+WHEN NEW.action='FINALIZE'
+BEGIN
+  SELECT RAISE(ABORT,'Source candidate count changed during finalization')
+  WHERE NEW.source_candidate_count!=(
+    SELECT COUNT(*) FROM qbo_records r
+    WHERE COALESCE(NULLIF(r.achievement_date,''),NULLIF(r.booked_date,'')) >= NEW.season_month||'-01'
+      AND COALESCE(NULLIF(r.achievement_date,''),NULLIF(r.booked_date,'')) <
+        date(NEW.season_month||'-01','+1 month')
+  );
+END;
+
 -- Exclusions require an open season, signed evidence, and no live independent
 -- scoring award for the excluded canonical source.
 CREATE TRIGGER IF NOT EXISTS trg_champ_exclusion_requires_open
