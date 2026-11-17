@@ -6,12 +6,15 @@
 
 ## UI and data contract
 
-The new LYNX direct route is \`/Championship\`, linked from the SDR workspace. It is deliberately separate from the existing **public QBO leaderboard**, which reflects raw QFR source counts rather than the verified Championship production ledger.
+The new LYNX direct route is \`/Championship\`, linked from the SDR workspace. Once the OTP session establishes an SDR identity **and** the private Championship reader returns a valid 200 response, \`/SDR\` redirects there as the default authenticated SDR landing; disabled, unavailable or unverified states preserve the prior SDR chooser at \`/SDR/Workspaces\`. It is deliberately separate from the existing **public QBO leaderboard**, which reflects raw QFR source counts rather than the verified Championship production ledger.
 
 The dashboard contains:
 - **Driver leaderboard:** signed +10/-10 points per verified QBO; each row belongs to an authenticated, historically verified SDR.
 - **Constructor leaderboard:** independently signed +10/-10 production points attributed to the historical ATL as of the original QBO achievement date.
 - **Weekly races:** Sunday–Saturday, partial weeks clipped to the monthly Championship calendar. Equal points share competition rank; member ID order never confers a win.
+- **Private SDR next-position status:** a read-only global Driver competitive rank and exact gap in verified points/QBOs to **tie** the next higher rank; no competing employee name or identifier is returned by this private rank calculation.
+- **Charts:** weekly verified production, cumulative signed production, authorized Constructor contribution, and selected authorized target trajectory. Each monthly/weekly member subtotal is validated against the same verified ledger; chart failure suppresses inconsistent visual totals.
+- **History and profile:** completed weekly race podiums (explicitly provisional until parent season finalization) and authorized participant drill-down listing race-by-race verified QBO/point totals. Historical Constructor production inspection is separate from authorization to inspect the target of a transferred SDR/ATL.
 - **Monthly overview:** independent Driver and Constructor production totals; verified Meeting, NDA and RFQ mix. Never sum Driver + Constructor into a fictitious +20 for a Driver.
 - **Target drill-down:** signed Step 05 target/default policy and verified attainment for own or authorized team member. Unallocated Constructor = unknown, never zero target or sum of SDR targets. Forecast shown ONLY with a reviewed workday calendar, fresh QFR source and verified open season; otherwise a precise pending reason.
 - **Evidence/reconciliation:** read-only ledger integrity, provisional vs official season state, manager-only/global candidate coverage as appropriate. Attendance show-rate remains **not certified** until a reconciled independent attendance source is available.
@@ -63,8 +66,8 @@ Existing flags for OTP identity, ledger scoring, season finalization, workday/ta
 
 ## Acceptance & production gates
 
-- [ ] CHUCK regression suite: authenticated identity, cross-team denial, empty ledger, title/target source, historical transfer, official season, no-show unknown and private endpoint tests pass.
-- [ ] LYNX TypeScript build, OTP route authentication, strict response projection and deployment checks pass.
+- [ ] CHUCK regression suite: authenticated identity, cross-team denial, empty ledger, target source, historical transfer, official season, no-show unknown, private endpoint and global next-rank gap tests pass. GitHub Actions job execution currently blocked before steps begin; do NOT represent CI as passed.
+- [ ] LYNX TypeScript build on the FINAL SHA, OTP route authentication, strict response projection, weekly/monthly chart reconciliation and deployment checks pass. A previous integrated-dashboard run passed on an earlier SHA; final-SHA CI execution remains pending.
 - [ ] PRs merged into \`KaranBarua01/CHUCK\` and \`khalidhumayun99-droid/lynx\`.
 - [ ] Confirm source deployment state separately; no Cloudflare Worker code is considered deployed merely because a PR merged.
 - [ ] Independently reconcile three missing November SDR organizational identities and verified effective-dated rosters.
