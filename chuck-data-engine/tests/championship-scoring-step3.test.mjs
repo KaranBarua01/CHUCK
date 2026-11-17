@@ -116,6 +116,7 @@ function fixture({history=true,write=true}={}){
  const env={CHUCK_DATA_DB:db,
   CHUCK_CHAMPIONSHIP_SCORING_WRITES_ENABLED:write?'true':'false',
   CHUCK_CHAMPIONSHIP_SLACK_RELEASE_ENABLED:'true',
+  CHUCK_CHAMPIONSHIP_ALLOWED_SLACK_CHANNEL_IDS:'Dcompany-sdr',
   CHUCK_QBO_INTAKE_TEST_CHANNEL_ID:'Ctest-channel',
   CHUCK_QBO_PRODUCTION_PILOT_CHANNEL_ID:'Cpilot-channel'};
  const award=(id='4001')=>awardVerifiedChampionshipQbo(env,id,{now:NOW});
@@ -256,6 +257,9 @@ test('SLACK: unprojected, pilot/test, missing reviewer or mismatched team are pe
  f.env.CHUCK_CHAMPIONSHIP_SLACK_RELEASE_ENABLED='false';
  assert.equal((await f.classify('A101')).reason,'SLACK_CHAMPIONSHIP_ROLLOUT_DISABLED');
  f.env.CHUCK_CHAMPIONSHIP_SLACK_RELEASE_ENABLED='true';
+ f.env.CHUCK_CHAMPIONSHIP_ALLOWED_SLACK_CHANNEL_IDS='';
+ assert.equal((await f.classify('A101')).reason,'SLACK_SOURCE_ALLOWLIST_UNCONFIGURED');
+ f.env.CHUCK_CHAMPIONSHIP_ALLOWED_SLACK_CHANNEL_IDS='Dcompany-sdr';
  f.sqlite.prepare('UPDATE qbo_intake_submissions SET source_channel_id=?')
   .run('Cpilot-channel');
  assert.equal((await f.classify('A101')).reason,'SLACK_PILOT_OR_UNKNOWN_CHANNEL');
