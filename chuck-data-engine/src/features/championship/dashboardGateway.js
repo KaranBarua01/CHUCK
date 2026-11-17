@@ -20,6 +20,7 @@ function equalToken(a,b){
 }
 export async function serveChampionshipDashboard(request,env){
  if(env?.CHUCK_CHAMPIONSHIP_DASHBOARD_ENABLED!=='true'||
+    env?.CHUCK_CHAMPIONSHIP_IDENTITY_ENABLED!=='true'||
     !equalToken(request.headers.get('x-chuck-insights-token'),
       env?.CHUCK_QBO_INSIGHTS_TOKEN))
   return reply({ok:false,error:'Not found'},404);
