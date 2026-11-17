@@ -89,6 +89,7 @@ function setup(){
  const secret='S'.repeat(48);
  const env={CHUCK_DATA_DB:db,
   CHUCK_CHAMPIONSHIP_DASHBOARD_ENABLED:'true',
+  CHUCK_CHAMPIONSHIP_IDENTITY_ENABLED:'true',
   CHUCK_QBO_INSIGHTS_TOKEN:secret,
   CHUCK_CHAMPIONSHIP_SEASON_WRITES_ENABLED:'true',
   CHUCK_CHAMPIONSHIP_SCORING_WRITES_ENABLED:'true',
@@ -226,6 +227,9 @@ test('gateway must be explicitly enabled, token authenticated, POST-only and bou
  f.env.CHUCK_CHAMPIONSHIP_DASHBOARD_ENABLED='false';
  assert.equal((await serveChampionshipDashboard(f.request(payload),f.env)).status,404);
  f.env.CHUCK_CHAMPIONSHIP_DASHBOARD_ENABLED='true';
+ f.env.CHUCK_CHAMPIONSHIP_IDENTITY_ENABLED='false';
+ assert.equal((await serveChampionshipDashboard(f.request(payload),f.env)).status,404);
+ f.env.CHUCK_CHAMPIONSHIP_IDENTITY_ENABLED='true';
  assert.equal((await serveChampionshipDashboard(f.request(payload,'wrong'),f.env)).status,404);
  assert.equal((await serveChampionshipDashboard(f.request(payload,f.secret,'GET'),f.env)).status,405);
  assert.equal((await serveChampionshipDashboard(f.request({...payload,role:'SUPER_ADMIN'}),f.env)).status,400);
