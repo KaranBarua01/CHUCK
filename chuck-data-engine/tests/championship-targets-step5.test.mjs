@@ -134,6 +134,7 @@ test('Step 05 migration re-applicable and adds three empty append-only structure
 });
 test('standard SDR default eight is a versioned RULE not an invented approved override',async()=>{
  const f=make();
+ await f.start();
  const r=await f.progress();
  assert.equal(DEFAULT_SDR_MONTHLY_QBOS,8);assert.equal(r.ok,true);
  assert.equal(r.targetQbos,8);assert.equal(r.targetSource,'STANDARD_8_RULE');
@@ -321,6 +322,7 @@ test('after FINALIZE, D1 blocks all target/calendar/exception writes until audit
  await f.calendar();
  await f.target('SDR',SDR,8,ATL);
  await f.start();
+ f.refresh('2026-12-01T13:50:00Z');
  assert.equal((await awardVerifiedChampionshipQbo(f.env,'4001',{now:DEC})).status,'AWARDED');
  const closed=await f.close();
  assert.equal(closed.status,'FINALIZED');
