@@ -67,7 +67,7 @@ async function effectiveWorkdays(db,month,memberId,today){
  }catch{return {ok:false,reason:'APPROVED_WORKDAY_CALENDAR_UNAVAILABLE'}}
 }
 function pace(actual,target,dayCounts,source,month,today){
- if(!target||!dayCounts.ok||!source.ok||today>month+'-31')
+ if(!target||!dayCounts.ok||!source.ok)
   return null;
  const remaining=Math.max(0,target-actual),elapsed=dayCounts.elapsedWorkdays,
   future=dayCounts.remainingWorkdays;
@@ -156,6 +156,7 @@ export async function readChampionshipTargetProgress(env,{
   const period=championshipMonthBounds(seasonMonth);
   const forecastingStatus=!rosterOk?'HISTORICAL_ROSTER_UNVERIFIED':
    target===null?'CONSTRUCTOR_TARGET_UNALLOCATED':
+   state.state==='NOT_OPEN'?'SEASON_NOT_OPEN':
    state.state==='FINALIZED'?'FINALIZED_NO_FORECAST':
    today>period.end?'SEASON_COMPLETE':
    !calendar.ok?calendar.reason:
