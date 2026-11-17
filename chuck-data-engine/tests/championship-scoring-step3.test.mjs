@@ -420,3 +420,32 @@ test('ledger health endpoint is flag+secret bound and never leaks client or empl
  assert(!JSON.stringify(body).includes('U0SDR000001'));
  f.close();
 });
+
+test('changing a QBO from Meeting to NDA cannot create a second live award for one Response ID',async()=>{
+ const f=fixture();
+ const a=await f.award();
+ assert.equal(a.status,'AWARDED');
+ f.sqlite.prepare('UPDATE qbo_records SET record_type=?,qbo=?,approved=?,is_approved=? WHERE id=?')
+  .run('NonMeeting','NDA',null,0,'4001');
+ f.verify('4001','NDA');
+ assert.equal((await f.award()).reason,'EXISTING_AWARD_MUST_BE_REVERSED');
+ assert.equal(f.count('championship_point_entries'),2);
+ assert.equal((await f.reverse(a.eventId)).status,'REVERSED');
+ assert.equal((await f.award()).status,'AWARDED');
+ const totals=await reconcileChampionshipLedger(f.env);
+ assert.equal(totals.consistent,true);
+ assert.equal(totals.activeAwards,1);assert.equal(totals.driver.points,10);
+ f.close();
+});
+test('source equivalence corrections with a different QBO type are held pending',async()=>{
+ const f=fixture();
+ f.stage('A101');
+ f.link('A101','4001');
+ f.sqlite.prepare('UPDATE qbo_records SET qbo=?,record_type=? WHERE id=?')
+  .run('NDA','NonMeeting','A101');
+ f.sqlite.prepare('UPDATE qbo_intake_submissions SET qbo_type=? WHERE response_id=?')
+  .run('NDA','A101');
+ assert.equal((await f.classify('A101')).reason,'SOURCE_EQUIVALENCE_TYPE_CONFLICT');
+ assert.equal(f.count('championship_point_entries'),0);
+ f.close();
+});
