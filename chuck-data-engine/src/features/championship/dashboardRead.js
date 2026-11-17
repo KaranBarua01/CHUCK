@@ -68,6 +68,32 @@ async function approvedMix(db,month,principal){
  }
  return result;
 }
+/**
+ * Privacy-safe global Driver position for the authenticated SDR only.
+ * Competitor names, IDs, rows and clients are NEVER returned. The gap is
+ * the additional verified production needed to TIE the next higher rank.
+ */
+async function ownVerifiedDriverPosition(db,month,principal){
+ if(principal.role!=='SDR')return null;
+ const all=await rows(db,
+  'SELECT member_id,SUM(points) AS points FROM championship_point_entries '+
+  "WHERE season_month=? AND bucket='DRIVER_PRODUCTION' "+
+  'GROUP BY member_id HAVING SUM(points)>0 ORDER BY points DESC,member_id LIMIT 10001',
+  [month]);
+ if(all.length>10000)throw Error('Rank population exceeds safe page size');
+ const self=all.find(x=>x.member_id===principal.memberId);
+ if(!self)return {rank:null,sharedRank:false,gapToTieNextRankPoints:null,
+  gapToTieNextRankQbos:null,status:'UNRANKED'};
+ const score=Number(self.points);
+ if(!Number.isSafeInteger(score)||score<0||score%10!==0)
+  throw Error('Invalid verified driver points');
+ const higher=all.map(x=>Number(x.points)).filter(x=>x>score);
+ const gap=higher.length?Math.min(...higher)-score:null;
+ return {rank:higher.length+1,sharedRank:all.filter(x=>Number(x.points)===score).length>1,
+  gapToTieNextRankPoints:gap,gapToTieNextRankQbos:gap===null?null:gap/10,
+  status:higher.length?'TRAILING':all.some(x=>x.member_id!==principal.memberId&&
+    Number(x.points)===score)?'JOINT_LEAD':'SOLE_LEAD'};
+}
 function targetView(r,names){
  return {
   targetKind:r.targetKind,memberId:r.targetMemberId,
@@ -129,6 +155,7 @@ export async function readChampionshipDashboard(env,{
   if(progress)ids.add(progress.targetMemberId);
   const names=await displayNames(db,[...ids]);
   const productionMix=await approvedMix(db,seasonMonth,principal);
+  const ownDriverPosition=await ownVerifiedDriverPosition(db,seasonMonth,principal);
   if(!productionMix)return failure('CHAMPIONSHIP_ROLE_NOT_AUTHORIZED',403);
   const isAdmin=['ADMIN','SUPER_ADMIN'].includes(principal.adminRole);
   const coverage=isAdmin?
@@ -155,6 +182,7 @@ export async function readChampionshipDashboard(env,{
     // Never conflate unverified attendance with a valid denominator.
     attendance:{showRate:null,status:'OUTCOME_RECONCILIATION_PENDING'}
    },
+   ownDriverPosition,
    standings:{drivers:scopedDrivers,constructors:scopedConstructors},
    races,
    selectedTarget:progress?targetView(progress,names):null,
