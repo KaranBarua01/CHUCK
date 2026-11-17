@@ -77,16 +77,17 @@ function ranked(rows){
  }));
  if(valid.some(x=>!Number.isSafeInteger(x.points)||x.points%10!==0))
   throw Error('Invalid production point aggregation');
- valid.sort((a,b)=>b.points-a.points||a.memberId.localeCompare(b.memberId,'en'));
+ // Binary member-ID order is stable across ICU versions; it is never a
+ // competitive tie-break. Equal points retain a shared competition rank.
+ valid.sort((a,b)=>b.points-a.points||
+  (a.memberId<b.memberId?-1:a.memberId>b.memberId?1:0));
+ const groupSizes=new Map();
+ for(const row of valid)groupSizes.set(row.points,(groupSizes.get(row.points)||0)+1);
+ let rank=0,lastPoints=null;
  return valid.map((row,index)=>{
-  const rank=index>0&&valid[index-1].points===row.points?
-   valid.slice(0,index).reverse().find(x=>x.points===row.points)?.rank:
-   index+1;
-  // Calculate rank from first occurrence instead of alphabetical display order.
-  const first=valid.findIndex(x=>x.points===row.points);
+  if(row.points!==lastPoints){rank=index+1;lastPoints=row.points;}
   return Object.freeze({memberId:row.memberId,points:row.points,
-   qboCount:row.points/10,rank:first+1,isJointRank:
-   valid.some((other,j)=>j!==index&&other.points===row.points)});
+   qboCount:row.points/10,rank,isJointRank:groupSizes.get(row.points)>1});
  });
 }
 function boardFromRows(rows,races){
