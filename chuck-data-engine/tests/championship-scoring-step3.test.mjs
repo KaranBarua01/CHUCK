@@ -8,6 +8,7 @@ import {
  reconcileChampionshipLedger,championshipProductionTotals
 } from '../src/features/championship/scoringLedger.js';
 import {resolveChampionshipPrincipal} from '../src/features/championship/identityAccess.js';
+import {serveChampionshipLedgerHealth} from '../src/features/championship/scoringGateway.js';
 
 const SDR='U0SDR000001',OTHER='U0SDR000002',ATL1='U0ATL000001';
 const ATL2='U0ATL000002',TL='U0TL0000001',OWNER='U0AVDCE4CNB',ADMIN='U0ADMIN00001';
@@ -389,5 +390,29 @@ test('scoring flag defaults fail closed; date boundaries and source ownership ar
  assert.equal(sundayWeekStart('2026-02-30'),null);
  f.qbo('A999','Meeting',{source:'SCHEDULE_202611171330'});
  assert.equal((await f.classify('A999')).reason,'UNKNOWN_SOURCE_OWNER');
+ f.close();
+});
+
+test('ledger health endpoint is flag+secret bound and never leaks client or employee records',async()=>{
+ const f=fixture();
+ const secret='I'.repeat(48);
+ f.env.CHUCK_QBO_INSIGHTS_TOKEN=secret;
+ const req=(input,token=secret,method='POST')=>
+  new Request('https://internal.test/v1/private/championship/ledger-health',{
+   method,headers:{'x-chuck-insights-token':token},
+   ...(method==='GET'?{}:{body:JSON.stringify(input)})});
+ assert.equal((await serveChampionshipLedgerHealth(req({seasonMonth:'2026-11'}),f.env)).status,404);
+ f.env.CHUCK_CHAMPIONSHIP_LEDGER_HEALTH_ENABLED='true';
+ assert.equal((await serveChampionshipLedgerHealth(req({seasonMonth:'2026-11'},'wrong'),f.env)).status,404);
+ assert.equal((await serveChampionshipLedgerHealth(req({seasonMonth:'2026-11'},secret,'GET'),f.env)).status,405);
+ assert.equal((await serveChampionshipLedgerHealth(req({seasonMonth:'2026-11',admin:true}),f.env)).status,400);
+ const result=await serveChampionshipLedgerHealth(req({seasonMonth:'2026-11'}),f.env);
+ assert.equal(result.status,200);
+ assert.equal(result.headers.get('Cache-Control'),'private, no-store');
+ const body=await result.json();
+ assert.equal(body.ok,true);assert.equal(body.consistent,true);
+ assert.equal(body.driver.points,0);assert.equal(body.constructor.points,0);
+ assert(!JSON.stringify(body).includes('sample.invalid'));
+ assert(!JSON.stringify(body).includes('U0SDR000001'));
  f.close();
 });
