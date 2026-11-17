@@ -6,6 +6,7 @@ import {
  resolveChampionshipPrincipal,resolveHistoricalChampionshipMembership,
  canAccessChampionship
 } from '../src/features/championship/identityAccess.js';
+import {serveChampionshipIdentityContext} from '../src/features/championship/identityGateway.js';
 
 const SID='U0SDR000001', ATL1='U0ATL000001', ATL2='U0ATL000002';
 const TL='U0TL0000001', OTHER='U0SDR000002', OWNER='U0AVDCE4CNB';
@@ -201,5 +202,30 @@ test('revoke alias and membership through new events, without deleting evidence'
  assert.equal((await historical(h,'old-sdr@sample.invalid','2026-11-15')).ok,true);
  assert.equal((await historical(h,'old-sdr@sample.invalid','2026-11-17')).reason,'REVOKED_SDR_ALIAS');
  assert.equal((await historical(h,'sdr@sample.invalid','2026-11-17')).reason,'HISTORICAL_MEMBERSHIP_UNASSIGNED');
+ h.sql.close();
+});
+
+test('private Championship context endpoint denies invalid secrets, roles and anonymous calls',async()=>{
+ const h=setup(),secret='S'.repeat(48);
+ const env={CHUCK_DATA_DB:h.db,CHUCK_QBO_INSIGHTS_TOKEN:secret,
+  CHUCK_CHAMPIONSHIP_IDENTITY_ENABLED:'false'};
+ const request=(body,token=secret,method='POST')=>
+  new Request('https://internal.test/v1/private/championship/identity',{
+   method,headers:{'x-chuck-insights-token':token},
+   ...(method==='GET'?{}:{body:JSON.stringify(body)})});
+ const member={publicId:'otp-'+SID,slackMemberId:SID};
+ assert.equal((await serveChampionshipIdentityContext(request(member),env)).status,404);
+ env.CHUCK_CHAMPIONSHIP_IDENTITY_ENABLED='true';
+ assert.equal((await serveChampionshipIdentityContext(request(member,'invalid'),env)).status,404);
+ assert.equal((await serveChampionshipIdentityContext(request(member,secret,'GET'),env)).status,405);
+ assert.equal((await serveChampionshipIdentityContext(request({...member,role:'SUPER_ADMIN'}),env)).status,400);
+ assert.equal((await serveChampionshipIdentityContext(request({...member,slackMemberId:OTHER}),env)).status,403);
+ const valid=await serveChampionshipIdentityContext(request(member),env);
+ assert.equal(valid.status,200);
+ assert.equal(valid.headers.get('Cache-Control'),'private, no-store');
+ const data=await valid.json();
+ assert.deepEqual(data,{ok:true,readOnly:true,memberId:SID,
+  role:'SDR',team:'SDR',adminRole:'NONE'});
+ assert(!JSON.stringify(data).includes('sdr@sample.invalid'));
  h.sql.close();
 });
