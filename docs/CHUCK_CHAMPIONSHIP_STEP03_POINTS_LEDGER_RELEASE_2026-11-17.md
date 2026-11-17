@@ -38,7 +38,7 @@ Immutable triggers reject UPDATE/DELETE on all four tables. Re-awarding an ident
 
 - Multiple identical calls -> one award, then \`ALREADY_AWARDED\`.
 - Independent QFR + linked Slack alias -> only canonical primary scores.
-- Two concurrent Workers -> database \`BEFORE INSERT\` trigger rejects any second live award, with idempotent lookup after the conflict.
+- Two concurrent Workers -> database \`BEFORE INSERT\` trigger rejects any second live award, **even if the same Response ID's QBO type changes**, with idempotent lookup after the conflict.
 - Changed eligibility/attribution while a prior award is live -> \`CORRECTION_REQUIRED\`; never silently move an ATL or season.
 - Reversal requests -> one \`REVERSE\`, then \`ALREADY_REVERSED\`.
 - New verified source fingerprint after reversal -> a new award; the old award and reversed entries remain immutable.
@@ -54,6 +54,7 @@ Immutable triggers reject UPDATE/DELETE on all four tables. Re-awarding an ident
 - \`reverseChampionshipAward(env,{awardEventId,reason,evidenceRef,principal,now})\`: internal-only, requires Step 02 server-verified Super Admin \`championship.points.reverse\`, explicit evidence and reason; never decrements for no-show alone.
 - \`reconcileChampionshipLedger(env,{seasonMonth})\`: read-only consistency of event count, two rows per event, account deltas and active canonical uniqueness.
 - \`championshipProductionTotals(env,{seasonMonth,bucket})\`: internal-only production totals for Step 04; per-person results require Step 02 row-level authorization before display.
+- \`auditChampionshipSourceAlignment(env,{seasonMonth,afterEventId,limit,now})\`: bounded, paginated read-only compare of currently live ledger awards versus current canonical source eligibility. Distinguishes changed/rejected source events from stale QFR refresh; never auto-reverses.
 
 \`chuck-data-engine/src/features/championship/scoringGateway.js\`
 - \`POST /v1/private/championship/ledger-health\`: private service-token + separate disabled-by-default feature flag. Accepts only a season month. Returns **aggregate-only** reconciliation health, no private QBO/employee/client rows. No public scoring or correction endpoint is added.
@@ -74,7 +75,7 @@ No changes to Admin Control write switches, LYNX OTP grants, CHUCK intake approv
 3. Review the **additive schema only** and apply to D1. Verify all four tables, indexes and triggers, zero new rows, unchanged 2,009 QBO source records / 43 org_people / 30 reporting mappings unless the live source changed legitimately.
 4. **Do not award any production points at schema installation.** Historical membership and three unidentified November SDRs are still unverified in \`org_people\`. No current roster may be silently backdated.
 5. Only after authorized identity/onboarding plus dated roster evidence, enter reviewed Step 02 identity/history events. Define the verified NDA/RFQ operational approver and attach signed proof references before accepting those achievements.
-6. Run a preview-only candidate scan with exact statuses, count pending reasons, reconcile source updates and reviewed QFR/CHUCK equivalences. Test duplicate retries and an evidence-backed reversible pilot in a controlled isolated release.
+6. Run a preview-only candidate scan with exact statuses and a paginated \`auditChampionshipSourceAlignment\` report, count pending reasons, reconcile source updates and reviewed QFR/CHUCK equivalences. Test duplicate retries and an evidence-backed reversible pilot in a controlled isolated release.
 7. Explicitly authorize activation of scoring writes and internal job scheduling in Step 04. First validate the ledger-health endpoint privately. Verify zero point/identity leakage to public endpoints.
 8. Step 04 monthly/weekly Championship reads production totals from the ledger, not raw QBO records. It must add seasonal finalization governance, scoped leaderboard views and material source-drift exceptions.
 
