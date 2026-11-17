@@ -125,9 +125,18 @@ async function sourceApproval(db,r,kind,owner,env){
   sourceMemberId:stage.sdr_member_id,stage};
 }
 async function sourceEquivalence(db,r,kind,owner){
- const eq=await latestTip(db,'championship_source_equivalence_events',
-  'alias_namespace','alias_response_id',owner,r.id,kind);
- if(eq?.ambiguous)return fail('PENDING_SOURCE','AMBIGUOUS_CROSS_SOURCE_EQUIVALENCE');
+ const tips=await rows(db,
+  'SELECT e.qbo_kind,e.action,e.canonical_namespace,e.canonical_response_id '+
+  'FROM championship_source_equivalence_events e '+
+  'WHERE e.alias_namespace=? AND e.alias_response_id=? '+
+  'AND NOT EXISTS(SELECT 1 FROM championship_source_equivalence_events next '+
+  'WHERE next.supersedes_event_id=e.event_id) '+
+  'ORDER BY e.recorded_at_utc DESC LIMIT 3',[owner,r.id]);
+ if(tips.length>1)
+  return fail('PENDING_SOURCE','AMBIGUOUS_CROSS_SOURCE_EQUIVALENCE');
+ const eq=tips[0];
+ if(eq&&eq.qbo_kind!==kind)
+  return fail('PENDING_SOURCE','SOURCE_EQUIVALENCE_TYPE_CONFLICT');
  if(eq?.action==='LINK')return fail('DUPLICATE','REVIEWED_CROSS_SOURCE_ALIAS');
  if(owner==='QFR'){
   const linked=await rows(db,
