@@ -4,6 +4,7 @@ import { previewDbUpsert, dispatchAuthorizedCoeDataAction } from './data/db/clea
 import { previewOutreachUpdate } from './data/db/cleaner/outreachStore.js';
 import { previewBridgeToMaster } from './features/coe/bridge-to-master/engine.js';
 import { downloadSlackFile } from './integrations/slack/client.js';
+import {archiveClientVerification,attachVerificationToThread,recordVerificationSent} from './features/coe/clientVerification.js';
 import { readCleanedCallData } from './features/coe/cleaner/workbook.js';
 import { readOutreachRows } from './features/coe/outreachUpdate.js';
 import { detectOutreachMapping } from './features/coe/outreach/mapping.js';
@@ -187,6 +188,10 @@ export default {
 
       if (request.method !== 'POST') return json({ ok: false, error: 'Method not allowed.' }, 405);
       const body = await readJson(request);
+
+      if (url.pathname === '/v1/coe/client-verify/upload') return json(await archiveClientVerification(env,body));
+      if (url.pathname === '/v1/coe/client-verify/attach') return json(await attachVerificationToThread(env,body));
+      if (url.pathname === '/v1/coe/client-verify/sent') return json(await recordVerificationSent(env,body));
 
       if (url.pathname === '/v1/eligibility/snapshot') {
         const snap = await loadEligibilitySnapshot(env, body.contacts || []);

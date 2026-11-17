@@ -11,6 +11,7 @@
 
   "vars": {
     "CHUCK_INTEL_ENABLED": "false",
+    "CHUCK_COE_CV_ENABLED": "false",
     "CHUCK_INTEL_RETENTION_DAYS": "90",
     "CHUCK_INTEL_AUTO_PRUNE_ENABLED": "false",
     "CHUCK_CB_EVIDENCE_ENABLED": "false",
@@ -46,7 +47,8 @@
   ],
 
   "r2_buckets": [
-    { "binding": "CHUCK_CB_ARCHIVE", "bucket_name": "chuck-intel-archive" }
+    { "binding": "CHUCK_CB_ARCHIVE", "bucket_name": "chuck-intel-archive" },
+    { "binding": "CHUCK_COE_CV_R2", "bucket_name": "coe" }
   ],
 
   "d1_databases": [

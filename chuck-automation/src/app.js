@@ -25,6 +25,7 @@ import { handleMeetingFinderImmediateInteraction, openFindMeetingSlashCommand } 
 import { handleMappingAdminImmediateInteraction } from "./features/mapping-admin/interactions.js";
 import { handleCoeDataImmediateInteraction } from "./features/coe/data/interactions.js";
 import { openQboIntakeSlashCommand, handleQboIntakeImmediateInteraction } from "./features/qbo-intake/interactions.js";
+import {openCoeClientVerificationCommand,handleCoeClientVerificationInteraction} from "./features/coe/clientVerification.js";
 import { handleQboReviewInteraction } from "./features/qbo-intake/approvalWorkflow.js";
 import {openRescheduleSlashCommand,handleRescheduleInteraction,isRescheduleSlashCommand} from "./features/qbo-intake/reschedule.js";
 import {isOpsMeetingUpdateCommand,openOpsMeetingUpdateCommand,
@@ -333,13 +334,15 @@ export async function handleRequest(request, env, ctx) {
     if (!valid) return new Response("Invalid Slack signature",{status:401});
     const params = new URLSearchParams(rawBody);
     const command = params.get('command');
-    if (command !== '/find-meeting' && command !== '/qbo-form' &&
+    if (command !== '/find-meeting' && command !== '/qbo-form' && command !== '/coe-client-verification' &&
       !isRescheduleSlashCommand(command) && !isOpsMeetingUpdateCommand(command)) {
       return jsonResponse({response_type:'ephemeral',text:'Unknown Slack command.'},200);
     }
     try {
-      const result = command === '/qbo-form'
-        ? await openQboIntakeSlashCommand(params,env,ctx)
+      const result = command === '/coe-client-verification'
+        ? await openCoeClientVerificationCommand(params,env,ctx)
+        : command === '/qbo-form'
+          ? await openQboIntakeSlashCommand(params,env,ctx)
         : isRescheduleSlashCommand(command)
           ? await openRescheduleSlashCommand(params,env,ctx)
           : isOpsMeetingUpdateCommand(command)
@@ -395,6 +398,9 @@ export async function handleRequest(request, env, ctx) {
     if (rescheduleImmediate.handled) {
       return jsonResponse(rescheduleImmediate.responseBody || {});
     }
+    const coeClientVerification = await handleCoeClientVerificationInteraction(payload,env,ctx);
+    if(coeClientVerification.handled)return jsonResponse(coeClientVerification.responseBody||{});
+
     const qboImmediate = await handleQboIntakeImmediateInteraction(payload, env, ctx);
     if (qboImmediate.handled) {
       return jsonResponse(qboImmediate.responseBody || {});
