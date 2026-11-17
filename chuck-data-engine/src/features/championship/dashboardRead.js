@@ -131,6 +131,15 @@ export async function readChampionshipDashboard(env,{
  if(!board.ok)return failure(board.reason==='FORBIDDEN'?
   'CHAMPIONSHIP_SCOPE_FORBIDDEN':'CHAMPIONSHIP_LEDGER_UNAVAILABLE',
   board.reason==='FORBIDDEN'?403:503);
+ // A scoped read must not present a season as OFFICIAL if the global
+ // certified snapshot has drifted. Only verified CHUCK server code calls
+ // this internal unscoped integrity check; its data is never returned.
+ if(board.state==='FINALIZED'){
+  const certification=await readChampionshipSeasonBoard(env,{seasonMonth,now});
+  if(!certification.ok||certification.state!=='FINALIZED'||
+     certification.ledger?.consistent!==true)
+   return failure('CERTIFIED_SEASON_INTEGRITY_UNAVAILABLE',503);
+ }
  const ownKind=role==='SDR'?'SDR':role==='ATL'?'ATL':null;
  const kind=targetKind||ownKind;
  const member=targetMemberId||((kind&&ownKind===kind)?principal.memberId:null);
