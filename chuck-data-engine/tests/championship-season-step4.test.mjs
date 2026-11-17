@@ -33,7 +33,7 @@ function setup({seasonWrite=true,scoringWrite=true}={}){
   'CREATE TABLE lynx_admin_full_grants(public_id TEXT PRIMARY KEY,revoked_at_utc TEXT)',
   'CREATE TABLE qbo_records(id TEXT PRIMARY KEY,record_type TEXT,qbo TEXT,email TEXT,booked_date TEXT,achievement_date TEXT,month_key TEXT,week_start TEXT,approved TEXT,is_approved INTEGER,refresh_run_id TEXT,updated_at TEXT)',
   'CREATE TABLE qfr_refresh_runs(status TEXT,started_at TEXT,completed_at TEXT)',
-  'CREATE TABLE qbo_intake_submissions(response_id TEXT PRIMARY KEY,booked_date TEXT,approval_status TEXT,source_channel_id TEXT,external_qfr_rid TEXT)'
+  'CREATE TABLE qbo_intake_submissions(response_id TEXT PRIMARY KEY,qbo_type TEXT,booked_date TEXT,approval_status TEXT,source_channel_id TEXT,external_qfr_rid TEXT)'
  ].join(';')+';');
  const org=sqlite.prepare('INSERT INTO org_people VALUES(?,?,?,?,?)');
  for(const row of [
@@ -340,6 +340,7 @@ test('direct INSERT finalization with wrong counters and invalid transitions rej
  assert.throws(()=>insert.run('season-forged','2026-11','FINALIZE',latest.event.event_id,
   'CHAMPIONSHIP-SEASON-1.0',99,0,0,1,0,'{}','a'.repeat(64),
   'source-evidence',OWNER,'Forged finalization counters','2026-12-01T14:00:00Z'));
+ assert.equal((await f.exclusion("4001",{principal:owner})).status,"EXCLUDE");
  assert.throws(()=>f.sqlite.exec("DELETE FROM championship_season_exclusion_events"));
  assert.equal(f.count('championship_season_events'),1);
  f.close();
@@ -348,8 +349,8 @@ test('source-only approved production intake without canonical projection blocks
  const f=setup();
  const owner=await f.person(OWNER);
  f.env.CHUCK_CHAMPIONSHIP_ALLOWED_SLACK_CHANNEL_IDS='Cproduction001';
- f.sqlite.prepare('INSERT INTO qbo_intake_submissions VALUES(?,?,?,?,?)')
-  .run('A501','2026-11-05','APPROVED','Cproduction001',null);
+ f.sqlite.prepare('INSERT INTO qbo_intake_submissions VALUES(?,?,?,?,?,?)')
+  .run('A501','Meeting','2026-11-05','APPROVED','Cproduction001',null);
  await f.season('2026-11',{principal:owner});
  await f.award('4001');
  const inventory=await championshipSeasonSourceCoverage(f.env,{seasonMonth:'2026-11'});
