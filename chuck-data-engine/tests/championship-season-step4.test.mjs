@@ -99,7 +99,7 @@ function setup({seasonWrite=true,scoringWrite=true}={}){
  putRoster();
  const record=(id,member=SDR1,date='2026-11-02',kind='Meeting',extra={})=>{
   const email=member===SDR1?'sdr1@sample.invalid':'sdr2@sample.invalid';
-  sqlite.prepare('INSERT INTO qbo_records VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
+  sqlite.prepare('INSERT INTO qbo_records VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
    .run(id,kind==='Meeting'?'Meeting':'NonMeeting',kind,email,date,date,
     date.slice(0,7),sundayWeekStart(date),
     extra.approved??'Yes',extra.isApproved??1,extra.source||'SCHEDULE_202612011355',
