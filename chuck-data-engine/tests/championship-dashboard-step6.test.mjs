@@ -125,6 +125,8 @@ test('dashboard only returns a zero-score verified state, never raw QBO counts',
  assert.equal(result.selectedTarget.forecast,null);
  assert.equal(result.reconciliation.pendingSourceCount,null);
  assert.equal(result.reconciliation.sourceCoverageStatus,'RESTRICTED');
+ assert.equal(result.ownDriverPosition.status,'UNRANKED');
+ assert.equal(result.ownDriverPosition.rank,null);
  assert.equal(result.races.length,5);
  assert(!JSON.stringify(result).includes('sample.invalid'));
  assert(!JSON.stringify(result).includes('4001'));
@@ -138,6 +140,9 @@ test('two verified awards rank equal and expose only scoped Driver/Constructor i
  const a=await f.read(SDR1),b=await f.read(SDR2);
  assert.deepEqual(a.standings.drivers.map(x=>x.memberId),[SDR1]);
  assert.deepEqual(b.standings.drivers.map(x=>x.memberId),[SDR2]);
+ assert.equal(a.ownDriverPosition.rank,1);
+ assert.equal(a.ownDriverPosition.status,'JOINT_LEAD');
+ assert.equal(a.ownDriverPosition.sharedRank,true);
  assert.equal(a.overview.driverProductionPoints,10);
  assert.equal(a.overview.constructorProductionPoints,10);
  assert.equal(a.overview.sourceMix.meetings,1);
@@ -255,5 +260,27 @@ test('completed season remains provisional until explicitly finalized, then offi
  assert.equal(a.season.official,true);
  assert.equal(a.season.provisional,false);
  assert.equal(a.races[0].displayState,'FINAL');
+ f.close();
+});
+
+test('personal global rank shows numeric next-position gap without leaking competitor identity',async()=>{
+ const f=setup();
+ await f.begin();await f.award('4001');await f.award('4002');
+ f.sql.prepare('INSERT INTO qbo_records VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+  .run('4003','Meeting','Meeting','d1@sample.invalid',
+   '2026-11-12','2026-11-12','2026-11','2026-11-08',
+   'Yes',1,'SCHEDULE_202611171330');
+ assert.equal((await f.award('4003')).status,'AWARDED');
+ const leader=await f.read(SDR1),trailing=await f.read(SDR2);
+ assert.equal(leader.ownDriverPosition.rank,1);
+ assert.equal(leader.ownDriverPosition.status,'SOLE_LEAD');
+ assert.equal(leader.ownDriverPosition.gapToTieNextRankQbos,null);
+ assert.equal(trailing.ownDriverPosition.rank,2);
+ assert.equal(trailing.ownDriverPosition.status,'TRAILING');
+ assert.equal(trailing.ownDriverPosition.gapToTieNextRankPoints,10);
+ assert.equal(trailing.ownDriverPosition.gapToTieNextRankQbos,1);
+ assert.equal(trailing.standings.drivers.length,1);
+ assert(!JSON.stringify(trailing).includes('Driver One'));
+ assert(!JSON.stringify(trailing).includes(SDR1));
  f.close();
 });
