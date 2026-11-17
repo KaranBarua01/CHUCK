@@ -1,6 +1,29 @@
 // CHUCK COE client-verification archive. Private service binding only.
 // No approval inference and no CRM/prospecting writes.
-import {downloadSlackFile,uploadSlackFile} from '../../integrations/slack/client.js';
+import {downloadSlackFile} from '../../integrations/slack/client.js';
+
+// Private attachment upload without logging Slack's short-lived signed upload URL.
+async function uploadThreadFile(token,channel,threadTs,filename,bytes){
+  const auth='Bearer '+token;
+  const start=await fetch('https://slack.com/api/files.getUploadURLExternal',{
+    method:'POST',headers:{Authorization:auth,'Content-Type':'application/x-www-form-urlencoded'},
+    body:new URLSearchParams({filename,length:String(bytes.byteLength)})
+  });
+  const initial=await start.json();
+  if(!start.ok||!initial.ok||!initial.upload_url||!initial.file_id)
+    throw Error('Slack file-upload initialization failed.');
+  const binary=await fetch(initial.upload_url,{method:'POST',
+    headers:{'Content-Type':'application/octet-stream'},body:bytes});
+  if(!binary.ok)throw Error('Slack binary file upload failed.');
+  const finish=await fetch('https://slack.com/api/files.completeUploadExternal',{
+    method:'POST',headers:{Authorization:auth,'Content-Type':'application/json'},
+    body:JSON.stringify({channel_id:channel,thread_ts:threadTs,
+      files:[{id:initial.file_id,title:filename}]})
+  });
+  const done=await finish.json();
+  if(!finish.ok||!done.ok)throw Error('Slack file-upload completion failed.');
+  return clean(initial.file_id);
+}
 
 const CHANNEL='C0BH0CPCF6F';
 const MAX_BYTES=15*1024*1024;
@@ -145,14 +168,13 @@ export async function attachVerificationToThread(env,body={}){
   if(data.notification_ts)return {ok:true,alreadyAttached:true,threadTs:data.notification_ts};
   const blob=await env.CHUCK_COE_CV_R2.get(data.r2_key);
   if(!blob)throw Error('Workbook has expired or is unavailable.');
-  const uploaded=await uploadSlackFile(clean(env.SLACK_BOT_TOKEN),channel,
-    await blob.arrayBuffer(),data.stored_filename,
-    'application/octet-stream',data.stored_filename,{threadTs});
+  const uploadedFileId=await uploadThreadFile(clean(env.SLACK_BOT_TOKEN),channel,threadTs,
+    data.stored_filename,await blob.arrayBuffer());
   await env.COE_CLEANER_DB.prepare(
     'UPDATE ops_client_verification_files SET notification_channel=?,notification_ts=?,'+
     'channel_file_id=? WHERE workbook_id=? AND notification_ts IS NULL'
-  ).bind(channel,threadTs,clean(uploaded.uploaded_file_id),workbookId).run();
-  return {ok:true,threadTs,slackFileId:clean(uploaded.uploaded_file_id)};
+  ).bind(channel,threadTs,uploadedFileId,workbookId).run();
+  return {ok:true,threadTs,slackFileId:uploadedFileId};
 }
 export async function recordVerificationSent(env,body={}){
   required(env);
