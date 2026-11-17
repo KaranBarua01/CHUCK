@@ -92,9 +92,18 @@ async function sourceApproval(db,r,kind,owner,env){
  const stage=list[0];
  if(stage.qbo_type!==kind)return fail('PENDING_SOURCE','SOURCE_TYPE_CONFLICT');
  const channel=clean(stage.source_channel_id);
- if(!channel||channel===clean(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID)||
-    channel===clean(env.CHUCK_QBO_PRODUCTION_PILOT_CHANNEL_ID))
+ const testChannel=clean(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID);
+ const pilotChannel=clean(env.CHUCK_QBO_PRODUCTION_PILOT_CHANNEL_ID);
+ // Explicit allowlisting prevents any pilot or unknown channel being scored
+ // if the Worker is enabled without all its safety bindings.
+ const allowed=clean(env.CHUCK_CHAMPIONSHIP_ALLOWED_SLACK_CHANNEL_IDS)
+  .split(',').map(clean).filter(Boolean);
+ if(!testChannel||!pilotChannel||!allowed.length)
+  return fail('PENDING_SOURCE','SLACK_SOURCE_ALLOWLIST_UNCONFIGURED');
+ if(!channel||channel===testChannel||channel===pilotChannel)
   return fail('PENDING_SOURCE','SLACK_PILOT_OR_UNKNOWN_CHANNEL');
+ if(!allowed.includes(channel))
+  return fail('PENDING_SOURCE','SLACK_CHANNEL_NOT_APPROVED_FOR_CHAMPIONSHIP');
  if(clean(stage.external_qfr_rid))
   return fail('PENDING_SOURCE','CROSS_SOURCE_REFERENCE_UNREVIEWED');
  if(stage.approval_status==='REJECTED')return fail('REJECTED','SLACK_REJECTED');
