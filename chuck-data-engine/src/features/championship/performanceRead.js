@@ -241,7 +241,9 @@ async function personalVerifiedTeamSummary(db,month,principal,now){
  }))return {status:'TEAM_SUMMARY_RESTRICTED',verifiedTeamQbos:null,
   productionPoints:null,rosterSize:null};
  const effective=await championshipMembershipAsOf(
-  db,principal.memberId,championshipChicagoDate(now));
+  db,principal.memberId,
+  championshipChicagoDate(now)<championshipMonthBounds(month).end?
+   championshipChicagoDate(now):championshipMonthBounds(month).end);
  if(!effective.ok)return {status:'HISTORICAL_TEAM_MEMBERSHIP_UNVERIFIED',
   verifiedTeamQbos:null,productionPoints:null,rosterSize:null};
  const n=await one(db,
