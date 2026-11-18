@@ -192,7 +192,7 @@ export async function challengeCommand(env,{
       return fail('EARLIER_RACES_MUST_LOCK_FIRST');
     }
     const summary=await raceSummary(db,month,r);
-    if(summary.results.some(x=>x.accepted&&!x.settlement||x.openDispute))
+    if(summary.results.some(x=>x.accepted&&!x.settlement||x.openDispute||x.drifted))
      return fail('UNSETTLED_CHALLENGE_OR_OPEN_DISPUTE');
     const digest=await hash({rules:CHALLENGE_RULES,
      month,weekStart:r.weekStart,source:summary});
