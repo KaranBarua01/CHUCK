@@ -211,7 +211,7 @@ test('ordinary Admin is global READ only even when underlying role is PM',async(
 });
 test('legacy second Super Admin cannot mutate Step09 queue',async()=>{
  const f=fixture();
- assert.equal((await f.read(SECOND)).subject.administrativeRole,'SUPER_ADMIN');
+ assert.equal((await f.read(SECOND)).subject.administrativeRole,'ADMIN');
  const denied=await f.detect(SECOND,{scopeKind:'CLIENT',scopeRef:'CLIENT_ALPHA',
   category:'CLIENT_COVERAGE'});
  assert.equal(denied.status,403);
