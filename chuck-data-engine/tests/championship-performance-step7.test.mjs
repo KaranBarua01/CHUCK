@@ -33,7 +33,7 @@ function fixture(){
   'CREATE TABLE lynx_admin_full_grants(public_id TEXT PRIMARY KEY,revoked_at_utc TEXT)',
   'CREATE TABLE qbo_records(id TEXT PRIMARY KEY,record_type TEXT,qbo TEXT,email TEXT,booked_date TEXT,achievement_date TEXT,month_key TEXT,week_start TEXT,approved TEXT,is_approved INTEGER,refresh_run_id TEXT)',
   'CREATE TABLE qfr_refresh_runs(status TEXT,started_at TEXT,completed_at TEXT)',
-  'CREATE TABLE qbo_intake_submissions(response_id TEXT PRIMARY KEY,sdr_member_id TEXT,booked_date TEXT,approval_status TEXT)',
+  'CREATE TABLE qbo_intake_submissions(response_id TEXT PRIMARY KEY,sdr_member_id TEXT,booked_date TEXT,approval_status TEXT,external_qfr_rid TEXT,qbo_type TEXT)',
   'CREATE TABLE sagi_call_logs(workspace_label TEXT,sdr_name TEXT,call_date_local TEXT,call_hour_local INTEGER,direction TEXT,disposition TEXT)'
  ].join(';')+';');
  const people=[
@@ -81,7 +81,7 @@ function fixture(){
  }
  sql.prepare('INSERT INTO qfr_refresh_runs VALUES(?,?,?)')
   .run('Success','2026-11-18T12:45:00Z','2026-11-18T12:45:00Z');
- const intake=sql.prepare('INSERT INTO qbo_intake_submissions VALUES(?,?,?,?)');
+ const intake=sql.prepare('INSERT INTO qbo_intake_submissions(response_id,sdr_member_id,booked_date,approval_status) VALUES(?,?,?,?)');
  intake.run('A-INT-01',SDR1,'2026-11-02','APPROVED');
  intake.run('A-INT-02',SDR1,'2026-11-03','REJECTED');
  intake.run('A-INT-03',SDR1,'2026-11-04','PENDING');
