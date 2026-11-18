@@ -226,6 +226,18 @@ test('monthly bonus cannot increase from manual duplicate, ties receive zero',as
  assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM championship_point_entries').get().n,0);
  f.close();
 });
+test('late signed QBO changes a settled result and prevents race lock',async()=>{
+ const f=fixture(),id=await setupInvite(f);f.score('4001');f.refresh();
+ const settled=await f.cmd(TL,'SETTLE',{challengeId:id},D('2026-11-08'));
+ assert.equal(settled.ok,true,JSON.stringify(settled));
+ f.score('4002',SDR2,'2026-11-03'); // previously winner 1:0 is now tied
+ const changed=await f.cmd(OWNER,'RACE_LOCK',{weekStart:'2026-11-01'},
+  D('2026-11-08'));
+ assert.equal(changed.ok,false);
+ const readiness=await verifyStep10Finalization(f.env,{seasonMonth:'2026-11'});
+ assert(readiness.unresolvedChallenges.includes(id));
+ f.close();
+});
 test('race locks freeze signed scoring changes and cannot retroactively invite',async()=>{
  const f=fixture(),id=await setupInvite(f);f.score('4001');f.refresh();
  assert.equal((await f.cmd(TL,'SETTLE',{challengeId:id},D('2026-11-08'))).ok,true);
