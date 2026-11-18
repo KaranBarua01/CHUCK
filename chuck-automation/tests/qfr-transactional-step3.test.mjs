@@ -118,7 +118,7 @@ test('only four QFR cron slots per day (15, 19, 23 and 03 IST) are accepted',()=
 test('Wrangler enables the exact four-slot QFR schedule with private failure alerts',()=>{
   const config = readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8');
   assert.match(config,/"CHUCK_QFR_SCHEDULED_REFRESH_ENABLED": "true"/);
-  assert.match(config,/"crons": \["30 9,13,17,21 \* \* \*"\]/);
+  assert.match(config,/"crons": \["30 9,13,17,21 \* \* \*", "30 20 \* \* \*", "30 22 \* \* \*", "30 10 \* \* \*"\]/);
   assert.match(config,/"CHUCK_QFR_ALERT_CHANNEL_ID": "C0BH0D13GQK"/);
   // Keep the separate intelligence-ingestion flags OFF.
   assert.match(config,/"CHUCK_INTEL_ENABLED": "false"/);
