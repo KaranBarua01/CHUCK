@@ -67,10 +67,10 @@ function fixture(){
   'INSERT INTO championship_membership_events '+
   '(event_id,sdr_member_id,atl_member_id,tl_member_id,action,effective_on,evidence_ref,verified_by_member_id,reason,recorded_at_utc) '+
   'VALUES(?,?,?,?,?,?,?,?,?,?)');
- roster.run('roster1',SDR1,ATL1,TL1,'ASSIGN','2026-11-01',
+ roster.run('verified-roster-1',SDR1,ATL1,TL1,'ASSIGN','2026-11-01',
   'independent-dated-team-proof',OWNER,'signed source roster',
   '2026-11-17T12:00:00Z');
- roster.run('roster2',SDR2,ATL2,TL2,'ASSIGN','2026-11-01',
+ roster.run('verified-roster-2',SDR2,ATL2,TL2,'ASSIGN','2026-11-01',
   'independent-dated-team-proof',OWNER,'signed source roster',
   '2026-11-17T12:00:00Z');
  const qbo=sql.prepare('INSERT INTO qbo_records VALUES(?,?,?,?,?,?,?,?,?,?,?)');
