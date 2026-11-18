@@ -4,6 +4,7 @@
  * No employee/ATL attribution is inferred, and no season auto-finalizes.
  */
 import {canAccessChampionship} from './identityAccess.js';
+import {verifyStep10Finalization} from './challengeModel.js';
 import {
  championshipCurrentSeasonEvent,championshipMonthBounds,
  championshipChicagoDate,readChampionshipSeasonBoard,championshipSnapshotHash,
@@ -270,6 +271,18 @@ export async function finalizeChampionshipSeason(env,{
   return denied('SEASON_NOT_OPEN');
  if(championshipChicagoDate(now)<=period.end)
   return denied('SEASON_HAS_NOT_ENDED');
+ // Step10 production migration activates the mandatory Race Control gate.
+ // Legacy isolated Step04 tests without that schema continue validating Step04,
+ // while no live season may bypass weekly locks once Step10 is installed.
+ try{
+  const installed=await one(db,"SELECT COUNT(*) n FROM sqlite_master WHERE name='championship_race_locks'");
+  if(Number(installed?.n||0)===1){
+   const certified=await verifyStep10Finalization(env,{seasonMonth,now});
+   if(!certified.ok||!certified.ready)
+    return denied('STEP10_WEEKLY_RACES_AND_BONUS_RECONCILIATION_REQUIRED');
+  }else if(env?.CHUCK_CHAMPIONSHIP_CHALLENGES_ENABLED==='true')
+   return denied('STEP10_SCHEMA_MISSING_FOR_FINALIZATION');
+ }catch{return denied('STEP10_RACE_CONTROL_GATE_UNAVAILABLE')}
  try{
   if(!await freshQfrSource(db,now))
    return denied('QFR_REFRESH_STALE_OR_FAILED');
