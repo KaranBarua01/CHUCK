@@ -386,7 +386,10 @@ export async function readChampionshipPerformance(env,{
    team:{personalSummary:personalTeamSummary,members:teamMembers,constructors:scores.constructors.map(r=>({
     memberId:r.memberId,name:r.name,rank:r.rank,
     verifiedQbos:r.verifiedQbos,productionPoints:r.productionPoints
-   })),coverageStatus:'VERIFIED_LEDGER_PRODUCERS_ONLY_ZERO_EVENT_ROSTER_NOT_CERTIFIED'},
+   })),coverageStatus:'VERIFIED_LEDGER_PRODUCERS_ONLY_ZERO_EVENT_ROSTER_NOT_CERTIFIED',
+    efficiency:{status:'COMPLETE_ROSTER_AND_APPROVED_WORKDAY_DENOMINATOR_MISSING',
+     callsPerWorkday:null,verifiedQbosPerWorkday:null,workloadImbalance:null,
+     productionRisk:null,personnelDecisionsSupported:false}},
    intake:approvals,
    sagi:safeSagi,
    // Parallel observation of separate source clocks; NOT a conversion metric.
