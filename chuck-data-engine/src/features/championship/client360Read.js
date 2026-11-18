@@ -120,14 +120,20 @@ function activeAliasRecords(candidates){
   action:x.action,effective_on:String(x.effective_on)
  }));
 }
-async function opportunityProgress(db,account,asOf,verifiedIds){
+async function opportunityProgress(db,account,asOf,allCanon,aliases){
  const data=await query(db,
   'SELECT l.opportunity_key,l.scoring_event_id,l.action,l.effective_on,'+
   's.qbo_kind,s.achievement_date,s.action AS source_action,'+
-  's.canonical_namespace,s.canonical_response_id '+
+  's.canonical_namespace,s.canonical_response_id,'+
+  'q.account AS source_account,q.qbo AS source_kind,'+
+  'q.achievement_date AS source_day,p.points AS driver_points '+
   'FROM championship_client_opportunity_events l '+
   'JOIN championship_scoring_events s ON s.event_id=l.scoring_event_id '+
+  'LEFT JOIN qbo_records q ON q.id=s.canonical_response_id '+
+  "LEFT JOIN championship_point_entries p ON p.scoring_event_id=s.event_id AND p.bucket='DRIVER_PRODUCTION' "+
   'WHERE l.canonical_account=? AND l.effective_on<=? AND s.achievement_date<=? '+
+  'AND NOT EXISTS(SELECT 1 FROM championship_scoring_events rev '+
+  "WHERE rev.action='REVERSE' AND rev.reverses_event_id=s.event_id) "+
   'ORDER BY l.opportunity_key,l.effective_on DESC LIMIT 2001',
   [account,asOf,asOf]);
  if(data.length>2000)throw Error('Opportunity evidence exceeds limit');
@@ -139,8 +145,13 @@ async function opportunityProgress(db,account,asOf,verifiedIds){
  const groups=new Map();
  for(const row of tips.values()){
   if(row.action!=='LINK'||row.source_action!=='AWARD'||
-     !verifiedIds.has(row.scoring_event_id)||!
-     ['Meeting','NDA','RFQ'].includes(row.qbo_kind))continue;
+     !['QFR','CHUCK_SLACK'].includes(row.canonical_namespace)||
+     row.qbo_kind!==row.source_kind||
+     row.achievement_date!==row.source_day||
+     Number(row.driver_points)!==10||
+     !['Meeting','NDA','RFQ'].includes(row.qbo_kind))continue;
+  const source=resolvedAccount(row.source_account,allCanon,aliases,row.achievement_date);
+  if(source.key!==norm(account))continue;
   if(!groups.has(row.opportunity_key))groups.set(row.opportunity_key,[]);
   groups.get(row.opportunity_key).push({
    kind:row.qbo_kind,day:row.achievement_date,eventId:row.scoring_event_id
@@ -163,9 +174,31 @@ async function opportunityProgress(db,account,asOf,verifiedIds){
  return {status:groups.size?'EVIDENCE_LINKED':'NO_VERIFIED_LINKAGE',
   verifiedLinkedOpportunities:groups.size,
   meetingToNda,ndaToRfq,completeMeetingNdaRfq:complete,
-  // Opportunity membership is a reviewed relationship, not a conversion rate.
   conversionRate:null,unlinkedProgressionInferred:false,
   examples:ordered.slice(0,12).map((x,i)=>({label:'Opportunity '+(i+1),...x}))};
+}
+/** An inactivity clock requires an actual signed achievement from any month.
+ * No date is derived from unscored QFR rows, and no default rule is applied.
+ */
+async function historicalLastVerified(db,account,asOf,allCanon,aliases){
+ const list=await query(db,
+  'SELECT s.achievement_date,q.account,q.qbo AS source_kind,'+
+  'q.achievement_date AS source_day,s.qbo_kind,p.points AS driver_points '+
+  'FROM championship_scoring_events s JOIN qbo_records q '+
+  'ON q.id=s.canonical_response_id '+
+  "JOIN championship_point_entries p ON p.scoring_event_id=s.event_id AND p.bucket='DRIVER_PRODUCTION' "+
+  "WHERE s.action='AWARD' AND s.achievement_date<=? "+
+  'AND NOT EXISTS(SELECT 1 FROM championship_scoring_events r '+
+  "WHERE r.action='REVERSE' AND r.reverses_event_id=s.event_id) "+
+  'ORDER BY s.achievement_date DESC LIMIT 5001',[asOf]);
+ if(list.length>5000)throw Error('Historical inactivity baseline too large');
+ for(const r of list){
+  if(Number(r.driver_points)!==10||r.qbo_kind!==r.source_kind||
+     r.achievement_date!==r.source_day)continue;
+  const a=resolvedAccount(r.account,allCanon,aliases,r.achievement_date);
+  if(a.key===norm(account))return r.achievement_date;
+ }
+ return null;
 }
 async function inactivity(db,account,asOf,lastVerified){
  const list=await query(db,
@@ -238,11 +271,12 @@ export async function readClient360(env,{
     [bounds.endExclusive]),
    query(db,
     'SELECT s.event_id,s.canonical_namespace,s.canonical_response_id,'+
-    's.achievement_date,s.qbo_kind,s.sdr_member_id,'+
+    's.achievement_date,s.qbo_kind,s.sdr_member_id,p.points AS driver_points,'+
     'q.account,q.qbo AS source_kind,q.achievement_date AS source_day,'+
     'q.company_name,q.prospect_name,q.prospect_email,q.canonical_status '+
     'FROM championship_scoring_events s LEFT JOIN qbo_records q '+
     'ON q.id=s.canonical_response_id '+
+    "LEFT JOIN championship_point_entries p ON p.scoring_event_id=s.event_id AND p.bucket='DRIVER_PRODUCTION' "+
     "WHERE s.action='AWARD' AND s.season_month=? "+
     'AND NOT EXISTS(SELECT 1 FROM championship_scoring_events r '+
     "WHERE r.action='REVERSE' AND r.reverses_event_id=s.event_id) "+
@@ -270,11 +304,12 @@ export async function readClient360(env,{
   let ambiguousAwards=0,unmatchedSourceRows=0,scopeExcludedAwards=0;
   for(const row of rawSource){
    const n=asNumber(row.n);
-   const r=resolvedAccount(row.account,allCanon,aliases,row.achievement_date||bounds.start);
+   const r=row.achievement_date?resolvedAccount(row.account,allCanon,aliases,row.achievement_date):{status:'UNMATCHED'};
    if(r.key&&byAccount.has(r.key))byAccount.get(r.key).rawSourceRows+=n;
    else if(isAdmin(principal)&&r.status==='UNMATCHED')unmatchedSourceRows+=n;
   }
   for(const row of scored){
+   if(Number(row.driver_points)!==10)throw Error('Signed driver ledger integrity failure');
    if(row.canonical_namespace!=='QFR'&&row.canonical_namespace!=='CHUCK_SLACK'){
     ambiguousAwards++;continue;
    }
@@ -331,8 +366,7 @@ export async function readClient360(env,{
    memberId,name:names.get(memberId)||'Verified SDR',
    verifiedQbos})).sort((a,b)=>b.verifiedQbos-a.verifiedQbos).slice(0,50);
   let sourceStatus='NO_VERIFIED_LEDGER_AWARDS';
-  if(total>0)sourceStatus=ambiguousAwards?'SOME_SOURCE_LINKS_UNVERIFIED':
-   'VERIFIED_ACCOUNT_LINKS';
+  if(total>0)sourceStatus='VERIFIED_ACCOUNT_LINKS';
   const lastSync=refresh?.completed_at||null;
   const age=lastSync?now-Date.parse(lastSync):NaN;
   const freshness=String(refresh?.status).toLowerCase()==='success'&&
@@ -340,10 +374,11 @@ export async function readClient360(env,{
   let progress=null,threshold=null,repeat=[],meetingView=[];
   if(selected){
    const currentEvents=chosen.events;
-   const linkedIds=new Set(currentEvents.map(x=>x.event_id));
-   progress=await opportunityProgress(db,selected.name,asOf||bounds.end,linkedIds);
+   progress=await opportunityProgress(db,selected.name,asOf||bounds.end,allCanon,aliases);
    // Do not diagnose inactivity if there is no certified source baseline.
-   threshold=await inactivity(db,selected.name,asOf||bounds.start,chosen.lastVerifiedDate);
+   const lastEvidence=asOf?await historicalLastVerified(db,selected.name,asOf,allCanon,aliases):null;
+   threshold=await inactivity(db,selected.name,asOf||bounds.start,lastEvidence);
+   threshold.lastVerifiedDate=lastEvidence;
    repeat=repeatReview(currentEvents);
    meetingView=currentEvents
     .filter(x=>x.qbo_kind==='Meeting')
@@ -356,7 +391,7 @@ export async function readClient360(env,{
     }));
   }
   const issues=[];
-  if(ambiguousAwards)issues.push({code:'REVIEW_MISMATCHED_VERIFIED_SOURCE_LINKS',
+  if(isAdmin(principal)&&ambiguousAwards)issues.push({code:'REVIEW_MISMATCHED_VERIFIED_SOURCE_LINKS',
    status:'EVIDENCE_RECONCILIATION_REQUIRED'});
   if(isAdmin(principal)&&unmatchedSourceRows)
    issues.push({code:'REVIEW_UNMATCHED_ACCOUNT_ALIASES',
