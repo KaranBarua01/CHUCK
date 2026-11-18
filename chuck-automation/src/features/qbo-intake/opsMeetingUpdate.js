@@ -19,6 +19,7 @@ import {
   loadOpsMeeting,listOpsMeetingsByDate,ctMeetingDate,
   readOpsOutcomeAttempt,saveOpsMeetingOutcome
 } from './opsMeetingOutcomeStore.js';
+import {legacyOutcomeLedgerEnabled,readLegacyOutcomeAttempt,saveLegacyMeetingOutcome} from './meetingOutcomeLedger.js';
 
 const clean=v=>String(v??'').trim();
 const TTL=3600;
@@ -175,17 +176,19 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
     const row=await loadOpsMeeting(env,id,state.channelId).catch(()=>null);
     if(!row||(!chosen.manualId&&ctMeetingDate(row)!==state.date))
       return errors(chosenField,'The meeting is unavailable or its scheduled day changed.');
-    if(isLegacyQfrMeetingId(id))
+    const legacy=isLegacyQfrMeetingId(id);
+    if(legacy&&!legacyOutcomeLedgerEnabled(env))
       return viewUpdate(buildOpsLegacyInfoView(token,row));
-    const attempt=await readOpsOutcomeAttempt(env,row);
+    const attempt=legacy?await readLegacyOutcomeAttempt(env,row):await readOpsOutcomeAttempt(env,row);
     const next={...state,stage:'outcome',responseId:row.response_id,
       intakeVersion:row.updated_at,trackerVersion:row.tracker_updated_at,
       attemptKey:attempt.attemptKey};
     if(!await writeRuntimeValue(env,stateKey(token),next,TTL))
       return errors('lookup_date','Could not open the selected meeting.');
-    return viewUpdate(buildOpsMeetingOutcomeView(token,row,attempt.prior));
+    return viewUpdate(buildOpsMeetingOutcomeView(token,row,attempt.prior,attempt.history||[]));
   }
-  if(state.stage!=='outcome'||!isASeriesRid(state.responseId))
+  if(state.stage!=='outcome'||(!isASeriesRid(state.responseId)&&
+      !(isLegacyQfrMeetingId(state.responseId)&&legacyOutcomeLedgerEnabled(env))))
     return errors('prospect_showed','This meeting selection is invalid. Start again.');
   const form=parseOpsMeetingOutcome(payload);
   const issues=validateOpsMeetingOutcome(form);
@@ -196,7 +199,9 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
       row.tracker_updated_at!==state.trackerVersion)
     return errors('prospect_showed',
       'Meeting details or outcome changed since you opened this form. Reopen /ops-meeting-update.');
-  const result=await saveOpsMeetingOutcome(env,{row,actor,
+  const legacy=isLegacyQfrMeetingId(state.responseId);
+  const save=legacy?saveLegacyMeetingOutcome:saveOpsMeetingOutcome;
+  const result=await save(env,{row,actor,
     viewId:clean(payload?.view?.id),attemptKey:state.attemptKey,form,originChannel:state.channelId}).catch(error=>{
       console.warn('Ops meeting outcome save failed',clean(error?.message).slice(0,130));
       return {ok:false,reason:'database-failure'};
@@ -205,7 +210,7 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
     'The outcome could not be saved ('+String(result.reason||'conflict')+
     '). Reopen /ops-meeting-update and retry.');
   if(!result.already){
-    defer(ctx,postOpsOutcomeReply(env,row,result),'ops-card reply');
+    if(!legacy)defer(ctx,postOpsOutcomeReply(env,row,result),'ops-card reply');
     defer(ctx,outcomeConfirmation(env,actor,state.channelId,row.response_id,result.verdict),
       'requester confirmation');
   }
