@@ -84,14 +84,14 @@ export function buildOpsMeetingOutcomeView(token,row,prior={},history=[]){
   if(priorData.event_id)blocks.push(section(
     '_An outcome was already recorded for this meeting attempt. A new submission is an audited correction._'));
   if(history.length){
-    blocks.push(section('*Outcome history for this meeting attempt*\\n'+
+    blocks.push(section('*Outcome history for this meeting attempt*\n'+
       history.slice(0,8).map(entry=>{
         const when=String(entry.recorded_at_utc||'').replace('T',' ').slice(0,16);
         const verdict=escapeSlack(entry.verdict||'Unknown');
         const by=escapeSlack(entry.recorded_by_member_id||'Unknown');
         const rate=entry.ops_rating==null?'N/A':String(entry.ops_rating)+'/10';
         return '• '+when+' UTC — '+verdict+' · Rating '+rate+' · <@'+by+'>';
-      }).join('\\n')));
+      }).join('\n')));
   }
   blocks.push(
     choose('prospect_showed','Prospect showed?',yesNo,
