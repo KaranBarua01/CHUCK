@@ -32,7 +32,8 @@ const validScope=(k,x)=>k==='CLIENT'?x.length>=2&&x.length<=160&&
  !/[\u0000-\u001f<>]/.test(x):['ATL','TL'].includes(k)&&MEMBER.test(x);
 const isAdmin=p=>['ADMIN','SUPER_ADMIN'].includes(p.adminRole);
 const canManage=p=>ROLES.has(p.role)||(p.adminRole==='SUPER_ADMIN'&&p.memberId===OWNER);
-const canWrite=p=>p.adminRole==='SUPER_ADMIN'?p.memberId===OWNER:ROLES.has(p.role);
+const canWrite=p=>p.adminRole==='ADMIN'?false:
+ p.adminRole==='SUPER_ADMIN'?p.memberId===OWNER:ROLES.has(p.role);
 async function rows(db,sql,args=[]){
  if(!db?.prepare)throw Error('D1 not configured');
  const r=await db.prepare(sql).bind(...args).all();
