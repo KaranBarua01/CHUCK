@@ -210,6 +210,8 @@ export async function runScheduledPilotReport(event, env, deps={}) {
   try {
     const message = type==='qbo' ? await buildQboPilotMessage(db,key)
       : await buildMeetingPilotMessage(db,key,type);
+    // A durable 'posting' state protects against ambiguous Slack success/retry duplication.
+    await db.prepare("UPDATE chuck_report_pilot_runs SET status='posting' WHERE report_key=? AND status='claim'").bind(unique).run();
     const post=deps.post || postSlackMessage;
     const slack=await post(env.SLACK_BOT_TOKEN,DESTINATION,message);
     await db.prepare(
@@ -218,8 +220,8 @@ export async function runScheduledPilotReport(event, env, deps={}) {
     console.log(JSON.stringify({event:'chuck_report_pilot',type,business_date:key,channel:DESTINATION,status:'posted'}));
     return {status:'posted',type,date:key,slackTs:slack.ts};
   } catch(error) {
-    await db.prepare("DELETE FROM chuck_report_pilot_runs WHERE report_key=? AND status='claim'")
-      .bind(unique).run().catch(()=>{});
+    await db.prepare("UPDATE chuck_report_pilot_runs SET status='failed', error_message=? WHERE report_key=? AND status IN ('claim','posting')")
+      .bind(String(error?.message||error).slice(0,240),unique).run().catch(()=>{});
     console.error('CHUCK report pilot failed', {type,date:key,reason:String(error?.message||error).slice(0,200)});
     throw error;
   }
