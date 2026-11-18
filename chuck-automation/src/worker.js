@@ -9,6 +9,7 @@ import {
 
 import { handleRequestPipelineQueue } from "./infrastructure/requestPipeline.js";
 import { runScheduledQfrRefresh } from "./scheduling/qfrReconciliation.js";
+import { runScheduledPilotReport } from "./scheduling/parallelReports.js";
 import { recoverFailedPilotNda } from "./features/qbo-intake/recoverNda.js";
 
 export {
@@ -51,6 +52,7 @@ export default {
   async scheduled(event, env, ctx) {
     // Independent tasks; NDA replay must not block or corrupt QFR refresh.
     ctx.waitUntil(runScheduledQfrRefresh(event, env));
+    ctx.waitUntil(runScheduledPilotReport(event, env));
     ctx.waitUntil(recoverFailedPilotNda(env).then(result=>{
       console.log(JSON.stringify({event:'qbo_pilot_nda_recovery',
         status:result.status,reason:result.reason||''}));
