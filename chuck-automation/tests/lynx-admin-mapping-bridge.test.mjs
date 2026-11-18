@@ -23,7 +23,8 @@ function fake(){
    const prepared={sql:statement,args}
    return {...prepared,
     async first(){
-     if(statement.includes('FROM lynx_otp_identities i'))return allowed?{slack_member_id:employee}:null
+     if(statement.includes('FROM lynx_otp_identities i'))return allowed?{slack_member_id:args[1]}:null
+     if(statement.includes('FROM lynx_admin_full_grants'))return allowed?{permitted:1}:null
      if(statement.includes('FROM sqlite_master'))return {name:'lynx_admin_mapping_action_audit'}
      if(statement.includes('FROM lynx_admin_mapping_action_audit WHERE request_id='))return null
      if(statement.includes('FROM account_team_mapping WHERE account=?'))return args[0]==='Test Account'?account:null
@@ -56,12 +57,26 @@ test('private bridge rejects absent or incorrect internal token before opening D
  assert.equal(bad.status,404)
  assert.equal(m.sql.length,0)
 })
-test('a second identity is blocked even if its D1 grant and internal token pass',async()=>{
+test('verified business Admin can preview ordinary account edits without Super Admin allowlist',async()=>{
  const m=fake()
  const other={...actor,actorMemberId:'U0B0000000X'}
  const result=await handleLynxAdminBridge(req('preview',{...other,input}),m.env)
- assert.equal(result.status,403)
- assert.equal(m.sql.length,0)
+ assert.equal(result.status,200)
+ assert.equal((await result.json()).applied,false)
+ assert.equal(m.batches.length,0)
+})
+test('ordinary Admin cannot edit Super Admin protected identities or administrator privilege grants',async()=>{
+ const m=fake()
+ const other={...actor,actorMemberId:'U0B0000000X'}
+ const specialPerson={kind:'person.update',key:employee,patch:{active:0},
+  expectedUpdatedAt:updated,reason:'Human-approved status change review'}
+ const roleGrant={kind:'person.access',key:second,patch:{access_role:'ADMIN'},
+  expectedUpdatedAt:null,reason:'Attempted administrator grant modification'}
+ const p=await handleLynxAdminBridge(req('preview',{...other,input:specialPerson}),m.env)
+ const g=await handleLynxAdminBridge(req('preview',{...other,input:roleGrant}),m.env)
+ assert.equal(p.status,403)
+ assert.equal(g.status,403)
+ assert.equal(m.batches.length,0)
 })
 test('the second explicitly approved Slack member can preview mappings',async()=>{
  const m=fake()
@@ -71,7 +86,7 @@ test('the second explicitly approved Slack member can preview mappings',async()=
  assert.equal((await result.json()).applied,false)
  assert.equal(m.batches.length,0)
 })
-test('full-admin D1 entitlement is checked again inside CHUCK',async()=>{
+test('verified base Admin entitlement is checked again inside CHUCK',async()=>{
  const m=fake();m.revoke()
  const res=await handleLynxAdminBridge(req('preview',{...actor,input}),m.env)
  assert.equal(res.status,403)
