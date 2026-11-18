@@ -31,7 +31,11 @@ export async function readLegacyOutcomeHistory(env,row,{limit=20}={}){
 }
 export async function readLegacyOutcomeAttempt(env,row){
   const history=await readLegacyOutcomeHistory(env,row,{limit:20});
-  const latest=history[0]||null;
+  const db=getDb(env);
+  const latest=await db.prepare(
+    "SELECT e.* FROM meeting_outcome_current e "+
+    "WHERE e.response_id=? AND e.source_system='QFR' AND e.attempt_key=? LIMIT 1"
+  ).bind(row.response_id,legacyAttemptKey(row)).first();
   return {attemptKey:legacyAttemptKey(row),history,
     prior:latest?{
       event_id:latest.event_id,
