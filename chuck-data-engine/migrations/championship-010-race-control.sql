@@ -2,6 +2,14 @@
 -- Additive to existing injcoedb only. NO seed, backfill, grant or employee action.
 -- Apply after D1 Time Travel bookmark. All tables are immutable and audit-first.
 
+CREATE TABLE IF NOT EXISTS championship_challenge_requests (
+ request_id TEXT PRIMARY KEY CHECK(length(request_id)=36),
+ request_hash TEXT NOT NULL CHECK(length(request_hash)=64),
+ action TEXT NOT NULL CHECK(length(action) BETWEEN 5 AND 30),
+ target_ref TEXT NOT NULL CHECK(length(target_ref) BETWEEN 7 AND 110),
+ actor_member_id TEXT NOT NULL REFERENCES org_people(member_id),
+ recorded_at_utc TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS championship_challenge_caps (
  season_month TEXT PRIMARY KEY CHECK(season_month GLOB '????-??'),
  cap_points_per_atl INTEGER NOT NULL CHECK(cap_points_per_atl BETWEEN 2 AND 100 AND cap_points_per_atl%2=0),
@@ -114,6 +122,9 @@ CREATE TRIGGER IF NOT EXISTS trg_champ_challenge_result_guard
  OR (NEW.action='SETTLE' AND NEW.previous_event_id IS NOT NULL AND NOT EXISTS(
    SELECT 1 FROM championship_challenge_results prior WHERE prior.event_id=NEW.previous_event_id
    AND prior.challenge_id=NEW.challenge_id AND prior.action='REVERSE'))
+ OR (NEW.action='SETTLE' AND NOT EXISTS(SELECT 1 FROM championship_challenges c
+  WHERE c.challenge_id=NEW.challenge_id
+  AND substr(NEW.recorded_at_utc,1,10)>c.race_to))
  OR (NEW.action='SETTLE' AND NOT EXISTS(SELECT 1 FROM championship_challenge_caps cap
   JOIN championship_challenges c ON c.season_month=cap.season_month
   WHERE c.challenge_id=NEW.challenge_id))
@@ -290,3 +301,6 @@ CREATE TRIGGER IF NOT EXISTS trg_championship_race_locks_immutable_d BEFORE DELE
 
 CREATE TRIGGER IF NOT EXISTS trg_championship_hall_of_fame_immutable_u BEFORE UPDATE ON championship_hall_of_fame BEGIN SELECT RAISE(ABORT,'Step10 evidence is immutable'); END;
 CREATE TRIGGER IF NOT EXISTS trg_championship_hall_of_fame_immutable_d BEFORE DELETE ON championship_hall_of_fame BEGIN SELECT RAISE(ABORT,'Step10 evidence is immutable'); END;
+
+CREATE TRIGGER IF NOT EXISTS trg_champ_challenge_requests_immutable_u BEFORE UPDATE ON championship_challenge_requests BEGIN SELECT RAISE(ABORT,'Step10 request history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS trg_champ_challenge_requests_immutable_d BEFORE DELETE ON championship_challenge_requests BEGIN SELECT RAISE(ABORT,'Step10 request history is immutable'); END;
