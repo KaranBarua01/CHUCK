@@ -234,6 +234,8 @@ test('source identity mapping needs its own evidence and exact workspace+name ke
  assert.throws(()=>f.link('SAGI_ALPHA','Unassigned',SDR1));
  f.link('SAGI_ALPHA','Source Alice',SDR1);
  assert.throws(()=>f.link('SAGI_ALPHA','Source Alice',SDR2));
+ assert.throws(()=>f.sql.prepare('UPDATE championship_sagi_identity_events SET sdr_member_id=? WHERE workspace_label=?').run(SDR2,'SAGI_ALPHA'));
+ assert.throws(()=>f.sql.prepare('DELETE FROM championship_sagi_identity_events WHERE workspace_label=?').run('SAGI_ALPHA'));
  f.close();
 });
 test('raw SAGI source activity cannot generate a call-to-QBO conversion rate',async()=>{
