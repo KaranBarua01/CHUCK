@@ -183,6 +183,8 @@ test('SDR sees verified personal production but no individual SAGI aggregates or
  assert.equal(result.intake.approvalRatePercent,50);
  assert.equal(result.sagi.status,'RESTRICTED_TO_VERIFIED_MANAGERS');
  assert.equal(result.sagi.individualLogsExposed,false);
+ assert.equal(result.team.personalSummary.verifiedTeamQbos,0);
+ assert.equal(result.team.personalSummary.rosterSize,null);
  assert(!JSON.stringify(result).includes('SAGI_ALPHA'));
  assert(!JSON.stringify(result).includes('Connected'));
  assert(!JSON.stringify(result).includes('example.invalid'));
@@ -257,6 +259,8 @@ test('non-open season and unapproved calendar suppress expected trend, not obser
  assert.equal(r.production.expected.byDay,null);
  assert.equal(r.production.expected.status,'APPROVED_WORKDAY_CALENDAR_MISSING');
  assert.equal(r.production.target.targetQbos,8);
+ assert.equal(r.team.personalSummary.verifiedTeamQbos,1);
+ assert.equal(r.team.personalSummary.productionPoints,10);
  assert.equal(r.production.target.forecastStatus,'APPROVED_WORKDAY_CALENDAR_MISSING');
  assert.equal(r.production.days.reduce((n,x)=>n+x.verifiedQbos,0),1);
  f.close();
