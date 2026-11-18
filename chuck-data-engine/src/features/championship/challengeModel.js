@@ -163,7 +163,9 @@ export async function unresolvedSources(db,from,to){
 export async function raceSummary(db,month,r){
  const [awards,children]=await Promise.all([
   signedWeek(db,month,r.from,r.to),
-  q(db,'SELECT c.challenge_id,d.action decision FROM championship_challenges c '+
+  q(db,'SELECT c.challenge_id,c.challenger_sdr_id,c.opponent_sdr_id,'+
+   'c.challenger_atl_id,c.opponent_atl_id,d.action decision '+
+   'FROM championship_challenges c '+
    'LEFT JOIN championship_challenge_decisions d ON d.challenge_id=c.challenge_id '+
    'WHERE c.season_month=? AND c.week_start=? ORDER BY c.challenge_id LIMIT 501',
    [month,r.weekStart])]);
@@ -172,10 +174,24 @@ export async function raceSummary(db,month,r){
  for(const c of children){
   const [s,d]=await Promise.all([
    settlement(db,c.challenge_id),dispute(db,c.challenge_id)]);
+  // Re-check at LOCK and FINALIZATION, not just when the manager clicked
+  // SETTLE: a late eligible QBO added to an unlocked race may change winner.
+  const ca=awards.filter(a=>a.sdr_member_id===c.challenger_sdr_id).length;
+  const cb=awards.filter(a=>a.sdr_member_id===c.opponent_sdr_id).length;
+  const expectedWinner=ca===cb?null:ca>cb?
+   c.challenger_sdr_id:c.opponent_sdr_id;
+  const expectedAtl=ca===cb?null:ca>cb?c.challenger_atl_id:c.opponent_atl_id;
+  const settled=s?.action==='SETTLE';
+  const drifted=Boolean(settled&&(
+   Number(s.challenger_verified_qbos)!==ca||
+   Number(s.opponent_verified_qbos)!==cb||
+   s.winner_sdr_id!==expectedWinner||
+   s.beneficiary_atl_id!==expectedAtl||
+   (expectedWinner===null&&Number(s.constructor_bonus_points)!==0)));
   results.push({id:c.challenge_id,accepted:c.decision==='ACCEPT',
-   settlement:s?.action==='SETTLE'?s.event_id:null,
-   bonus:s?.action==='SETTLE'?Number(s.constructor_bonus_points):null,
-   openDispute:d?.action==='OPEN'});
+   settlement:settled?s.event_id:null,
+   bonus:settled?Number(s.constructor_bonus_points):null,
+   openDispute:d?.action==='OPEN',drifted});
  }
  return {awards:awards.map(x=>x.event_id),results};
 }
@@ -191,7 +207,7 @@ export async function verifyStep10Finalization(env,{seasonMonth}={}){
    if(l?.action!=='LOCK')unlockedWeeks.push(r.weekStart);
    const summary=await raceSummary(db,seasonMonth,r);
    for(const x of summary.results){
-    if(x.accepted&&!x.settlement||x.openDispute)unresolvedChallenges.push(x.id);
+    if(x.accepted&&!x.settlement||x.openDispute||x.drifted)unresolvedChallenges.push(x.id);
    }
   }
   const capValid=!bonus.length||Boolean(policy&&
