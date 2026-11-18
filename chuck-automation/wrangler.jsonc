@@ -13,7 +13,7 @@
   "ai": { "binding": "AI" },
 
   "triggers": {
-    "crons": ["30 9,13,17,21 * * *"]
+    "crons": ["30 9,13,17,21 * * *", "30 20 * * *", "30 22 * * *", "30 10 * * *"]
   },
 
   "services": [
@@ -105,6 +105,8 @@
     "CHUCK_AI_ENABLED": "true",
     "CHUCK_QFR_SCHEDULED_REFRESH_ENABLED": "true",
     "CHUCK_QFR_ALERT_CHANNEL_ID": "C0BH0D13GQK",
+    "CHUCK_REPORT_PILOT_ENABLED": "true",
+    "CHUCK_REPORT_PILOT_CHANNEL_ID": "C0BH0D13GQK",
     "CHUCK_QFR_MIN_RETAINED_RATIO": "0.60",
     "CHUCK_AI_USAGE_PERSIST_ENABLED": "true",
     "CHUCK_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
