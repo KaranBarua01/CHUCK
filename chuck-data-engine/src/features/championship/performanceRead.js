@@ -284,6 +284,8 @@ async function expectedTargetLine(db,month,subject,target){
  }catch{return {status:'CALENDAR_VALIDATION_FAILED',byDay:null}}
 }
 function observedMomentum(days,today,month){
+ if(today<month+'-01')return {status:'FUTURE_MONTH_NOT_STARTED',
+  last7Qbos:null,previous7Qbos:null,changeQbos:null};
  const end=today.startsWith(month+'-')?today:championshipMonthBounds(month).end;
  const start=addDays(end,-13);
  if(start<month+'-01')return {status:'INSUFFICIENT_14_CALENDAR_DAYS',
