@@ -50,7 +50,7 @@ function verifiedOwners(principal,account,people){
  }
  return [...allowed];
 }
-async function authorizedAccounts(db,principal){
+export async function authorizedClient360Accounts(db,principal){
  const [accountRows,personRows]=await Promise.all([
   query(db,'SELECT account,coe_member_id,apm_member_id,pm_member_id,'+
    'atl_member_id,active FROM account_team_mapping WHERE active=1 ORDER BY account LIMIT 501'),
@@ -257,7 +257,7 @@ export async function readClient360(env,{
  if(!ACTORS.has(principal.role)&&!isAdmin(principal))
   return error('CLIENT_ROLE_FORBIDDEN',403);
  try{
-  const authorized=await authorizedAccounts(db,principal);
+  const authorized=await authorizedClient360Accounts(db,principal);
   const canon=new Map(authorized.map(a=>[a.key,a]));
   const selected=account===null?null:canon.get(norm(account));
   if(account!==null&&(!selected||selected.name!==clean(account)))
