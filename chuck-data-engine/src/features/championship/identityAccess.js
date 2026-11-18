@@ -9,7 +9,7 @@
  * they are NEVER seeded from today's sdr_reporting_mapping.
  */
 const VERIFIED = Symbol('verified-chuck-championship-principal');
-const SUPERADMINS = new Set(['U0AVDCE4CNB','U0BGWJ4LFBM']);
+const SUPERADMINS = new Set(['U0AVDCE4CNB']); // Sole verified owner; legacy second is not eligible.
 const ROLES = new Set(['SDR','ATL','TL','COE','COE_ATL','COE_TL','APM','PM']);
 const MEMBER = /^[UW][A-Z0-9]{8,16}$/;
 const KNOWN_ACTIONS = new Set([
