@@ -28,6 +28,7 @@ import {serveChampionshipDashboard} from './features/championship/dashboardGatew
 import {serveChampionshipPerformance} from './features/championship/performanceGateway.js';
 import {serveClient360} from './features/championship/client360Gateway.js';
 import {serveOpsControlRead,serveOpsControlWrite} from './features/championship/opsGateway.js';
+import {serveRaceControlRead,serveRaceControlAction} from './features/championship/challengeGateway.js';
 import {servePublicLeaderboard} from './features/management/publicLeaderboard.js';
 import {handleSagiRead} from './features/sagi/gateway.js';
 import {SAGI_HOURLY_CRON,runScheduledSagi} from './features/sagi/hourlySync.js';
@@ -67,6 +68,10 @@ export default {
         return serveOpsControlRead(request,env);
       if(url.pathname === '/v1/private/championship/operations/action')
         return serveOpsControlWrite(request,env);
+      if(url.pathname === '/v1/private/championship/race-control')
+        return serveRaceControlRead(request,env);
+      if(url.pathname === '/v1/private/championship/race-control/action')
+        return serveRaceControlAction(request,env);
       if(url.pathname === '/v1/private/qbo/audit')
         return servePrivateQboAudit(request,env);
       // LYNX_MI_01: separate read-only service-binding capability.
