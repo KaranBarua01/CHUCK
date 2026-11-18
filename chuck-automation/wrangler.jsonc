@@ -80,8 +80,8 @@
     "CHUCK_QBO_OPS_CHANNEL_ID": "C0BHCU4DH4L",
     // Ops Meeting Outcome is test-only until a separate production cutover.
     "CHUCK_OPS_MEETING_UPDATE_ENABLED": "true",
-    // Ledger remains disabled until D1 migration and role-scoped acceptance checks pass.
-    "CHUCK_QFR_MEETING_OUTCOME_LEDGER_ENABLED": "false",
+    // Additive ledger migration verified in D1; release enabled for active PM/APM via Ops authorization.
+    "CHUCK_QFR_MEETING_OUTCOME_LEDGER_ENABLED": "true",
     "CHUCK_OPS_MEETING_UPDATE_PILOT_CHANNEL_ID": "C0CGFMA9E4E",
     "CHUCK_OPS_MEETING_UPDATE_PILOT_TESTER_ID": "U0AVDCE4CNB",
     // Enabled only for the existing signed Slack QBO test-channel submissions.
