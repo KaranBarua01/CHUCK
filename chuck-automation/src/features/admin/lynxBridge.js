@@ -9,7 +9,7 @@ import {
  getPersonDependencies,validateAccountOwnerRole,validateManagerAssignment
 } from '../../data/db/organization/store.js';
 import {teamForRole,normalizeOrgRole} from '../../universal/organization/roles.js';
-import {isChuckSuperAdmin} from '../../admin/permissions.js';
+import {CHUCK_APPROVED_SUPERADMINS,isChuckSuperAdmin} from '../../admin/permissions.js';
 import {parseAccessRoleChange,previewAccessRole,applyAccessRole} from './accessRoles.js';
 
 const OWNER_FIELDS=['coe_member_id','sdr_member_id','apm_member_id','pm_member_id'];
@@ -278,21 +278,33 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
   if(!safeObject(value)||!exact(value,['publicId','actorMemberId','input','requestId'],
     ['publicId','actorMemberId'])||typeof value.publicId!=='string'||
     value.publicId.length>100||!MEMBER.test(value.actorMemberId))return output({ok:false},400);
-  // Defense-in-depth: only the two authorized Slack identities can become
-  // LYNX Super Admin, even if D1 grants or env allowlists are widened.
-  if(!isChuckSuperAdmin(env,value.actorMemberId))
-   return output({ok:false,error:'Two-person approved Super Admin permission required'},403);
+  // Business administration is granted to verified, active LYNX Admin or
+  // Super Admin identities. Administrative role grants remain Super Admin-only.
+  // Never trust the browser-supplied operational role or a display name.
   const db=env.CHUCK_DATA_DB;
   if(!db?.prepare)return output({ok:false,error:'Database unavailable'},503);
-  // Both permissions and Slack attribution are independently confirmed here.
   const authorized=await fetchOne(db,
    "SELECT i.slack_member_id FROM lynx_otp_identities i "+
    "JOIN lynx_otp_access_grants a ON a.public_id=i.public_id AND a.permission='lynx.admin' AND a.revoked_at_utc IS NULL "+
-   "JOIN lynx_admin_full_grants g ON g.public_id=i.public_id AND g.revoked_at_utc IS NULL "+
    "JOIN org_people p ON p.member_id=i.slack_member_id AND p.active=1 "+
-   "WHERE i.public_id=? AND i.slack_member_id=? AND i.active=1 LIMIT 1",
+   "WHERE i.public_id=? AND i.slack_member_id=? AND i.active=1 "+
+   "AND i.verified_at_utc IS NOT NULL AND length(trim(i.verified_by))>0 LIMIT 1",
    value.publicId,value.actorMemberId);
-  if(!authorized)return output({ok:false,error:'Full administrator permission required'},403);
+  if(!authorized)return output({ok:false,error:'Verified Admin permission required'},403);
+  // A business Admin must never deactivate or reassign the reserved Super Admin identities.
+  if(value.input?.kind==='person.update' &&
+     CHUCK_APPROVED_SUPERADMINS.includes(value.input.key) &&
+     !isChuckSuperAdmin(env,value.actorMemberId))
+    return output({ok:false,error:'Super Admin identity changes require Super Admin authority'},403);
+  const accessKind=value.input?.kind==='person.access';
+  if(accessKind){
+   if(!isChuckSuperAdmin(env,value.actorMemberId))
+    return output({ok:false,error:'Super Admin permission required for administrative grants'},403);
+   const full=await fetchOne(db,
+    'SELECT 1 AS permitted FROM lynx_admin_full_grants WHERE public_id=? AND revoked_at_utc IS NULL LIMIT 1',
+    value.publicId);
+   if(!full)return output({ok:false,error:'Full administrator grant required'},403);
+  }
   const migration=await fetchOne(db,
    "SELECT name FROM sqlite_master WHERE type='table' AND name='lynx_admin_mapping_action_audit'");
   if(path.endsWith('/status')){
@@ -303,7 +315,6 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
     writesEnabled:env.CHUCK_LYNX_ADMIN_WRITES_ENABLED==='true'});
   }
   if(!migration)return output({ok:false,error:'Admin audit migration unavailable'},503);
-  const accessKind=value.input?.kind==='person.access';
   const input=accessKind?parseAccessRoleChange(value.input):parse(value.input);
   if(!input)return output({ok:false,error:'Invalid admin change'},400);
   const result=path.endsWith('/apply')
