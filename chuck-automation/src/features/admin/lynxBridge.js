@@ -9,7 +9,7 @@ import {
  getPersonDependencies,validateAccountOwnerRole,validateManagerAssignment
 } from '../../data/db/organization/store.js';
 import {teamForRole,normalizeOrgRole} from '../../universal/organization/roles.js';
-import {isChuckSuperAdmin} from '../../admin/permissions.js';
+import {CHUCK_APPROVED_SUPERADMINS,isChuckSuperAdmin} from '../../admin/permissions.js';
 import {parseAccessRoleChange,previewAccessRole,applyAccessRole} from './accessRoles.js';
 
 const OWNER_FIELDS=['coe_member_id','sdr_member_id','apm_member_id','pm_member_id'];
@@ -291,6 +291,11 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
    "AND i.verified_at_utc IS NOT NULL AND length(trim(i.verified_by))>0 LIMIT 1",
    value.publicId,value.actorMemberId);
   if(!authorized)return output({ok:false,error:'Verified Admin permission required'},403);
+  // A business Admin must never deactivate or reassign the reserved Super Admin identities.
+  if(value.input?.kind==='person.update' &&
+     CHUCK_APPROVED_SUPERADMINS.includes(value.input.key) &&
+     !isChuckSuperAdmin(env,value.actorMemberId))
+    return output({ok:false,error:'Super Admin identity changes require Super Admin authority'},403);
   const accessKind=value.input?.kind==='person.access';
   if(accessKind){
    if(!isChuckSuperAdmin(env,value.actorMemberId))
