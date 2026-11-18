@@ -45,7 +45,7 @@ function fixture(){
   'championship-004-seasons-races.sql','championship-010-race-control.sql'
  ])sql.exec(migration(name));
  for(const [id,sdr,atl] of [
-  ['roster-sdr-one',SDR1,ATL1],['roster-sdr-two',SDR2,ATL2]
+  ['verified-roster-sdr-one',SDR1,ATL1],['verified-roster-sdr-two',SDR2,ATL2]
  ]){
   sql.prepare('INSERT INTO championship_membership_events '+
    '(event_id,sdr_member_id,atl_member_id,tl_member_id,action,effective_on,'+
@@ -109,7 +109,7 @@ function fixture(){
    'evidence_ref,actor_member_id,reason,created_at_utc) VALUES ('+
    Array(23).fill('?').join(',')+')').run(
     ev,'AWARD',null,'QFR',id,'QFR',id,'Meeting',date,'2026-11',week,
-    member,atl,TL,member===SDR1?'roster-sdr-one':'roster-sdr-two',null,
+    member,atl,TL,member===SDR1?'verified-roster-sdr-one':'verified-roster-sdr-two',null,
     'approved-source-evidence','a'.repeat(64),'CHAMPIONSHIP-QBO-1.0',
     'signed-independent-qbo',OWNER,'Verified production source','2026-11-08T11:50:00Z');
   for(const [bucket,m,entry] of [
