@@ -87,6 +87,34 @@ async function allowedScopes(db,p,today){
  }
  return {list:[],roster:'ROLE_NOT_AUTHORIZED'};
 }
+/** Owner choices come only from current trusted D1 org/account relations. */
+async function ownerOptions(db,scopes,today){
+ const [people,accounts]=await Promise.all([
+  rows(db,"SELECT member_id,name,role,active FROM org_people WHERE active=1 LIMIT 501"),
+  rows(db,"SELECT account,coe_member_id,apm_member_id,pm_member_id FROM account_team_mapping WHERE active=1 LIMIT 501")
+ ]);
+ if(people.length>500||accounts.length>500)throw Error('Owner directory exceeds limit');
+ const byId=new Map(people.map(x=>[x.member_id,x]));
+ const byAccount=new Map(accounts.map(x=>[x.account,x]));
+ const atlByTl=new Map();
+ for(const x of people.filter(p=>p.role==='ATL')){
+  const rel=await championshipAtlHierarchyAsOf(db,x.member_id,today);
+  if(rel.ok){
+   if(!atlByTl.has(rel.tlMemberId))atlByTl.set(rel.tlMemberId,[]);
+   atlByTl.get(rel.tlMemberId).push(x.member_id);
+  }
+ }
+ return scopes.map(scope=>{
+  const candidates=scope.kind==='ATL'?[scope.ref]:
+   scope.kind==='TL'?[scope.ref,...(atlByTl.get(scope.ref)||[])]:
+   (()=>{const a=byAccount.get(scope.ref);return a?
+    [a.coe_member_id,a.apm_member_id,a.pm_member_id]:[]})();
+  const ids=[...new Set(candidates)].filter(x=>typeof x==='string'&&byId.has(x));
+  return {...scope,ownerOptions:ids.map(id=>({
+   memberId:id,name:clean(byId.get(id).name,100)||'Verified owner'
+  }))};
+ });
+}
 async function identity(db,publicId,slackMemberId){
  if(typeof publicId!=='string'||!/^[A-Za-z0-9_-]{4,128}$/.test(publicId)||
     !MEMBER.test(slackMemberId||''))return reason('INVALID_SESSION',400);
@@ -206,6 +234,7 @@ export async function readOpsControl(env,{
  try{
   const scopes=await allowedScopes(db,p,championshipChicagoDate(now));
   const permitted=new Set(scopes.list.map(s=>issueKey(s.kind,s.ref)));
+  const ownerScopes=await ownerOptions(db,scopes.list,championshipChicagoDate(now));
   const caseList=(await history(db)).filter(x=>permitted.has(issueKey(
    x.tip.scope_kind,x.tip.scope_ref))).map(x=>projectCase(x.tip,x.events))
    .sort((a,b)=>b.updatedAtUtc.localeCompare(a.updatedAtUtc)).slice(0,200);
@@ -232,7 +261,7 @@ export async function readOpsControl(env,{
     sourceAvailability:source},
    operations:{writeEnabled:env?.CHUCK_CHAMPIONSHIP_OPS_WRITES_ENABLED==='true'&&
     canWrite(p),scopeCount:scopes.list.length,
-    scopes:scopes.list.slice(0,500),cases:caseList,
+    scopes:ownerScopes.slice(0,500),cases:caseList,
     counts,queueMayRequirePagination:caseList.length===200},
    policy:{actionQueueAppendOnly:true,allTransitionsHaveEvidence:true,
     noAutomaticCaseCreation:true,adminReadOnly:p.adminRole==='ADMIN',
@@ -244,8 +273,12 @@ async function ownerAllowed(db,owner,kind,ref,scopes,today){
  const person=await activePerson(db,owner);
  if(!person)return false;
  if(kind==='ATL')return person.member_id===ref&&person.role==='ATL';
- if(kind==='TL')return person.member_id===ref&&person.role==='TL'||
-  person.role==='ATL'&&scopes.some(s=>s.kind==='ATL'&&s.ref===owner);
+ if(kind==='TL'){
+  if(person.member_id===ref&&person.role==='TL')return true;
+  if(person.role!=='ATL')return false;
+  const evidence=await championshipAtlHierarchyAsOf(db,owner,today);
+  return evidence.ok&&evidence.tlMemberId===ref;
+ }
  if(kind==='CLIENT'){
   const account=await first(db,
    'SELECT coe_member_id,apm_member_id,pm_member_id FROM account_team_mapping '+
