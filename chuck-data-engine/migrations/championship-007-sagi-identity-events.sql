@@ -19,4 +19,12 @@ CREATE INDEX IF NOT EXISTS idx_champ_sagi_identity_lookup
  ON championship_sagi_identity_events(workspace_label,source_sdr_name,effective_on);
 CREATE INDEX IF NOT EXISTS idx_champ_sagi_identity_person
  ON championship_sagi_identity_events(sdr_member_id,effective_on);
+-- Event corrections use new dated LINK/REVOKE records; never modify proof in place.
+CREATE TRIGGER IF NOT EXISTS trg_champ_sagi_link_no_update
+BEFORE UPDATE ON championship_sagi_identity_events
+BEGIN SELECT RAISE(ABORT,'Championship SAGI identity events are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS trg_champ_sagi_link_no_delete
+BEFORE DELETE ON championship_sagi_identity_events
+BEGIN SELECT RAISE(ABORT,'Championship SAGI identity events are append-only'); END;
+
 -- Existing production indexes on sagi_call_logs are reused. No scan/index rebuild on 247k source calls.
