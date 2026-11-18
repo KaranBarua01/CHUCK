@@ -119,7 +119,7 @@ async function verifiedDailyProduction(db,month,principal,selected){
  totalVerifiedQbos:cumulative};
 }
 async function verifiedProductionMix(db,month,principal,selected){
- const scope=scopedLedger(principal,selected?' AND s.sdr_member_id=?':'');
+ const scope=scopedLedger(principal);
  if(!scope)throw Error('Forbidden production mix scope');
  const list=await rows(db,
   'SELECT s.qbo_kind AS kind,COUNT(*) n FROM championship_scoring_events s '+
