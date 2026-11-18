@@ -29,13 +29,15 @@
 |---|---|---|
 | Verified SDR production | Signed DRIVER_PRODUCTION +/− ledger entries and source QBO kinds, 10 points per verified QBO | Raw QFR approved rows != scored QBOs |
 | Productive day | Business date with positive net verified production after corrections | No call-based activity inference |
+| SDR authorized team summary | Exact as-of-season membership and aggregate signed historical ATL Constructor production | Never expose colleague QBO rows, named SAGI call records, or infer complete team roster/headcount |
 | Intake approval rate | CHUCK intake Approved / (Approved + Rejected), explicitly scoped to intake only | Cannot describe as consolidated QFR + CHUCK approval |
 | Target gap | Verified current SDR roster + versioned monthly target and approved daily workdays | Never assume day-by-day target without approved workday calendar |
-| Observed momentum | Two separate seven-calendar-day verified production windows, when both complete within the month | Not a workday forecast or personal employee quality judgement |
+| Observed momentum | Two separate seven-calendar-day verified production windows, when both complete within the month; future seasons emit NOT STARTED | Not a workday forecast or personal employee quality judgement |
 | SAGI mapped outbound | Exact normalized source name and workspace after dated evidence-reviewed link and historical ATL/TL scope | No fuzzy text association or current-roster backfill |
 | SAGI outcome coverage | Known disposition count / total **verified mapped** outbound calls, with Unknown/Unmarked retained | Missing workspaces and unmapped employees are not denominator-zero activity |
 | Activity vs production | Independent separate SAGI-source local day and Chicago QBO achievement date charts | No call-to-QBO conversion without independent call↔opportunity evidence |
 | Coaching diagnostics | Source coverage gaps and verified-target projection only | Cannot automate employee disciplinary/quality decisions |
+| TL department efficiency / workload imbalance | Explicitly UNKNOWN until full active workforce roster plus approved day/hour denominators are certified | Do not rank individuals by inferred productivity, workload, call-to-QBO rate or unverified employment risk |
 
 ### Current production audit (read-only, 18 Nov 2026)
 
