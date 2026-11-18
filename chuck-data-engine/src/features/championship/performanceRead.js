@@ -9,7 +9,7 @@ import {readChampionshipDashboard} from './dashboardRead.js';
 import {championshipChicagoDate,championshipMonthBounds} from './raceBoard.js';
 import {championshipMembershipAsOf,championshipWorkdayCalendarTip,
  championshipWorkdayExceptionTips} from './targetAllocations.js';
-import {summarizeSagiBuckets,SAGI_BUCKETS} from './sagiDisposition.js';
+import {summarizeSagiBuckets} from './sagiDisposition.js';
 
 export const PERFORMANCE_SCHEMA='CHUCK_CHAMPIONSHIP_PERFORMANCE/v1';
 const MEMBER=/^[UW][A-Z0-9]{8,16}$/;
@@ -88,14 +88,14 @@ async function verifiedSelection(db,principal,subjectMemberId,now){
  return {ok:true,memberId:chosen,name:clip(person.name)||'Verified SDR'};
 }
 async function verifiedDailyProduction(db,month,principal,selected){
- const scope=scopedLedger(principal,selected?' AND s.sdr_member_id=?':'');
+ const scope=scopedLedger(principal);
  if(!scope)throw Error('Forbidden ledger scope');
  const list=await rows(db,
   'SELECT p.achievement_date AS day,s.sdr_member_id AS member_id,'+
   'SUM(p.points) AS points FROM championship_point_entries p '+
   'JOIN championship_scoring_events s ON s.event_id=p.scoring_event_id '+
   "WHERE p.season_month=? AND p.bucket='DRIVER_PRODUCTION'"+
-  scope.sql+' GROUP BY p.achievement_date,s.sdr_member_id '+
+  scope.sql+(selected?' AND s.sdr_member_id=?':'')+' GROUP BY p.achievement_date,s.sdr_member_id '+
   'ORDER BY p.achievement_date,s.sdr_member_id LIMIT 5001',
   [month,...scope.params,...(selected?[selected]:[])]);
  if(list.length>5000)throw Error('Too many production buckets');
@@ -126,7 +126,7 @@ async function verifiedProductionMix(db,month,principal,selected){
   "WHERE s.action='AWARD' AND s.season_month=? AND NOT EXISTS("+
   "SELECT 1 FROM championship_scoring_events reversal WHERE reversal.action='REVERSE'"+
   ' AND reversal.reverses_event_id=s.event_id)'+scope.sql+
-  ' GROUP BY s.qbo_kind',
+  (selected?' AND s.sdr_member_id=?':'')+' GROUP BY s.qbo_kind',
   [month,...scope.params,...(selected?[selected]:[])]);
  const mix={Meeting:0,NDA:0,RFQ:0};
  for(const r of list){
@@ -171,6 +171,7 @@ async function verifiedSagi(db,month,principal,selected){
   ' JOIN championship_sagi_identity_events e ON '+
   'e.workspace_label=l.workspace_label AND e.source_sdr_name=l.sdr_name '+
   "AND e.action='LINK' AND e.effective_on<=l.call_date_local "+
+  "JOIN org_people verified_sdr ON verified_sdr.member_id=e.sdr_member_id AND verified_sdr.team='SDR' AND verified_sdr.role='SDR' "+
   'AND NOT EXISTS(SELECT 1 FROM championship_sagi_identity_events newer '+
   'WHERE newer.workspace_label=e.workspace_label AND newer.source_sdr_name=e.source_sdr_name '+
   'AND newer.effective_on<=l.call_date_local AND newer.effective_on>e.effective_on)';
@@ -298,6 +299,7 @@ export async function readChampionshipPerformance(env,{
    throw Error('CANONICAL_SOURCE_MIX_MISMATCH');
   const approvals=await intakeDecisions(db,seasonMonth,principal,selection.memberId);
   const sagi=await verifiedSagi(db,seasonMonth,principal,selection.memberId);
+  const {memberCallCounts:verifiedMemberCallCounts,...safeSagi}=sagi;
   const target=dashboard.selectedTarget?.targetKind==='SDR'&&
     dashboard.selectedTarget.memberId===selection.memberId?
     dashboard.selectedTarget:null;
@@ -310,7 +312,7 @@ export async function readChampionshipPerformance(env,{
   const teamMembers=scores.drivers.map(x=>({
    memberId:x.memberId,name:x.name,verifiedQbos:x.verifiedQbos,
    productionPoints:x.productionPoints,
-   linkedSagiOutboundCalls:sagi.memberCallCounts?.find(m=>m.memberId===x.memberId)?.outboundCalls??null
+   linkedSagiOutboundCalls:verifiedMemberCallCounts?.find(m=>m.memberId===x.memberId)?.outboundCalls??null
   }));
   const diagnostics=[];
   if(sagi.unknownDispositionCalls>0)
@@ -322,8 +324,9 @@ export async function readChampionshipPerformance(env,{
    diagnostics.push({code:'VERIFY_SAGI_IDENTITY_LINKS',severity:'DATA_QUALITY',
     evidence:{verifiedLinkedCalls:0},
     interpretation:'No evidenced SAGI-to-person links for this scope; low activity cannot be inferred.'});
-  if(target?.forecast?.projectedEndMonthQbos!==null&&target?.targetQbos!==null&&
-     target?.forecast?.projectedEndMonthQbos<target?.targetQbos)
+  if(target?.forecast&&target.targetQbos!==null&&
+     target.forecast.projectedEndMonthQbos!==null&&
+     target.forecast.projectedEndMonthQbos<target.targetQbos)
    diagnostics.push({code:'REVIEW_VERIFIED_TARGET_PACE',severity:'INVESTIGATE',
     evidence:{targetQbos:target.targetQbos,
      projectedQbos:target.forecast.projectedEndMonthQbos},
@@ -357,7 +360,7 @@ export async function readChampionshipPerformance(env,{
     verifiedQbos:r.verifiedQbos,productionPoints:r.productionPoints
    })),coverageStatus:'VERIFIED_LEDGER_PRODUCERS_ONLY_ZERO_EVENT_ROSTER_NOT_CERTIFIED'},
    intake:approvals,
-   sagi,
+   sagi:safeSagi,
    // Parallel observation of separate source clocks; NOT a conversion metric.
    activityVsQbo:{
     method:'INDEPENDENT_PARALLEL_SERIES',conversionRate:null,
