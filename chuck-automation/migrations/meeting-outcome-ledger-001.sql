@@ -71,3 +71,36 @@ CREATE VIEW IF NOT EXISTS meeting_outcome_current AS
 -- Consumer policy: this view returns the latest recorded outcome PER ATTEMPT.
 -- For current meeting status, resolve the most recent authoritative attempt
 -- using reschedule history before selecting a ledger row.
+
+-- Single read surface for QFR ledger rows and existing A-series CHUCK audit events.
+-- Existing A-series source events are not copied or modified.
+CREATE VIEW IF NOT EXISTS meeting_outcome_unified_history AS
+ SELECT event_id,response_id,source_system,attempt_key,event_kind,
+        prospect_showed,client_showed,verdict,ops_rating,notes,
+        recorded_by_member_id,recorded_at_utc,previous_event_id
+ FROM meeting_outcome_ledger
+ UNION ALL
+ SELECT e.event_id,
+        json_extract(e.details_json,'$.response_id') AS response_id,
+        'CHUCK' AS source_system,
+        COALESCE(json_extract(e.details_json,'$.attempt_key'),'original') AS attempt_key,
+        CASE WHEN json_extract(e.details_json,'$.previous.event_id') IS NULL THEN 'RECORD'
+             ELSE 'CORRECTION' END AS event_kind,
+        CAST(json_extract(e.details_json,'$.prospect_showed') AS INTEGER) AS prospect_showed,
+        CAST(json_extract(e.details_json,'$.client_showed') AS INTEGER) AS client_showed,
+        CASE WHEN CAST(json_extract(e.details_json,'$.prospect_showed') AS INTEGER)=1
+               AND CAST(json_extract(e.details_json,'$.client_showed') AS INTEGER)=1
+             THEN 'Show' ELSE 'No Show' END AS verdict,
+        CAST(json_extract(e.details_json,'$.rating') AS INTEGER) AS ops_rating,
+        COALESCE(json_extract(e.details_json,'$.notes'),'') AS notes,
+        e.actor_member_id AS recorded_by_member_id,
+        e.happened_at AS recorded_at_utc,
+        json_extract(e.details_json,'$.previous.event_id') AS previous_event_id
+ FROM qbo_intake_events e
+ WHERE e.event_type='OPS_MEETING_OUTCOME'
+   AND json_valid(e.details_json)=1
+   AND json_extract(e.details_json,'$.response_id') GLOB 'A[1-9]*';
+
+-- This view exposes already-recorded outcomes. It does not infer attendance
+-- from the source QFR verdict or manufacture ratings for old meetings.
+-- Endpoints reading it MUST enforce active PM/APM/Admin role and record scope.
