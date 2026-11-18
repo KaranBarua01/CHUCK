@@ -7,6 +7,7 @@ SQL = (Path(__file__).resolve().parents[1] / 'migrations' / 'meeting-outcome-led
 db = sqlite3.connect(':memory:')
 db.execute('PRAGMA foreign_keys=ON')
 db.execute('CREATE TABLE qbo_records(id TEXT PRIMARY KEY)')
+db.execute('CREATE TABLE qbo_intake_events(event_id TEXT PRIMARY KEY, submission_id TEXT, event_type TEXT, actor_member_id TEXT, happened_at TEXT, details_json TEXT)')
 db.execute("INSERT INTO qbo_records(id) VALUES ('997'),('A6')")
 db.executescript(SQL)
 db.executescript(SQL)
@@ -23,6 +24,9 @@ db.execute(sql,tuple(['qfr-corrected', *params[1:4], 'slack:view2', 'CORRECTION'
                        'qfr-root',*params[-3:]]))
 assert db.execute("SELECT event_id FROM meeting_outcome_current WHERE response_id='997'").fetchone()[0] == 'qfr-corrected'
 assert db.execute("SELECT COUNT(*) FROM meeting_outcome_ledger WHERE response_id='997'").fetchone()[0] == 2
+assert db.execute("SELECT COUNT(*) FROM meeting_outcome_unified_history WHERE response_id='997'").fetchone()[0] == 2
+db.execute("INSERT INTO qbo_intake_events VALUES('legacy-a','sub-a','OPS_MEETING_OUTCOME','U_TEST','2026-11-18T10:00:00.000Z','{\"response_id\":\"A6\",\"prospect_showed\":true,\"client_showed\":false,\"rating\":7,\"attempt_key\":\"original\"}')
+assert db.execute("SELECT response_id,verdict,ops_rating FROM meeting_outcome_unified_history WHERE response_id='A6'").fetchone() == ('A6','No Show',7)
 for statement in [
     "UPDATE meeting_outcome_ledger SET verdict='No Show' WHERE event_id='qfr-root'",
     "DELETE FROM meeting_outcome_ledger WHERE event_id='qfr-root'"
