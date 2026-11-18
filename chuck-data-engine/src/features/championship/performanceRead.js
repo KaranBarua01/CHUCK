@@ -228,6 +228,33 @@ async function verifiedSagi(db,month,principal,selected){
   ...quality,sourceDays,hourlyPattern:hours,memberCallCounts:subjectCalls
  };
 }
+/**
+ * Personal SDRs may inspect an ANONYMOUS aggregate of the currently verified
+ * ATL Constructor, never another SDR's call/QBO rows. It is historical month
+ * Constructor production, not a certified current roster utilization rate.
+ */
+async function personalVerifiedTeamSummary(db,month,principal,now){
+ if(principal.role!=='SDR')return null;
+ if(!canAccessChampionship(principal,'championship.team.summary.read',{
+  aggregateOnly:true,containsClientOrPersonDetails:false,
+  sdrMemberId:principal.memberId
+ }))return {status:'TEAM_SUMMARY_RESTRICTED',verifiedTeamQbos:null,
+  productionPoints:null,rosterSize:null};
+ const effective=await championshipMembershipAsOf(
+  db,principal.memberId,championshipChicagoDate(now));
+ if(!effective.ok)return {status:'HISTORICAL_TEAM_MEMBERSHIP_UNVERIFIED',
+  verifiedTeamQbos:null,productionPoints:null,rosterSize:null};
+ const n=await one(db,
+  'SELECT COALESCE(SUM(points),0) AS production_points '+
+  'FROM championship_point_entries WHERE season_month=? '+
+  "AND bucket='CONSTRUCTOR_PRODUCTION' AND member_id=?",
+  [month,effective.atlMemberId]);
+ const points=Number(n?.production_points||0);
+ if(!Number.isSafeInteger(points)||points<0||points%10!==0)
+  throw Error('Invalid team production');
+ return {status:'VERIFIED_HISTORICAL_CONSTRUCTOR_PRODUCTION_ONLY',
+  verifiedTeamQbos:points/10,productionPoints:points,rosterSize:null};
+}
 async function expectedTargetLine(db,month,subject,target){
  if(!subject||!target||target.targetQbos===null||
     target.effectiveTargetStatus!=='VERIFIED')
@@ -304,6 +331,7 @@ export async function readChampionshipPerformance(env,{
     dashboard.selectedTarget.memberId===selection.memberId?
     dashboard.selectedTarget:null;
   const expected=await expectedTargetLine(db,seasonMonth,selection.memberId,target);
+  const personalTeamSummary=await personalVerifiedTeamSummary(db,seasonMonth,principal,now);
   const today=championshipChicagoDate(now);
   const paceAcceleration=observedMomentum(ledgerDaily.days,today,seasonMonth);
   const scores=dashboard.standings;
@@ -355,7 +383,7 @@ export async function readChampionshipPerformance(env,{
      forecastStatus:target.forecastStatus}:null,
     expected,paceAcceleration
    },
-   team:{members:teamMembers,constructors:scores.constructors.map(r=>({
+   team:{personalSummary:personalTeamSummary,members:teamMembers,constructors:scores.constructors.map(r=>({
     memberId:r.memberId,name:r.name,rank:r.rank,
     verifiedQbos:r.verifiedQbos,productionPoints:r.productionPoints
    })),coverageStatus:'VERIFIED_LEDGER_PRODUCERS_ONLY_ZERO_EVENT_ROSTER_NOT_CERTIFIED'},
