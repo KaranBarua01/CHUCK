@@ -32,15 +32,18 @@ export async function verifyCleanerOperationIdentity(env, {
   if (!coeNumericDirectoryEnabled(env)) return null;
   const memberId = clean(requesterSlackMemberId), account = clean(clientAccount);
   if (!memberId || !account) throw new Error("Cleaner requires a verified employee and client.");
-  const row = await dataDb(env).prepare(`
-    SELECT ur.user_id AS requester_user_id, cr.client_id
-      FROM account_team_mapping AS a
-      JOIN org_people p ON p.member_id=a.coe_member_id AND p.active=1
-      JOIN user_registry ur ON ur.slack_member_id=p.member_id
-      JOIN client_registry cr ON cr.account_key=a.account
-     WHERE a.active=1 AND a.coe_member_id=? AND a.account=?
-     LIMIT 1
-  `).bind(memberId,account).first();
+  const canonicalMode = String(env.CHUCK_CANONICAL_OPS_READS_ENABLED || "").toLowerCase() === "true";
+  const sql = canonicalMode
+    ? `SELECT user_id AS requester_user_id,client_id
+         FROM v_canonical_coe_scope_current
+        WHERE slack_member_id=? AND account=? LIMIT 1`
+    : `SELECT ur.user_id AS requester_user_id, cr.client_id
+         FROM account_team_mapping AS a
+         JOIN org_people p ON p.member_id=a.coe_member_id AND p.active=1
+         JOIN user_registry ur ON ur.slack_member_id=p.member_id
+         JOIN client_registry cr ON cr.account_key=a.account
+        WHERE a.active=1 AND a.coe_member_id=? AND a.account=? LIMIT 1`;
+  const row = await dataDb(env).prepare(sql).bind(memberId,account).first();
   if (!row || !positive(row.requester_user_id) || !positive(row.client_id)) {
     throw new Error("Cleaner rejected an unverified or revoked COE/client mapping.");
   }
