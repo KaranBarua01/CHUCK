@@ -61,7 +61,8 @@ export async function resolveCleanerD1Scope(env, slackMemberId) {
 
   const numericMode = String(env?.CHUCK_NUMERIC_ID_CLEANER_ENABLED || "").toLowerCase() === "true";
   const canonicalMode = numericMode &&
-    String(env?.CHUCK_CANONICAL_OPS_READS_ENABLED || "").toLowerCase() === "true";
+    (String(env?.CHUCK_CANONICAL_COE_SCOPE_ENABLED || "").toLowerCase() === "true" ||
+     String(env?.CHUCK_CANONICAL_OPS_READS_ENABLED || "").toLowerCase() === "true");
   const statement = canonicalMode
     ? db.prepare(`
       SELECT account, requester_name, user_id AS requester_user_id, client_id
