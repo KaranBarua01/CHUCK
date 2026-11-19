@@ -184,14 +184,14 @@ BEGIN
   UPDATE client_team_assignments SET effective_to_utc=strftime('%Y-%m-%dT%H:%M:%fZ','now')
    WHERE client_id=(SELECT client_id FROM client_registry WHERE account_key=NEW.account)
      AND responsibility='COE' AND effective_to_utc IS NULL
-     AND user_id IS NOT
-       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.coe_member_id);
+     AND (NEW.active<>1 OR user_id IS NOT
+       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.coe_member_id));
   INSERT INTO client_team_assignments
     (client_id,user_id,responsibility,source_table,source_key)
   SELECT c.client_id,u.user_id,'COE','account_team_mapping',NEW.account
     FROM client_registry c
     JOIN user_registry u ON u.slack_member_id=NEW.coe_member_id
-   WHERE c.account_key=NEW.account AND length(trim(coalesce(NEW.coe_member_id,'')))>0
+   WHERE c.account_key=NEW.account AND NEW.active=1 AND length(trim(coalesce(NEW.coe_member_id,'')))>0
      AND NOT EXISTS(SELECT 1 FROM client_team_assignments ca
        WHERE ca.client_id=c.client_id AND ca.responsibility='COE'
          AND ca.effective_to_utc IS NULL);
@@ -205,14 +205,14 @@ BEGIN
   UPDATE client_team_assignments SET effective_to_utc=strftime('%Y-%m-%dT%H:%M:%fZ','now')
    WHERE client_id=(SELECT client_id FROM client_registry WHERE account_key=NEW.account)
      AND responsibility='SDR' AND effective_to_utc IS NULL
-     AND user_id IS NOT
-       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.sdr_member_id);
+     AND (NEW.active<>1 OR user_id IS NOT
+       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.sdr_member_id));
   INSERT INTO client_team_assignments
     (client_id,user_id,responsibility,source_table,source_key)
   SELECT c.client_id,u.user_id,'SDR','account_team_mapping',NEW.account
     FROM client_registry c
     JOIN user_registry u ON u.slack_member_id=NEW.sdr_member_id
-   WHERE c.account_key=NEW.account AND length(trim(coalesce(NEW.sdr_member_id,'')))>0
+   WHERE c.account_key=NEW.account AND NEW.active=1 AND length(trim(coalesce(NEW.sdr_member_id,'')))>0
      AND NOT EXISTS(SELECT 1 FROM client_team_assignments ca
        WHERE ca.client_id=c.client_id AND ca.responsibility='SDR'
          AND ca.effective_to_utc IS NULL);
@@ -226,14 +226,14 @@ BEGIN
   UPDATE client_team_assignments SET effective_to_utc=strftime('%Y-%m-%dT%H:%M:%fZ','now')
    WHERE client_id=(SELECT client_id FROM client_registry WHERE account_key=NEW.account)
      AND responsibility='ATL' AND effective_to_utc IS NULL
-     AND user_id IS NOT
-       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.atl_member_id);
+     AND (NEW.active<>1 OR user_id IS NOT
+       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.atl_member_id));
   INSERT INTO client_team_assignments
     (client_id,user_id,responsibility,source_table,source_key)
   SELECT c.client_id,u.user_id,'ATL','account_team_mapping',NEW.account
     FROM client_registry c
     JOIN user_registry u ON u.slack_member_id=NEW.atl_member_id
-   WHERE c.account_key=NEW.account AND length(trim(coalesce(NEW.atl_member_id,'')))>0
+   WHERE c.account_key=NEW.account AND NEW.active=1 AND length(trim(coalesce(NEW.atl_member_id,'')))>0
      AND NOT EXISTS(SELECT 1 FROM client_team_assignments ca
        WHERE ca.client_id=c.client_id AND ca.responsibility='ATL'
          AND ca.effective_to_utc IS NULL);
@@ -247,14 +247,14 @@ BEGIN
   UPDATE client_team_assignments SET effective_to_utc=strftime('%Y-%m-%dT%H:%M:%fZ','now')
    WHERE client_id=(SELECT client_id FROM client_registry WHERE account_key=NEW.account)
      AND responsibility='APM' AND effective_to_utc IS NULL
-     AND user_id IS NOT
-       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.apm_member_id);
+     AND (NEW.active<>1 OR user_id IS NOT
+       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.apm_member_id));
   INSERT INTO client_team_assignments
     (client_id,user_id,responsibility,source_table,source_key)
   SELECT c.client_id,u.user_id,'APM','account_team_mapping',NEW.account
     FROM client_registry c
     JOIN user_registry u ON u.slack_member_id=NEW.apm_member_id
-   WHERE c.account_key=NEW.account AND length(trim(coalesce(NEW.apm_member_id,'')))>0
+   WHERE c.account_key=NEW.account AND NEW.active=1 AND length(trim(coalesce(NEW.apm_member_id,'')))>0
      AND NOT EXISTS(SELECT 1 FROM client_team_assignments ca
        WHERE ca.client_id=c.client_id AND ca.responsibility='APM'
          AND ca.effective_to_utc IS NULL);
@@ -268,14 +268,14 @@ BEGIN
   UPDATE client_team_assignments SET effective_to_utc=strftime('%Y-%m-%dT%H:%M:%fZ','now')
    WHERE client_id=(SELECT client_id FROM client_registry WHERE account_key=NEW.account)
      AND responsibility='PM' AND effective_to_utc IS NULL
-     AND user_id IS NOT
-       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.pm_member_id);
+     AND (NEW.active<>1 OR user_id IS NOT
+       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.pm_member_id));
   INSERT INTO client_team_assignments
     (client_id,user_id,responsibility,source_table,source_key)
   SELECT c.client_id,u.user_id,'PM','account_team_mapping',NEW.account
     FROM client_registry c
     JOIN user_registry u ON u.slack_member_id=NEW.pm_member_id
-   WHERE c.account_key=NEW.account AND length(trim(coalesce(NEW.pm_member_id,'')))>0
+   WHERE c.account_key=NEW.account AND NEW.active=1 AND length(trim(coalesce(NEW.pm_member_id,'')))>0
      AND NOT EXISTS(SELECT 1 FROM client_team_assignments ca
        WHERE ca.client_id=c.client_id AND ca.responsibility='PM'
          AND ca.effective_to_utc IS NULL);
@@ -307,14 +307,14 @@ BEGIN
   UPDATE client_team_assignments SET effective_to_utc=strftime('%Y-%m-%dT%H:%M:%fZ','now')
    WHERE client_id=(SELECT client_id FROM client_registry WHERE account_key=NEW.account)
      AND responsibility='COE' AND effective_to_utc IS NULL
-     AND user_id IS NOT
-       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.coe_member_id);
+     AND (NEW.active<>1 OR user_id IS NOT
+       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.coe_member_id));
   INSERT INTO client_team_assignments
     (client_id,user_id,responsibility,source_table,source_key)
   SELECT c.client_id,u.user_id,'COE','account_team_mapping',NEW.account
     FROM client_registry c
     JOIN user_registry u ON u.slack_member_id=NEW.coe_member_id
-   WHERE c.account_key=NEW.account AND length(trim(coalesce(NEW.coe_member_id,'')))>0
+   WHERE c.account_key=NEW.account AND NEW.active=1 AND length(trim(coalesce(NEW.coe_member_id,'')))>0
      AND NOT EXISTS(SELECT 1 FROM client_team_assignments ca
        WHERE ca.client_id=c.client_id AND ca.responsibility='COE'
          AND ca.effective_to_utc IS NULL);
@@ -328,14 +328,14 @@ BEGIN
   UPDATE client_team_assignments SET effective_to_utc=strftime('%Y-%m-%dT%H:%M:%fZ','now')
    WHERE client_id=(SELECT client_id FROM client_registry WHERE account_key=NEW.account)
      AND responsibility='SDR' AND effective_to_utc IS NULL
-     AND user_id IS NOT
-       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.sdr_member_id);
+     AND (NEW.active<>1 OR user_id IS NOT
+       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.sdr_member_id));
   INSERT INTO client_team_assignments
     (client_id,user_id,responsibility,source_table,source_key)
   SELECT c.client_id,u.user_id,'SDR','account_team_mapping',NEW.account
     FROM client_registry c
     JOIN user_registry u ON u.slack_member_id=NEW.sdr_member_id
-   WHERE c.account_key=NEW.account AND length(trim(coalesce(NEW.sdr_member_id,'')))>0
+   WHERE c.account_key=NEW.account AND NEW.active=1 AND length(trim(coalesce(NEW.sdr_member_id,'')))>0
      AND NOT EXISTS(SELECT 1 FROM client_team_assignments ca
        WHERE ca.client_id=c.client_id AND ca.responsibility='SDR'
          AND ca.effective_to_utc IS NULL);
@@ -349,14 +349,14 @@ BEGIN
   UPDATE client_team_assignments SET effective_to_utc=strftime('%Y-%m-%dT%H:%M:%fZ','now')
    WHERE client_id=(SELECT client_id FROM client_registry WHERE account_key=NEW.account)
      AND responsibility='ATL' AND effective_to_utc IS NULL
-     AND user_id IS NOT
-       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.atl_member_id);
+     AND (NEW.active<>1 OR user_id IS NOT
+       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.atl_member_id));
   INSERT INTO client_team_assignments
     (client_id,user_id,responsibility,source_table,source_key)
   SELECT c.client_id,u.user_id,'ATL','account_team_mapping',NEW.account
     FROM client_registry c
     JOIN user_registry u ON u.slack_member_id=NEW.atl_member_id
-   WHERE c.account_key=NEW.account AND length(trim(coalesce(NEW.atl_member_id,'')))>0
+   WHERE c.account_key=NEW.account AND NEW.active=1 AND length(trim(coalesce(NEW.atl_member_id,'')))>0
      AND NOT EXISTS(SELECT 1 FROM client_team_assignments ca
        WHERE ca.client_id=c.client_id AND ca.responsibility='ATL'
          AND ca.effective_to_utc IS NULL);
@@ -370,14 +370,14 @@ BEGIN
   UPDATE client_team_assignments SET effective_to_utc=strftime('%Y-%m-%dT%H:%M:%fZ','now')
    WHERE client_id=(SELECT client_id FROM client_registry WHERE account_key=NEW.account)
      AND responsibility='APM' AND effective_to_utc IS NULL
-     AND user_id IS NOT
-       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.apm_member_id);
+     AND (NEW.active<>1 OR user_id IS NOT
+       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.apm_member_id));
   INSERT INTO client_team_assignments
     (client_id,user_id,responsibility,source_table,source_key)
   SELECT c.client_id,u.user_id,'APM','account_team_mapping',NEW.account
     FROM client_registry c
     JOIN user_registry u ON u.slack_member_id=NEW.apm_member_id
-   WHERE c.account_key=NEW.account AND length(trim(coalesce(NEW.apm_member_id,'')))>0
+   WHERE c.account_key=NEW.account AND NEW.active=1 AND length(trim(coalesce(NEW.apm_member_id,'')))>0
      AND NOT EXISTS(SELECT 1 FROM client_team_assignments ca
        WHERE ca.client_id=c.client_id AND ca.responsibility='APM'
          AND ca.effective_to_utc IS NULL);
@@ -391,14 +391,14 @@ BEGIN
   UPDATE client_team_assignments SET effective_to_utc=strftime('%Y-%m-%dT%H:%M:%fZ','now')
    WHERE client_id=(SELECT client_id FROM client_registry WHERE account_key=NEW.account)
      AND responsibility='PM' AND effective_to_utc IS NULL
-     AND user_id IS NOT
-       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.pm_member_id);
+     AND (NEW.active<>1 OR user_id IS NOT
+       (SELECT user_id FROM user_registry WHERE slack_member_id=NEW.pm_member_id));
   INSERT INTO client_team_assignments
     (client_id,user_id,responsibility,source_table,source_key)
   SELECT c.client_id,u.user_id,'PM','account_team_mapping',NEW.account
     FROM client_registry c
     JOIN user_registry u ON u.slack_member_id=NEW.pm_member_id
-   WHERE c.account_key=NEW.account AND length(trim(coalesce(NEW.pm_member_id,'')))>0
+   WHERE c.account_key=NEW.account AND NEW.active=1 AND length(trim(coalesce(NEW.pm_member_id,'')))>0
      AND NOT EXISTS(SELECT 1 FROM client_team_assignments ca
        WHERE ca.client_id=c.client_id AND ca.responsibility='PM'
          AND ca.effective_to_utc IS NULL);
