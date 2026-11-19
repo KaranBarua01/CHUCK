@@ -13,15 +13,22 @@ import { parseClockText, zonedDateTimeToEpoch } from "../../../core/dateTime.js"
 const ANALYTICS_SCHEMA = "phase1-d1-operational-v1";
 const DEFAULT_TIME_ZONE = "America/Chicago";
 const MAX_IDS = 250;
+const canonicalDirectoryMode = env =>
+  String(env?.CHUCK_CANONICAL_OPS_READS_ENABLED || "").toLowerCase() === "true";
+
 
 export async function loadD1DirectorySnapshot(env = {}) {
   const fixture = testFixture(env);
   if (fixture) return fixture;
   const db = getDb(env);
+  const canonical=canonicalDirectoryMode(env);
+  const accountTable=canonical?"v_canonical_account_team_current":"account_team_mapping";
+  const sdrTable=canonical?"v_canonical_sdr_reporting_current":"sdr_reporting_mapping";
+  const personTable=canonical?"v_canonical_org_people_current":"org_people";
   const [accountRows, sdrRows, orgRows, latestRefresh, counts] = await Promise.all([
     queryRows(db, `
       SELECT account, coe_member_id, sdr_member_id, apm_member_id, pm_member_id, active
-      FROM account_team_mapping
+      FROM ${accountTable}
       WHERE active = 1
       ORDER BY account COLLATE NOCASE ASC
     `),
@@ -29,13 +36,13 @@ export async function loadD1DirectorySnapshot(env = {}) {
       SELECT sdr_member_id, sdr_name, sdr_email,
              atl_member_id, atl_name, atl_email,
              tl_member_id, tl_name, tl_email, active
-      FROM sdr_reporting_mapping
+      FROM ${sdrTable}
       WHERE active = 1
       ORDER BY sdr_name COLLATE NOCASE ASC, sdr_member_id ASC
     `),
     queryRows(db, `
       SELECT member_id, name, email, team, role, manager_member_id, active
-      FROM org_people
+      FROM ${personTable}
       WHERE active = 1
       ORDER BY name COLLATE NOCASE ASC, member_id ASC
     `),
@@ -67,7 +74,7 @@ export async function loadD1AnalysisSnapshot(env = {}, plan = {}) {
   const db = getDb(env);
   const directory = await loadD1DirectorySnapshot(env);
   const scope = compileSqlScope(plan);
-  const { sql, params } = candidateQuery(scope);
+  const { sql, params } = candidateQuery(scope,{canonical:canonicalDirectoryMode(env)});
   const rows = await queryRows(db, sql, params);
   const snapshot = buildRecordSnapshot(directory, rows, {
     cacheSource: "d1-operational-analysis",
@@ -89,7 +96,7 @@ export async function loadD1RecordsByIds(env = {}, ids = []) {
     });
   }
   const placeholders = requested.map(() => "?").join(",");
-  const rows = await queryRows(db, `${baseRecordSelect()} WHERE q.id IN (${placeholders}) ORDER BY q.updated_at DESC, q.id ASC`, requested);
+  const rows = await queryRows(db, `${baseRecordSelect({canonical:canonicalDirectoryMode(env)})} WHERE q.id IN (${placeholders}) ORDER BY q.updated_at DESC, q.id ASC`, requested);
   return buildRecordSnapshot(directory, rows, {
     cacheSource: "d1-operational-records",
     requestedRecordIds: requested
@@ -150,7 +157,7 @@ export function compileSqlScope(plan = {}) {
   };
 }
 
-function candidateQuery(scope) {
+function candidateQuery(scope, {canonical=false} = {}) {
   const clauses = [];
   const params = [];
   if (scope.startDate) {
@@ -194,10 +201,12 @@ function candidateQuery(scope) {
     params.push(...scope.recordTypes);
   }
   const where = clauses.length ? ` WHERE ${clauses.join(" AND ")}` : "";
-  return { sql: `${baseRecordSelect()}${where} ORDER BY q.updated_at ASC, q.id ASC`, params };
+  return { sql: `${baseRecordSelect({canonical})}${where} ORDER BY q.updated_at ASC, q.id ASC`, params };
 }
 
-function baseRecordSelect() {
+function baseRecordSelect({canonical=false}={}) {
+  const accounts=canonical?'v_canonical_account_team_current':'account_team_mapping';
+  const sdrs=canonical?'v_canonical_sdr_reporting_current':'sdr_reporting_mapping';
   return `
     SELECT
       q.*,
@@ -212,11 +221,11 @@ function baseRecordSelect() {
       COALESCE(a.apm_member_id, '') AS resolved_apm_member_id,
       COALESCE(a.pm_member_id, '') AS resolved_pm_member_id
     FROM qbo_records q
-    LEFT JOIN account_team_mapping a
+    LEFT JOIN ${accounts} a
       ON a.account = q.account AND a.active = 1
-    LEFT JOIN sdr_reporting_mapping se
+    LEFT JOIN ${sdrs} se
       ON LOWER(TRIM(se.sdr_email)) = LOWER(TRIM(q.email)) AND se.active = 1
-    LEFT JOIN sdr_reporting_mapping sa
+    LEFT JOIN ${sdrs} sa
       ON sa.sdr_member_id = a.sdr_member_id AND sa.active = 1
   `;
 }
