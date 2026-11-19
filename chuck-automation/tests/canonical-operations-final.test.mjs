@@ -29,7 +29,8 @@ test("CAN final: Admin preview stays separate from operational authorization and
  assert.match(admin,/FROM v_canonical_admin_account_display_only/);
  assert.doesNotMatch(admin,/LEFT JOIN account_team_mapping legacy/);
  assert.match(admin,/CHUCK_APPROVED_SUPERADMINS/);
- assert.match(admin,/lynx_admin_mapping_action_audit/);
+ assert.match(admin,/admin_event_log_v1/);
+ assert.doesNotMatch(admin,/lynx_admin_mapping_action_audit/);
  assert.match(admin,/lynx_otp_access_grants/);
  assert.match(admin,/CHUCK_CANONICAL_OPS_WRITES_ENABLED/);
 });
