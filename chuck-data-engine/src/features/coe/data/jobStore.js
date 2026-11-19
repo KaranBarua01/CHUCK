@@ -1,3 +1,5 @@
+import { recordCoeDataJobIdentity } from '../../../data/db/cleaner/numericDirectory.js';
+
 const PATCHABLE_FIELDS = new Set([
   'source_file','workbook_name','total_rows','matched_rows','inserted_rows','updated_rows','skipped_rows',
   'failed_rows','estimated_write_units','estimated_read_units','completed_batches','total_batches','status',
@@ -27,6 +29,11 @@ export async function createCoeDataJob(env, job = {}) {
     row.inserted_rows,row.updated_rows,row.skipped_rows,row.failed_rows,row.estimated_write_units,row.estimated_read_units,
     row.completed_batches,row.total_batches,row.status,row.error_message,row.created_at,row.completed_at
   ).run();
+  // Additive cross-D1 user snapshot. Source job and ACLs remain authoritative.
+  await recordCoeDataJobIdentity(env,{
+    jobId:row.job_id,
+    requesterSlackMemberId:row.requester_slack_id
+  });
   return getCoeDataJob(env, row.job_id);
 }
 
