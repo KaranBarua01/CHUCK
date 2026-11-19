@@ -86,11 +86,16 @@ export function createAdminHistoryRepository(db, {authorize} = {}) {
       if (key) {
         clauses.push('entity_key=?'); params.push(requireText(key, 'entity key', 180));
       }
-      const where = clauses.length ? ' WHERE ' + clauses.join(' AND ') : '';
+      // Both the protected legacy log and new ledger may contain the same
+      // request. Preserve both physically but display only the unified event.
+      const dedup = "(source_system<>'LEGACY_MAPPING' OR NOT EXISTS (" +
+        "SELECT 1 FROM admin_event_log_v1 a WHERE a.request_id=v.request_id " +
+        "AND a.event_sequence=v.event_sequence))";
+      const where = ' WHERE ' + [dedup,...clauses].join(' AND ');
       const q = db.prepare(
         'SELECT event_id,request_id,event_sequence,actor_user_id,actor_member_id,' +
         'entity_type,entity_key,action,source_system,before_json,after_json,context_json,' +
-        'reason,recorded_at_utc,schema_version FROM v_admin_history_unified_v1' + where +
+        'reason,recorded_at_utc,schema_version FROM v_admin_history_unified_v1 v' + where +
         ' ORDER BY recorded_at_utc DESC,event_id DESC LIMIT ?'
       );
       const result = await q.bind(...params, n).all();
