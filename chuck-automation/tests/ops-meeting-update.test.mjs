@@ -12,7 +12,7 @@ import {
 import {
   OPS_MEETING_UPDATE_COMMAND,isOpsMeetingUpdateCommand,
   opsMeetingPilotAllowed,handleOpsMeetingUpdateInteraction,formatOpsOutcomeReply,
-  openOpsMeetingUpdateCommand
+  postLegacyOutcomeNotification,openOpsMeetingUpdateCommand
 } from '../src/features/qbo-intake/opsMeetingUpdate.js';
 
 const row=()=>({
@@ -228,4 +228,39 @@ test('after rescheduling, new attempt has no previous outcome and keeps earlier 
   assert.equal(newAttempt.attemptKey,'rs-schedule:new');
   assert.equal(newAttempt.prior,null);
   assert.ok(f.events.has(x.eventId));
+});
+
+
+test('numeric QFR outcome announces in OPS channel without an A-series handoff',async()=>{
+  const originalFetch=globalThis.fetch,posts=[];
+  globalThis.fetch=async(url,init)=>{
+    assert.equal(url,'https://slack.com/api/chat.postMessage');
+    posts.push(JSON.parse(init.body));
+    return {ok:true,json:async()=>({ok:true,ts:'1700000000.000001'})};
+  };
+  try{
+    const qfrRow={...row(),response_id:'1057',account:'Demo Client'};
+    const result={ok:true,already:false,eventId:'ops-qfr-outcome:v1:1057:VIEW123',
+      verdict:'Show',audit:{prospect_showed:true,client_showed:true,rating:9,
+        notes:'Both attended',recorded_by:'U_PM',previous:null}};
+    const env={SLACK_BOT_TOKEN:'mock',CHUCK_QBO_OPS_CHANNEL_ID:'C_OPS'};
+    const sent=await postLegacyOutcomeNotification(env,qfrRow,result);
+    assert.deepEqual(sent,{sent:true,channel:'C_OPS',ts:'1700000000.000001'});
+    assert.equal(posts.length,1);
+    assert.equal(posts[0].channel,'C_OPS');
+    assert.equal(posts[0].thread_ts,undefined);
+    assert.match(posts[0].text,/Response ID:\\* 1057/);
+    assert.match(posts[0].text,/Outcome:\\* Show/);
+    assert.match(posts[0].client_msg_id,/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
+    assert.deepEqual(await postLegacyOutcomeNotification(env,qfrRow,{...result,already:true}),
+      {sent:false,reason:'not-a-new-qfr-outcome'});
+    assert.deepEqual(await postLegacyOutcomeNotification(env,row(),result),
+      {sent:false,reason:'not-a-new-qfr-outcome'});
+    assert.equal(posts.length,1);
+    // If Slack retries the same event, its stable message ID is reused.
+    await postLegacyOutcomeNotification(env,qfrRow,result);
+    assert.equal(posts[0].client_msg_id,posts[1].client_msg_id);
+    await assert.rejects(postLegacyOutcomeNotification(
+      {...env,CHUCK_QBO_OPS_CHANNEL_ID:''},qfrRow,result),/Missing configured/);
+  }finally{globalThis.fetch=originalFetch;}
 });
