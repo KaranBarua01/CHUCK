@@ -10,6 +10,8 @@
   "keep_vars": true,
 
   "vars": {
+    // CAN Stage 2: independent queued-COE identity verification rollout gate.
+    "CHUCK_CANONICAL_OPS_READS_ENABLED": "false",
     "CHUCK_INTEL_ENABLED": "false",
     "CHUCK_COE_CV_ENABLED": "true",
     // Stage 3: Data Engine independently validates queued COE work ownership;
