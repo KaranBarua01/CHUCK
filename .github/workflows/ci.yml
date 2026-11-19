@@ -42,6 +42,10 @@ jobs:
           cache: npm
           cache-dependency-path: ${{ matrix.worker }}/package-lock.json
 
+      - name: Stage 1 architecture migration gate (read-only, zero Cloudflare usage)
+        if: matrix.worker == 'chuck-automation'
+        run: node scripts/check-architecture.mjs
+
       - name: Install dependencies
         working-directory: ${{ matrix.worker }}
         run: npm ci
