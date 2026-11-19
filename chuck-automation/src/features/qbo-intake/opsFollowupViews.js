@@ -63,7 +63,8 @@ export function parseOpsFollowupPlan(payload){
   const v=payload?.view?.state?.values||{};
   const seconds=Number(v.followup_due?.followup_due?.selected_date_time);
   return {
-    dueAtUtc:Number.isFinite(seconds)&&seconds>0?
+    dueAtUtc:Number.isFinite(seconds)&&seconds>0&&Number.isFinite(Date.parse(
+      new Date(seconds*1000).toString()))?
       new Date(seconds*1000).toISOString():'',
     contactTarget:String(v.followup_target?.followup_target?.selected_option?.value||'PROSPECT'),
     contactMethod:String(v.followup_method?.followup_method?.selected_option?.value||'CALL'),
