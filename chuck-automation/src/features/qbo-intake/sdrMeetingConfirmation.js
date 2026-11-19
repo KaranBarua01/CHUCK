@@ -281,9 +281,12 @@ export async function handleSdrConfirmationInteraction(payload,env,ctx){
     if(!row)return errors('meeting','Select an approved meeting you booked, or enter its Response ID.');
     let slot;
     try{slot=schedule(row)}catch{return errors('meeting','Meeting time requires correction before follow-up reporting.');}
-    if(!await writeRuntimeValue(env,stateKey(token),{...s,step:'UPDATE',meetingId:id,stage:'MANUAL',scheduleKey:slot.key},TTL_SECONDS))
+    const planned=await database(env).prepare("SELECT followup_stage FROM chuck_meeting_ops_followups WHERE meeting_id=? AND schedule_key=? AND task_status='PLANNED' AND reminder_status='SENT' ORDER BY due_at_utc DESC LIMIT 1")
+      .bind(id,slot.key).first().catch(()=>null);
+    const stage=['D1','D2','H1'].includes(planned?.followup_stage)?planned.followup_stage:'MANUAL';
+    if(!await writeRuntimeValue(env,stateKey(token),{...s,step:'UPDATE',meetingId:id,stage,scheduleKey:slot.key},TTL_SECONDS))
       return errors('meeting','Could not prepare update; retry.');
-    return update(entry(token,row,'MANUAL'));
+    return update(entry(token,row,stage));
   }
   if(s.step!=='UPDATE'||!s.meetingId)return errors('call_result','Reopen /sdr-meeting-confirmation.');
   const row=await ownMeeting(env,s.meetingId,s.actor);
