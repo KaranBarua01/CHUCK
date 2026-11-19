@@ -4,12 +4,12 @@ import {
  parseAccessRoleChange,previewAccessRole,applyAccessRole
 } from '../src/features/admin/accessRoles.js'
 
-const OWNER='U0AVDCE4CNB',SECOND='U0BGWJ4LFBM',TL='U0C0000000X'
+const OWNER='U0AVDCE4CNB',TL='U0C0000000X'
 const NOW=Date.parse('2026-11-16T08:00:00.000Z')
 const requestId='aabbccddaabbccddaabbccddaabbccdd'
-const base={kind:'person.access',key:SECOND,patch:{access_role:'SUPER_ADMIN'},
- expectedUpdatedAt:null,reason:'Verified second-role assignment after approval'}
-function make({member=SECOND,operational='COE_ATL',baseAdmin=false,
+const base={kind:'person.access',key:OWNER,patch:{access_role:'SUPER_ADMIN'},
+ expectedUpdatedAt:null,reason:'Verified sole-owner access role grant'}
+function make({member=OWNER,operational='COE_ATL',baseAdmin=false,
  fullAdmin=false,version=null,verified=true,active=true}={}){
  const sql=[],batched=[]
  let previousAudit=null
@@ -47,7 +47,7 @@ function make({member=SECOND,operational='COE_ATL',baseAdmin=false,
   async batch(stmts){batched.push(stmts);return stmts.map(()=>({meta:{changes:1}}))}
  }
  const env={CHUCK_DATA_DB:db,CHUCK_LYNX_ADMIN_WRITES_ENABLED:'false',
-  CHUCK_SUPERADMIN_USER_IDS:OWNER+','+SECOND}
+  CHUCK_SUPERADMIN_USER_IDS:OWNER}
  return {env,row,sql,batched,exists,
   previous(x){previousAudit=x}}
 }
