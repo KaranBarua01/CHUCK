@@ -46,6 +46,9 @@ SELECT c.client_id,'PM',coalesce(a.pm_member_id,''),a.active
 -- Stage 3 final retirement must remove these triggers before source tables.
 CREATE TRIGGER IF NOT EXISTS trg_can3_owner_refs_insert
 AFTER INSERT ON account_team_mapping BEGIN
+  -- This trigger may execute before the legacy registry-onboarding trigger.
+  INSERT OR IGNORE INTO client_registry(account_key,registration_source)
+  VALUES(NEW.account,'account_team_mapping');
   INSERT INTO canonical_client_owner_source_refs
      (client_id,responsibility,raw_reference,source_active)
   VALUES
@@ -70,15 +73,20 @@ AFTER UPDATE ON account_team_mapping BEGIN
   INSERT INTO canonical_client_owner_source_refs
      (client_id,responsibility,raw_reference,source_active)
   VALUES
-    ((SELECT client_id FROM client_registry WHERE account_key=NEW.account),'COE',
+    (coalesce((SELECT client_id FROM client_registry WHERE account_key=NEW.account),
+              (SELECT client_id FROM client_registry WHERE account_key=OLD.account)),'COE',
        coalesce(NEW.coe_member_id,''),NEW.active),
-    ((SELECT client_id FROM client_registry WHERE account_key=NEW.account),'SDR',
+    (coalesce((SELECT client_id FROM client_registry WHERE account_key=NEW.account),
+              (SELECT client_id FROM client_registry WHERE account_key=OLD.account)),'SDR',
        coalesce(NEW.sdr_member_id,''),NEW.active),
-    ((SELECT client_id FROM client_registry WHERE account_key=NEW.account),'ATL',
+    (coalesce((SELECT client_id FROM client_registry WHERE account_key=NEW.account),
+              (SELECT client_id FROM client_registry WHERE account_key=OLD.account)),'ATL',
        coalesce(NEW.atl_member_id,''),NEW.active),
-    ((SELECT client_id FROM client_registry WHERE account_key=NEW.account),'APM',
+    (coalesce((SELECT client_id FROM client_registry WHERE account_key=NEW.account),
+              (SELECT client_id FROM client_registry WHERE account_key=OLD.account)),'APM',
        coalesce(NEW.apm_member_id,''),NEW.active),
-    ((SELECT client_id FROM client_registry WHERE account_key=NEW.account),'PM',
+    (coalesce((SELECT client_id FROM client_registry WHERE account_key=NEW.account),
+              (SELECT client_id FROM client_registry WHERE account_key=OLD.account)),'PM',
        coalesce(NEW.pm_member_id,''),NEW.active)
   ON CONFLICT(client_id,responsibility) DO UPDATE SET
     raw_reference=excluded.raw_reference,source_active=excluded.source_active,
