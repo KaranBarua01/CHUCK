@@ -1,6 +1,7 @@
 // Ops Meeting Update: attendee outcomes belong to a selected existing meeting.
 // The datepicker changes the picker scope, never the canonical meeting schedule.
 import {escapeSlack} from './approvalViews.js';
+import {OPS_PICK_ACTIONS,opsFollowupOptions} from './opsFollowupViews.js';
 import {formatQboConvertedMeeting,QBO_TIME_ZONES} from './meetingTime.js';
 
 export const OPS_PICK_CALLBACK='chuck_ops_meeting_pick_v1';
@@ -26,7 +27,7 @@ export function buildOpsMeetingLoadingView(token){
     title:pt('Ops meeting update'),close:pt('Close'),
     blocks:[section('Loading scheduled meetings for today in Central Time...')]};
 }
-export function buildOpsMeetingPicker(token,date,meetings=[],message=''){
+export function buildOpsMeetingPicker(token,date,meetings=[],message='',{followupsEnabled=false,action='OUTCOME'}={}){
   const list=meetings.slice(0,95),tooMany=meetings.length>95;
   const blocks=[
     section('*Choose the meeting to update.* Showing the selected day in Central Time (CT). Changing this date filters the list; it does not reschedule any meeting.'),
@@ -35,6 +36,13 @@ export function buildOpsMeetingPicker(token,date,meetings=[],message=''){
       type:'datepicker',initial_date:date
     })
   ];
+  if(followupsEnabled){
+    const opts=opsFollowupOptions();
+    blocks.push(field('workflow_action','Action',{
+      type:'static_select',options:opts,
+      initial_option:opts.find(o=>o.value===action)||opts[0]
+    }));
+  }
   if(list.length){
     blocks.push(field('selected_meeting','Meeting to update',{
       type:'static_select',placeholder:pt('Select existing meeting'),
@@ -56,7 +64,8 @@ export function parseOpsMeetingPick(payload){
   return {
     date:String(v.lookup_date?.lookup_date?.selected_date||'').trim(),
     responseId:String(v.selected_meeting?.selected_meeting?.selected_option?.value||'').trim(),
-    manualId:String(v.manual_response_id?.manual_response_id?.value||'').trim()
+    manualId:String(v.manual_response_id?.manual_response_id?.value||'').trim(),
+    action:String(v.workflow_action?.workflow_action?.selected_option?.value||OPS_PICK_ACTIONS.OUTCOME)
   };
 }
 function choose(id,label,options,value='',optional=false,hint=''){

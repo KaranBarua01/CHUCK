@@ -6,7 +6,7 @@ import {
   upcomingOpsCtWindow,currentOpsCtDate,listUpcomingMeetingOps,
   listOverdueMeetingFollowups,readMeetingOpsTimeline,
   recordMeetingOpsEvent,updateMeetingOpsStage,
-  planMeetingFollowup,completeMeetingFollowup
+  listPendingMeetingFollowups,planMeetingFollowup,completeMeetingFollowup
 } from '../src/features/qbo-intake/meetingOpsStage.js';
 
 const migration=readFileSync(new URL('../migrations/meeting-ops-staging-20261119.sql',import.meta.url),'utf8');
@@ -96,6 +96,7 @@ test('follow-ups are individually stored, audit-backed and idempotent',async t=>
   assert.equal(a.taskId,'followup:followup-planned-1');
   assert.equal((await planMeetingFollowup(f.env,args)).already,true);
   assert.equal(f.c.prepare('SELECT COUNT(*) AS n FROM chuck_meeting_ops_followups').get().n,1);
+  assert.equal((await listPendingMeetingFollowups(f.env,'1001')).length,1);
   assert.equal((await listOverdueMeetingFollowups(f.env,{
     asOfUtc:'2026-11-21T00:00:00.000Z'
   })).length,1);
@@ -197,4 +198,48 @@ test('the unified timeline retains existing CHUCK A-series events',async t=>{
   assert.equal(history[0].source_name,'CHUCK_INTAKE');
   assert.equal(history[0].event_type,'RESCHEDULED');
   assert.equal(history[0].previous_meeting_date_ct,'2026-11-21T10:00:00');
+});
+
+test('contested OPS stage mutation rolls back rather than leaving an unaudited change',async t=>{
+  const f=fixture();t.after(()=>f.c.close());
+  await updateMeetingOpsStage(f.env,{
+    meetingId:'1001',actorId:'U_TEST',actionId:'first-status',
+    patch:{confirmation_status:'PENDING'}
+  });
+  const original=f.env.CHUCK_DATA_DB.batch;
+  f.env.CHUCK_DATA_DB.batch=async statements=>{
+    f.c.prepare("UPDATE chuck_meeting_ops_stage SET version=version+1 WHERE meeting_id=?")
+      .run('1001');
+    return original(statements);
+  };
+  await assert.rejects(()=>updateMeetingOpsStage(f.env,{
+    meetingId:'1001',actorId:'U_TEST',actionId:'competing-status',
+    patch:{confirmation_status:'CONFIRMED'}
+  }),/NOT NULL|constraint/i);
+  const row=f.c.prepare('SELECT confirmation_status FROM chuck_meeting_ops_stage WHERE meeting_id=?')
+    .get('1001');
+  assert.equal(row.confirmation_status,'PENDING');
+  assert.equal(f.c.prepare('SELECT COUNT(*) AS n FROM chuck_meeting_ops_events').get().n,1);
+});
+
+test('contested follow-up completion is never written without its audit event',async t=>{
+  const f=fixture();t.after(()=>f.c.close());
+  const created=await planMeetingFollowup(f.env,{
+    meetingId:'1001',actorId:'U_TEST',actionId:'task-created',
+    dueAtUtc:'2026-11-20T12:00:00.000Z'
+  });
+  const original=f.env.CHUCK_DATA_DB.batch;
+  f.env.CHUCK_DATA_DB.batch=async statements=>{
+    f.c.prepare('UPDATE chuck_meeting_ops_followups SET '+
+      "task_status='COMPLETED',call_result='OTHER',completed_at_utc=? WHERE task_id=?")
+      .run('2026-11-19T12:00:00.000Z',created.taskId);
+    return original(statements);
+  };
+  await assert.rejects(()=>completeMeetingFollowup(f.env,{
+    meetingId:'1001',actorId:'U_TEST',actionId:'competing-completion',
+    taskId:created.taskId,callResult:'CONFIRMED'
+  }),/NOT NULL|constraint/i);
+  assert.equal(f.c.prepare('SELECT call_result FROM chuck_meeting_ops_followups WHERE task_id=?')
+    .get(created.taskId).call_result,'OTHER');
+  assert.equal(f.c.prepare('SELECT COUNT(*) AS n FROM chuck_meeting_ops_events').get().n,1);
 });
