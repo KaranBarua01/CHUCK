@@ -80,7 +80,6 @@
     "CHUCK_QBO_OPS_CHANNEL_ID": "C0BHCU4DH4L",
     // Ops Meeting Outcome is test-only until a separate production cutover.
     "CHUCK_OPS_MEETING_UPDATE_ENABLED": "true",
-    "CHUCK_OPS_FOLLOWUP_PILOT_ENABLED": "true",
     // Additive ledger migration verified in D1; release enabled for active PM/APM via Ops authorization.
     "CHUCK_QFR_MEETING_OUTCOME_LEDGER_ENABLED": "true",
     "CHUCK_OPS_MEETING_UPDATE_PILOT_CHANNEL_ID": "C0CGFMA9E4E",

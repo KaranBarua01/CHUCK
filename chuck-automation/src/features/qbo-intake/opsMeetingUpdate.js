@@ -20,16 +20,6 @@ import {
   readOpsOutcomeAttempt,saveOpsMeetingOutcome
 } from './opsMeetingOutcomeStore.js';
 import {legacyOutcomeLedgerEnabled,readLegacyOutcomeAttempt,saveLegacyMeetingOutcome} from './meetingOutcomeLedger.js';
-import {
-  OPS_PICK_ACTIONS,OPS_FOLLOWUP_PLAN_CALLBACK,OPS_FOLLOWUP_DONE_CALLBACK,
-  buildOpsFollowupPlanView,parseOpsFollowupPlan,validateOpsFollowupPlan,
-  buildOpsFollowupDoneView,parseOpsFollowupDone,validateOpsFollowupDone,
-  buildOpsMeetingHistoryView
-} from './opsFollowupViews.js';
-import {
-  listPendingMeetingFollowups,readMeetingOpsTimeline,
-  planMeetingFollowup,completeMeetingFollowup
-} from './meetingOpsStage.js';
 
 const clean=v=>String(v??'').trim();
 const TTL=3600;
@@ -38,15 +28,6 @@ export const OPS_MEETING_UPDATE_COMMAND='/ops-meeting-update';
 export const isOpsMeetingUpdateCommand=command=>clean(command).toLowerCase()===OPS_MEETING_UPDATE_COMMAND;
 export const opsMeetingUpdateEnabled=env=>
   String(env?.CHUCK_OPS_MEETING_UPDATE_ENABLED||'').toLowerCase()==='true';
-// Follow-up pilot is intentionally limited to the existing configured tester
-// and channel while PM/APM business rules are being finalized. This additional
-// gate does not narrow existing outcome reporting or slash command access.
-export const opsFollowupPilotAllowed=(env,actor,channel)=>
-  String(env?.CHUCK_OPS_FOLLOWUP_PILOT_ENABLED||'').toLowerCase()==='true'&&
-  Boolean(clean(env?.CHUCK_OPS_MEETING_UPDATE_PILOT_TESTER_ID))&&
-  clean(actor)===clean(env?.CHUCK_OPS_MEETING_UPDATE_PILOT_TESTER_ID)&&
-  Boolean(clean(env?.CHUCK_OPS_MEETING_UPDATE_PILOT_CHANNEL_ID))&&
-  clean(channel)===clean(env?.CHUCK_OPS_MEETING_UPDATE_PILOT_CHANNEL_ID);
 
 // The first rollout is deliberately a TEST pilot, not an undocumented grant
 // to every Slack user. Production PM/APM authorization comes at cutover.
@@ -87,11 +68,9 @@ async function updateSlackView(env,viewId,view){
   const answer=await response.json().catch(()=>({}));
   if(!response.ok||!answer.ok)throw Error('Slack views.update failed: '+clean(answer.error||response.status));
 }
-async function loadPicker(env,token,date,message='',originChannel='',actor='',action='OUTCOME'){
+async function loadPicker(env,token,date,message='',originChannel=''){
   const meetings=await listOpsMeetingsByDate(env,date,originChannel);
-  return buildOpsMeetingPicker(token,date,meetings,message,{
-    followupsEnabled:opsFollowupPilotAllowed(env,actor,originChannel),action
-  });
+  return buildOpsMeetingPicker(token,date,meetings,message);
 }
 export async function openOpsMeetingUpdateCommand(params,env,ctx){
   if(!isOpsMeetingUpdateCommand(params.get('command')))
@@ -115,11 +94,8 @@ export async function openOpsMeetingUpdateCommand(params,env,ctx){
   if(!id)return {ok:false,error:'Slack did not return a modal ID.'};
   const load=async()=>{
     let view;
-    try{view=await loadPicker(env,token,date,'',channel,actor)}
-    catch{view=buildOpsMeetingPicker(token,date,[],
-      'Meeting lookup unavailable. Retry shortly.',{
-        followupsEnabled:opsFollowupPilotAllowed(env,actor,channel)
-      });}
+    try{view=await loadPicker(env,token,date,'',channel)}
+    catch{view=buildOpsMeetingPicker(token,date,[],'Meeting lookup unavailable. Retry shortly.');}
     await updateSlackView(env,id,view);
   };
   if(ctx?.waitUntil)defer(ctx,load(),'lookup');
@@ -170,11 +146,8 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
   const kind=payload?.type,callback=payload?.view?.callback_id;
   const isPicker=kind==='view_submission'&&callback===OPS_PICK_CALLBACK;
   const isOutcome=kind==='view_submission'&&callback===OPS_OUTCOME_CALLBACK;
-  const isPlan=kind==='view_submission'&&callback===OPS_FOLLOWUP_PLAN_CALLBACK;
-  const isDone=kind==='view_submission'&&callback===OPS_FOLLOWUP_DONE_CALLBACK;
-  if(!isPicker&&!isOutcome&&!isPlan&&!isDone)return {handled:false};
-  const field=isPicker?'lookup_date':isPlan?'followup_due':
-    isDone?'followup_task':'prospect_showed';
+  if(!isPicker&&!isOutcome)return {handled:false};
+  const field=isPicker?'lookup_date':'prospect_showed';
   if(!opsMeetingUpdateEnabled(env))return errors(field,'Ops meeting updates are disabled.');
   const token=clean(payload?.view?.private_metadata);
   const state=await readRuntimeValue(env,stateKey(token)).catch(()=>null);
@@ -183,20 +156,14 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
   const actor=state.userId;
   if(!await opsLiveRoleAllowed(env,actor,state.channelId))
     return errors(field,'Your PM/APM meeting-outcome permission is no longer active.');
-  if((isPlan||isDone)&&!opsFollowupPilotAllowed(env,actor,state.channelId))
-    return errors(field,'Follow-ups are currently limited to the authorized pilot.');
   if(isPicker){
     if(state.stage!=='pick')return errors('lookup_date','This selection is no longer active.');
     const chosen=parseOpsMeetingPick(payload);
     if(!parseDateKey(chosen.date))return errors('lookup_date','Choose a valid calendar date.');
     if(chosen.date!==state.date&&!chosen.manualId){
       const view=await loadPicker(env,token,chosen.date,
-        'Now showing meetings on the selected CT date.',state.channelId,
-        actor,chosen.action).catch(()=>
-          buildOpsMeetingPicker(token,chosen.date,[],'Meeting lookup failed.',{
-            followupsEnabled:opsFollowupPilotAllowed(env,actor,state.channelId),
-            action:chosen.action
-          }));
+        'Now showing meetings on the selected CT date.',state.channelId).catch(()=>
+          buildOpsMeetingPicker(token,chosen.date,[],'Meeting lookup failed.'));
       if(!await writeRuntimeValue(env,stateKey(token),{...state,date:chosen.date},TTL))
         return errors('lookup_date','Could not update your meeting search.');
       return viewUpdate(view);
@@ -210,25 +177,6 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
     if(!row||(!chosen.manualId&&ctMeetingDate(row)!==state.date))
       return errors(chosenField,'The meeting is unavailable or its scheduled day changed.');
     const legacy=isLegacyQfrMeetingId(id);
-    const action=chosen.action||OPS_PICK_ACTIONS.OUTCOME;
-    if(!Object.values(OPS_PICK_ACTIONS).includes(action))
-      return errors('lookup_date','Unknown meeting action.');
-    if(action!==OPS_PICK_ACTIONS.OUTCOME){
-      if(!opsFollowupPilotAllowed(env,actor,state.channelId))
-        return errors('lookup_date','This OPS action is limited to the pilot.');
-      if(action===OPS_PICK_ACTIONS.HISTORY){
-        const history=await readMeetingOpsTimeline(env,id,{limit:25}).catch(()=>[]);
-        return viewUpdate(buildOpsMeetingHistoryView(token,row,history));
-      }
-      const isPlanAction=action===OPS_PICK_ACTIONS.PLAN;
-      const pending=isPlanAction?[]:await listPendingMeetingFollowups(env,id,{limit:80});
-      const next={...state,stage:isPlanAction?'followup-plan':'followup-done',
-        responseId:row.response_id,meetingDayCt:ctMeetingDate(row)};
-      if(!await writeRuntimeValue(env,stateKey(token),next,TTL))
-        return errors('lookup_date','Could not open this follow-up action.');
-      return viewUpdate(isPlanAction?buildOpsFollowupPlanView(token,row):
-        buildOpsFollowupDoneView(token,row,pending));
-    }
     if(legacy&&!legacyOutcomeLedgerEnabled(env))
       return viewUpdate(buildOpsLegacyInfoView(token,row));
     const attempt=legacy?await readLegacyOutcomeAttempt(env,row):await readOpsOutcomeAttempt(env,row);
@@ -238,42 +186,6 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
     if(!await writeRuntimeValue(env,stateKey(token),next,TTL))
       return errors('lookup_date','Could not open the selected meeting.');
     return viewUpdate(buildOpsMeetingOutcomeView(token,row,attempt.prior,attempt.history||[]));
-  }
-  if(isPlan||isDone){
-    if(state.stage!==(isPlan?'followup-plan':'followup-done')||
-        !isAnyMeetingId(state.responseId))
-      return errors(field,'Meeting selection is invalid. Start again.');
-    const row=await loadOpsMeeting(env,state.responseId,state.channelId).catch(()=>null);
-    if(!row||ctMeetingDate(row)!==state.meetingDayCt)
-      return errors(field,'The meeting schedule changed. Reopen /ops-meeting-update.');
-    const viewId=clean(payload?.view?.id);
-    if(!viewId)return errors(field,'Slack submission ID missing; reopen the form.');
-    const form=isPlan?parseOpsFollowupPlan(payload):parseOpsFollowupDone(payload);
-    const issues=isPlan?validateOpsFollowupPlan(form):validateOpsFollowupDone(form);
-    if(Object.keys(issues).length)
-      return {handled:true,responseBody:{response_action:'errors',errors:issues}};
-    const actionId='slack-ops-'+(isPlan?'plan':'done')+':'+viewId;
-    const args={meetingId:row.response_id,actorId:actor,actionId,
-      ...(isPlan?{
-        dueAtUtc:form.dueAtUtc,assignedMemberId:actor,
-        contactTarget:form.contactTarget,contactMethod:form.contactMethod,
-        notes:form.notes
-      }:{taskId:form.taskId,callResult:form.callResult,notes:form.notes})};
-    const result=await (isPlan?planMeetingFollowup:completeMeetingFollowup)(env,args)
-      .catch(error=>{
-        console.warn('Ops follow-up save failed',clean(error?.message||error).slice(0,130));
-        return {ok:false,reason:'database-failure'};
-      });
-    if(!result.ok)
-      return errors(field,'Could not save follow-up ('+clean(result.reason||'conflict')+
-        '). Reopen the form and retry.');
-    if(!result.already){
-      const message=isPlan?'Follow-up scheduled for '+form.dueAtUtc:
-        'Follow-up recorded: '+form.callResult;
-      defer(ctx,outcomeConfirmation(env,actor,state.channelId,row.response_id,message),
-        'follow-up confirmation');
-    }
-    return complete();
   }
   if(state.stage!=='outcome'||(!isASeriesRid(state.responseId)&&
       !(isLegacyQfrMeetingId(state.responseId)&&legacyOutcomeLedgerEnabled(env))))
