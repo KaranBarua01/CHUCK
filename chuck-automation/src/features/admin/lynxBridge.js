@@ -11,6 +11,7 @@ import {
 import {teamForRole,normalizeOrgRole} from '../../universal/organization/roles.js';
 import {CHUCK_APPROVED_SUPERADMINS,isChuckSuperAdmin} from '../../admin/permissions.js';
 import {parseAccessRoleChange,previewAccessRole,applyAccessRole} from './accessRoles.js';
+import {prepareCanonicalPersonStatements,prepareCanonicalClientStatements} from "../../data/db/organization/canonicalWriteStatements.js";
 
 const OWNER_FIELDS=['coe_member_id','sdr_member_id','apm_member_id','pm_member_id'];
 const ACCOUNT_FIELDS=[...OWNER_FIELDS,'sagi_workspace_label','active'];
@@ -168,7 +169,11 @@ async function commit(env,input,actor,requestId,now){
  const at=isoNow(before?.updated_at,now);
  const entity=kind.startsWith('account')?'account':'person';
  const event=crypto.randomUUID();
- const statements=[];
+ // Canonical numeric writes are part of the original guarded and audited D1
+ // transaction. The separate admin capability checks remain unchanged.
+ const statements=kind==='person.update'
+  ?prepareCanonicalPersonStatements(db,{after:{...after,member_id:key},actor,at})
+  :prepareCanonicalClientStatements(db,{account:key,after,actor,at});
  if(kind==='person.update'){
   statements.push(db.prepare('UPDATE org_people SET name=?,email=?,team=?,role=?,manager_member_id=?,active=?,updated_at=?,updated_by_member_id=? '+
    'WHERE member_id=? AND updated_at IS ?').bind(
