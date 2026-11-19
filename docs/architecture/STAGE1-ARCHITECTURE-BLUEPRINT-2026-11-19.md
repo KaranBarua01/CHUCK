@@ -34,6 +34,24 @@ Also protect all 14 original tables and Cloudflare/SQLite internal tables. "Do n
 
 For exhaustive table counts, bundle-name reference counts, SQL view/trigger references and foreign keys, see STAGE1-D1-DEPENDENCY-MATRIX-2026-11-19.md in this directory.
 
+## Client owner-slot audit: static account ownership is not workflow assignment
+
+A second read-only comparison of account_team_mapping against user_registry established these **56-client source-slot counts**:
+
+| Legacy slot | Nonblank | Nonblank not equal to 0 | Matching numeric User ID |
+|---|---:|---:|---:|
+| COE | 54 | 54 | 51 |
+| SDR | 0 | 0 | 0 |
+| ATL | 44 | 44 | 44 |
+| APM | 46 | 35 | 19 |
+| PM | 0 | 0 | 0 |
+
+The 30 pending UNREGISTERED_CLIENT_OWNER exceptions divide into **27 APM slot references and 3 COE slot references**. Of 46 populated APM slots, 11 are the sentinel value 0 and 16 additional values lack a numeric-user match. These counts must not be interpreted as 27 valid employees missing from user_registry; some are placeholders or invalid references.
+
+The 114 current canonical client_team_assignments are 51 COE, 44 ATL and 19 APM assignments. There are currently no SDR or PM client ownership edges in that table. This is consistent with empty legacy SDR/PM ownership slots, but it does not settle whether the business intends those roles to own accounts.
+
+**Business contract required:** distinguish durable client ownership (account_team_mapping / client_team_assignments) from per-QBO SDR attribution and per-meeting PM/OPS assignment. A QBO submitter or PM outcome actor must not automatically become permanent client owner. No auto-filling of missing SDR or PM owner fields.
+
 ## Team-facing operational map
 
 | Audience | Identity / access | Critical input paths | Critical outputs and consumers | Freeze considerations |
