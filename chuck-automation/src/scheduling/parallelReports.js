@@ -80,9 +80,20 @@ const QBO_BASE_NUMERIC = `
 `;
 
 
+// CAN Stage 2: all organizational joins now read numeric canonical tables.
+// Source QBO time, recorded attribution, outcomes and display names remain intact.
+const QBO_BASE_CANONICAL = `
+  FROM qbo_records q
+  JOIN v_canonical_daily_qbo_current d ON d.response_id=q.id
+  LEFT JOIN user_registry su ON su.user_id=COALESCE(d.recorded_sdr_user_id,d.current_email_candidate_user_id)
+  LEFT JOIN v_canonical_org_people_current s ON s.user_id=su.user_id AND s.active=1
+  LEFT JOIN v_canonical_org_people_current c ON c.user_id=d.current_coe_user_id
+  WHERE q.qbo IN ('Meeting','NDA','RFQ')
+`;
+
 function dateExpression() { return 'q.booked_date'; }
-async function qboBetween(db, first, last, { numeric = false } = {}) {
-  return rows(db, 'SELECT ' + QBO_COLS + (numeric ? QBO_BASE_NUMERIC : QBO_BASE) +
+async function qboBetween(db, first, last, { numeric = false, canonical = false } = {}) {
+  return rows(db, 'SELECT ' + QBO_COLS + (canonical ? QBO_BASE_CANONICAL : numeric ? QBO_BASE_NUMERIC : QBO_BASE) +
     ' AND ' + dateExpression() + ' BETWEEN ? AND ? GROUP BY q.id ORDER BY q.id ASC', first, last);
 }
 function countActors(data, type) {
@@ -100,8 +111,8 @@ function crewText(data, type) {
   const rank = countActors(data,type);
   return rank.length ? rank.map(x => actor(x.name,x.id) + ' — ' + x.n).join(' | ') : 'No QBOs';
 }
-export async function buildQboPilotMessage(db, key, { numeric = false } = {}) {
-  const daily=await qboBetween(db,key,key,{numeric});
+export async function buildQboPilotMessage(db, key, { numeric = false, canonical = false } = {}) {
+  const daily=await qboBetween(db,key,key,{numeric,canonical});
   const byType=Object.fromEntries(['Meeting','NDA','RFQ'].map(type=>[
     type,daily.filter(item=>item.qbo===type).length
   ]));
@@ -152,6 +163,20 @@ const MEETING_SQL_NUMERIC = `
    WHERE q.qbo='Meeting' AND q.actual_date=?
    ORDER BY COALESCE(q.meeting_datetime_ct,''), q.id
 `;
+const MEETING_SQL_CANONICAL = `
+  SELECT q.id, q.account, q.company_name, q.actual_date,
+         q.meeting_datetime_ct, q.meeting_datetime_ist,
+         q.verdict, q.event, q.canonical_status, q.is_approved,
+         q.is_show, q.is_no_show, q.is_cancelled, q.is_rescheduled,
+         s.name AS sdr_name
+    FROM qbo_records q
+    JOIN v_canonical_daily_qbo_current d ON d.response_id=q.id
+    LEFT JOIN user_registry su
+      ON su.user_id=COALESCE(d.recorded_sdr_user_id,d.current_email_candidate_user_id)
+    LEFT JOIN v_canonical_org_people_current s ON s.user_id=su.user_id AND s.active=1
+   WHERE q.qbo='Meeting' AND q.actual_date=?
+   ORDER BY COALESCE(q.meeting_datetime_ct,''), q.id
+`;
 // SOD snapshot keeps meetings in the correct CT day's EOD even if the
 // source actual_date changes on reschedule. It never modifies QBO records.
 const SOD_SNAPSHOT_SQL = `
@@ -183,6 +208,23 @@ const SOD_SNAPSHOT_SQL_NUMERIC = `
     LEFT JOIN v_identity_daily_qbo_current d ON d.response_id=q.id
     LEFT JOIN user_registry su ON su.user_id=COALESCE(d.recorded_sdr_user_id,d.current_email_candidate_user_id)
     LEFT JOIN org_people s ON s.member_id=su.slack_member_id AND s.active=1
+   WHERE snap.business_date=?
+   ORDER BY snap.meeting_datetime_ct,snap.meeting_id
+`;
+const SOD_SNAPSHOT_SQL_CANONICAL = `
+  SELECT snap.meeting_id AS id,
+         COALESCE(q.account,snap.account) AS account,
+         COALESCE(q.company_name,snap.company_name) AS company_name,
+         q.actual_date,COALESCE(q.meeting_datetime_ct,snap.meeting_datetime_ct) AS meeting_datetime_ct,
+         COALESCE(q.meeting_datetime_ist,snap.meeting_datetime_ist) AS meeting_datetime_ist,
+         q.verdict,q.event,q.canonical_status,q.is_approved,
+         q.is_show,q.is_no_show,q.is_cancelled,q.is_rescheduled,
+         COALESCE(s.name,snap.sdr_name) AS sdr_name
+    FROM chuck_report_sod_meetings snap
+    LEFT JOIN qbo_records q ON q.id=snap.meeting_id
+    LEFT JOIN v_canonical_daily_qbo_current d ON d.response_id=q.id
+    LEFT JOIN user_registry su ON su.user_id=COALESCE(d.recorded_sdr_user_id,d.current_email_candidate_user_id)
+    LEFT JOIN v_canonical_org_people_current s ON s.user_id=su.user_id AND s.active=1
    WHERE snap.business_date=?
    ORDER BY snap.meeting_datetime_ct,snap.meeting_id
 `;
@@ -225,8 +267,8 @@ function meetingLine(row,i,day,verdict='') {
   const moved=row.actual_date&&row.actual_date!==day?' (New date: '+safeText(row.actual_date)+')':'';
   return base+' — '+verdict+moved+(Number(row.is_approved)===1?'':' (Not approved)');
 }
-export async function buildMeetingPilotMessage(db, ctDate, mode, { numeric = false } = {}) {
-  const aligned=await rows(db,numeric ? MEETING_SQL_NUMERIC : MEETING_SQL,ctDate);
+export async function buildMeetingPilotMessage(db, ctDate, mode, { numeric = false, canonical = false } = {}) {
+  const aligned=await rows(db,canonical ? MEETING_SQL_CANONICAL : numeric ? MEETING_SQL_NUMERIC : MEETING_SQL,ctDate);
   if(mode==='meetings') {
     await saveSodSnapshot(db,ctDate,aligned);
     const approved=aligned.filter(row=>Number(row.is_approved)===1).length;
@@ -239,7 +281,7 @@ export async function buildMeetingPilotMessage(db, ctDate, mode, { numeric = fal
     return lines.join('\n');
   }
   if(mode!=='outcomes')throw new Error('Unknown meeting report mode');
-  const sod=await rows(db,numeric ? SOD_SNAPSHOT_SQL_NUMERIC : SOD_SNAPSHOT_SQL,ctDate);
+  const sod=await rows(db,canonical ? SOD_SNAPSHOT_SQL_CANONICAL : numeric ? SOD_SNAPSHOT_SQL_NUMERIC : SOD_SNAPSHOT_SQL,ctDate);
   const sodIds=new Set(sod.map(row=>String(row.id)));
   const merged=new Map(aligned.map(row=>[String(row.id),row]));
   for(const row of sod)merged.set(String(row.id),row);
@@ -281,8 +323,10 @@ export async function runScheduledPilotReport(event, env, deps={}) {
   if (!claim?.meta?.changes) return {status:'duplicate',type,date:key};
   try {
     const numeric = String(env?.CHUCK_NUMERIC_ID_REPORTS_ENABLED || "").toLowerCase() === "true";
-    const message = type==='qbo' ? await buildQboPilotMessage(db,key,{numeric})
-      : await buildMeetingPilotMessage(db,key,type,{numeric});
+    const canonical = numeric &&
+      String(env?.CHUCK_CANONICAL_OPS_READS_ENABLED || "").toLowerCase() === "true";
+    const message = type==='qbo' ? await buildQboPilotMessage(db,key,{numeric,canonical})
+      : await buildMeetingPilotMessage(db,key,type,{numeric,canonical});
     // A durable 'posting' state protects against ambiguous Slack success/retry duplication.
     await db.prepare("UPDATE chuck_report_pilot_runs SET status='posting' WHERE report_key=? AND status='claim'").bind(unique).run();
     const post=deps.post || postSlackMessage;
