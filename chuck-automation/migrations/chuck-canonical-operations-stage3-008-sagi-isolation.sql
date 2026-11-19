@@ -89,15 +89,15 @@ SELECT a.client_id,a.account,
        coe.evidence_status AS coe_evidence_status,
        apm.evidence_status AS apm_evidence_status
  FROM v_canonical_account_team_current a
- LEFT JOIN canonical_client_owner_source_refs coe
+ LEFT JOIN v_canonical_client_owner_ref_evidence coe
    ON coe.client_id=a.client_id AND coe.responsibility='COE'
- LEFT JOIN canonical_client_owner_source_refs sdr
+ LEFT JOIN v_canonical_client_owner_ref_evidence sdr
    ON sdr.client_id=a.client_id AND sdr.responsibility='SDR'
- LEFT JOIN canonical_client_owner_source_refs atl
+ LEFT JOIN v_canonical_client_owner_ref_evidence atl
    ON atl.client_id=a.client_id AND atl.responsibility='ATL'
- LEFT JOIN canonical_client_owner_source_refs apm
+ LEFT JOIN v_canonical_client_owner_ref_evidence apm
    ON apm.client_id=a.client_id AND apm.responsibility='APM'
- LEFT JOIN canonical_client_owner_source_refs pm
+ LEFT JOIN v_canonical_client_owner_ref_evidence pm
    ON pm.client_id=a.client_id AND pm.responsibility='PM'
  LEFT JOIN sagi_legacy_source_settings cfg
    ON cfg.source_account_key=a.account;
