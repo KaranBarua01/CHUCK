@@ -73,6 +73,8 @@
     "LYNX_OTP_DISPATCH_ENABLED": "true",
     "CHUCK_LYNX_ADMIN_BRIDGE_ENABLED": "false",
     "CHUCK_LYNX_ADMIN_WRITES_ENABLED": "false",
+    // Stage 2: append to common admin ledger only after verified additive migration.
+    "CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED": "false",
     // Pilot activation: only this user in this channel can open /qbo-reschedule.
     // Identity review buttons remain limited to active SDR ATL/TL in #qbo-approval.
     "CHUCK_QBO_RESCHEDULE_ENABLED": "true",
