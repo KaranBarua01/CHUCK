@@ -44,6 +44,10 @@
   },
 
   "vars": {
+    // CAN Stage 2 release gate: code and D1 schema are additive. Do not enable
+    // numeric-only reads or writes before reconciliation and authorization parity.
+    "CHUCK_CANONICAL_OPS_READS_ENABLED": "false",
+    "CHUCK_CANONICAL_OPS_WRITES_ENABLED": "false",
     "GOOGLE_DRIVE_FOLDER_ID": "14WJg8syQCy5dCZaj-MMTsFwDnr1ncClT",
     "CHUCK_DEFAULT_TIMEZONE": "America/Chicago",
     // CHUCK-only superadmin: verified Slack identity of Karan (owner).
