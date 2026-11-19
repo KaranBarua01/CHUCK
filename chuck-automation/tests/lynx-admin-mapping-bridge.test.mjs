@@ -25,8 +25,8 @@ function fake(){
     async first(){
      if(statement.includes('FROM lynx_otp_identities i'))return allowed?{slack_member_id:args[1]}:null
      if(statement.includes('FROM lynx_admin_full_grants'))return allowed?{permitted:1}:null
-     if(statement.includes('FROM sqlite_master'))return {name:'lynx_admin_mapping_action_audit'}
-     if(statement.includes('FROM lynx_admin_mapping_action_audit WHERE request_id='))return null
+     if(statement.includes('FROM sqlite_master'))return {name:'admin_event_log_v1'}
+     if(statement.includes('FROM admin_event_log_v1 WHERE request_id='))return null
      if(statement.includes('FROM v_canonical_admin_account_display_only WHERE account=?'))return args[0]==='Test Account'?account:null
      if(statement.includes('FROM account_team_mapping WHERE account=?'))return args[0]==='Test Account'?account:null
      if(statement.includes('FROM account_team_mapping WHERE lower(account)=lower(?)'))return null
@@ -40,7 +40,7 @@ function fake(){
   return statements.map(()=>({meta:{changes:1}}))
  }}
  const env={CHUCK_LYNX_ADMIN_BRIDGE_ENABLED:'true',
-  CHUCK_LYNX_ADMIN_WRITES_ENABLED:'false',
+  CHUCK_LYNX_ADMIN_WRITES_ENABLED:'false',CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED:'false',
   CHUCK_SUPERADMIN_USER_IDS:employee+','+second,
   LYNX_ADMIN_BRIDGE_TOKEN:token,CHUCK_DATA_DB:db}
  return {env,db,sql,batches,account,revoke:()=>{allowed=false}}
@@ -127,7 +127,7 @@ test('commit is disabled by default even when actor has full grant',async()=>{
  assert.equal(m.batches.length,0)
 })
 test('approved commit batches CAS, CHECK(guard=1) audit and mapping history atomically',async()=>{
- const m=fake();m.env.CHUCK_LYNX_ADMIN_WRITES_ENABLED='true'
+ const m=fake();m.env.CHUCK_LYNX_ADMIN_WRITES_ENABLED='true';m.env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED='true'
  const result=await handleLynxAdminBridge(req('apply',{
   ...actor,input,requestId:'0123456789abcdef0123456789abcdef'
  }),m.env,{now:NOW})
@@ -139,7 +139,7 @@ test('approved commit batches CAS, CHECK(guard=1) audit and mapping history atom
  assert.match(statements[0].sql,/UPDATE account_team_mapping/)
  assert.match(statements[0].sql,/WHERE account=\? AND updated_at IS \?/)
  assert.equal(statements[0].args.at(-1),updated)
- assert.match(statements[1].sql,/lynx_admin_mapping_action_audit/)
+ assert.match(statements[1].sql,/admin_event_log_v1/)
  assert.match(statements[1].sql,/changes\(\)/)
  assert.match(statements[2].sql,/INSERT INTO mapping_audit_log/)
 })
@@ -161,7 +161,7 @@ function fakePerson(role,team,managerMemberId=null){
  let dependencies=false
  const oldPrepare=base.db.prepare.bind(base.db)
  base.db.prepare=sql=>{
-  if(sql.includes('FROM org_people')&&/WHERE member_id\s*=\s*\?/.test(sql)){
+  if(/^\s*SELECT\b/i.test(sql)&&sql.includes('FROM org_people')&&/WHERE member_id\s*=\s*\?/.test(sql)){
    return {bind(memberId){return {async first(){return records[memberId]||null}}}}
   }
   if(sql.includes('FROM sqlite_master')&&sql.includes("name='lynx_qbo_record_grants'")){
@@ -190,7 +190,7 @@ test('TL can become ATL only with verified TL manager and consistent team mappin
  assert.equal(view.before.role,'TL')
  assert.equal(view.after.role,'ATL')
  assert.equal(view.after.manager_member_id,m.manager)
- m.env.CHUCK_LYNX_ADMIN_WRITES_ENABLED='true'
+ m.env.CHUCK_LYNX_ADMIN_WRITES_ENABLED='true';m.env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED='true'
  const commit=await handleLynxAdminBridge(req('apply',{
   ...actor,input:change,requestId:'abcdefabcdefabcdefabcdefabcdefab'
  }),m.env,{now:NOW})
@@ -198,7 +198,7 @@ test('TL can become ATL only with verified TL manager and consistent team mappin
  const batch=m.batches[0]
  assert.match(batch[0].sql,/UPDATE org_people SET/)
  assert.match(batch[0].sql,/WHERE member_id=\? AND updated_at IS \?/)
- assert(batch.some(x=>/INSERT INTO lynx_admin_mapping_action_audit/.test(x.sql)))
+ assert(batch.some(x=>/INSERT INTO admin_event_log_v1/.test(x.sql)))
  assert(batch.some(x=>/UPDATE sdr_reporting_mapping/.test(x.sql)))
 })
 test('COE can transfer to PM with no manager, but not while owning accounts',async()=>{

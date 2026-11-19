@@ -38,7 +38,7 @@ const requestKey = value => {
 export function prepareAdminEventStatement(db, {
   requestId, sequence = 0, actorMemberId, entityType, entityKey,
   action, before = null, after, reason, sourceSystem = 'LYNX',
-  context = {}, recordedAt
+  context = {}, recordedAt, requirePreviousChange = false
 } = {}) {
   if (!db?.prepare) throw Error('D1 binding is required for audit.');
   const id = requestKey(requestId), actor = requireSlackMemberId(actorMemberId);
@@ -58,11 +58,26 @@ export function prepareAdminEventStatement(db, {
     '(event_id,request_id,event_sequence,actor_user_id,actor_member_id,entity_type,entity_key,' +
     'action,source_system,before_json,after_json,context_json,reason,recorded_at_utc,schema_version,guard) ' +
     'VALUES(?,?,?,(SELECT user_id FROM user_registry WHERE slack_member_id=?),?,?,?,?,?,?,?,?,?,?,1,' +
-    'CASE WHEN EXISTS(SELECT 1 FROM org_people WHERE member_id=? AND active=1) THEN 1 ELSE 0 END)'
+    'CASE WHEN '+(requirePreviousChange ? 'changes()=1 AND ' : '')+
+    'EXISTS(SELECT 1 FROM org_people WHERE member_id=? AND active=1) THEN 1 ELSE 0 END)'
   ).bind('admin:v1:' + id + ':' + sequence, id, sequence, actor, actor, kind, key,
     operation, source, before === null ? null : json(before, 'before'),
     json(after, 'after'), json(context, 'context'), why,
     new Date(stamp).toISOString(), actor);
+}
+
+
+/** Read one append-only request for idempotency. Hashes are in indexed request
+ * context; the original per-feature audit history is no longer the authority.
+ * Returns null for a genuinely unused request; errors are fail-closed.
+ */
+export async function recordedAdminRequest(db, requestId) {
+ if(!db?.prepare) throw Error('D1 binding is required for administrative audit.');
+ const id=requestKey(requestId);
+ return db.prepare(
+   "SELECT actor_member_id,json_extract(context_json,'$.payloadHash') AS payload_hash " +
+   "FROM admin_event_log_v1 WHERE request_id=? AND event_sequence=0 LIMIT 1"
+ ).bind(id).first();
 }
 
 /**

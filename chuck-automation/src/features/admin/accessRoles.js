@@ -8,7 +8,7 @@
 import {CHUCK_APPROVED_SUPERADMINS,isChuckSuperAdmin} from '../../admin/permissions.js';
 import {normalizeOrgRole} from '../../universal/organization/roles.js';
 
-import {prepareAdminEventStatement} from '../../../../shared/data-access/adminEventRepository.mjs';
+import {prepareAdminEventStatement,recordedAdminRequest} from '../../../../shared/data-access/adminEventRepository.mjs';
 const MEMBER=/^[UW][A-Z0-9]{8,16}$/;
 const REQUEST=/^[0-9a-f]{32}$/i;
 const ROLE=new Set(['NONE','ADMIN','SUPER_ADMIN']);
@@ -45,11 +45,11 @@ async function accessRecord(env,memberId){
  const needed=await db.prepare(
   "SELECT name FROM sqlite_master WHERE type='table' AND name IN "+
   "('lynx_admin_role_versions','lynx_otp_access_grants','lynx_admin_full_grants',"+
-  "'lynx_otp_identities','lynx_admin_mapping_action_audit','mapping_audit_log','org_people')"
+  "'lynx_otp_identities','admin_event_log_v1','mapping_audit_log','org_people')"
  ).all();
  const present=new Set((needed.results||[]).map(x=>x.name));
  if(['lynx_admin_role_versions','lynx_otp_access_grants','lynx_admin_full_grants',
-  'lynx_otp_identities','lynx_admin_mapping_action_audit','mapping_audit_log','org_people'
+  'lynx_otp_identities','admin_event_log_v1','mapping_audit_log','org_people'
  ].some(x=>!present.has(x)))return null;
  return one(db,
   'SELECT p.member_id,p.role,p.active,i.public_id,i.active AS otp_active,'+
@@ -115,8 +115,8 @@ const hash=async text=>{
  return [...digest].map(x=>x.toString(16).padStart(2,'0')).join('');
 };
 export async function applyAccessRole(env,input,actor,requestId,now=Date.now()){
- if(env.CHUCK_LYNX_ADMIN_WRITES_ENABLED!=='true')
-  return error(503,'Administrative-role edits are disabled.');
+ if(env.CHUCK_LYNX_ADMIN_WRITES_ENABLED!=='true'||env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED!=='true')
+  return error(503,'Administrative-role writes require the unified audit gate.');
  const parsed=parseAccessRoleChange(input);
  if(!parsed||!MEMBER.test(actor)||!REQUEST.test(requestId)||
   !isChuckSuperAdmin(env,actor))
@@ -126,9 +126,7 @@ export async function applyAccessRole(env,input,actor,requestId,now=Date.now()){
   kind:parsed.kind,key:parsed.key,patch:parsed.patch,
   expectedUpdatedAt:parsed.expectedUpdatedAt,reason:parsed.reason
  }));
- const previous=await one(db,
-  'SELECT payload_hash,actor_member_id FROM lynx_admin_mapping_action_audit WHERE request_id=?',
-  requestId);
+ const previous=await recordedAdminRequest(db,requestId);
  if(previous)return previous.payload_hash===payloadHash&&previous.actor_member_id===actor?
   {status:200,body:{ok:true,applied:true,idempotent:true}}:
   error(409,'Request ID was previously used.');
@@ -152,13 +150,13 @@ export async function applyAccessRole(env,input,actor,requestId,now=Date.now()){
  }
  // Atomic CAS + immutable audit. The audit guard aborts the whole batch when
  // the preceding version INSERT/UPDATE raced and affected zero rows.
- statements.push(db.prepare(
-  'INSERT INTO lynx_admin_mapping_action_audit '+
-  '(event_id,request_id,payload_hash,entity_type,entity_key,action,actor_member_id,'+
-  'reason,before_json,after_json,recorded_at,guard) '+
-  'VALUES(?,?,?,?,?,?,?,?,?,?,?,changes())'
- ).bind(event,requestId,payloadHash,'person',parsed.key,'update',actor,
-  parsed.reason,JSON.stringify(before),JSON.stringify(after),at));
+ // Unified ledger is immediately after version CAS: no stale grants.
+ statements.push(prepareAdminEventStatement(db,{
+  requestId,actorMemberId:actor,entityType:'permission',entityKey:parsed.key,
+  action:'person.access',before,after,reason:parsed.reason,
+  sourceSystem:'LYNX_ACCESS_ROLE',recordedAt:at,
+  context:{payloadHash,accessRole:after.appRole},requirePreviousChange:true
+ }));
  if(after.appRole==='NONE'){
   statements.push(db.prepare(
    'UPDATE lynx_admin_full_grants SET revoked_at_utc=? WHERE public_id=? AND revoked_at_utc IS NULL'
@@ -199,14 +197,7 @@ export async function applyAccessRole(env,input,actor,requestId,now=Date.now()){
   'changed_by_member_id,changed_at) VALUES(?,?,?,?,?,?,?,?,?)'
  ).bind(requestId,'person',parsed.key,'update','access_role',before.appRole,
   after.appRole,actor,at));
- if(env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED==='true'){
-  statements.push(prepareAdminEventStatement(db,{
-   requestId,actorMemberId:actor,entityType:'permission',entityKey:parsed.key,
-   action:'person.access',before,after,reason:parsed.reason,
-   sourceSystem:'LYNX_ACCESS_ROLE',recordedAt:at,
-   context:{accessRole:after.appRole}
-  }));
- }
+
  try{
   await db.batch(statements);
   return {status:200,body:{ok:true,applied:true,kind:'person.access',key:parsed.key,

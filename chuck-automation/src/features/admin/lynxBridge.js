@@ -13,7 +13,7 @@ import {CHUCK_APPROVED_SUPERADMINS,isChuckSuperAdmin} from '../../admin/permissi
 import {parseAccessRoleChange,previewAccessRole,applyAccessRole} from './accessRoles.js';
 import {prepareCanonicalPersonStatements,prepareCanonicalClientStatements} from "../../data/db/organization/canonicalWriteStatements.js";
 
-import {prepareAdminEventStatement} from '../../../../shared/data-access/adminEventRepository.mjs';
+import {prepareAdminEventStatement,recordedAdminRequest} from '../../../../shared/data-access/adminEventRepository.mjs';
 const OWNER_FIELDS=['coe_member_id','sdr_member_id','apm_member_id','pm_member_id'];
 const ACCOUNT_FIELDS=[...OWNER_FIELDS,'sagi_workspace_label','active'];
 const PERSON_FIELDS=['name','email','role','manager_member_id','active'];
@@ -174,11 +174,11 @@ function canonical(input){
   patch:Object.fromEntries(Object.entries(input.patch).sort(([x],[y])=>x.localeCompare(y)))});
 }
 async function commit(env,input,actor,requestId,now){
- if(env.CHUCK_LYNX_ADMIN_WRITES_ENABLED!=='true')
-  return error(503,'Full-admin writes are not enabled.');
+ if(env.CHUCK_LYNX_ADMIN_WRITES_ENABLED!=='true'||env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED!=='true')
+  return error(503,'Full-admin writes require the unified audit gate and are disabled.');
  if(!REQUEST.test(requestId)||!MEMBER.test(actor))return error(400,'Invalid audit request.');
  const db=env.CHUCK_DATA_DB,hash=await sha256(canonical(input));
- const prior=await fetchOne(db,'SELECT payload_hash,actor_member_id FROM lynx_admin_mapping_action_audit WHERE request_id=?',requestId);
+ const prior=await recordedAdminRequest(db,requestId);
  if(prior)return prior.payload_hash===hash&&prior.actor_member_id===actor?
   {status:200,body:{ok:true,applied:true,idempotent:true}}:
   error(409,'Audit request already used for another change.');
@@ -187,7 +187,7 @@ async function commit(env,input,actor,requestId,now){
  const {before,after,kind,key,reason}=preview.body;
  const at=isoNow(before?.updated_at,now);
  const entity=kind.startsWith('account')?'account':'person';
- const event=crypto.randomUUID();
+ const event='admin:v1:'+requestId+':0';
  // Canonical numeric writes are part of the original guarded and audited D1
  // transaction. The separate admin capability checks remain unchanged.
  const statements=env.CHUCK_CANONICAL_OPS_WRITES_ENABLED==='true'
@@ -212,12 +212,14 @@ async function commit(env,input,actor,requestId,now){
    nullable(after.sagi_workspace_label),after.active,at,actor));
  }
  // CHECK(guard=1) aborts the whole D1 batch for a raced version or absent row.
- statements.push(db.prepare(
-  'INSERT INTO lynx_admin_mapping_action_audit '+
-  '(event_id,request_id,payload_hash,entity_type,entity_key,action,actor_member_id,reason,before_json,after_json,recorded_at,guard) '+
-  'VALUES(?,?,?,?,?,?,?,?,?,?,?,changes())'
- ).bind(event,requestId,hash,entity,key,kind==='account.create'?'create':'update',
-  actor,reason,before?JSON.stringify(before):null,JSON.stringify(after),at));
+ // Guard must immediately follow the CAS mutation: changes() must be 1.
+ // A failed guard aborts the full D1 batch; no partial grant or owner change.
+ statements.push(prepareAdminEventStatement(db,{
+  requestId,actorMemberId:actor,entityType:entity,entityKey:key,action:kind,
+  before,after,reason,sourceSystem:'LYNX_ADMIN_CONTROL',recordedAt:at,
+  context:{payloadHash:hash,changedFields:Object.keys(input.patch)},
+  requirePreviousChange:true
+ }));
  if(kind==='person.update'){
   if(after.role==='SDR'&&Number(after.active)===1){
    statements.push(db.prepare(
@@ -281,13 +283,7 @@ async function commit(env,input,actor,requestId,now){
  ).bind(requestId,entity,key,kind==='account.create'?'insert':'update',
   Object.keys(input.patch).join(','),before?JSON.stringify(before):'',
   JSON.stringify(after),actor,at));
- if(env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED==='true'){
-  statements.push(prepareAdminEventStatement(db,{
-   requestId,actorMemberId:actor,entityType:entity,entityKey:key,action:kind,
-   before,after,reason,sourceSystem:'LYNX_ADMIN_CONTROL',recordedAt:at,
-   context:{changedFields:Object.keys(input.patch)}
-  }));
- }
+
  try{
   await db.batch(statements);
   return {status:200,body:{ok:true,applied:true,eventId:event,
@@ -341,13 +337,13 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
    if(!full)return output({ok:false,error:'Full administrator grant required'},403);
   }
   const migration=await fetchOne(db,
-   "SELECT name FROM sqlite_master WHERE type='table' AND name='lynx_admin_mapping_action_audit'");
+   "SELECT name FROM sqlite_master WHERE type='table' AND name='admin_event_log_v1'");
   if(path.endsWith('/status')){
    const roleSchema=await fetchOne(db,
     "SELECT name FROM sqlite_master WHERE type='table' AND name='lynx_admin_role_versions'");
    return output({ok:true,ready:!!migration,
     roleEditingReady:!!migration&&!!roleSchema,
-    writesEnabled:env.CHUCK_LYNX_ADMIN_WRITES_ENABLED==='true'});
+    writesEnabled:env.CHUCK_LYNX_ADMIN_WRITES_ENABLED==='true'&&env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED==='true'});
   }
   if(!migration)return output({ok:false,error:'Admin audit migration unavailable'},503);
   const input=accessKind?parseAccessRoleChange(value.input):parse(value.input);

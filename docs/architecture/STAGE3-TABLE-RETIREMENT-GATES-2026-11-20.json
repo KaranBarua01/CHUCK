@@ -1,0 +1,100 @@
+{
+  "snapshot": "2026-11-20",
+  "database": "injcoedb",
+  "stage": 3,
+  "important": "Candidates are NOT deletion authorization; Stage 4 alone performs table drops after all gates pass.",
+  "protectedOriginalTableCount": 14,
+  "canonicalPendingExceptions": {
+    "total": 39,
+    "unregistered_client_owner_APM": 27,
+    "unregistered_client_owner_COE": 3,
+    "sdr_manager_drift": 4,
+    "sdr_self_atl": 4,
+    "incompatible_sdr_reporting_role": 1
+  },
+  "migrationTargets": [
+    {
+      "table": "sagi_hourly_aggregates",
+      "rows": 0,
+      "codeWorkersMentioned": [],
+      "sqlReferencingViews": 0,
+      "sqlReferencingTriggers": 0,
+      "status": "CONDITIONAL_CANDIDATE",
+      "requires": [
+        "Check for external SQL consumers, backfill jobs and planned materialization users at Stage 3 freeze.",
+        "Confirm empty on deletion day."
+      ]
+    },
+    {
+      "table": "lynx_admin_mapping_action_audit",
+      "rows": 0,
+      "codeWorkersMentioned": [
+        "chuck-automation (pre-Stage3)"
+      ],
+      "sqlReferencingViews": 0,
+      "sqlReferencingTriggers": 0,
+      "status": "CODE_PATCHED_NOT_DEPLOYED",
+      "requires": [
+        "CHUCK Stage3 deployment with zero compiled references.",
+        "CAS/UUID/idempotency/security tests and verified new ledger.",
+        "No third-party direct D1 writer."
+      ]
+    },
+    {
+      "table": "admin_control_audit_log",
+      "rows": 0,
+      "codeWorkersMentioned": [
+        "lynx (pre-Stage3)",
+        "chuck-domain-engine (pre-Stage3)"
+      ],
+      "sqlReferencingViews": 0,
+      "sqlReferencingTriggers": 2,
+      "status": "CODE_PATCHED_NOT_DEPLOYED",
+      "requires": [
+        "LYNX and Domain Engine code deployed and no compiled references.",
+        "Domain Engine direct mutation permanently disabled and verified.",
+        "Confirm two table-local immutable triggers have no external linkage."
+      ]
+    },
+    {
+      "table": "account_team_mapping_atl_backup_20261111",
+      "rows": 52,
+      "codeWorkersMentioned": [],
+      "sqlReferencingViews": 0,
+      "sqlReferencingTriggers": 0,
+      "status": "HOLD_FOR_DURABLE_ARCHIVE",
+      "requires": [
+        "Export all 52 rows to a private durable versioned archive, verify restore and retention approval.",
+        "Confirm no external SQL reader uses historical snapshot."
+      ]
+    }
+  ],
+  "doNotDelete": [
+    "COE_MASTER",
+    "Contact_NA_DB",
+    "Email_NA_DB",
+    "cleaner_removal_grid",
+    "hash_config",
+    "email_directory_grid",
+    "QBO_NA_DB",
+    "COE_MASTER_DUPLICATE_BACKUP_20261004_V2",
+    "org_people",
+    "account_team_mapping",
+    "sdr_reporting_mapping",
+    "mapping_audit_log",
+    "qbo_records",
+    "qfr_refresh_runs",
+    "_cf_KV",
+    "sqlite_sequence",
+    "canonical_sync_events",
+    "canonical_client_owner_source_refs",
+    "canonical_migration_exceptions",
+    "qbo_tracker_test",
+    "meeting_outcome_ledger",
+    "lynx_admin_mapping_write_guard",
+    "lynx_admin_role_versions",
+    "lynx_otp_access_grants",
+    "lynx_admin_full_grants"
+  ],
+  "Stage4Instruction": "No new feature code in Stage 4. All writer/read dependencies, SQL views, constraints, backup and rollback tests MUST be cleared during Stage 3."
+}

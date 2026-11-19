@@ -22,7 +22,7 @@ function make({member=OWNER,operational='COE_ATL',baseAdmin=false,
   full_granted:fullAdmin?'2026-11-15T00:00:00Z':null,
   full_revoked:null,access_version:version}
  const exists=new Set(['lynx_admin_role_versions','lynx_otp_access_grants',
-  'lynx_admin_full_grants','lynx_otp_identities','lynx_admin_mapping_action_audit',
+  'lynx_admin_full_grants','lynx_otp_identities','admin_event_log_v1',
   'mapping_audit_log','org_people'])
  const db={
   prepare(statement){
@@ -31,7 +31,7 @@ function make({member=OWNER,operational='COE_ATL',baseAdmin=false,
     sql:statement,args:[],
     bind(...args){this.args=args;return this},
     async first(){
-     if(statement.includes('FROM lynx_admin_mapping_action_audit WHERE request_id=?'))
+     if(statement.includes('FROM admin_event_log_v1 WHERE request_id=?'))
       return previousAudit
      if(statement.includes('FROM org_people p LEFT JOIN lynx_otp_identities'))
       return row
@@ -46,7 +46,7 @@ function make({member=OWNER,operational='COE_ATL',baseAdmin=false,
   },
   async batch(stmts){batched.push(stmts);return stmts.map(()=>({meta:{changes:1}}))}
  }
- const env={CHUCK_DATA_DB:db,CHUCK_LYNX_ADMIN_WRITES_ENABLED:'false',
+ const env={CHUCK_DATA_DB:db,CHUCK_LYNX_ADMIN_WRITES_ENABLED:'false',CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED:'false',
   CHUCK_SUPERADMIN_USER_IDS:OWNER}
  return {env,row,sql,batched,exists,
   previous(x){previousAudit=x}}
@@ -108,14 +108,14 @@ test('role commit is disabled by default',async()=>{
 })
 test('approved Super Admin change commits CAS + audit + grants + session revoke in one batch',async()=>{
  const m=make()
- m.env.CHUCK_LYNX_ADMIN_WRITES_ENABLED='true'
+ m.env.CHUCK_LYNX_ADMIN_WRITES_ENABLED='true';m.env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED='true'
  const res=await applyAccessRole(m.env,base,OWNER,requestId,NOW)
  assert.equal(res.status,200)
  assert.equal(res.body.applied,true)
  const statements=m.batched[0]
  assert.equal(statements.length,6)
  assert.match(statements[0].sql,/INSERT INTO lynx_admin_role_versions/)
- assert.match(statements[1].sql,/lynx_admin_mapping_action_audit/)
+ assert.match(statements[1].sql,/admin_event_log_v1/)
  assert.match(statements[1].sql,/changes\(\)/)
  assert.match(statements[2].sql,/INSERT INTO lynx_otp_access_grants/)
  assert.match(statements[3].sql,/INSERT INTO lynx_admin_full_grants/)
@@ -126,7 +126,7 @@ test('approved Super Admin change commits CAS + audit + grants + session revoke 
 })
 test('granted admin role can be revoked but operational role stays unchanged',async()=>{
  const m=make({member:TL,operational:'TL',baseAdmin:true})
- m.env.CHUCK_LYNX_ADMIN_WRITES_ENABLED='true'
+ m.env.CHUCK_LYNX_ADMIN_WRITES_ENABLED='true';m.env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED='true'
  const result=await applyAccessRole(m.env,{
   ...base,key:TL,patch:{access_role:'NONE'}
  },OWNER,requestId,NOW)
@@ -138,7 +138,7 @@ test('granted admin role can be revoked but operational role stays unchanged',as
 })
 test('unauthorized actor cannot commit a role mutation even with valid payload',async()=>{
  const m=make()
- m.env.CHUCK_LYNX_ADMIN_WRITES_ENABLED='true'
+ m.env.CHUCK_LYNX_ADMIN_WRITES_ENABLED='true';m.env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED='true'
  const result=await applyAccessRole(m.env,base,TL,requestId,NOW)
  assert.equal(result.status,403)
  assert.equal(m.batched.length,0)
