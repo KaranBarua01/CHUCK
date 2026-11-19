@@ -10,6 +10,8 @@ import {buildQboPilotMessage,buildMeetingPilotMessage}
  from "../src/scheduling/parallelReports.js";
 import {buildQboProductionUpsertSql}
  from "../src/features/qbo-intake/qboProductionWriter.js";
+import {prepareCanonicalPersonStatements,prepareCanonicalClientStatements}
+ from "../src/data/db/organization/canonicalWriteStatements.js";
 
 const canonicalFlag="CHUCK_CANONICAL_OPS_READS_ENABLED";
 function dbFixture(single={}) {
@@ -132,4 +134,61 @@ test("CAN-201..213: no legacy source deletion and no SAGI mapping or authorizati
  assert.match(sql,/AFTER UPDATE ON sdr_reporting_mapping/);
  assert.doesNotMatch(sql,/\b(?:DROP TABLE|DELETE FROM|ALTER TABLE)\s+(?:org_people|account_team_mapping|sdr_reporting_mapping)\b/i);
  assert.doesNotMatch(sql,/\b(?:CREATE|ALTER|UPDATE|DROP)\s+(?:TABLE\s+)?sagi_/i);
+});
+
+
+function mutationDb() {
+ const statements=[];
+ return {statements,prepare(sql){
+  return {bind(...args){const rec={sql,args};statements.push(rec);return rec;}};
+ },async batch(){}};
+}
+test("CAN-202: canonical writer audits effective-dated role and manager before compatibility writes",()=>{
+ const db=mutationDb();
+ const all=prepareCanonicalPersonStatements(db,{
+  after:{member_id:"U1",name:"SDR A",team:"SDR",role:"SDR",
+   email:"a@example.org",manager_member_id:"U2",active:1},
+  actor:"U_ADMIN",at:"2026-11-19T10:00:00Z"
+ });
+ assert.equal(all.length,8);
+ assert.match(all[0].sql,/INSERT OR IGNORE INTO user_registry/);
+ assert.match(all[1].sql,/UPDATE user_registry/);
+ assert.match(all[2].sql,/UPDATE user_role_assignments SET effective_to_utc/);
+ assert.match(all[3].sql,/INSERT INTO user_role_assignments/);
+ assert(all.some(x=>x.sql.includes("'VERIFIED_EFFECTIVE_DATE'")));
+ assert(all.some(x=>x.sql.includes("ORG_MANAGER")||x.args.includes("ORG_MANAGER")));
+ assert(all.some(x=>x.sql.includes("SDR_ATL")||x.args.includes("SDR_ATL")));
+ assert(!all.some(x=>/\b(?:INSERT INTO|UPDATE)\s+(?:org_people|account_team_mapping)\b/i.test(x.sql)));
+});
+test("CAN-203: deactivation closes previous live role and manager links",()=>{
+ const db=mutationDb();
+ const all=prepareCanonicalPersonStatements(db,{
+  after:{member_id:"U1",name:"SDR A",team:"SDR",role:"SDR",
+    manager_member_id:null,active:0},actor:"U_ADMIN",at:"2026-11-19T10:00:00Z"
+ });
+ assert(all.some(x=>x.sql.includes("UPDATE user_role_assignments")));
+ assert.equal(all.filter(x=>x.sql.includes("UPDATE user_reporting_lines")).length,3);
+ assert.equal(all.filter(x=>x.sql.includes("INSERT INTO user_reporting_lines")).length,0);
+ assert.equal(all[1].args[4],0);
+});
+test("CAN-205: canonical client owner update uses only verified numeric references",()=>{
+ const db=mutationDb();
+ const all=prepareCanonicalClientStatements(db,{
+  account:"Acme",after:{active:1,coe_member_id:"U4",apm_member_id:null},
+  actor:"U_ADMIN",at:"2026-11-19T10:00:00Z"
+ });
+ assert.equal(all.filter(x=>x.sql.includes("INSERT INTO client_team_assignments")).length,1);
+ assert(all.some(x=>x.sql.includes("ON")===false&&x.sql.includes("UPDATE client_team_assignments")));
+ assert(all.every(x=>!x.sql.includes("sagi_workspace")));
+});
+test("CAN-205: invalid role/status does not generate a permission-bearing write",()=>{
+ const db=mutationDb();
+ assert.throws(()=>prepareCanonicalPersonStatements(db,{
+  after:{member_id:"U1",name:"A",team:"SDR",role:"SUPER_ADMIN",active:1},
+  actor:"U_ADMIN",at:"2026-11-19T10:00:00Z"
+ }),/Invalid canonical employee profile/);
+ assert.throws(()=>prepareCanonicalClientStatements(db,{
+  account:"Acme",after:{active:7},actor:"U_ADMIN",at:"2026-11-19T10:00:00Z"
+ }),/Invalid canonical client/);
+ assert.equal(db.statements.length,0);
 });
