@@ -8,6 +8,7 @@
 import {CHUCK_APPROVED_SUPERADMINS,isChuckSuperAdmin} from '../../admin/permissions.js';
 import {normalizeOrgRole} from '../../universal/organization/roles.js';
 
+import {prepareAdminEventStatement} from '../../../../shared/data-access/adminEventRepository.mjs';
 const MEMBER=/^[UW][A-Z0-9]{8,16}$/;
 const REQUEST=/^[0-9a-f]{32}$/i;
 const ROLE=new Set(['NONE','ADMIN','SUPER_ADMIN']);
@@ -198,6 +199,14 @@ export async function applyAccessRole(env,input,actor,requestId,now=Date.now()){
   'changed_by_member_id,changed_at) VALUES(?,?,?,?,?,?,?,?,?)'
  ).bind(requestId,'person',parsed.key,'update','access_role',before.appRole,
   after.appRole,actor,at));
+ if(env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED==='true'){
+  statements.push(prepareAdminEventStatement(db,{
+   requestId,actorMemberId:actor,entityType:'permission',entityKey:parsed.key,
+   action:'person.access',before,after,reason:parsed.reason,
+   sourceSystem:'LYNX_ACCESS_ROLE',recordedAt:at,
+   context:{accessRole:after.appRole}
+  }));
+ }
  try{
   await db.batch(statements);
   return {status:200,body:{ok:true,applied:true,kind:'person.access',key:parsed.key,
