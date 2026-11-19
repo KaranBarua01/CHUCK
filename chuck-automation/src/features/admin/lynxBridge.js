@@ -171,9 +171,11 @@ async function commit(env,input,actor,requestId,now){
  const event=crypto.randomUUID();
  // Canonical numeric writes are part of the original guarded and audited D1
  // transaction. The separate admin capability checks remain unchanged.
- const statements=kind==='person.update'
-  ?prepareCanonicalPersonStatements(db,{after:{...after,member_id:key},actor,at})
-  :prepareCanonicalClientStatements(db,{account:key,after,actor,at});
+ const statements=env.CHUCK_CANONICAL_OPS_WRITES_ENABLED==='true'
+  ?(kind==='person.update'
+    ?prepareCanonicalPersonStatements(db,{after:{...after,member_id:key},actor,at})
+    :prepareCanonicalClientStatements(db,{account:key,after,actor,at}))
+  :[];
  if(kind==='person.update'){
   statements.push(db.prepare('UPDATE org_people SET name=?,email=?,team=?,role=?,manager_member_id=?,active=?,updated_at=?,updated_by_member_id=? '+
    'WHERE member_id=? AND updated_at IS ?').bind(
