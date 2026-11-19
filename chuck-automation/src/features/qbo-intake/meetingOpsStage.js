@@ -112,7 +112,7 @@ async function applyBatch(db,statements){
 function guardedEventInsert(db,event,existsSql,existsArgs){
   const sql=eventInsertSql.replace(
     'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-    'SELECT ?,CASE WHEN EXISTS ('+existsSql+') THEN ? ELSE NULL END,'+
+    'SELECT ?,CASE WHEN changes()=1 AND EXISTS ('+existsSql+') THEN ? ELSE NULL END,'+
       Array(14).fill('?').join(',')
   );
   const data=eventValues(event);
