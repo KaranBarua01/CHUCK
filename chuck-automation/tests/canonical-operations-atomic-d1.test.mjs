@@ -79,7 +79,7 @@ test("CAN numeric-first owner transfer never converts placeholder into a user",a
  cmds.push(db.prepare("UPDATE account_team_mapping SET coe_member_id=?,updated_at=? WHERE account='Acme'").bind("UCOE2",at));
  await db.batch(cmds);
  const owners=sql.prepare("SELECT responsibility,user_id FROM client_team_assignments WHERE client_id=2001 AND effective_to_utc IS NULL").all();
- assert.deepEqual(owners,[{responsibility:"COE",user_id:1005}]);
+ assert.deepEqual(owners.map(row=>({...row})),[{responsibility:"COE",user_id:1005}]);
  assert.equal(sql.prepare("SELECT apm_member_id FROM account_team_mapping WHERE account='Acme'").get().apm_member_id,"0");
  assert.equal(sql.prepare("SELECT COUNT(*) n FROM client_team_assignments WHERE responsibility='APM'").get().n,0);
  assert.deepEqual(sql.prepare("PRAGMA foreign_key_check").all(),[]);
