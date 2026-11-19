@@ -118,7 +118,7 @@ export async function buildQboPilotMessage(db, key) {
     '*Total meetings booked today: ' + daily.length + '*',
     'Approved: ' + approved + ' | Not approved: ' + (daily.length-approved), ''];
   for(const [index, q] of daily.entries()) {
-    lines.push((index+1) + '. *Meeting for ' + safeText(q.account) +
+    lines.push((index+1) + '. [' + safeText(q.id) + '] *Meeting for ' + safeText(q.account) +
       ' <> ' + safeText(q.company_name) + '*');
     lines.push('Via: ' + safeText(q.source) + ' SDR: ' +
       actor(q.sdr_name,q.sdr_member_id) + ' COE: ' + actor(q.coe_name,q.coe_member_id));
