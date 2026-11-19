@@ -111,6 +111,7 @@ SELECT r.client_id,c.account_key,r.responsibility,r.raw_reference,
        ca.user_id AS verified_assigned_user_id,
        CASE
          WHEN r.source_retired_utc IS NOT NULL THEN 'RETIRED_SOURCE'
+         WHEN r.source_active<>1 THEN 'INACTIVE_SOURCE'
          WHEN length(trim(r.raw_reference))=0 THEN 'EMPTY_SOURCE'
          WHEN lower(trim(r.raw_reference)) IN
               ('0','#n/a','n/a','na','none','null','-','unassigned')
