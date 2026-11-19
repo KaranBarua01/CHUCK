@@ -69,7 +69,7 @@ const protectedOnUpdate=new Set([
   // silently reset their later external changes when a meeting is edited.
   'os_update','invite_accepted','event','qt_msop','slack_update'
 ]);
-export function buildQboProductionUpsertSql({bulk=false,sourceMode='pilot',teamChannelCount=0}={}){
+export function buildQboProductionUpsertSql({bulk=false,sourceMode='pilot',teamChannelCount=0,canonical=false}={}){
   if(!['pilot','production'].includes(sourceMode))throw Error('Unsupported QBO source mode.');
   if(!Number.isInteger(teamChannelCount)||teamChannelCount<0||teamChannelCount>100)
     throw Error('Invalid SDR channel count.');
@@ -91,7 +91,7 @@ SELECT
     ${projection}
 FROM qbo_intake_submissions AS i
 JOIN qbo_tracker_test AS t ON t.id=i.response_id
-LEFT JOIN sdr_reporting_mapping AS m ON m.sdr_member_id=i.sdr_member_id
+LEFT JOIN ${canonical?'v_canonical_sdr_reporting_current':'sdr_reporting_mapping'} AS m ON m.sdr_member_id=i.sdr_member_id
 LEFT JOIN qbo_intake_events AS d ON d.event_id='qbo-decision-v1:'||i.submission_id
 WHERE i.approval_status='APPROVED'
   AND i.response_id GLOB 'A[1-9]*'
@@ -112,7 +112,8 @@ export function qboProductionUpsertStatement(env,db,submissionId){
     const excluded=clean(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID);
     if(!excluded)throw Error('Cannot exclude test-channel QBOs without an explicit test channel.');
     return db.prepare(buildQboProductionUpsertSql({
-      sourceMode:'production',teamChannelCount:channels.length
+      sourceMode:'production',teamChannelCount:channels.length,
+      canonical:env.CHUCK_CANONICAL_OPS_READS_ENABLED==='true'
     })).bind(excluded,...channels,id);
   }
   const channel=clean(env.CHUCK_QBO_PRODUCTION_PILOT_CHANNEL_ID);
