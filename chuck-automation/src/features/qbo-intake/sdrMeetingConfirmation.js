@@ -315,6 +315,10 @@ const fetchActive=async(env,min,max)=>{
   return out?.results||[];
 };
 async function confirmed(db,id,key){
+  // A past Confirmed call must not override a later Declined or Reschedule Requested update.
+  // Keep schedule-aware evidence: a confirmation from an old meeting date never transfers.
+  const stage=await db.prepare('SELECT confirmation_status FROM chuck_meeting_ops_stage WHERE meeting_id=?').bind(id).first();
+  if(stage?.confirmation_status!=='CONFIRMED')return false;
   const x=await db.prepare("SELECT task_id FROM chuck_meeting_ops_followups WHERE meeting_id=? AND schedule_key=? AND task_status='COMPLETED' AND call_result='CONFIRMED' LIMIT 1")
     .bind(id,key).first();
   return Boolean(x);
