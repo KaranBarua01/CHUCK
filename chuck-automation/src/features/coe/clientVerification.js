@@ -39,7 +39,14 @@ function uploadView(token,clients){
 }
 async function clientsFor(env,userId){
   if(!env.CHUCK_DATA_DB?.prepare)throw Error('Organization directory unavailable.');
-  const result=await env.CHUCK_DATA_DB.prepare(
+  const canonical=env.CHUCK_CANONICAL_OPS_READS_ENABLED==='true';
+  const result=await env.CHUCK_DATA_DB.prepare(canonical
+    ? 'SELECT a.account FROM v_canonical_account_team_current a '+
+      'JOIN v_canonical_org_people_current p ON p.member_id=? '+
+      'WHERE p.active=1 AND a.active=1 AND ? IN '+
+      '(a.coe_member_id,a.sdr_member_id,a.apm_member_id,a.pm_member_id,a.atl_member_id) '+
+      'ORDER BY a.account COLLATE NOCASE'
+    :
     'SELECT m.account FROM account_team_mapping m JOIN org_people p ON p.member_id=? '+
     'WHERE p.active=1 AND m.active=1 AND ? IN '+
     '(m.coe_member_id,m.sdr_member_id,m.apm_member_id,m.pm_member_id,m.atl_member_id) '+
@@ -51,8 +58,10 @@ async function clientsFor(env,userId){
   return accounts;
 }
 async function managerIds(env){
+  const personSource=env.CHUCK_CANONICAL_OPS_READS_ENABLED==='true'
+    ?'v_canonical_org_people_current':'org_people';
   const q=await env.CHUCK_DATA_DB.prepare(
-    "SELECT member_id FROM org_people WHERE team='COE' AND active=1 "+
+    "SELECT member_id FROM "+personSource+" WHERE team='COE' AND active=1 "+
     "AND role IN ('COE_ATL','COE_TL') ORDER BY role,member_id"
   ).all();
   return [...new Set(rows(q).map(x=>clean(x.member_id))
