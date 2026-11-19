@@ -45,3 +45,22 @@ test("CAN-208: missing canonical scope denies even with correct-looking ID",asyn
   requesterSlackMemberId:"U4",clientAccount:"Acme",requesterUserId:1004,clientId:2001
  }),/unverified or revoked/);
 });
+
+test("CAN-304: queued COE jobs use narrow canonical scope while global cutover remains off",async()=>{
+ const calls=[];
+ const env={
+  CHUCK_NUMERIC_ID_CLEANER_ENABLED:"true",
+  CHUCK_CANONICAL_OPS_READS_ENABLED:"false",
+  CHUCK_CANONICAL_COE_SCOPE_ENABLED:"true",
+  CHUCK_DATA_DB:{prepare(sql){calls.push(sql);return{
+   bind(...args){calls.push(args);return{async first(){
+    return{requester_user_id:1004,client_id:2001};}};}
+  };}}
+ };
+ const r=await verifyCleanerOperationIdentity(env,{
+  requesterSlackMemberId:"U_COE",clientAccount:"Acme",requesterUserId:1004,clientId:2001
+ });
+ assert.equal(r.clientId,2001);
+ assert.match(calls[0],/FROM v_canonical_coe_scope_current/);
+ assert.deepEqual(calls[1],["U_COE","Acme"]);
+});
