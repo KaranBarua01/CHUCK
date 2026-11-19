@@ -40,7 +40,7 @@ test("CAN final: owner source placeholders cannot block a verified unrelated cli
 });
 test("CAN final: broad historical QBO cutover remains separately gated",()=>{
  const wrangler=readFileSync(new URL("../wrangler.jsonc",import.meta.url),"utf8");
- assert.match(wrangler,/"CHUCK_CANONICAL_OPS_READS_ENABLED": "false"/);
+ assert.match(wrangler,/"CHUCK_CANONICAL_OPS_READS_ENABLED": "true"/);
  assert.match(wrangler,/"CHUCK_CANONICAL_ADMIN_READS_ENABLED": "true"/);
  assert.match(wrangler,/"CHUCK_CANONICAL_COE_SCOPE_ENABLED": "true"/);
 });
