@@ -70,6 +70,12 @@ CREATE UNIQUE INDEX ux_client_responsibility_active ON client_team_assignments(c
 CREATE INDEX idx_client_assignments_user ON client_team_assignments(user_id);
 -- Source timestamps are copied explicitly so canonical Admin optimistic concurrency
 -- can preserve exact expectedUpdatedAt, not a generated sync timestamp.
+-- Primary operational role is explicit; multiple concurrent role grants can
+-- coexist without arbitrarily choosing a primary role for old UI contracts.
+ALTER TABLE user_registry ADD COLUMN primary_role_code TEXT;
+UPDATE user_registry
+ SET primary_role_code=(SELECT role FROM org_people p WHERE p.member_id=user_registry.slack_member_id)
+ WHERE EXISTS (SELECT 1 FROM org_people p WHERE p.member_id=user_registry.slack_member_id);
 ALTER TABLE user_registry ADD COLUMN source_updated_at TEXT;
 ALTER TABLE user_registry ADD COLUMN source_updated_by_member_id TEXT;
 ALTER TABLE client_registry ADD COLUMN source_updated_at TEXT;
