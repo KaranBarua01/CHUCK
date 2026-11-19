@@ -39,7 +39,7 @@ test('Ops picker defaults to CT date; changing date only filters meetings',()=>{
     lookup_date:{lookup_date:{selected_date:'2026-11-21'}},
     selected_meeting:{selected_meeting:{selected_option:{value:'A124'}}}
   }}}});
-  assert.deepEqual(parsed,{date:'2026-11-21',responseId:'A124',manualId:''});
+  assert.deepEqual(parsed,{date:'2026-11-21',responseId:'A124',manualId:'',action:'OUTCOME'});
   const noMeetings=buildOpsMeetingPicker('TOKEN','2026-11-20',[]);
   assert.equal(noMeetings.blocks.some(x=>x.block_id==='selected_meeting'),false);
 });
