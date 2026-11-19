@@ -1,5 +1,5 @@
 // Parallel read-only reporting pilot. Never changes QBO/QFR source records.
-// All times are UTC Cloudflare cron expressions; reports use IST / CT business dates.
+// Cron triggers use UTC. Every report uses America/Chicago as its business date.
 import { postSlackMessage } from '../integrations/slack/client.js';
 
 export const REPORT_CRONS = Object.freeze({
@@ -8,7 +8,6 @@ export const REPORT_CRONS = Object.freeze({
   '30 10 * * *': 'meetings'  // 16:00 IST
 });
 const DESTINATION = 'C0BH0D13GQK';
-const TZ_IST = 'Asia/Kolkata';
 const TZ_CT = 'America/Chicago';
 
 export function pilotReportSlot(cron) { return REPORT_CRONS[String(cron || '').trim()] || ''; }
@@ -20,13 +19,7 @@ function keyInZone(date, zone) {
   const get = key => parts.find(item => item.type === key)?.value || '';
   return get('year') + '-' + get('month') + '-' + get('day');
 }
-function priorKey(key) {
-  return new Date(Date.parse(key + 'T00:00:00Z') - 86400000).toISOString().slice(0,10);
-}
-function shortDate(key) {
-  const parts = String(key).split('-');
-  return Number(parts[1]) + '/' + Number(parts[2]) + '/' + parts[0].slice(-2);
-}
+export function reportDateCt(date) { return keyInZone(date,TZ_CT); }
 function longDate(key) {
   return new Date(key + 'T12:00:00Z').toLocaleDateString('en-US', {
     month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC'
@@ -66,18 +59,18 @@ const QBO_BASE = `
   LEFT JOIN org_people s ON lower(trim(s.email)) = lower(trim(q.email)) AND s.active=1
   LEFT JOIN account_team_mapping a ON lower(trim(a.account)) = lower(trim(q.account)) AND a.active=1
   LEFT JOIN org_people c ON c.member_id=a.coe_member_id
-  WHERE (q.qbo <> 'Meeting' OR q.is_approved=1)
+  WHERE q.qbo='Meeting'
 `;
 const QBO_COLS = `
   q.id, q.qbo, q.source, q.account, q.company_name, q.email,
-  q.achievement_date, q.booked_date,
+  q.booked_date, q.is_approved,
   s.name AS sdr_name, s.member_id AS sdr_member_id,
   c.name AS coe_name, c.member_id AS coe_member_id
 `;
-function dateExpression() { return 'COALESCE(NULLIF(q.achievement_date,\'\'),q.booked_date)'; }
+function dateExpression() { return 'q.booked_date'; }
 async function qboBetween(db, first, last) {
   return rows(db, 'SELECT ' + QBO_COLS + QBO_BASE +
-    ' AND ' + dateExpression() + ' BETWEEN ? AND ? ORDER BY q.id ASC', first, last);
+    ' AND ' + dateExpression() + ' BETWEEN ? AND ? GROUP BY q.id ORDER BY q.id ASC', first, last);
 }
 function countActors(data, type) {
   const result = new Map();
@@ -94,98 +87,127 @@ function crewText(data, type) {
   const rank = countActors(data,type);
   return rank.length ? rank.map(x => actor(x.name,x.id) + ' — ' + x.n).join(' | ') : 'No QBOs';
 }
-function topThree(data, type) {
-  const rank = countActors(data,type).slice(0,3);
-  return rank.length ? rank.map(x => actor(x.name,x.id) + ' — ' + x.n).join(' | ') : 'No QBOs';
-}
-function periodBounds(key) {
-  const d = new Date(key + 'T00:00:00Z');
-  const sunday = new Date(d.getTime() - d.getUTCDay()*86400000);
-  const saturday = new Date(sunday.getTime()+6*86400000);
-  return {
-    weekStart: sunday.toISOString().slice(0,10),
-    weekEnd: saturday.toISOString().slice(0,10),
-    monthStart: key.slice(0,7)+'-01',
-    monthEnd: key.slice(0,7)+'-31'
-  };
-}
 export async function buildQboPilotMessage(db, key) {
-  const b = periodBounds(key);
-  const [daily, weekly, monthly] = await Promise.all([
-    qboBetween(db,key,key),
-    qboBetween(db,b.weekStart,b.weekEnd),
-    qboBetween(db,b.monthStart,b.monthEnd)
-  ]);
-  const lines = ['*QBO\'s - ' + shortDate(key) + '*', ''];
+  const daily=await qboBetween(db,key,key);
+  const approved=daily.filter(x=>Number(x.is_approved)===1).length;
+  const lines = ['*MANAGEMENT EOD — Meetings Booked Today — ' + longDate(key) + ' (CT)*',
+    '*Total meetings booked today: ' + daily.length + '*',
+    'Approved: ' + approved + ' | Not approved: ' + (daily.length-approved), ''];
   for(const [index, q] of daily.entries()) {
-    lines.push((index+1) + '. *' + safeText(q.qbo) + ' for ' + safeText(q.account) +
+    lines.push((index+1) + '. [' + safeText(q.id) + '] *Meeting for ' + safeText(q.account) +
       ' <> ' + safeText(q.company_name) + '*');
     lines.push('Via: ' + safeText(q.source) + ' SDR: ' +
       actor(q.sdr_name,q.sdr_member_id) + ' COE: ' + actor(q.coe_name,q.coe_member_id));
     lines.push('');
   }
-  if (!daily.length) lines.push('No eligible QBOs found for this date.', '');
-  lines.push('--------------------------------','',
-    '*CHUCK\'S SHOP-FLOOR SCOREBOARD*',
-    '*SDR Crew — ' + daily.length + '*', crewText(daily,'sdr'),
-    '*COE Crew — ' + daily.length + '*', crewText(daily,'coe'),'',
-    '*WEEKLY TOP 3 — ' + shortDate(b.weekStart) + '–' + shortDate(b.weekEnd) +
-    ' (Total QBOs — ' + weekly.length + ')*',
-    '*SDR:* ' + topThree(weekly,'sdr'),
-    '*COE:* ' + topThree(weekly,'coe'), '',
-    '*MONTHLY TOP 3 — ' + longDate(b.monthStart).split(' ')[0] +
-    ' (Total QBOs — ' + monthly.length + ')*',
-    '*SDR:* ' + topThree(monthly,'sdr'),
-    '*COE:* ' + topThree(monthly,'coe'),'',
-    '_Pilot / D1 snapshot — parallel verification; Power Automate remains authoritative._'
-  );
+  if (!daily.length) lines.push('No Meeting bookings for this CT date.', '');
+  lines.push('', '*By SDR:* ' + crewText(daily,'sdr'),
+    '*By COE:* ' + crewText(daily,'coe'), '',
+    '_Meeting records counted by booked_date only, not actual_date or achievement_date._',
+    '_Pilot / D1 snapshot; no QBO source records modified._');
   return lines.join('\n');
 }
 
 const MEETING_SQL = `
   SELECT q.id, q.account, q.company_name, q.actual_date,
          q.meeting_datetime_ct, q.meeting_datetime_ist,
-         q.verdict, q.event, q.canonical_status,
+         q.verdict, q.event, q.canonical_status, q.is_approved,
+         q.is_show, q.is_no_show, q.is_cancelled, q.is_rescheduled,
          s.name AS sdr_name
   FROM qbo_records q
   LEFT JOIN org_people s ON lower(trim(s.email))=lower(trim(q.email)) AND s.active=1
-  WHERE q.qbo='Meeting' AND q.is_approved=1 AND q.actual_date=?
+  WHERE q.qbo='Meeting' AND q.actual_date=?
   ORDER BY COALESCE(q.meeting_datetime_ct,''), q.id
 `;
-function status(row) {
-  const verdict = String(row.verdict || '').trim();
-  if (verdict && !['NA','N/A','Pending','Not Updated'].includes(verdict)) return verdict;
-  return '';
+// SOD snapshot keeps meetings in the correct CT day's EOD even if the
+// source actual_date changes on reschedule. It never modifies QBO records.
+const SOD_SNAPSHOT_SQL = `
+  SELECT snap.meeting_id AS id,
+         COALESCE(q.account,snap.account) AS account,
+         COALESCE(q.company_name,snap.company_name) AS company_name,
+         q.actual_date, COALESCE(q.meeting_datetime_ct,snap.meeting_datetime_ct) AS meeting_datetime_ct,
+         COALESCE(q.meeting_datetime_ist,snap.meeting_datetime_ist) AS meeting_datetime_ist,
+         q.verdict,q.event,q.canonical_status,q.is_approved,
+         q.is_show,q.is_no_show,q.is_cancelled,q.is_rescheduled,
+         COALESCE(o.name,snap.sdr_name) AS sdr_name
+  FROM chuck_report_sod_meetings snap
+  LEFT JOIN qbo_records q ON q.id=snap.meeting_id
+  LEFT JOIN org_people o ON lower(trim(o.email))=lower(trim(q.email)) AND o.active=1
+  WHERE snap.business_date=?
+  ORDER BY snap.meeting_datetime_ct,snap.meeting_id
+`;
+async function saveSodSnapshot(db,ctDate,meetings) {
+  if(!meetings.length)return;
+  if(typeof db.batch!=='function')throw new Error('D1 batch required to store SOD lineup');
+  const statement=`INSERT OR IGNORE INTO chuck_report_sod_meetings
+    (business_date,meeting_id,account,company_name,meeting_datetime_ct,
+     meeting_datetime_ist,sdr_name,captured_at_utc) VALUES (?,?,?,?,?,?,?,?)`;
+  const time=new Date().toISOString();
+  await db.batch(meetings.map(row=>db.prepare(statement).bind(
+    ctDate,String(row.id),String(row.account||''),String(row.company_name||''),
+    String(row.meeting_datetime_ct||''),String(row.meeting_datetime_ist||''),
+    String(row.sdr_name||''),time
+  )));
 }
-export async function buildMeetingPilotMessage(db, key, mode) {
-  const data = await rows(db, MEETING_SQL, key);
-  const done = data.filter(row => status(row));
-  const pending = data.filter(row => !status(row));
-  const lines = ['*Today\'s Meetings - ' + longDate(key) + ' (CT)*',
-    '*Total approved meetings: ' + data.length + '*', '',
-    '*1. Meeting Status Updates ('+done.length+')*'];
-  if (!done.length) lines.push('No meeting verdicts updated yet.');
-  done.forEach((row,i) => {
-    const times = '*' + formatTime(row.meeting_datetime_ct) + ' CT*';
-    const additional = mode === 'meetings'
-      ? ' / ' + formatTime(row.meeting_datetime_ist) + ' IST - SDR: ' + safeText(row.sdr_name)
-      : '';
-    lines.push((i+1) + '. [' + row.id + '] ' + safeText(row.account) + ' <> ' +
-      safeText(row.company_name) + ' - ' + times + additional + ' - ' + status(row));
-  });
-  lines.push('', '*2. Verdict Updates Pending ('+pending.length+')*');
-  if(pending.length) lines.push('The following meetings still need a Verdict update:');
-  else lines.push('No pending verdict updates.');
-  pending.forEach((row,i)=>{
-    const times = '*' + formatTime(row.meeting_datetime_ct) + ' CT*';
-    const extra = mode === 'meetings'
-      ? ' / ' + formatTime(row.meeting_datetime_ist) + ' IST - SDR: ' + safeText(row.sdr_name)
-      : '';
-    const event = row.event && String(row.event).trim() ? ' (Event: ' + safeText(row.event) + ')' : '';
-    lines.push((i+1) + '. [' + row.id + '] ' + safeText(row.account) + ' <> ' +
-      safeText(row.company_name) + ' - ' + times + extra + ' - Verdict not updated' + event);
-  });
-  lines.push('', '_Pilot / D1 snapshot — parallel verification; no source records modified._');
+function cleanOutcome(value) {
+  return String(value??'').trim().toLowerCase().replace(/[-_]+/g,' ').replace(/\s+/g,' ');
+}
+export function meetingOutcomeForDay(row,ctDate) {
+  const verdict=cleanOutcome(row.verdict),event=cleanOutcome(row.event);
+  const canonical=cleanOutcome(row.canonical_status);
+  if(Number(row.is_cancelled)===1||['cancelled','canceled'].includes(verdict)||
+     ['cancelled','canceled'].includes(event)||['cancelled','canceled'].includes(canonical))
+    return 'Cancelled';
+  if(['show','showed','attended','completed'].includes(verdict)||Number(row.is_show)===1)
+    return 'Show';
+  if(['no show','no showed'].includes(verdict)||Number(row.is_no_show)===1)
+    return 'No Show';
+  if((row.actual_date&&row.actual_date!==ctDate)||
+     Number(row.is_rescheduled)===1||event==='rescheduled'||verdict==='rescheduled')
+    return 'Rescheduled';
+  return 'Pending';
+}
+function meetingLine(row,i,day,verdict='') {
+  const base=(i+1)+'. ['+safeText(row.id)+'] '+safeText(row.account)+
+    ' <> '+safeText(row.company_name)+' — '+formatTime(row.meeting_datetime_ct)+
+    ' CT — SDR: '+safeText(row.sdr_name);
+  if(!verdict)return base+(Number(row.is_approved)===1?'':' (Not approved)');
+  const moved=row.actual_date&&row.actual_date!==day?' (New date: '+safeText(row.actual_date)+')':'';
+  return base+' — '+verdict+moved+(Number(row.is_approved)===1?'':' (Not approved)');
+}
+export async function buildMeetingPilotMessage(db, ctDate, mode) {
+  const aligned=await rows(db,MEETING_SQL,ctDate);
+  if(mode==='meetings') {
+    await saveSodSnapshot(db,ctDate,aligned);
+    const approved=aligned.filter(row=>Number(row.is_approved)===1).length;
+    const lines=['*OPS SOD — Meetings Aligned Today — '+longDate(ctDate)+' (CT)*',
+      '*Total meetings aligned today: '+aligned.length+'*',
+      'Approved: '+approved+' | Not approved: '+(aligned.length-approved),''];
+    if(!aligned.length)lines.push('No meetings aligned for this CT date.');
+    aligned.forEach((row,i)=>lines.push(meetingLine(row,i,ctDate)));
+    lines.push('','_Source: Meeting records with actual_date equal to the CT business date._');
+    return lines.join('\n');
+  }
+  if(mode!=='outcomes')throw new Error('Unknown meeting report mode');
+  const sod=await rows(db,SOD_SNAPSHOT_SQL,ctDate);
+  const sodIds=new Set(sod.map(row=>String(row.id)));
+  const merged=new Map(aligned.map(row=>[String(row.id),row]));
+  for(const row of sod)merged.set(String(row.id),row);
+  const data=[...merged.values()];
+  const totals={Show:0,'No Show':0,Rescheduled:0,Cancelled:0,Pending:0};
+  const results=data.map(row=>({row,status:meetingOutcomeForDay(row,ctDate)}));
+  for(const item of results)totals[item.status]++;
+  const added=aligned.filter(row=>!sodIds.has(String(row.id))).length;
+  const lines=['*OPS EOD — Outcomes of Today\'s Aligned Meetings — '+longDate(ctDate)+' (CT)*',
+    '*Total meetings aligned / due for outcome: '+data.length+'*',
+    'Show: '+totals.Show+' | No Show: '+totals['No Show'],
+    'Rescheduled: '+totals.Rescheduled+' | Cancelled: '+totals.Cancelled+
+      ' | Outcome pending: '+totals.Pending,''];
+  if(!data.length)lines.push('No Meeting records for this CT date.');
+  results.forEach((item,i)=>lines.push(meetingLine(item.row,i,ctDate,item.status)));
+  lines.push('','Morning lineup: '+sod.length+' | Added later today: '+added);
+  if(!sod.length)lines.push('_No SOD snapshot available: some previously rescheduled meetings may be missing._');
+  lines.push('_Source: actual_date (CT) plus saved SOD meeting IDs; QBO source records unchanged._');
   return lines.join('\n');
 }
 
@@ -200,7 +222,7 @@ export async function runScheduledPilotReport(event, env, deps={}) {
   if (!env?.SLACK_BOT_TOKEN) throw new Error('Slack bot token missing');
   const date = new Date(Number(event?.scheduledTime));
   if (!Number.isFinite(date.getTime())) throw new Error('Invalid scheduled time');
-  const key = type==='qbo' ? priorKey(keyInZone(date,TZ_IST)) : keyInZone(date,TZ_CT);
+  const key = reportDateCt(date);
   const unique = type + ':' + key;
   const db=getDb(env);
   const claim=await db.prepare(
