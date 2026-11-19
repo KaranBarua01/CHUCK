@@ -47,6 +47,9 @@
     // CAN Stage 2 release gate: code and D1 schema are additive. Do not enable
     // numeric-only reads or writes before reconciliation and authorization parity.
     "CHUCK_CANONICAL_OPS_READS_ENABLED": "false",
+    // Verified 44/44 current operational people and 56/56 client profiles;
+    // authorize independently and preserve raw owner source labels in Admin.
+    "CHUCK_CANONICAL_ADMIN_READS_ENABLED": "true",
     // Stage 3 independently verified 51/51 COE client assignments;
     // enables ONLY Cleaner current-assignment reads, not broad Admin/QBO cutover.
     "CHUCK_CANONICAL_COE_SCOPE_ENABLED": "true",
