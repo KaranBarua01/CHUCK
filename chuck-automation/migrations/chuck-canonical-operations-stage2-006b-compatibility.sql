@@ -610,6 +610,10 @@ SELECT c.client_id,c.account_key AS account,c.operational_active AS active,
 
 -- Do not convert ATL self-row compatibility records into a self-manager edge.
 -- Only verified SDR primary roles contribute to the canonical SDR hierarchy.
+-- Use the canonical organizational manager graph for current SDR hierarchy.
+-- Compatibility SDR rows that represent ATL themselves are represented only
+-- as ATL self-display rows (not self-management). Role-mismatched rows remain
+-- in the reconciliation exceptions, never granted SDR scope.
 CREATE VIEW IF NOT EXISTS v_canonical_sdr_reporting_current AS
 SELECT su.slack_member_id AS sdr_member_id,su.display_name AS sdr_name,
        su.employee_email AS sdr_email,
@@ -618,23 +622,26 @@ SELECT su.slack_member_id AS sdr_member_id,su.display_name AS sdr_name,
        tu.slack_member_id AS tl_member_id,tu.display_name AS tl_name,
        tu.employee_email AS tl_email,su.operational_active AS active,
        su.source_updated_at AS updated_at
- FROM user_registry su
- JOIN user_reporting_lines sa ON sa.user_id=su.user_id
-    AND sa.relation_scope='SDR_ATL' AND sa.effective_to_utc IS NULL
- JOIN user_registry au ON au.user_id=sa.manager_user_id
- LEFT JOIN user_reporting_lines at ON at.user_id=au.user_id
-   AND at.relation_scope='ATL_TL' AND at.effective_to_utc IS NULL
- LEFT JOIN user_registry tu ON tu.user_id=at.manager_user_id
+  FROM user_registry su
+  JOIN user_reporting_lines sa ON sa.user_id=su.user_id
+    AND sa.relation_scope='ORG_MANAGER' AND sa.effective_to_utc IS NULL
+  JOIN user_registry au ON au.user_id=sa.manager_user_id
+    AND au.primary_role_code='ATL' AND au.operational_active=1
+  LEFT JOIN user_reporting_lines at ON at.user_id=au.user_id
+    AND at.relation_scope='ORG_MANAGER' AND at.effective_to_utc IS NULL
+  LEFT JOIN user_registry tu ON tu.user_id=at.manager_user_id
+    AND tu.primary_role_code='TL' AND tu.operational_active=1
  WHERE su.primary_role_code='SDR' AND su.operational_active=1
- UNION ALL
- SELECT au.slack_member_id,au.display_name,au.employee_email,
-        au.slack_member_id,au.display_name,au.employee_email,
-        tu.slack_member_id,tu.display_name,tu.employee_email,
-        au.operational_active,au.source_updated_at
- FROM user_registry au
- JOIN user_reporting_lines at ON at.user_id=au.user_id
-   AND at.relation_scope='ATL_TL' AND at.effective_to_utc IS NULL
- JOIN user_registry tu ON tu.user_id=at.manager_user_id
+UNION ALL
+SELECT au.slack_member_id,au.display_name,au.employee_email,
+       au.slack_member_id,au.display_name,au.employee_email,
+       tu.slack_member_id,tu.display_name,tu.employee_email,
+       au.operational_active,au.source_updated_at
+  FROM user_registry au
+  JOIN user_reporting_lines at ON at.user_id=au.user_id
+    AND at.relation_scope='ORG_MANAGER' AND at.effective_to_utc IS NULL
+  JOIN user_registry tu ON tu.user_id=at.manager_user_id
+    AND tu.primary_role_code='TL' AND tu.operational_active=1
  WHERE au.primary_role_code='ATL' AND au.operational_active=1;
 
 CREATE VIEW IF NOT EXISTS v_canonical_ops_cutover_health AS
