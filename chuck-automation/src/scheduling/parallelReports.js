@@ -143,40 +143,95 @@ const MEETING_SQL = `
   WHERE q.qbo='Meeting' AND q.actual_date=?
   ORDER BY COALESCE(q.meeting_datetime_ct,''), q.id
 `;
-function status(row) {
-  const verdict = String(row.verdict || '').trim();
-  if (verdict && !['NA','N/A','Pending','Not Updated'].includes(verdict)) return verdict;
-  return '';
+// SOD snapshot keeps meetings in the correct CT day's EOD even if the
+// source actual_date changes on reschedule. It never modifies QBO records.
+const SOD_SNAPSHOT_SQL = `
+  SELECT snap.meeting_id AS id,
+         COALESCE(q.account,snap.account) AS account,
+         COALESCE(q.company_name,snap.company_name) AS company_name,
+         q.actual_date, COALESCE(q.meeting_datetime_ct,snap.meeting_datetime_ct) AS meeting_datetime_ct,
+         COALESCE(q.meeting_datetime_ist,snap.meeting_datetime_ist) AS meeting_datetime_ist,
+         q.verdict,q.event,q.canonical_status,q.is_approved,
+         q.is_show,q.is_no_show,q.is_cancelled,q.is_rescheduled,
+         COALESCE(o.name,snap.sdr_name) AS sdr_name
+  FROM chuck_report_sod_meetings snap
+  LEFT JOIN qbo_records q ON q.id=snap.meeting_id
+  LEFT JOIN org_people o ON lower(trim(o.email))=lower(trim(q.email)) AND o.active=1
+  WHERE snap.business_date=?
+  ORDER BY snap.meeting_datetime_ct,snap.meeting_id
+`;
+async function saveSodSnapshot(db,ctDate,meetings) {
+  if(!meetings.length)return;
+  if(typeof db.batch!=='function')throw new Error('D1 batch required to store SOD lineup');
+  const statement=`INSERT OR IGNORE INTO chuck_report_sod_meetings
+    (business_date,meeting_id,account,company_name,meeting_datetime_ct,
+     meeting_datetime_ist,sdr_name,captured_at_utc) VALUES (?,?,?,?,?,?,?,?)`;
+  const time=new Date().toISOString();
+  await db.batch(meetings.map(row=>db.prepare(statement).bind(
+    ctDate,String(row.id),String(row.account||''),String(row.company_name||''),
+    String(row.meeting_datetime_ct||''),String(row.meeting_datetime_ist||''),
+    String(row.sdr_name||''),time
+  )));
 }
-export async function buildMeetingPilotMessage(db, key, mode) {
-  const data = await rows(db, MEETING_SQL, key);
-  const done = data.filter(row => status(row));
-  const pending = data.filter(row => !status(row));
-  const lines = ['*Today\'s Meetings - ' + longDate(key) + ' (CT)*',
-    '*Total approved meetings: ' + data.length + '*', '',
-    '*1. Meeting Status Updates ('+done.length+')*'];
-  if (!done.length) lines.push('No meeting verdicts updated yet.');
-  done.forEach((row,i) => {
-    const times = '*' + formatTime(row.meeting_datetime_ct) + ' CT*';
-    const additional = mode === 'meetings'
-      ? ' / ' + formatTime(row.meeting_datetime_ist) + ' IST - SDR: ' + safeText(row.sdr_name)
-      : '';
-    lines.push((i+1) + '. [' + row.id + '] ' + safeText(row.account) + ' <> ' +
-      safeText(row.company_name) + ' - ' + times + additional + ' - ' + status(row));
-  });
-  lines.push('', '*2. Verdict Updates Pending ('+pending.length+')*');
-  if(pending.length) lines.push('The following meetings still need a Verdict update:');
-  else lines.push('No pending verdict updates.');
-  pending.forEach((row,i)=>{
-    const times = '*' + formatTime(row.meeting_datetime_ct) + ' CT*';
-    const extra = mode === 'meetings'
-      ? ' / ' + formatTime(row.meeting_datetime_ist) + ' IST - SDR: ' + safeText(row.sdr_name)
-      : '';
-    const event = row.event && String(row.event).trim() ? ' (Event: ' + safeText(row.event) + ')' : '';
-    lines.push((i+1) + '. [' + row.id + '] ' + safeText(row.account) + ' <> ' +
-      safeText(row.company_name) + ' - ' + times + extra + ' - Verdict not updated' + event);
-  });
-  lines.push('', '_Pilot / D1 snapshot — parallel verification; no source records modified._');
+function cleanOutcome(value) {
+  return String(value??'').trim().toLowerCase().replace(/[-_]+/g,' ').replace(/\s+/g,' ');
+}
+export function meetingOutcomeForDay(row,ctDate) {
+  const verdict=cleanOutcome(row.verdict),event=cleanOutcome(row.event);
+  const canonical=cleanOutcome(row.canonical_status);
+  if(Number(row.is_cancelled)===1||['cancelled','canceled'].includes(verdict)||
+     ['cancelled','canceled'].includes(event)||['cancelled','canceled'].includes(canonical))
+    return 'Cancelled';
+  if(['show','showed','attended','completed'].includes(verdict)||Number(row.is_show)===1)
+    return 'Show';
+  if(['no show','no showed'].includes(verdict)||Number(row.is_no_show)===1)
+    return 'No Show';
+  if((row.actual_date&&row.actual_date!==ctDate)||
+     Number(row.is_rescheduled)===1||event==='rescheduled'||verdict==='rescheduled')
+    return 'Rescheduled';
+  return 'Pending';
+}
+function meetingLine(row,i,day,verdict='') {
+  const base=(i+1)+'. ['+safeText(row.id)+'] '+safeText(row.account)+
+    ' <> '+safeText(row.company_name)+' — '+formatTime(row.meeting_datetime_ct)+
+    ' CT — SDR: '+safeText(row.sdr_name);
+  if(!verdict)return base+(Number(row.is_approved)===1?'':' (Not approved)');
+  const moved=row.actual_date&&row.actual_date!==day?' (New date: '+safeText(row.actual_date)+')':'';
+  return base+' — '+verdict+moved+(Number(row.is_approved)===1?'':' (Not approved)');
+}
+export async function buildMeetingPilotMessage(db, ctDate, mode) {
+  const aligned=await rows(db,MEETING_SQL,ctDate);
+  if(mode==='meetings') {
+    await saveSodSnapshot(db,ctDate,aligned);
+    const approved=aligned.filter(row=>Number(row.is_approved)===1).length;
+    const lines=['*OPS SOD — Meetings Aligned Today — '+longDate(ctDate)+' (CT)*',
+      '*Total meetings aligned today: '+aligned.length+'*',
+      'Approved: '+approved+' | Not approved: '+(aligned.length-approved),''];
+    if(!aligned.length)lines.push('No meetings aligned for this CT date.');
+    aligned.forEach((row,i)=>lines.push(meetingLine(row,i,ctDate)));
+    lines.push('','_Source: Meeting records with actual_date equal to the CT business date._');
+    return lines.join('\n');
+  }
+  if(mode!=='outcomes')throw new Error('Unknown meeting report mode');
+  const sod=await rows(db,SOD_SNAPSHOT_SQL,ctDate);
+  const sodIds=new Set(sod.map(row=>String(row.id)));
+  const merged=new Map(aligned.map(row=>[String(row.id),row]));
+  for(const row of sod)merged.set(String(row.id),row);
+  const data=[...merged.values()];
+  const totals={Show:0,'No Show':0,Rescheduled:0,Cancelled:0,Pending:0};
+  const results=data.map(row=>({row,status:meetingOutcomeForDay(row,ctDate)}));
+  for(const item of results)totals[item.status]++;
+  const added=aligned.filter(row=>!sodIds.has(String(row.id))).length;
+  const lines=['*OPS EOD — Outcomes of Today\'s Aligned Meetings — '+longDate(ctDate)+' (CT)*',
+    '*Total meetings aligned / due for outcome: '+data.length+'*',
+    'Show: '+totals.Show+' | No Show: '+totals['No Show'],
+    'Rescheduled: '+totals.Rescheduled+' | Cancelled: '+totals.Cancelled+
+      ' | Outcome pending: '+totals.Pending,''];
+  if(!data.length)lines.push('No Meeting records for this CT date.');
+  results.forEach((item,i)=>lines.push(meetingLine(item.row,i,ctDate,item.status)));
+  lines.push('','Morning lineup: '+sod.length+' | Added later today: '+added);
+  if(!sod.length)lines.push('_No SOD snapshot available: some previously rescheduled meetings may be missing._');
+  lines.push('_Source: actual_date (CT) plus saved SOD meeting IDs; QBO source records unchanged._');
   return lines.join('\n');
 }
 
