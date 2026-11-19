@@ -29,7 +29,7 @@ function fakeDb(data) {
           queries.push({sql:this.sql,values:this.values});
           if(this.sql.includes('q.booked_date BETWEEN ? AND ?')) {
             const [a,b]=this.values;
-            const unique=new Map(data.filter(m=>m.qbo==='Meeting'&&m.booked_date>=a&&m.booked_date<=b)
+            const unique=new Map(data.filter(m=>['Meeting','NDA','RFQ'].includes(m.qbo)&&m.booked_date>=a&&m.booked_date<=b)
               .map(m=>[m.id,m]));
             return {results:[...unique.values()]};
           }
@@ -70,23 +70,28 @@ test('all three reports use today in America/Chicago, not IST or UTC',()=>{
   assert.equal(reportDateCt(new Date('2026-07-14T05:30:00Z')),'2026-07-14');
 });
 
-test('Management EOD counts only Meeting booked_date; NDA and actual_date do not affect count',async()=>{
+test('Management EOD counts Meeting + NDA + RFQ by booked_date, not actual_date',async()=>{
   const d=fakeDb([
     meeting('A1','2026-11-19','2026-11-25'),
     meeting('A2','2026-11-19','2026-11-19',{is_approved:0}),
     meeting('A3','2026-11-18','2026-11-19'),
-    {...meeting('NDA1','2026-11-19','2026-11-25'),qbo:'NDA'}
+    {...meeting('NDA1','2026-11-19','2026-12-01'),qbo:'NDA',is_approved:0},
+    {...meeting('RFQ1','2026-11-19','2026-12-09'),qbo:'RFQ',is_approved:0},
+    {...meeting('NDA2','2026-11-18','2026-11-19'),qbo:'NDA',is_approved:0},
+    {...meeting('OTHER','2026-11-19','2026-11-19'),qbo:'Other'}
   ]);
   const msg=await buildQboPilotMessage(d,'2026-11-19');
   assert.match(msg,/MANAGEMENT EOD/);
-  assert.match(msg,/Total meetings booked today: 2/);
-  assert.match(msg,/Approved: 1 \| Not approved: 1/);
-  assert.match(msg,/\[A1\]/);
-  assert.match(msg,/\[A2\]/);
-  assert.doesNotMatch(msg,/\[A3\]|\[NDA1\]/);
+  assert.match(msg,/Total QBOs generated today: 4/);
+  assert.match(msg,/Meetings: 2 \| NDAs: 1 \| RFQs: 1/);
+  assert.match(msg,/Meeting approvals: 1 approved \| 1 not approved/);
+  for(const id of ['A1','A2','NDA1','RFQ1']) assert.match(msg,new RegExp('\\['+id+'\\]'));
+  assert.match(msg,/NDA for Client NDA1/);
+  assert.match(msg,/RFQ for Client RFQ1/);
+  assert.doesNotMatch(msg,/\[A3\]|\[NDA2\]|\[OTHER\]/);
   const sql=d.queries[0].sql;
   assert.match(sql,/q\.booked_date BETWEEN \? AND \?/);
-  assert.match(sql,/q\.qbo='Meeting'/);
+  assert.match(sql,/q\.qbo IN \('Meeting','NDA','RFQ'\)/);
   assert.doesNotMatch(sql,/achievement_date/);
   assert.doesNotMatch(sql,/q\.actual_date\s*(?:=|BETWEEN)/);
 });
