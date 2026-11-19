@@ -12,6 +12,8 @@
   "vars": {
     // CAN Stage 2: independent queued-COE identity verification rollout gate.
     "CHUCK_CANONICAL_OPS_READS_ENABLED": "false",
+    // Stage 3: verify queued Cleaner ownership against numeric assignments.
+    "CHUCK_CANONICAL_COE_SCOPE_ENABLED": "true",
     "CHUCK_INTEL_ENABLED": "false",
     "CHUCK_COE_CV_ENABLED": "true",
     // Stage 3: Data Engine independently validates queued COE work ownership;
