@@ -83,6 +83,73 @@ BEGIN
     updated_at_utc=strftime('%Y-%m-%dT%H:%M:%fZ','now');
 END;
 
+-- A source-key correction has its own append-only before/after identity record.
+-- The operational correction path supplies actor/reason in its existing audit;
+-- database-only changes are not falsely attributed to any individual.
+CREATE TABLE IF NOT EXISTS qbo_intake_identity_correction_audit (
+  audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
+  submission_id TEXT NOT NULL REFERENCES qbo_intake_submissions(submission_id),
+  prior_account_key TEXT,
+  updated_account_key TEXT,
+  prior_sdr_member_id TEXT,
+  updated_sdr_member_id TEXT,
+  prior_atl_member_id TEXT,
+  updated_atl_member_id TEXT,
+  prior_tl_member_id TEXT,
+  updated_tl_member_id TEXT,
+  prior_client_id INTEGER,
+  updated_client_id INTEGER,
+  prior_sdr_user_id INTEGER,
+  updated_sdr_user_id INTEGER,
+  prior_atl_user_id INTEGER,
+  updated_atl_user_id INTEGER,
+  prior_tl_user_id INTEGER,
+  updated_tl_user_id INTEGER,
+  corrected_at_utc TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
+CREATE TRIGGER IF NOT EXISTS trg_qbo_intake_identity_correction_audit
+AFTER UPDATE OF account,sdr_member_id,atl_member_id,tl_member_id ON qbo_intake_submissions
+WHEN OLD.account IS NOT NEW.account
+  OR OLD.sdr_member_id IS NOT NEW.sdr_member_id
+  OR OLD.atl_member_id IS NOT NEW.atl_member_id
+  OR OLD.tl_member_id IS NOT NEW.tl_member_id
+BEGIN
+  INSERT INTO qbo_intake_identity_correction_audit
+    (submission_id,prior_account_key,updated_account_key,
+     prior_sdr_member_id,updated_sdr_member_id,
+     prior_atl_member_id,updated_atl_member_id,
+     prior_tl_member_id,updated_tl_member_id,
+     prior_client_id,updated_client_id,
+     prior_sdr_user_id,updated_sdr_user_id,
+     prior_atl_user_id,updated_atl_user_id,
+     prior_tl_user_id,updated_tl_user_id)
+  SELECT NEW.submission_id,OLD.account,NEW.account,
+         OLD.sdr_member_id,NEW.sdr_member_id,
+         OLD.atl_member_id,NEW.atl_member_id,
+         OLD.tl_member_id,NEW.tl_member_id,
+         old_link.client_id,new_link.client_id,
+         old_link.sdr_user_id,new_link.sdr_user_id,
+         old_link.atl_user_id,new_link.atl_user_id,
+         old_link.tl_user_id,new_link.tl_user_id
+    FROM v_identity_qbo_intake_current AS new_link
+    LEFT JOIN qbo_intake_identity_links AS old_link
+      ON old_link.submission_id=NEW.submission_id
+   WHERE new_link.submission_id=NEW.submission_id;
+END;
+
+-- Audit rows must be append-only.
+CREATE TRIGGER IF NOT EXISTS trg_qbo_intake_identity_audit_no_update
+BEFORE UPDATE ON qbo_intake_identity_correction_audit
+BEGIN
+  SELECT RAISE(ABORT,'numeric QBO identity correction audit is immutable');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_qbo_intake_identity_audit_no_delete
+BEFORE DELETE ON qbo_intake_identity_correction_audit
+BEGIN
+  SELECT RAISE(ABORT,'numeric QBO identity correction audit cannot be deleted');
+END;
+
 -- This is an INTERNAL read model; clients/users still see display names.
 -- Never publish it without normal business authorization.
 CREATE VIEW IF NOT EXISTS v_identity_qbo_intake_persisted AS
