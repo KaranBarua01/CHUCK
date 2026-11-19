@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {resolveCleanerD1Scope} from "../src/features/coe/cleaner/preparation.js";
 import {
  getCanonicalStage3Readiness,getCanonicalStage3OwnerStatuses,
  listCanonicalHistoricalAccountReview
@@ -68,4 +69,20 @@ test("CAN-303: migration adds only source evidence, not IDs or SAGI mapping",()=
  assert.doesNotMatch(sql,/\b(?:DROP TABLE|ALTER TABLE)\s+(?:org_people|account_team_mapping|sdr_reporting_mapping)\b/i);
  assert.doesNotMatch(sql,/\b(?:INSERT INTO|UPDATE|DELETE FROM)\s+(?:sagi_workspace_mapping|sagi_call|sagi_records)\b/i);
  assert.doesNotMatch(sql,/CHUCK_CHAMPIONSHIP|SUPER_ADMIN/i);
+});
+
+test("CAN-304: only verified COE Cleaner opts into canonical directory",async()=>{
+ const queries=[];
+ const db={prepare(sql){queries.push(sql);return{bind(...args){
+  queries.push(args);return{async all(){return{results:[
+   {account:"Acme",requester_name:"COE A",requester_user_id:1004,client_id:2001}
+  ]};}};}};}};
+ const env={CHUCK_DATA_DB:db,CHUCK_NUMERIC_ID_CLEANER_ENABLED:"true",
+  CHUCK_CANONICAL_COE_SCOPE_ENABLED:"true",CHUCK_CANONICAL_OPS_READS_ENABLED:"false"};
+ const result=await resolveCleanerD1Scope(env,"U_COE");
+ assert.deepEqual(result.clients,["Acme"]);
+ assert.deepEqual(result.clientOptions,[{name:"Acme",clientId:2001}]);
+ assert.equal(result.requesterName,"COE A");
+ assert.match(queries[0],/FROM v_canonical_coe_scope_current/);
+ assert.deepEqual(queries[1],["U_COE"]);
 });
