@@ -13,6 +13,7 @@ import {CHUCK_APPROVED_SUPERADMINS,isChuckSuperAdmin} from '../../admin/permissi
 import {parseAccessRoleChange,previewAccessRole,applyAccessRole} from './accessRoles.js';
 import {prepareCanonicalPersonStatements,prepareCanonicalClientStatements} from "../../data/db/organization/canonicalWriteStatements.js";
 
+import {prepareAdminEventStatement} from '../../../../shared/data-access/adminEventRepository.mjs';
 const OWNER_FIELDS=['coe_member_id','sdr_member_id','apm_member_id','pm_member_id'];
 const ACCOUNT_FIELDS=[...OWNER_FIELDS,'sagi_workspace_label','active'];
 const PERSON_FIELDS=['name','email','role','manager_member_id','active'];
@@ -280,6 +281,13 @@ async function commit(env,input,actor,requestId,now){
  ).bind(requestId,entity,key,kind==='account.create'?'insert':'update',
   Object.keys(input.patch).join(','),before?JSON.stringify(before):'',
   JSON.stringify(after),actor,at));
+ if(env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED==='true'){
+  statements.push(prepareAdminEventStatement(db,{
+   requestId,actorMemberId:actor,entityType:entity,entityKey:key,action:kind,
+   before,after,reason,sourceSystem:'LYNX_ADMIN_CONTROL',recordedAt:at,
+   context:{changedFields:Object.keys(input.patch)}
+  }));
+ }
  try{
   await db.batch(statements);
   return {status:200,body:{ok:true,applied:true,eventId:event,

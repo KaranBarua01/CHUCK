@@ -87,6 +87,8 @@ jobs:
           node-version: "22"
       - name: Validate JSON contract and semantic invariants (no dependencies)
         run: node --test shared/intelligence-contract/v1/tests/contract.test.mjs
+      - name: Validate CHUCK Stage 2 identity and admin audit contracts (no extra job)
+        run: node --test chuck-automation/tests/architecture-stage2.test.mjs
 
   client_intelligence:
     name: Validate client-intelligence extractor v1

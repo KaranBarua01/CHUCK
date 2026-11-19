@@ -1,0 +1,24 @@
+{
+  "proposal_version": 1,
+  "approval_status": "APPROVED",
+  "approved_by": "Project owner requested Stage 2 implementation (2026-11-20); this authorizes additive design work, not enabling privileged admin writes or deleting old tables",
+  "purpose": "Replace independent future LYNX and Domain administrative action histories with one immutable append-only event ledger while retaining all protected original mapping audit records.",
+  "authoritative_source": "One new admin_event_log_v1 table for new privileged action records; existing mapping_audit_log remains original protected historical authority.",
+  "tables": [
+    "admin_event_log_v1"
+  ],
+  "writers": [
+    "Gated LYNX admin bridge inside chuck-automation; only when existing CHUCK_LYNX_ADMIN_WRITES_ENABLED and new CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED are both explicitly true, after verified signed identity/grant checks"
+  ],
+  "readers": [
+    "v_admin_history_unified_v1, authorized management audit read repository; never public"
+  ],
+  "alternative_considered": "Appending different event JSON to multiple existing admin-specific tables prolongs audit fragmentation; replacing mapping_audit_log would violate protected-original freeze. Shared append-only ledger with read-only union view is the lowest-risk alternative.",
+  "retention": "Administrative history is retained according to corporate audit retention policy; no cleanup or expiry job in Stage 2. A later approved policy is required before any retention deletion (append-only invariant).",
+  "security": "Actor User ID is resolved from verified user_registry Slack identity; must also have active org_people record. No authorization from mere numeric registry existence. Privileged writes remain off. Read path requires a verified authorization callback. No secrets in events. Full owner-only Super Admin grants and separate access permissions remain unchanged.",
+  "migration_plan": "Add only one table, indexes, insert identity guard and immutability triggers, plus a read-only legacy/unified history view. Commit code behind false flag. Stage 3 tests and cutover will migrate enabled writers with atomic D1 batches. Stage 4 alone can delete replaced newer tables after dependency proof.",
+  "rollback_plan": "Leave CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED=false or revert it to false; preserve new ledger records. Do not drop table in Stages 1-3. Keep old audit source and writes until Stage 3 cutover passes, retain Cloudflare recovery point.",
+  "approval_ticket": "Project Stage 2 instruction in conversation; any production activation requires separate engineering verification",
+  "migration_is_additive": true,
+  "production_admin_writes_enabled": false
+}
