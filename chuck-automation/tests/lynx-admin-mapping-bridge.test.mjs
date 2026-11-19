@@ -27,6 +27,7 @@ function fake(){
      if(statement.includes('FROM lynx_admin_full_grants'))return allowed?{permitted:1}:null
      if(statement.includes('FROM sqlite_master'))return {name:'lynx_admin_mapping_action_audit'}
      if(statement.includes('FROM lynx_admin_mapping_action_audit WHERE request_id='))return null
+     if(statement.includes('FROM v_canonical_admin_account_display_only WHERE account=?'))return args[0]==='Test Account'?account:null
      if(statement.includes('FROM account_team_mapping WHERE account=?'))return args[0]==='Test Account'?account:null
      if(statement.includes('FROM account_team_mapping WHERE lower(account)=lower(?)'))return null
      throw Error('Unexpected query: '+statement)
@@ -214,3 +215,14 @@ test('COE can transfer to PM with no manager, but not while owning accounts',asy
  const blocked=await handleLynxAdminBridge(req('preview',{...actor,input:change}),m.env)
  assert.equal(blocked.status,409)
 })
+
+test('CAN final: Admin preview uses canonical display and retains unresolved owner fields',async()=>{
+ const m=fake();m.env.CHUCK_CANONICAL_ADMIN_READS_ENABLED='true'
+ const result=await handleLynxAdminBridge(req('preview',{...actor,input}),m.env)
+ assert.equal(result.status,200)
+ const body=await result.json()
+ assert.equal(body.before.sagi_workspace_label,'Previous Workspace')
+ assert(m.sql.some(sql=>sql.includes('FROM v_canonical_admin_account_display_only')))
+ assert(!m.sql.some(sql=>sql.includes('JOIN account_team_mapping')))
+ assert.equal(m.batches.length,0)
+});
