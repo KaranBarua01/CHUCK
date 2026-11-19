@@ -66,9 +66,9 @@ test('Stage 3 fails closed for unregistered or inactive actor',()=>{
  try{
   raw.prepare("UPDATE org_people SET active=0 WHERE member_id='U0AVDCE4CNB'").run();
   raw.prepare("UPDATE org_mutation SET value='new' WHERE id='account1'").run();
-  assert.throws(()=>make(db).run(),/CHECK|identity|constraint/i);
+  assert.throws(()=>make(db).run(),/CHECK|identity|constraint|registered active employee/i);
   raw.prepare("DELETE FROM user_registry WHERE user_id=41").run();
   raw.prepare("UPDATE org_mutation SET value='again' WHERE id='account1'").run();
-  assert.throws(()=>make(db,'cccccccccccccccccccccccccccccccc').run(),/NOT NULL|identity|constraint/i);
+  assert.throws(()=>make(db,'cccccccccccccccccccccccccccccccc').run(),/NOT NULL|identity|constraint|registered active employee/i);
  }finally{raw.close();}
 });
