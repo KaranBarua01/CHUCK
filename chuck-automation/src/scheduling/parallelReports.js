@@ -59,7 +59,7 @@ const QBO_BASE = `
   LEFT JOIN org_people s ON lower(trim(s.email)) = lower(trim(q.email)) AND s.active=1
   LEFT JOIN account_team_mapping a ON lower(trim(a.account)) = lower(trim(q.account)) AND a.active=1
   LEFT JOIN org_people c ON c.member_id=a.coe_member_id
-  WHERE q.qbo='Meeting'
+  WHERE q.qbo IN ('Meeting','NDA','RFQ')
 `;
 const QBO_COLS = `
   q.id, q.qbo, q.source, q.account, q.company_name, q.email,
@@ -89,21 +89,26 @@ function crewText(data, type) {
 }
 export async function buildQboPilotMessage(db, key) {
   const daily=await qboBetween(db,key,key);
-  const approved=daily.filter(x=>Number(x.is_approved)===1).length;
-  const lines = ['*MANAGEMENT EOD — Meetings Booked Today — ' + longDate(key) + ' (CT)*',
-    '*Total meetings booked today: ' + daily.length + '*',
-    'Approved: ' + approved + ' | Not approved: ' + (daily.length-approved), ''];
+  const byType=Object.fromEntries(['Meeting','NDA','RFQ'].map(type=>[
+    type,daily.filter(item=>item.qbo===type).length
+  ]));
+  const meetingApproved=daily.filter(item=>item.qbo==='Meeting'&&Number(item.is_approved)===1).length;
+  const lines = ['*MANAGEMENT EOD — QBOs Generated Today — ' + longDate(key) + ' (CT)*',
+    '*Total QBOs generated today: ' + daily.length + '*',
+    'Meetings: ' + byType.Meeting + ' | NDAs: ' + byType.NDA + ' | RFQs: ' + byType.RFQ,
+    'Meeting approvals: ' + meetingApproved + ' approved | ' +
+      (byType.Meeting-meetingApproved) + ' not approved', ''];
   for(const [index, q] of daily.entries()) {
-    lines.push((index+1) + '. [' + safeText(q.id) + '] *Meeting for ' + safeText(q.account) +
+    lines.push((index+1) + '. [' + safeText(q.id) + '] *' + safeText(q.qbo) + ' for ' + safeText(q.account) +
       ' <> ' + safeText(q.company_name) + '*');
     lines.push('Via: ' + safeText(q.source) + ' SDR: ' +
       actor(q.sdr_name,q.sdr_member_id) + ' COE: ' + actor(q.coe_name,q.coe_member_id));
     lines.push('');
   }
-  if (!daily.length) lines.push('No Meeting bookings for this CT date.', '');
+  if (!daily.length) lines.push('No Meeting, NDA or RFQ records generated on this CT date.', '');
   lines.push('', '*By SDR:* ' + crewText(daily,'sdr'),
     '*By COE:* ' + crewText(daily,'coe'), '',
-    '_Meeting records counted by booked_date only, not actual_date or achievement_date._',
+    '_All three QBO types counted by booked_date (CT), not actual_date or achievement_date._',
     '_Pilot / D1 snapshot; no QBO source records modified._');
   return lines.join('\n');
 }
