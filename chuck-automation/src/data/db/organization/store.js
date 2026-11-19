@@ -587,9 +587,13 @@ async function applyAccountOwnersMutation(env, mutation, actor) {
       after[field] = normalizeOwnerMemberId(mutation.after[field]);
     }
   }
+  // Unchanged legacy placeholders and unverified source references remain
+  // inert evidence. Validate EVERY explicitly changed ownership field, but do
+  // not block an unrelated verified transfer because another field is legacy.
   for (const field of ownerFields) {
     const memberId = clean(after[field]);
-    if (!memberId) continue;
+    if (!Object.prototype.hasOwnProperty.call(mutation.after || {}, field) ||
+        memberId === clean(current[field]) || !memberId) continue;
     const check = await validateAccountOwnerRole(env, field, memberId);
     if (!check.ok) throw new Error(check.reason);
   }
