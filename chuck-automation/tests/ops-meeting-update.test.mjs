@@ -249,8 +249,8 @@ test('numeric QFR outcome announces in OPS channel without an A-series handoff',
     assert.equal(posts.length,1);
     assert.equal(posts[0].channel,'C_OPS');
     assert.equal(posts[0].thread_ts,undefined);
-    assert.match(posts[0].text,/Response ID:\\* 1057/);
-    assert.match(posts[0].text,/Outcome:\\* Show/);
+    assert.ok(posts[0].text.includes('*Response ID:* 1057'));
+    assert.ok(posts[0].text.includes('*Outcome:* Show'));
     assert.match(posts[0].client_msg_id,/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
     assert.deepEqual(await postLegacyOutcomeNotification(env,qfrRow,{...result,already:true}),
       {sent:false,reason:'not-a-new-qfr-outcome'});
