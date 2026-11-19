@@ -137,6 +137,27 @@ async function postOpsOutcomeReply(env,row,result){
     throw error;
   }
 }
+// QFR/numeric IDs have no CHUCK OPS_HANDOFF thread. Announce their recorded
+// outcome in the configured OPS channel without touching workbook-owned QBOs.
+// Stable client_msg_id and the ledger's view-ID idempotency guard protect
+// Slack retries from generating separate announcements.
+async function outcomeMessageId(eventId){
+  const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',
+    new TextEncoder().encode('ops-qfr-notify:v1:'+eventId)));
+  bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+  const h=Array.from(bytes.slice(0,16),x=>x.toString(16).padStart(2,'0')).join('');
+  return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20,32);
+}
+export async function postLegacyOutcomeNotification(env,row,result){
+  if(!result?.ok||result.already||!result.audit||!isLegacyQfrMeetingId(row?.response_id))
+    return {sent:false,reason:'not-a-new-qfr-outcome'};
+  const channel=clean(env?.CHUCK_QBO_OPS_CHANNEL_ID);
+  if(!channel)throw Error('Missing configured CHUCK_QBO_OPS_CHANNEL_ID');
+  const message=await postSlackMessage(env.SLACK_BOT_TOKEN,channel,
+    formatOpsOutcomeReply(row,result.audit,result.verdict),
+    {clientMsgId:await outcomeMessageId(result.eventId)});
+  return {sent:true,channel,ts:clean(message?.ts)};
+}
 async function outcomeConfirmation(env,user,channel,id,verdict){
   if(channel&&user)
     await postSlackEphemeral(env.SLACK_BOT_TOKEN,channel,user,
@@ -210,7 +231,8 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
     'The outcome could not be saved ('+String(result.reason||'conflict')+
     '). Reopen /ops-meeting-update and retry.');
   if(!result.already){
-    if(!legacy)defer(ctx,postOpsOutcomeReply(env,row,result),'ops-card reply');
+    if(legacy)defer(ctx,postLegacyOutcomeNotification(env,row,result),'ops-QFR-channel-notification');
+    else defer(ctx,postOpsOutcomeReply(env,row,result),'ops-card reply');
     defer(ctx,outcomeConfirmation(env,actor,state.channelId,row.response_id,result.verdict),
       'requester confirmation');
   }
