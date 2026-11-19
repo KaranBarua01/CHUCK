@@ -16,6 +16,7 @@ import {
   normalizeContactEmail,
   isUsableContactEmail
 } from "../../../features/coe/data/contactIdentity.js";
+import { recordCoeWorkbookIdentity } from "./numericDirectory.js";
 
 export { normalizeContactEmail, isUsableContactEmail };
 
@@ -323,6 +324,16 @@ async function prepareParsedAppendRows(message, env, headers, rows) {
   const db = requireDatabase(env);
   const queue = requireQueue(env);
   const totalRows = Array.isArray(rows) ? rows.length : 0;
+
+  // On the separate Cleaner database, persist ONE verified identity snapshot
+  // per workbook. Multi-client/historical labels remain explicitly unresolved.
+  // No per-contact D1 writes or output changes are introduced by this call.
+  await recordCoeWorkbookIdentity(env, {
+    workbookId:message.workbookId,
+    requesterSlackMemberId:message.ownerUserId,
+    headers,
+    rows
+  });
 
   await db.prepare(`
     UPDATE coe_workbooks
