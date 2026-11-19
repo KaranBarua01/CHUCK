@@ -54,6 +54,16 @@ export async function listOverdueMeetingFollowups(env,{
   ).bind(asOfUtc,Math.min(250,Math.max(1,Math.trunc(limit)||100))).all();
   return out?.results||[];
 }
+export async function listPendingMeetingFollowups(env,meetingId,{limit=80}={}){
+  const db=dbOf(env),id=requireString(meetingId,'meetingId');
+  const out=await db.prepare(
+    "SELECT task_id,meeting_id,contact_target,contact_method,assigned_member_id,"+
+    "due_at_utc,notes,created_at_utc FROM chuck_meeting_ops_followups "+
+    "WHERE meeting_id=? AND task_status='PLANNED' "+
+    "ORDER BY due_at_utc ASC,task_id ASC LIMIT ?"
+  ).bind(id,Math.min(95,Math.max(1,Math.trunc(limit)||80))).all();
+  return out?.results||[];
+}
 export async function readMeetingOpsTimeline(env,meetingId,{limit=100}={}){
   const db=dbOf(env),id=requireString(meetingId,'meetingId');
   const out=await db.prepare(
@@ -65,10 +75,11 @@ export async function readMeetingOpsTimeline(env,meetingId,{limit=100}={}){
 async function sourceMeeting(db,meetingId){
   const id=requireString(meetingId,'meetingId');
   const row=await db.prepare(
-    "SELECT id,refresh_run_id,updated_at,actual_date,meeting_datetime_ct "+
+    "SELECT id,is_approved,refresh_run_id,updated_at,actual_date,meeting_datetime_ct "+
     "FROM qbo_records WHERE id=? AND qbo='Meeting' LIMIT 1"
   ).bind(id).first();
-  if(!row)throw new Error('Canonical Meeting record not found');
+  if(!row||Number(row.is_approved)!==1)
+    throw new Error('Approved canonical Meeting record not found');
   return {...row,sourceSystem:row.refresh_run_id==='CHUCK_SLACK'?'CHUCK':'QFR'};
 }
 function initialize(db,row,at){
@@ -95,6 +106,17 @@ async function priorAction(db,actionId){
 }
 async function applyBatch(db,statements){
   return db.batch(statements);
+}
+// A failed optimistic update must abort the entire D1 batch, including the
+// stage/task mutation; an INSERT ... SELECT with zero rows would not roll back.
+function guardedEventInsert(db,event,existsSql,existsArgs){
+  const sql=eventInsertSql.replace(
+    'VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    'SELECT ?,CASE WHEN EXISTS ('+existsSql+') THEN ? ELSE NULL END,'+
+      Array(14).fill('?').join(',')
+  );
+  const data=eventValues(event);
+  return db.prepare(sql).bind(data[0],...existsArgs,data[1],...data.slice(2));
 }
 function checkAction(o){
   const actionId=requireString(o.actionId,'actionId');
@@ -163,15 +185,14 @@ export async function updateMeetingOpsStage(env,{
     sourceSystem:source.sourceSystem,sourceName:'CHUCK_OPS',
     before:oldValues,after:Object.fromEntries(entries)
   };
-  // The conditional audit INSERT has no row if the guarded UPDATE lost a race.
-  const auditSql=eventInsertSql.replace('VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-    'SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS ('+
-    'SELECT 1 FROM chuck_meeting_ops_stage WHERE meeting_id=? AND version=? AND updated_at_utc=?)');
   const result=await applyBatch(db,[
     initialize(db,source,at),
     db.prepare(updateSql).bind(...entries.map(([,v])=>v),at,source.updated_at,
       o.meetingId,version),
-    db.prepare(auditSql).bind(...eventValues(event),o.meetingId,version+1,at)
+    guardedEventInsert(db,event,
+      'SELECT 1 FROM chuck_meeting_ops_stage WHERE meeting_id=? AND version=? '+
+      'AND updated_at_utc=?',
+      [o.meetingId,version+1,at])
   ]);
   if(changes(result[1])!==1||changes(result[2])!==1)
     return {ok:false,reason:'concurrent-update'};
@@ -227,17 +248,17 @@ export async function completeMeetingFollowup(env,{
     before:{status:task.task_status,dueAtUtc:task.due_at_utc},
     after:{status:'COMPLETED',callResult,notes}
   };
-  const auditedSql=eventInsertSql.replace('VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-    'SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS ('+
-    'SELECT 1 FROM chuck_meeting_ops_followups WHERE task_id=? AND meeting_id=? '+
-    'AND task_status=\'COMPLETED\' AND completed_at_utc=?)');
+  // A competing completion must trigger an atomic rollback, not a silent no-op.
   const result=await applyBatch(db,[
     db.prepare('UPDATE chuck_meeting_ops_followups SET '+
       "task_status='COMPLETED',call_result=?,completed_at_utc=?,"+
       "completed_by_member_id=?,notes=?,updated_at_utc=? "+
       "WHERE task_id=? AND meeting_id=? AND task_status='PLANNED'"
     ).bind(callResult,at,o.actorId,notes,at,t,o.meetingId),
-    db.prepare(auditedSql).bind(...eventValues(event),t,o.meetingId,at)
+    guardedEventInsert(db,event,
+      "SELECT 1 FROM chuck_meeting_ops_followups WHERE task_id=? AND meeting_id=? "+
+      "AND task_status='COMPLETED' AND completed_at_utc=?",
+      [t,o.meetingId,at])
   ]);
   if(changes(result[0])!==1||changes(result[1])!==1)
     return {ok:false,reason:'concurrent-update'};
