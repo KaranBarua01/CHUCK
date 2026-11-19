@@ -524,9 +524,8 @@ async function applyPersonOrganizationMutation(env, mutation, actor) {
   const changedAt = new Date().toISOString();
   // CAN: canonical + legacy projection + existing mapping audit are committed
   // atomically. Legacy triggers provide an independent compatibility backstop.
-  const statements = prepareCanonicalPersonStatements(db,{
-    after,actor,at:changedAt
-  });
+  const statements = env?.CHUCK_CANONICAL_OPS_WRITES_ENABLED === "true"
+    ? prepareCanonicalPersonStatements(db,{after,actor,at:changedAt}) : [];
   if (!current) {
     statements.push(db.prepare(`
       INSERT INTO org_people
@@ -598,7 +597,8 @@ async function applyAccountOwnersMutation(env, mutation, actor) {
   const afterSnapshot = Object.fromEntries(ownerFields.map(field => [field, normalizeOwnerMemberId(after[field])]));
   const changedAt = new Date().toISOString();
   const statements = [
-    ...prepareCanonicalClientStatements(db,{account,after,actor,at:changedAt}),
+    ...(env?.CHUCK_CANONICAL_OPS_WRITES_ENABLED === "true"
+      ? prepareCanonicalClientStatements(db,{account,after,actor,at:changedAt}) : []),
     db.prepare(`
       UPDATE account_team_mapping
       SET coe_member_id = ?, sdr_member_id = ?, apm_member_id = ?, pm_member_id = ?, updated_at = ?, updated_by_member_id = ?
