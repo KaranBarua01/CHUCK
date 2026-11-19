@@ -59,6 +59,13 @@ BEGIN
      AND NOT EXISTS(SELECT 1 FROM user_reporting_lines rl
        WHERE rl.user_id=u.user_id AND rl.relation_scope='ORG_MANAGER'
          AND rl.effective_to_utc IS NULL);
+  INSERT OR IGNORE INTO canonical_migration_exceptions
+    (exception_type,source_table,source_key,source_field,source_reference,detail_code)
+  SELECT 'UNREGISTERED_MANAGER','org_people',NEW.member_id,'manager_member_id',
+         NEW.manager_member_id,'NO_VERIFIED_MANAGER_USER_ID'
+   WHERE length(trim(coalesce(NEW.manager_member_id,'')))>0
+     AND NOT EXISTS(SELECT 1 FROM user_registry m
+                    WHERE m.slack_member_id=NEW.manager_member_id);
   -- ATL's official organization manager is its TL, not an inferred
   -- manager from a stale SDR compatibility row.
   UPDATE user_reporting_lines SET effective_to_utc=strftime('%Y-%m-%dT%H:%M:%fZ','now')
@@ -128,6 +135,13 @@ BEGIN
      AND NOT EXISTS(SELECT 1 FROM user_reporting_lines rl
        WHERE rl.user_id=u.user_id AND rl.relation_scope='ORG_MANAGER'
          AND rl.effective_to_utc IS NULL);
+  INSERT OR IGNORE INTO canonical_migration_exceptions
+    (exception_type,source_table,source_key,source_field,source_reference,detail_code)
+  SELECT 'UNREGISTERED_MANAGER','org_people',NEW.member_id,'manager_member_id',
+         NEW.manager_member_id,'NO_VERIFIED_MANAGER_USER_ID'
+   WHERE length(trim(coalesce(NEW.manager_member_id,'')))>0
+     AND NOT EXISTS(SELECT 1 FROM user_registry m
+                    WHERE m.slack_member_id=NEW.manager_member_id);
   -- ATL's official organization manager is its TL, not an inferred
   -- manager from a stale SDR compatibility row.
   UPDATE user_reporting_lines SET effective_to_utc=strftime('%Y-%m-%dT%H:%M:%fZ','now')
