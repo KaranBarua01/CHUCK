@@ -2,6 +2,9 @@
 -- NULL effective_from_utc means the original start is UNKNOWN. It must stay NULL
 -- when a current-source observation is superseded. Closed-at is factual.
 -- Existing rows and IDs are preserved; source mapping tables are unchanged.
+-- This dependent coverage view must be dropped and recreated inside the same
+-- migration; otherwise SQLite refuses DROP TABLE during the constrained rebuild.
+DROP VIEW IF EXISTS v_canonical_stage1_coverage;
 
 CREATE TABLE user_role_assignments_v2 (
   role_assignment_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -88,3 +91,26 @@ UPDATE client_registry
   SET source_updated_at=(SELECT updated_at FROM account_team_mapping a WHERE a.account=client_registry.account_key),
       source_updated_by_member_id=(SELECT updated_by_member_id FROM account_team_mapping a WHERE a.account=client_registry.account_key)
  WHERE EXISTS(SELECT 1 FROM account_team_mapping a WHERE a.account=client_registry.account_key);
+
+-- Preserve the published Stage 1 coverage inspection contract.
+CREATE VIEW IF NOT EXISTS v_canonical_stage1_coverage AS
+SELECT 'user_registry' item, COUNT(*) total,
+       SUM(CASE WHEN display_name IS NOT NULL THEN 1 ELSE 0 END) matched
+ FROM user_registry
+UNION ALL
+SELECT 'client_registry',COUNT(*),
+       SUM(CASE WHEN display_name IS NOT NULL THEN 1 ELSE 0 END)
+ FROM client_registry
+UNION ALL
+SELECT 'org_people',COUNT(*),
+       (SELECT COUNT(*) FROM user_role_assignments WHERE effective_to_utc IS NULL
+         AND source_table='org_people') FROM org_people
+UNION ALL
+SELECT 'account_team_mapping',COUNT(*),
+       (SELECT COUNT(DISTINCT client_id) FROM client_registry WHERE profile_source='account_team_mapping_snapshot')
+ FROM account_team_mapping
+UNION ALL
+SELECT 'sdr_reporting_mapping',COUNT(*),
+       (SELECT COUNT(*) FROM user_reporting_lines
+         WHERE relation_scope='SDR_ATL' AND effective_to_utc IS NULL)
+ FROM sdr_reporting_mapping;
