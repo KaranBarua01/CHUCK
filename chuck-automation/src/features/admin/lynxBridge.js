@@ -82,11 +82,25 @@ const recordSql={
  'account.update':'SELECT '+ACCOUNT_COLUMNS.join(',')+' FROM account_team_mapping WHERE account=? LIMIT 1',
  'person.update':'SELECT '+PERSON_COLUMNS.join(',')+' FROM org_people WHERE member_id=? LIMIT 1'
 };
+// CAN Stage 2: canonical business projections. SAGI's source-specific label
+// remains on its existing account record; numeric directories never interpret
+// or modify SAGI workspace access.
+const canonicalAccountFields=ACCOUNT_COLUMNS.map(c=>
+ c==='sagi_workspace_label'?'legacy.sagi_workspace_label AS sagi_workspace_label':'a.'+c).join(',');
+const recordSqlCanonical={
+ 'account.create':'SELECT '+canonicalAccountFields+' FROM v_canonical_account_team_current a '+
+  'LEFT JOIN account_team_mapping legacy ON legacy.account=a.account WHERE lower(a.account)=lower(?) LIMIT 1',
+ 'account.update':'SELECT '+canonicalAccountFields+' FROM v_canonical_account_team_current a '+
+  'LEFT JOIN account_team_mapping legacy ON legacy.account=a.account WHERE a.account=? LIMIT 1',
+ 'person.update':'SELECT '+PERSON_COLUMNS.join(',')+
+  ' FROM v_canonical_org_people_current WHERE member_id=? LIMIT 1'
+};
 async function view(env,input){
  const db=env.CHUCK_DATA_DB;
  const parsed=parse(input);
  if(!parsed)return error(400,'Invalid operation or field value.');
- const row=await fetchOne(db,recordSql[parsed.kind],parsed.key);
+ const source=env.CHUCK_CANONICAL_OPS_READS_ENABLED==='true'?recordSqlCanonical:recordSql;
+ const row=await fetchOne(db,source[parsed.kind],parsed.key);
  if(parsed.kind==='account.create'&&row)return error(409,'This account already exists.');
  if(parsed.kind!=='account.create'&&!row)return error(404,'Record not found.');
  if(row&&(row.updated_at??null)!==parsed.expectedUpdatedAt)
@@ -127,7 +141,8 @@ async function view(env,input){
   }
   if(after.apm_member_id&&after.pm_member_id&&
     (Object.hasOwn(parsed.patch,'apm_member_id')||Object.hasOwn(parsed.patch,'pm_member_id'))){
-   const apm=await fetchOne(db,'SELECT manager_member_id FROM org_people WHERE member_id=?',after.apm_member_id);
+   const personTable=env.CHUCK_CANONICAL_OPS_READS_ENABLED==='true'?'v_canonical_org_people_current':'org_people';
+   const apm=await fetchOne(db,'SELECT manager_member_id FROM '+personTable+' WHERE member_id=?',after.apm_member_id);
    if(!apm||apm.manager_member_id!==after.pm_member_id)
     return error(409,'Selected APM must report to the selected PM.');
   }
@@ -290,10 +305,12 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
   // Never trust the browser-supplied operational role or a display name.
   const db=env.CHUCK_DATA_DB;
   if(!db?.prepare)return output({ok:false,error:'Database unavailable'},503);
+  const personTable=env.CHUCK_CANONICAL_OPS_READS_ENABLED==='true'
+    ?'v_canonical_org_people_current':'org_people';
   const authorized=await fetchOne(db,
    "SELECT i.slack_member_id FROM lynx_otp_identities i "+
    "JOIN lynx_otp_access_grants a ON a.public_id=i.public_id AND a.permission='lynx.admin' AND a.revoked_at_utc IS NULL "+
-   "JOIN org_people p ON p.member_id=i.slack_member_id AND p.active=1 "+
+   "JOIN "+personTable+" p ON p.member_id=i.slack_member_id AND p.active=1 "+
    "WHERE i.public_id=? AND i.slack_member_id=? AND i.active=1 "+
    "AND i.verified_at_utc IS NOT NULL AND length(trim(i.verified_by))>0 LIMIT 1",
    value.publicId,value.actorMemberId);
