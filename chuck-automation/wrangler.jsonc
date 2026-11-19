@@ -53,7 +53,9 @@
     // Stage 3 independently verified 51/51 COE client assignments;
     // enables ONLY Cleaner current-assignment reads, not broad Admin/QBO cutover.
     "CHUCK_CANONICAL_COE_SCOPE_ENABLED": "true",
-    "CHUCK_CANONICAL_OPS_WRITES_ENABLED": "false",
+    // Numeric directory becomes first writer for authenticated Slack org mutations;
+    // legacy mappings and audit update in the SAME D1 batch for rollback.
+    "CHUCK_CANONICAL_OPS_WRITES_ENABLED": "true",
     "GOOGLE_DRIVE_FOLDER_ID": "14WJg8syQCy5dCZaj-MMTsFwDnr1ncClT",
     "CHUCK_DEFAULT_TIMEZONE": "America/Chicago",
     // CHUCK-only superadmin: verified Slack identity of Karan (owner).

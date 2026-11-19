@@ -1,0 +1,110 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {prepareCanonicalPersonStatements,prepareCanonicalClientStatements}
+ from "../src/data/db/organization/canonicalWriteStatements.js";
+
+function fixture(){
+ const sql=new DatabaseSync(":memory:");
+ sql.exec("PRAGMA foreign_keys=ON;");
+ sql.exec(
+  "CREATE TABLE user_registry(user_id INTEGER PRIMARY KEY AUTOINCREMENT,slack_member_id TEXT UNIQUE NOT NULL,registration_source TEXT NOT NULL,created_at_utc TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);"+
+  "CREATE TABLE client_registry(client_id INTEGER PRIMARY KEY AUTOINCREMENT,account_key TEXT UNIQUE NOT NULL,registration_source TEXT NOT NULL,created_at_utc TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);"+
+  "CREATE TABLE org_people(member_id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT,team TEXT NOT NULL,role TEXT NOT NULL,manager_member_id TEXT,active INTEGER NOT NULL DEFAULT 1,created_at TEXT,updated_at TEXT,updated_by_member_id TEXT);"+
+  "CREATE TABLE account_team_mapping(account TEXT PRIMARY KEY,coe_member_id TEXT,sdr_member_id TEXT,apm_member_id TEXT,pm_member_id TEXT,updated_at TEXT,updated_by_member_id TEXT,active INTEGER NOT NULL DEFAULT 1,atl_member_id TEXT,atl_name TEXT,sagi_workspace_label TEXT,sagi_api_key_ref TEXT);"+
+  "CREATE TABLE sdr_reporting_mapping(sdr_member_id TEXT PRIMARY KEY,sdr_name TEXT,sdr_email TEXT,atl_member_id TEXT,atl_name TEXT,atl_email TEXT,tl_member_id TEXT,tl_name TEXT,tl_email TEXT,active INTEGER NOT NULL DEFAULT 1,updated_at TEXT);"+
+  "CREATE TABLE lynx_otp_identities(public_id TEXT PRIMARY KEY,slack_member_id TEXT,display_name TEXT,verified_by TEXT,verified_at_utc TEXT);"+
+  "INSERT INTO user_registry(user_id,slack_member_id,registration_source) VALUES(1001,'USDR','org_people'),(1002,'UATL','org_people'),(1003,'UTL','org_people'),(1004,'UCOE','org_people'),(1005,'UCOE2','org_people');"+
+  "INSERT INTO client_registry(client_id,account_key,registration_source) VALUES(2001,'Acme','account_team_mapping');"+
+  "INSERT INTO org_people(member_id,name,email,team,role,manager_member_id,active) VALUES"+
+  "('USDR','SDR Alice','sdr@example.org','SDR','SDR','UATL',1),"+
+  "('UATL','ATL Bob','atl@example.org','SDR','ATL','UTL',1),"+
+  "('UTL','TL Claire','tl@example.org','SDR','TL',NULL,1),"+
+  "('UCOE','COE One',NULL,'COE','COE',NULL,1),"+
+  "('UCOE2','COE Two',NULL,'COE','COE',NULL,1);"+
+  "INSERT INTO account_team_mapping(account,coe_member_id,apm_member_id,active) VALUES('Acme','UCOE','0',1);"+
+  "INSERT INTO sdr_reporting_mapping(sdr_member_id,atl_member_id,tl_member_id,active) VALUES('USDR','UATL','UTL',1);"
+ );
+ for(const name of [
+  "chuck-canonical-operations-stage1-005.sql",
+  "chuck-canonical-operations-stage2-006a-history.sql",
+  "chuck-canonical-operations-stage2-006b-compatibility.sql"
+ ])sql.exec(readFileSync(new URL("../migrations/"+name,import.meta.url),"utf8"));
+ const wrap=(stmt,args=[])=>({
+  bind(...values){return wrap(stmt,values)},
+  async run(){const x=stmt.run(...args);return{success:true,meta:{changes:x.changes}};},
+  async first(){return stmt.get(...args)||null;},
+  async all(){return{success:true,results:stmt.all(...args)};}
+ });
+ const db={
+  prepare(q){return wrap(sql.prepare(q))},
+  async batch(stmts){
+   sql.exec("BEGIN");
+   try{const result=[];for(const st of stmts)result.push(await st.run());sql.exec("COMMIT");return result;}
+   catch(e){sql.exec("ROLLBACK");throw e;}
+  }
+ };
+ return {sql,db};
+}
+const at="2026-11-19T18:00:00.000Z",actor="UADMIN";
+
+test("CAN numeric-first promotion keeps immutable unknown historical start",async()=>{
+ const {sql,db}=fixture();
+ const cmds=prepareCanonicalPersonStatements(db,{
+  after:{member_id:"USDR",name:"SDR Alice",email:"sdr@example.org",
+   team:"SDR",role:"ATL",manager_member_id:"UTL",active:1},actor,at
+ });
+ cmds.push(db.prepare("UPDATE org_people SET role='ATL',manager_member_id='UTL',updated_at=?,updated_by_member_id=? WHERE member_id='USDR'").bind(at,actor));
+ await db.batch(cmds);
+ const roles=sql.prepare("SELECT role_code,effective_from_utc,effective_to_utc FROM user_role_assignments WHERE user_id=1001 ORDER BY role_assignment_id").all();
+ assert.equal(roles.length,2);
+ assert.equal(roles[0].role_code,"SDR");
+ assert.equal(roles[0].effective_from_utc,null);
+ assert(roles[0].effective_to_utc);
+ assert.equal(roles[1].role_code,"ATL");
+ assert.equal(roles[1].effective_to_utc,null);
+ const live=sql.prepare("SELECT relation_scope,manager_user_id FROM user_reporting_lines WHERE user_id=1001 AND effective_to_utc IS NULL ORDER BY relation_scope").all();
+ assert(live.some(x=>x.relation_scope==="ORG_MANAGER"&&x.manager_user_id===1003));
+ assert(live.some(x=>x.relation_scope==="ATL_TL"&&x.manager_user_id===1003));
+ assert(!live.some(x=>x.relation_scope==="SDR_ATL"));
+ assert.deepEqual(sql.prepare("PRAGMA foreign_key_check").all(),[]);
+});
+
+test("CAN numeric-first owner transfer never converts placeholder into a user",async()=>{
+ const {sql,db}=fixture();
+ const cmds=prepareCanonicalClientStatements(db,{
+  account:"Acme",after:{active:1,coe_member_id:"UCOE2",apm_member_id:"0"},actor,at
+ });
+ cmds.push(db.prepare("UPDATE account_team_mapping SET coe_member_id=?,updated_at=? WHERE account='Acme'").bind("UCOE2",at));
+ await db.batch(cmds);
+ const owners=sql.prepare("SELECT responsibility,user_id FROM client_team_assignments WHERE client_id=2001 AND effective_to_utc IS NULL").all();
+ assert.deepEqual(owners,[{responsibility:"COE",user_id:1005}]);
+ assert.equal(sql.prepare("SELECT apm_member_id FROM account_team_mapping WHERE account='Acme'").get().apm_member_id,"0");
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM client_team_assignments WHERE responsibility='APM'").get().n,0);
+ assert.deepEqual(sql.prepare("PRAGMA foreign_key_check").all(),[]);
+});
+
+test("CAN deactivation closes client ownership assignments",async()=>{
+ const {sql,db}=fixture();
+ const cmds=prepareCanonicalClientStatements(db,{
+  account:"Acme",after:{active:0,coe_member_id:"UCOE",apm_member_id:"0"},actor,at
+ });
+ cmds.push(db.prepare("UPDATE account_team_mapping SET active=0 WHERE account='Acme'"));
+ await db.batch(cmds);
+ assert.equal(sql.prepare("SELECT operational_active FROM client_registry WHERE client_id=2001").get().operational_active,0);
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM client_team_assignments WHERE client_id=2001 AND effective_to_utc IS NULL").get().n,0);
+});
+
+test("CAN failure rolls back numeric identities even when source write fails",async()=>{
+ const {sql,db}=fixture();
+ const cmds=prepareCanonicalPersonStatements(db,{
+  after:{member_id:"USDR",name:"Promotion",email:"sdr@example.org",
+   team:"SDR",role:"ATL",manager_member_id:"UTL",active:1},actor,at
+ });
+ cmds.push(db.prepare("INSERT INTO org_people(member_id,name,team,role) VALUES('UTL','Duplicate','SDR','TL')"));
+ await assert.rejects(db.batch(cmds));
+ assert.equal(sql.prepare("SELECT primary_role_code FROM user_registry WHERE user_id=1001").get().primary_role_code,"SDR");
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM user_role_assignments WHERE user_id=1001 AND effective_to_utc IS NULL").get().n,1);
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM canonical_sync_events").get().n,0);
+});
