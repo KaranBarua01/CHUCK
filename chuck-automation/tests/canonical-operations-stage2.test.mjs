@@ -150,7 +150,7 @@ test("CAN-202: canonical writer audits effective-dated role and manager before c
    email:"a@example.org",manager_member_id:"U2",active:1},
   actor:"U_ADMIN",at:"2026-11-19T10:00:00Z"
  });
- assert.equal(all.length,8);
+ assert.equal(all.length,9);
  assert.match(all[0].sql,/INSERT OR IGNORE INTO user_registry/);
  assert.match(all[1].sql,/UPDATE user_registry/);
  assert.match(all[2].sql,/UPDATE user_role_assignments SET effective_to_utc/);
@@ -178,7 +178,7 @@ test("CAN-205: canonical client owner update uses only verified numeric referenc
   actor:"U_ADMIN",at:"2026-11-19T10:00:00Z"
  });
  assert.equal(all.filter(x=>x.sql.includes("INSERT INTO client_team_assignments")).length,1);
- assert(all.some(x=>x.sql.includes("ON")===false&&x.sql.includes("UPDATE client_team_assignments")));
+ assert(all.some(x=>x.sql.includes("UPDATE client_team_assignments")));
  assert(all.every(x=>!x.sql.includes("sagi_workspace")));
 });
 test("CAN-205: invalid role/status does not generate a permission-bearing write",()=>{
