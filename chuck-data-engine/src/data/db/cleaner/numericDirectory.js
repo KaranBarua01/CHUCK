@@ -32,7 +32,9 @@ export async function verifyCleanerOperationIdentity(env, {
   if (!coeNumericDirectoryEnabled(env)) return null;
   const memberId = clean(requesterSlackMemberId), account = clean(clientAccount);
   if (!memberId || !account) throw new Error("Cleaner requires a verified employee and client.");
-  const canonicalMode = String(env.CHUCK_CANONICAL_OPS_READS_ENABLED || "").toLowerCase() === "true";
+  const canonicalMode =
+    String(env.CHUCK_CANONICAL_COE_SCOPE_ENABLED || "").toLowerCase() === "true" ||
+    String(env.CHUCK_CANONICAL_OPS_READS_ENABLED || "").toLowerCase() === "true";
   const sql = canonicalMode
     ? `SELECT user_id AS requester_user_id,client_id
          FROM v_canonical_coe_scope_current
