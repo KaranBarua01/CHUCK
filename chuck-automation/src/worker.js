@@ -51,11 +51,15 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
+    // Dedicated SOP triggers must not run QFR / report / NDA recovery every 5 minutes.
+    if(['30 14 * * *','*/5 * * * *'].includes(String(event?.cron||''))){
+      ctx.waitUntil(runSdrConfirmationCron(event,env).catch(error=>
+        console.warn('SDR SOP reminder cron failed',String(error?.message||error).slice(0,160))));
+      return;
+    }
     // Independent tasks; NDA replay must not block or corrupt QFR refresh.
     ctx.waitUntil(runScheduledQfrRefresh(event, env));
     ctx.waitUntil(runScheduledPilotReport(event, env));
-    ctx.waitUntil(runSdrConfirmationCron(event,env).catch(error=>
-      console.warn('SDR SOP reminder cron failed',String(error?.message||error).slice(0,160))));
     ctx.waitUntil(recoverFailedPilotNda(env).then(result=>{
       console.log(JSON.stringify({event:'qbo_pilot_nda_recovery',
         status:result.status,reason:result.reason||''}));
