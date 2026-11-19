@@ -20,10 +20,6 @@ function keyInZone(date, zone) {
   return get('year') + '-' + get('month') + '-' + get('day');
 }
 export function reportDateCt(date) { return keyInZone(date,TZ_CT); }
-function shortDate(key) {
-  const parts = String(key).split('-');
-  return Number(parts[1]) + '/' + Number(parts[2]) + '/' + parts[0].slice(-2);
-}
 function longDate(key) {
   return new Date(key + 'T12:00:00Z').toLocaleDateString('en-US', {
     month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC'
@@ -91,28 +87,8 @@ function crewText(data, type) {
   const rank = countActors(data,type);
   return rank.length ? rank.map(x => actor(x.name,x.id) + ' — ' + x.n).join(' | ') : 'No QBOs';
 }
-function topThree(data, type) {
-  const rank = countActors(data,type).slice(0,3);
-  return rank.length ? rank.map(x => actor(x.name,x.id) + ' — ' + x.n).join(' | ') : 'No QBOs';
-}
-function periodBounds(key) {
-  const d = new Date(key + 'T00:00:00Z');
-  const sunday = new Date(d.getTime() - d.getUTCDay()*86400000);
-  const saturday = new Date(sunday.getTime()+6*86400000);
-  return {
-    weekStart: sunday.toISOString().slice(0,10),
-    weekEnd: saturday.toISOString().slice(0,10),
-    monthStart: key.slice(0,7)+'-01',
-    monthEnd: key.slice(0,7)+'-31'
-  };
-}
 export async function buildQboPilotMessage(db, key) {
-  const b = periodBounds(key);
-  const [daily, weekly, monthly] = await Promise.all([
-    qboBetween(db,key,key),
-    qboBetween(db,b.weekStart,b.weekEnd),
-    qboBetween(db,b.monthStart,b.monthEnd)
-  ]);
+  const daily=await qboBetween(db,key,key);
   const approved=daily.filter(x=>Number(x.is_approved)===1).length;
   const lines = ['*MANAGEMENT EOD — Meetings Booked Today — ' + longDate(key) + ' (CT)*',
     '*Total meetings booked today: ' + daily.length + '*',
