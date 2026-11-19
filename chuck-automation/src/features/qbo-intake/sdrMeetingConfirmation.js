@@ -304,9 +304,11 @@ export async function handleSdrConfirmationInteraction(payload,env,ctx){
 }
 const fetchActive=async(env,min,max)=>{
   const db=database(env);
+  const orgTable=env.CHUCK_CANONICAL_OPS_READS_ENABLED==='true'
+    ?'v_canonical_org_people_current':'org_people';
   const sql="SELECT q.*, CASE WHEN q.refresh_run_id='CHUCK_SLACK' THEN i.sdr_member_id ELSE p.member_id END AS sdr_member_id "+
-    meetingBase+"LEFT JOIN org_people p ON COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND LOWER(TRIM(p.email))=LOWER(TRIM(q.email)) AND p.active=1 AND p.team='SDR' AND p.role='SDR' "+
-    "LEFT JOIN org_people own ON own.member_id=i.sdr_member_id AND own.active=1 AND own.team='SDR' AND own.role='SDR' "+
+    meetingBase+"LEFT JOIN "+orgTable+" p ON COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND LOWER(TRIM(p.email))=LOWER(TRIM(q.email)) AND p.active=1 AND p.team='SDR' AND p.role='SDR' "+
+    "LEFT JOIN "+orgTable+" own ON own.member_id=i.sdr_member_id AND own.active=1 AND own.team='SDR' AND own.role='SDR' "+
     "WHERE "+activeMeeting+"AND q.actual_date BETWEEN ? AND ? AND ( "+
     "(q.refresh_run_id='CHUCK_SLACK' AND i.approval_status='APPROVED' AND own.member_id IS NOT NULL) OR "+
     "(COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND p.member_id IS NOT NULL)) "+

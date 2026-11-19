@@ -35,9 +35,11 @@ export async function listApprovedProductionMeetings(env,date,{
     throw Error('Invalid Central Time date');
   const cap=Math.min(96,Math.max(1,Math.trunc(Number(limit)||96)));
   if(!manager&&!value(actorId))throw Error('Actor required for personal meeting selection');
+  const personSource=env.CHUCK_CANONICAL_OPS_READS_ENABLED==='true'
+    ?'v_canonical_org_people_current':'org_people';
   const ownership=manager?'':" AND ((q.refresh_run_id='CHUCK_SLACK' AND i.sdr_member_id=?) "+
     "OR (COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND EXISTS ("
-    +"SELECT 1 FROM org_people me WHERE me.member_id=? AND me.active=1 "
+    +"SELECT 1 FROM "+personSource+" me WHERE me.member_id=? AND me.active=1 "
     +"AND me.team='SDR' AND me.role='SDR' "
     +"AND LOWER(TRIM(me.email))=LOWER(TRIM(q.email)) AND TRIM(COALESCE(q.email,''))<>'')))";
   const clientFilter=value(client);

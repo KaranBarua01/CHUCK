@@ -60,7 +60,16 @@ export async function resolveCleanerD1Scope(env, slackMemberId) {
   if (!db || typeof db.prepare !== "function") return null;
 
   const numericMode = String(env?.CHUCK_NUMERIC_ID_CLEANER_ENABLED || "").toLowerCase() === "true";
-  const statement = numericMode
+  const canonicalMode = numericMode &&
+    String(env?.CHUCK_CANONICAL_OPS_READS_ENABLED || "").toLowerCase() === "true";
+  const statement = canonicalMode
+    ? db.prepare(`
+      SELECT account, requester_name, user_id AS requester_user_id, client_id
+        FROM v_canonical_coe_scope_current
+       WHERE slack_member_id=?
+       ORDER BY account COLLATE NOCASE ASC
+    `)
+    : numericMode
     ? db.prepare(`
       SELECT a.account, p.name AS requester_name, u.user_id AS requester_user_id,
              c.client_id
@@ -78,7 +87,7 @@ export async function resolveCleanerD1Scope(env, slackMemberId) {
        WHERE a.active=1 AND a.coe_member_id=?
        ORDER BY a.account COLLATE NOCASE ASC
     `);
-  const result = await statement.bind(memberId, memberId).all();
+  const result = await statement.bind(...(canonicalMode ? [memberId] : [memberId, memberId])).all();
 
   const rows = Array.isArray(result) ? result : (result?.results || []);
   const clients = uniqueSorted(rows.map(row => row?.account));

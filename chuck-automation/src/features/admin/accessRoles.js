@@ -35,6 +35,11 @@ export function parseAccessRoleChange(input){
 }
 async function accessRecord(env,memberId){
  const db=env.CHUCK_DATA_DB;
+ // The operating role and active status come from the canonical numeric
+ // directory when the read cutover is enabled. Admin grants and Super Admin
+ // allowlists remain separate, explicit and unchanged.
+ const peopleSource=env.CHUCK_CANONICAL_OPS_READS_ENABLED==='true'
+  ?'v_canonical_org_people_current':'org_people';
  if(!db?.prepare)return null;
  const needed=await db.prepare(
   "SELECT name FROM sqlite_master WHERE type='table' AND name IN "+
@@ -51,7 +56,7 @@ async function accessRecord(env,memberId){
   'a.granted_at_utc AS admin_granted,a.revoked_at_utc AS admin_revoked,'+
   'g.granted_at_utc AS full_granted,g.revoked_at_utc AS full_revoked,'+
   'v.updated_at_utc AS access_version '+
-  'FROM org_people p LEFT JOIN lynx_otp_identities i ON i.slack_member_id=p.member_id '+
+  'FROM '+peopleSource+' p LEFT JOIN lynx_otp_identities i ON i.slack_member_id=p.member_id '+
   "LEFT JOIN lynx_otp_access_grants a ON a.public_id=i.public_id AND a.permission='lynx.admin' "+
   'LEFT JOIN lynx_admin_full_grants g ON g.public_id=i.public_id '+
   'LEFT JOIN lynx_admin_role_versions v ON v.member_id=p.member_id '+
