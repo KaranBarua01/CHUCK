@@ -36,7 +36,8 @@ import {
 } from "./cleaner/control.js";
 
 import {
-  getCleanerPreparationSnapshot
+  getCleanerPreparationSnapshot,
+  resolveCleanerD1Scope
 } from "./cleaner/preparation.js";
 
 export default {
@@ -273,6 +274,8 @@ async function handleMappingUpload(context, session) {
     stage: "waiting_for_run_settings",
     mappingFile,
     approvedClients: preparation.clients,
+    approvedClientOptions: preparation.clientOptions || [],
+    requesterUserId: preparation.requesterUserId ?? null,
     requesterName: preparation.requesterName,
     existingWorkbookNames: preparation.workbookNames
   });
@@ -309,6 +312,8 @@ async function handleRunSettings(context, session) {
       mappingFile: replacementMappingFile,
       runSettings: null,
       approvedClients: preparation.clients,
+    approvedClientOptions: preparation.clientOptions || [],
+    requesterUserId: preparation.requesterUserId ?? null,
       requesterName: preparation.requesterName,
       existingWorkbookNames: preparation.workbookNames
     });
@@ -381,8 +386,24 @@ async function handleRunSettings(context, session) {
     throw new Error("One of the cleaner file references was lost. Send COE_Cleaner and upload both files again.");
   }
 
+  // Recheck the mapping when settings arrive; an account can be reassigned
+  // during a Cleaner session. Numeric IDs are internal, never shown to staff.
+  const numericMode = String(context.env?.CHUCK_NUMERIC_ID_CLEANER_ENABLED || "").toLowerCase() === "true";
+  let verified = null;
+  let verifiedUserId = null;
+  if (numericMode) {
+    const scope = await resolveCleanerD1Scope(context.env, context.userId || context.actorId);
+    verified = scope?.clientOptions?.find(item => item.name === approvedClient) || null;
+    verifiedUserId = Number(scope?.requesterUserId);
+    if (!verified || !Number.isSafeInteger(verified.clientId) || verified.clientId <= 0 ||
+        !Number.isSafeInteger(verifiedUserId) || verifiedUserId <= 0) {
+      throw new Error("Cleaner client assignment changed. Restart Cleaner to select a verified account.");
+    }
+  }
+
   const runSettings = {
     client: approvedClient,
+    ...(verified ? { clientId: verified.clientId, requesterUserId: verifiedUserId } : {}),
     emailPercentage: `${parsed.emailPercentage}%`,
     manufacturingProcess: parsed.manufacturingProcess
   };

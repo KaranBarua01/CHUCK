@@ -1,4 +1,5 @@
 import { downloadSlackFile } from '../../../integrations/slack/client.js';
+import { verifyCleanerOperationIdentity } from '../../../data/db/cleaner/numericDirectory.js';
 import { sendFile } from '../../../actions/slack/sendFile.js';
 import { cleanUploadedFiles } from './workbook.js';
 import { applyCleanerRemovalGate } from './removalGate.js';
@@ -19,6 +20,15 @@ export async function queueCleanerTransform(env, payload = {}) {
 export async function handleCleanerTransformQueueMessage(message = {}, env = {}) {
   const job = sanitizeJob(message);
   try {
+    // Fail closed on revoked COE ownership or contradictory numeric IDs before
+    // downloading and cleaning a workbook. This is independent of the Slack
+    // request-side verification (which may have become stale in the queue).
+    await verifyCleanerOperationIdentity(env, {
+      requesterSlackMemberId: job.userId,
+      clientAccount: job.runSettings.client,
+      requesterUserId: job.runSettings.requesterUserId,
+      clientId: job.runSettings.clientId
+    });
     const token = requireSlackToken(env);
     const [{ fileData: rawFileData, fileName: rawFileName }, { fileData: mappingFileData, fileName: mappingFileName }, timezoneMapping] = await Promise.all([
       downloadSlackFile(token, job.rawFile),
@@ -168,6 +178,8 @@ function sanitizeJob(payload = {}) {
     requesterName:clean(payload.requesterName),
     runSettings:{
       client:clean(payload.runSettings?.client),
+      clientId:payload.runSettings?.clientId ?? null,
+      requesterUserId:payload.runSettings?.requesterUserId ?? null,
       emailPercentage:clean(payload.runSettings?.emailPercentage),
       manufacturingProcess:clean(payload.runSettings?.manufacturingProcess)
     },

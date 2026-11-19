@@ -23,17 +23,27 @@ export async function getCleanerPreparationSnapshot({ context, truthSnapshot = n
 
   // Fast path: Cleaner only needs requester identity + COE account names.
   // Query those rows directly instead of materializing the full QFR workbook.
-  const d1Scope = await resolveCleanerD1Scope(context.env, memberId).catch(error => {
-    console.warn("Cleaner compact D1 mapping lookup unavailable; trying cached QFR truth:", error);
-    return null;
-  });
+  const numericMode = String(context.env.CHUCK_NUMERIC_ID_CLEANER_ENABLED || "").toLowerCase() === "true";
+  // In numeric mode, stale QFR cache must never authorize a currently revoked
+  // client assignment. The canonical D1 directory must resolve successfully.
+  const d1Scope = numericMode
+    ? await resolveCleanerD1Scope(context.env, memberId)
+    : await resolveCleanerD1Scope(context.env, memberId).catch(error => {
+        console.warn("Cleaner compact D1 mapping lookup unavailable; trying cached QFR truth:", error);
+        return null;
+      });
   if (d1Scope?.clients?.length) {
     return {
       requesterName: d1Scope.requesterName,
+      requesterUserId: d1Scope.requesterUserId ?? null,
+      clientOptions: d1Scope.clientOptions || [],
       clients: d1Scope.clients,
       workbookNames: [],
-      qfrCacheSource: "d1-mapping-fast"
+      qfrCacheSource: numericMode ? "d1-verified-numeric-directory" : "d1-mapping-fast"
     };
+  }
+  if (numericMode) {
+    throw new Error("Cleaner requires an active verified COE account assignment in the canonical User/Client directory.");
   }
 
   // Compatibility fallback only. cacheOnly prevents a cold/stale request from
@@ -49,21 +59,26 @@ export async function resolveCleanerD1Scope(env, slackMemberId) {
   const db = env?.CHUCK_DATA_DB;
   if (!db || typeof db.prepare !== "function") return null;
 
-  const result = await db.prepare(`
-    SELECT
-      a.account,
-      (
-        SELECT p.name
-        FROM org_people p
-        WHERE p.member_id = ?
-          AND p.active = 1
-        LIMIT 1
-      ) AS requester_name
-    FROM account_team_mapping a
-    WHERE a.active = 1
-      AND a.coe_member_id = ?
-    ORDER BY a.account COLLATE NOCASE ASC
-  `).bind(memberId, memberId).all();
+  const numericMode = String(env?.CHUCK_NUMERIC_ID_CLEANER_ENABLED || "").toLowerCase() === "true";
+  const statement = numericMode
+    ? db.prepare(`
+      SELECT a.account, p.name AS requester_name, u.user_id AS requester_user_id,
+             c.client_id
+        FROM account_team_mapping a
+        JOIN org_people p ON p.member_id=a.coe_member_id AND p.active=1
+        JOIN user_registry u ON u.slack_member_id=p.member_id
+        JOIN client_registry c ON c.account_key=a.account
+       WHERE a.active=1 AND a.coe_member_id=? AND p.member_id=?
+       ORDER BY a.account COLLATE NOCASE ASC
+    `)
+    : db.prepare(`
+      SELECT a.account,
+        (SELECT p.name FROM org_people p WHERE p.member_id=? AND p.active=1 LIMIT 1) AS requester_name
+        FROM account_team_mapping a
+       WHERE a.active=1 AND a.coe_member_id=?
+       ORDER BY a.account COLLATE NOCASE ASC
+    `);
+  const result = await statement.bind(memberId, memberId).all();
 
   const rows = Array.isArray(result) ? result : (result?.results || []);
   const clients = uniqueSorted(rows.map(row => row?.account));
@@ -71,6 +86,11 @@ export async function resolveCleanerD1Scope(env, slackMemberId) {
 
   return {
     requesterName: clean(rows.find(row => clean(row?.requester_name))?.requester_name) || memberId,
+    requesterUserId: numericMode ? Number(rows[0]?.requester_user_id) || null : null,
+    clientOptions: numericMode ? rows.map(row => ({
+      name: clean(row.account),
+      clientId: Number(row.client_id)
+    })) : [],
     clients
   };
 }
