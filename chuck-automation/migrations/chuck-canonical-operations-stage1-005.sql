@@ -224,6 +224,15 @@ JOIN org_people p ON p.member_id=s.sdr_member_id
 WHERE length(trim(coalesce(p.manager_member_id,'')))>0
   AND coalesce(p.manager_member_id,'')<>coalesce(s.atl_member_id,'');
 
+-- Historical SDR mapping rows representing an ATL themselves must not be
+-- imported as employee self-management. Preserve them as reviewable evidence.
+INSERT INTO canonical_migration_exceptions
+ (exception_type,source_table,source_key,source_field,source_reference,detail_code)
+SELECT 'SDR_SELF_ATL_REFERENCE','sdr_reporting_mapping',s.sdr_member_id,
+ 'atl_member_id',s.atl_member_id,'SELF_REFERENCE_NOT_A_REPORTING_EDGE'
+FROM sdr_reporting_mapping s
+WHERE s.sdr_member_id=s.atl_member_id;
+
 INSERT INTO canonical_migration_exceptions
  (exception_type,source_table,source_key,source_field,source_reference,detail_code)
 SELECT 'MANAGER_WITHOUT_ORG_PROFILE','org_people',p.member_id,
