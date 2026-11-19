@@ -16,6 +16,21 @@ export function getMappingDb(env = {}) {
 }
 
 
+// Controlled CAN Stage 2 read cutover. Static identifiers only: never
+// construct SQL table names from user input. Source mappings remain writable
+// during the compatibility window; D1 triggers keep canonical records synced.
+export const canonicalOperationsReadsEnabled = env =>
+  String(env?.CHUCK_CANONICAL_OPS_READS_ENABLED || "").toLowerCase() === "true";
+function orgSource(env) {
+  return canonicalOperationsReadsEnabled(env) ? "v_canonical_org_people_current" : "org_people";
+}
+function accountSource(env) {
+  return canonicalOperationsReadsEnabled(env) ? "v_canonical_account_team_current" : "account_team_mapping";
+}
+function sdrSource(env) {
+  return canonicalOperationsReadsEnabled(env) ? "v_canonical_sdr_reporting_current" : "sdr_reporting_mapping";
+}
+
 export async function getOrgPerson(env, memberId) {
   const db = getMappingDb(env);
   const id = clean(memberId);
@@ -23,7 +38,7 @@ export async function getOrgPerson(env, memberId) {
   const row = await db.prepare(`
     SELECT member_id, name, email, team, role, manager_member_id, active,
            created_at, updated_at, updated_by_member_id
-    FROM org_people
+    FROM ${orgSource(env)}
     WHERE member_id = ?
     LIMIT 1
   `).bind(id).first();
@@ -46,7 +61,7 @@ export async function listOrgPeople(env, { team = "", role = "", activeOnly = fa
   const statement = db.prepare(`
     SELECT member_id, name, email, team, role, manager_member_id, active,
            created_at, updated_at, updated_by_member_id
-    FROM org_people
+    FROM ${orgSource(env)}
     ${where}
     ORDER BY team ASC, role ASC, name COLLATE NOCASE ASC, member_id ASC
   `);
@@ -62,7 +77,7 @@ export async function getOrgHierarchy(env, memberId) {
   const result = await db.prepare(`
     SELECT member_id, name, email, team, role, manager_member_id, active,
            created_at, updated_at, updated_by_member_id
-    FROM org_people
+    FROM ${orgSource(env)}
     WHERE manager_member_id = ? AND active = 1
     ORDER BY name COLLATE NOCASE ASC, member_id ASC
   `).bind(person.member_id).all();
@@ -110,7 +125,7 @@ export async function getPersonDependencies(env, memberId) {
   if (!id) return { accounts: [], subordinates: [] };
   const accountResult = await db.prepare(`
     SELECT account, coe_member_id, sdr_member_id, apm_member_id, pm_member_id, active
-    FROM account_team_mapping
+    FROM ${accountSource(env)}
     WHERE active = 1
       AND (coe_member_id = ? OR sdr_member_id = ? OR apm_member_id = ? OR pm_member_id = ?)
     ORDER BY account COLLATE NOCASE ASC
@@ -118,7 +133,7 @@ export async function getPersonDependencies(env, memberId) {
   const subordinateResult = await db.prepare(`
     SELECT member_id, name, email, team, role, manager_member_id, active,
            created_at, updated_at, updated_by_member_id
-    FROM org_people
+    FROM ${orgSource(env)}
     WHERE manager_member_id = ? AND active = 1
     ORDER BY name COLLATE NOCASE ASC, member_id ASC
   `).bind(id).all();
@@ -231,7 +246,7 @@ export async function listAccountMappings(env, { activeOnly = false } = {}) {
   const result = await db.prepare(`
     SELECT account, coe_member_id, sdr_member_id, apm_member_id, pm_member_id,
            updated_at, updated_by_member_id, active
-    FROM account_team_mapping
+    FROM ${accountSource(env)}
     ${where}
     ORDER BY account COLLATE NOCASE ASC
   `).all();
@@ -245,7 +260,7 @@ export async function getAccountMapping(env, account) {
   const row = await db.prepare(`
     SELECT account, coe_member_id, sdr_member_id, apm_member_id, pm_member_id,
            updated_at, updated_by_member_id, active
-    FROM account_team_mapping
+    FROM ${accountSource(env)}
     WHERE LOWER(TRIM(account)) = LOWER(TRIM(?))
     LIMIT 1
   `).bind(value).first();
@@ -260,7 +275,7 @@ export async function listSdrMappings(env, { activeOnly = false } = {}) {
            atl_member_id, atl_name, atl_email,
            tl_member_id, tl_name, tl_email,
            active, updated_at
-    FROM sdr_reporting_mapping
+    FROM ${sdrSource(env)}
     ${where}
     ORDER BY sdr_name COLLATE NOCASE ASC, sdr_member_id ASC
   `).all();
@@ -276,7 +291,7 @@ export async function getSdrMapping(env, memberOrName) {
            atl_member_id, atl_name, atl_email,
            tl_member_id, tl_name, tl_email,
            active, updated_at
-    FROM sdr_reporting_mapping
+    FROM ${sdrSource(env)}
     WHERE sdr_member_id = ? OR LOWER(TRIM(sdr_name)) = LOWER(TRIM(?))
     LIMIT 1
   `).bind(value, value).first();
@@ -317,14 +332,14 @@ export async function resolveAccountTeamFromD1(env, account) {
         THEN pm.member_id
         ELSE NULL
       END AS derived_pm_member_id
-    FROM account_team_mapping a
-    LEFT JOIN sdr_reporting_mapping s
+    FROM ${accountSource(env)} a
+    LEFT JOIN ${sdrSource(env)} s
       ON s.sdr_member_id = a.sdr_member_id
-    LEFT JOIN org_people coe
+    LEFT JOIN ${orgSource(env)} coe
       ON coe.member_id = a.coe_member_id AND coe.active = 1
-    LEFT JOIN org_people apm
+    LEFT JOIN ${orgSource(env)} apm
       ON apm.member_id = a.apm_member_id
-    LEFT JOIN org_people pm
+    LEFT JOIN ${orgSource(env)} pm
       ON pm.member_id = apm.manager_member_id
     WHERE LOWER(TRIM(a.account)) = LOWER(TRIM(?))
     LIMIT 1
@@ -409,7 +424,7 @@ export async function getMappingHealth(env) {
       SUM(CASE WHEN TRIM(COALESCE(sdr_member_id,'')) = '' THEN 1 ELSE 0 END) AS missing_sdr,
       SUM(CASE WHEN TRIM(COALESCE(apm_member_id,'')) = '' THEN 1 ELSE 0 END) AS missing_apm,
       SUM(CASE WHEN TRIM(COALESCE(pm_member_id,'')) = '' THEN 1 ELSE 0 END) AS missing_pm
-    FROM account_team_mapping
+    FROM ${accountSource(env)}
   `).first();
   const sdr = await db.prepare(`
     SELECT
@@ -421,7 +436,7 @@ export async function getMappingHealth(env) {
       SUM(CASE WHEN TRIM(COALESCE(atl_email,'')) = '' THEN 1 ELSE 0 END) AS missing_atl_email,
       SUM(CASE WHEN TRIM(COALESCE(tl_member_id,'')) = '' THEN 1 ELSE 0 END) AS missing_tl,
       SUM(CASE WHEN TRIM(COALESCE(tl_email,'')) = '' THEN 1 ELSE 0 END) AS missing_tl_email
-    FROM sdr_reporting_mapping
+    FROM ${sdrSource(env)}
   `).first();
   return {
     accounts: numericObject(account, ["total", "active", "inactive", "missing_coe", "missing_sdr", "missing_apm", "missing_pm"]),
