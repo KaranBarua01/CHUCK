@@ -6,6 +6,7 @@ import {
   accountOwnerSnapshot, boundedAttributePackage, evidenceBackedFact,
   requireUserId, requireClientId
 } from '../../shared/data-contracts/v1.mjs';
+import {operationalAssignment,workflowTask,businessEvent} from '../../shared/data-contracts/operations.mjs';
 import {createCanonicalRepository} from '../../shared/data-access/canonicalRepository.mjs';
 import {
   prepareAdminEventStatement,createAdminHistoryRepository
@@ -151,4 +152,26 @@ test('existing admin bridge remains gated and schema has append-only protections
   assert.match(migration,/trg_admin_event_no_delete/);
   assert.match(migration,/v_admin_history_unified_v1/);
   assert.doesNotMatch(migration,/\bDROP\s+TABLE\b/i);
+});
+
+test('operations contract separates permanent account ownership from meeting responsibility',()=>{
+  const base={clientId:2001,userId:1001,sourceRecordId:'1057',
+    roleCode:'PM',startsAt:'2026-11-20T10:00:00Z'};
+  const assigned=operationalAssignment({...base,scope:'MEETING'});
+  assert.equal(assigned.scope,'MEETING');
+  assert.throws(()=>operationalAssignment({...base,scope:'CLIENT_ACCOUNT'}),
+    /verified assignment evidence/);
+  const ownership=operationalAssignment({...base,scope:'CLIENT_ACCOUNT',
+    sourceEvidenceRef:'account_team_mapping:Acro'});
+  assert.equal(ownership.scope,'CLIENT_ACCOUNT');
+  assert.throws(()=>operationalAssignment({...base,scope:'MEETING',
+    endsAt:'2026-11-19T10:00:00Z'}));
+  const task=workflowTask({taskId:'followup-1',sourceRecordType:'MEETING',
+    sourceRecordId:'1057',assigneeUserId:1001,clientId:2001,
+    dueAt:'2026-11-21T10:00:00Z',attributes:{reminder:true}});
+  assert.equal(task.status,'PENDING');
+  const event=businessEvent({eventId:'qbo-review:1057',actorUserId:1001,
+    entityType:'MEETING',entityId:'1057',eventType:'OUTCOME_RECORDED',
+    occurredAt:'2026-11-20T10:00:00Z',attributes:{verdict:'Show'}});
+  assert.equal(event.attributes.attributes.verdict,'Show');
 });
