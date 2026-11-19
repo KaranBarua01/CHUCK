@@ -46,7 +46,9 @@
   "vars": {
     // CAN Stage 2 release gate: code and D1 schema are additive. Do not enable
     // numeric-only reads or writes before reconciliation and authorization parity.
-    "CHUCK_CANONICAL_OPS_READS_ENABLED": "false",
+    // Verified current employee/client parity and full numeric QBO row counts.
+    // Historic non-SDR email candidates are excluded as unverified (486).
+    "CHUCK_CANONICAL_OPS_READS_ENABLED": "true",
     // Verified 44/44 current operational people and 56/56 client profiles;
     // authorize independently and preserve raw owner source labels in Admin.
     "CHUCK_CANONICAL_ADMIN_READS_ENABLED": "true",
