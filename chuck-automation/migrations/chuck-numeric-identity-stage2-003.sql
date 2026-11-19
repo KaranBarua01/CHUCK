@@ -50,39 +50,6 @@ BEGIN
    WHERE v.submission_id=NEW.submission_id;
 END;
 
--- Only a source-identity correction can modify the stored numeric attribution.
--- Approval, dates, recordings, promotion, deactivation and owner reassignment
--- do not touch it.
-CREATE TRIGGER IF NOT EXISTS trg_qbo_intake_identity_on_source_correction
-AFTER UPDATE OF account,sdr_member_id,atl_member_id,tl_member_id ON qbo_intake_submissions
-WHEN OLD.account IS NOT NEW.account
-  OR OLD.sdr_member_id IS NOT NEW.sdr_member_id
-  OR OLD.atl_member_id IS NOT NEW.atl_member_id
-  OR OLD.tl_member_id IS NOT NEW.tl_member_id
-BEGIN
-  INSERT INTO qbo_intake_identity_links
-    (submission_id,response_id,client_id,sdr_user_id,atl_user_id,tl_user_id,
-     client_resolution,sdr_resolution,atl_resolution,tl_resolution)
-  SELECT v.submission_id,v.response_id,v.client_id,v.sdr_user_id,v.atl_user_id,v.tl_user_id,
-         v.client_resolution,v.sdr_resolution,
-         CASE WHEN length(trim(coalesce(NEW.atl_member_id,'')))=0 THEN 'MISSING'
-              WHEN v.atl_user_id IS NULL THEN 'UNRESOLVED' ELSE 'MATCHED' END,
-         CASE WHEN length(trim(coalesce(NEW.tl_member_id,'')))=0 THEN 'MISSING'
-              WHEN v.tl_user_id IS NULL THEN 'UNRESOLVED' ELSE 'MATCHED' END
-    FROM v_identity_qbo_intake_current AS v
-   WHERE v.submission_id=NEW.submission_id
-  ON CONFLICT(submission_id) DO UPDATE SET
-    client_id=excluded.client_id,
-    sdr_user_id=excluded.sdr_user_id,
-    atl_user_id=excluded.atl_user_id,
-    tl_user_id=excluded.tl_user_id,
-    client_resolution=excluded.client_resolution,
-    sdr_resolution=excluded.sdr_resolution,
-    atl_resolution=excluded.atl_resolution,
-    tl_resolution=excluded.tl_resolution,
-    updated_at_utc=strftime('%Y-%m-%dT%H:%M:%fZ','now');
-END;
-
 -- A source-key correction has its own append-only before/after identity record.
 -- The operational correction path supplies actor/reason in its existing audit;
 -- database-only changes are not falsely attributed to any individual.
@@ -108,13 +75,29 @@ CREATE TABLE IF NOT EXISTS qbo_intake_identity_correction_audit (
   corrected_at_utc TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
-CREATE TRIGGER IF NOT EXISTS trg_qbo_intake_identity_correction_audit
+-- Audit rows must be append-only.
+CREATE TRIGGER IF NOT EXISTS trg_qbo_intake_identity_audit_no_update
+BEFORE UPDATE ON qbo_intake_identity_correction_audit
+BEGIN
+  SELECT RAISE(ABORT,'numeric QBO identity correction audit is immutable');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_qbo_intake_identity_audit_no_delete
+BEFORE DELETE ON qbo_intake_identity_correction_audit
+BEGIN
+  SELECT RAISE(ABORT,'numeric QBO identity correction audit cannot be deleted');
+END;
+
+-- Only a source-identity correction can modify the stored numeric attribution.
+-- Approval, dates, recordings, promotion, deactivation and owner reassignment
+-- do not touch it.
+CREATE TRIGGER IF NOT EXISTS trg_qbo_intake_identity_on_source_correction
 AFTER UPDATE OF account,sdr_member_id,atl_member_id,tl_member_id ON qbo_intake_submissions
 WHEN OLD.account IS NOT NEW.account
   OR OLD.sdr_member_id IS NOT NEW.sdr_member_id
   OR OLD.atl_member_id IS NOT NEW.atl_member_id
   OR OLD.tl_member_id IS NOT NEW.tl_member_id
 BEGIN
+  -- Audit before replacing the previous identity snapshot.
   INSERT INTO qbo_intake_identity_correction_audit
     (submission_id,prior_account_key,updated_account_key,
      prior_sdr_member_id,updated_sdr_member_id,
@@ -136,18 +119,27 @@ BEGIN
     LEFT JOIN qbo_intake_identity_links AS old_link
       ON old_link.submission_id=NEW.submission_id
    WHERE new_link.submission_id=NEW.submission_id;
-END;
-
--- Audit rows must be append-only.
-CREATE TRIGGER IF NOT EXISTS trg_qbo_intake_identity_audit_no_update
-BEFORE UPDATE ON qbo_intake_identity_correction_audit
-BEGIN
-  SELECT RAISE(ABORT,'numeric QBO identity correction audit is immutable');
-END;
-CREATE TRIGGER IF NOT EXISTS trg_qbo_intake_identity_audit_no_delete
-BEFORE DELETE ON qbo_intake_identity_correction_audit
-BEGIN
-  SELECT RAISE(ABORT,'numeric QBO identity correction audit cannot be deleted');
+  INSERT INTO qbo_intake_identity_links
+    (submission_id,response_id,client_id,sdr_user_id,atl_user_id,tl_user_id,
+     client_resolution,sdr_resolution,atl_resolution,tl_resolution)
+  SELECT v.submission_id,v.response_id,v.client_id,v.sdr_user_id,v.atl_user_id,v.tl_user_id,
+         v.client_resolution,v.sdr_resolution,
+         CASE WHEN length(trim(coalesce(NEW.atl_member_id,'')))=0 THEN 'MISSING'
+              WHEN v.atl_user_id IS NULL THEN 'UNRESOLVED' ELSE 'MATCHED' END,
+         CASE WHEN length(trim(coalesce(NEW.tl_member_id,'')))=0 THEN 'MISSING'
+              WHEN v.tl_user_id IS NULL THEN 'UNRESOLVED' ELSE 'MATCHED' END
+    FROM v_identity_qbo_intake_current AS v
+   WHERE v.submission_id=NEW.submission_id
+  ON CONFLICT(submission_id) DO UPDATE SET
+    client_id=excluded.client_id,
+    sdr_user_id=excluded.sdr_user_id,
+    atl_user_id=excluded.atl_user_id,
+    tl_user_id=excluded.tl_user_id,
+    client_resolution=excluded.client_resolution,
+    sdr_resolution=excluded.sdr_resolution,
+    atl_resolution=excluded.atl_resolution,
+    tl_resolution=excluded.tl_resolution,
+    updated_at_utc=strftime('%Y-%m-%dT%H:%M:%fZ','now');
 END;
 
 -- This is an INTERNAL read model; clients/users still see display names.
