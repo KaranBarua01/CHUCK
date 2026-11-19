@@ -63,6 +63,8 @@ test("CAN-303: migration adds only source evidence, not IDs or SAGI mapping",()=
  assert.match(sql,/v_canonical_client_owner_ref_evidence/);
  assert.match(sql,/UNVERIFIED_IDENTITY/);
  assert.match(sql,/NONIDENTITY_SOURCE_PLACEHOLDER/);
+ assert.match(sql,/INACTIVE_SOURCE/);
+ assert.match(sql,/INSERT OR IGNORE INTO client_registry/);
  assert.match(sql,/v_canonical_historical_account_review/);
  assert.match(sql,/trg_can3_owner_refs_update/);
  assert.match(sql,/v_canonical_stage3_dependency_inventory/);
