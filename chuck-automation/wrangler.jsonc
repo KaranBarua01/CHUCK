@@ -49,7 +49,7 @@
     // CHUCK-only superadmin: verified Slack identity of Karan (owner).
     // Additive to org_people COE_ATL; does not grant Slack workspace, GitHub,
     // Cloudflare or external API access. Role-specific approval safeguards remain.
-    "CHUCK_SUPERADMIN_USER_IDS": "U0AVDCE4CNB,U0BGWJ4LFBM",
+    "CHUCK_SUPERADMIN_USER_IDS": "U0AVDCE4CNB",
     "CHUCK_QBO_INTAKE_ENABLED": "true",
     "CHUCK_COE_CV_ENABLED": "true",
     // Company rollout: signed Slack commands + role checks + configured

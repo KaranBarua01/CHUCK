@@ -90,7 +90,7 @@ export async function previewAccessRole(env,input){
  if(before.appRole===desired)return error(409,'No administrative-role change requested.');
  if(desired==='SUPER_ADMIN'&&(!CHUCK_APPROVED_SUPERADMINS.includes(parsed.key)||
    !isChuckSuperAdmin(env,parsed.key)))
-  return error(403,'SUPER_ADMIN is restricted to two explicitly approved identities.');
+  return error(403,'SUPER_ADMIN is restricted to the verified CHUCK owner identity.');
  // Existing confirmed Super Admins may be revoked only by a separate emergency
  // security procedure; ordinary role editing must never accidentally demote them.
  if(before.appRole==='SUPER_ADMIN'&&desired!=='SUPER_ADMIN')

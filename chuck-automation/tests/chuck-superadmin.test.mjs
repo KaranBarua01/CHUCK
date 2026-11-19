@@ -17,7 +17,7 @@ const people={
     team:'COE',role:'COE_ATL',active:1},
   [OTHER]:{member_id:OTHER,name:'Other',team:'COE',role:'COE_ATL',active:1}
 };
-function fakeEnv({adminIds=ADMIN+','+SECOND,active=1,legacyIds=''}={}){
+function fakeEnv({adminIds=ADMIN,active=1,legacyIds=''}={}){
   const lookup={...people,[ADMIN]:{...people[ADMIN],active}};
   const queries=[];
   const db={
@@ -48,9 +48,9 @@ test('Only exact configured signed-Slack IDs receive explicit CHUCK_ADMIN privil
   const {env}=fakeEnv({legacyIds:LEGACY});
   assert.equal(CHUCK_ADMIN_ROLE,'CHUCK_ADMIN');
   assert.equal(isChuckSuperAdmin(env,ADMIN),true);
-  assert.equal(isChuckSuperAdmin(env,SECOND),true);
-  assert.equal(isChuckSuperAdmin({...env,CHUCK_SUPERADMIN_USER_IDS:ADMIN},SECOND),false,
-    'second admin must also be explicitly configured');
+  assert.equal(isChuckSuperAdmin(env,SECOND),false,'another employee is not a Super Admin');
+  assert.equal(isChuckSuperAdmin({...env,CHUCK_SUPERADMIN_USER_IDS:ADMIN+','+SECOND},SECOND),false,
+    'runtime list cannot grant a second employee');
   assert.equal(isChuckSuperAdmin(env,OTHER),false);
   assert.equal(isChuckSuperAdmin({...env,CHUCK_SUPERADMIN_USER_IDS:ADMIN+','+SECOND+','+OTHER},OTHER),false,
    'adding an ID to the deployment list must not create a second Super Admin');
@@ -63,13 +63,13 @@ test('Only exact configured signed-Slack IDs receive explicit CHUCK_ADMIN privil
   assert.equal(effectiveChuckRole(env,ADMIN,people[ADMIN]),'CHUCK_ADMIN');
   assert.equal(effectiveChuckRole({...env,CHUCK_SUPERADMIN_USER_IDS:''},ADMIN,people[ADMIN]),'COE_ATL');
   assert.equal(isAdminUserAllowed(env,ADMIN),true);
-  assert.equal(isAdminUserAllowed(env,SECOND),true);
+  assert.equal(isAdminUserAllowed(env,SECOND),false);
   assert.equal(isAdminUserAllowed(env,LEGACY),true,'legacy mapping users retain read-only and cancel access');
   assert.equal(isAdminUserAllowed(env,OTHER),false);
   assert.equal(isAdminUserAllowed({...env,CHUCK_ADMIN_USER_IDS:OTHER},OTHER),true,
     'legacy allowlist permits read-only mapping introspection, not writes');
   const repoConfig=readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8');
-  assert.match(repoConfig,/"CHUCK_SUPERADMIN_USER_IDS"\s*:\s*"U0AVDCE4CNB,U0BGWJ4LFBM"/);
+  assert.match(repoConfig,/"CHUCK_SUPERADMIN_USER_IDS"\s*:\s*"U0AVDCE4CNB"/);
 });
 test('CHUCK admin has operations access as an overlay; other COE employees do not',async()=>{
   const {env}=fakeEnv();

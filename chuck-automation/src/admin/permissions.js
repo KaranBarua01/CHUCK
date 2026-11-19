@@ -8,13 +8,10 @@ const value=x=>String(x??'').trim();
 const allowlist=raw=>new Set(value(raw).split(',').map(value)
   .filter(id=>/^U[A-Z0-9]{8,}$/.test(id)));
 
-// Exactly two verified identities may hold the application-only Super Admin overlay.
-// A wider deployment allowlist can never promote a third person.
+// Exactly one verified CHUCK owner identity may hold Super Admin.
+// The runtime allowlist can RESTRICT this identity, never promote anyone else.
 export const CHUCK_SUPERADMIN_SLACK_MEMBER_ID='U0AVDCE4CNB';
-export const CHUCK_SECOND_SUPERADMIN_SLACK_MEMBER_ID='U0BGWJ4LFBM';
-export const CHUCK_APPROVED_SUPERADMINS=Object.freeze([
-  CHUCK_SUPERADMIN_SLACK_MEMBER_ID,CHUCK_SECOND_SUPERADMIN_SLACK_MEMBER_ID
-]);
+export const CHUCK_APPROVED_SUPERADMINS=Object.freeze([CHUCK_SUPERADMIN_SLACK_MEMBER_ID]);
 export const CHUCK_ADMIN_ROLE='CHUCK_ADMIN';
 export function isChuckSuperAdmin(env,userId){
   const id=value(userId);
