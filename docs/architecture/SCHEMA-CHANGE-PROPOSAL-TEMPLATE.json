@@ -1,0 +1,22 @@
+{
+  "proposal_version": 1,
+  "approval_status": "DRAFT",
+  "purpose": "Business responsibility and independent lifecycle this schema change provides.",
+  "authoritative_source": "Existing source-of-truth or justification for a new one.",
+  "tables": [
+    "new_table_name_if_any"
+  ],
+  "writers": [
+    "named backend module and its authorization"
+  ],
+  "readers": [
+    "named endpoints and features"
+  ],
+  "alternative_considered": "Explain why existing tables, views, bounded JSON or a shared ledger do not work.",
+  "retention": "Retention period, legal/audit considerations and cleanup policy.",
+  "security": "Tenant/team scoping, PII minimization and sensitive-data storage.",
+  "migration_plan": "Expand, backfill, shadow compare, switch and retire; preserve protected workflows.",
+  "rollback_plan": "Compatibility adapter, rollback switches and separate recovery copy.",
+  "approved_by": "Must be a named authorized reviewer of the final PR; text alone is not authorization.",
+  "approval_ticket": "Tracking issue or approved architectural decision."
+}
