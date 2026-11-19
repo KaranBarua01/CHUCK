@@ -1,5 +1,5 @@
 // Parallel read-only reporting pilot. Never changes QBO/QFR source records.
-// All times are UTC Cloudflare cron expressions; reports use IST / CT business dates.
+// Cron triggers use UTC. Every report uses America/Chicago as its business date.
 import { postSlackMessage } from '../integrations/slack/client.js';
 
 export const REPORT_CRONS = Object.freeze({
@@ -8,7 +8,6 @@ export const REPORT_CRONS = Object.freeze({
   '30 10 * * *': 'meetings'  // 16:00 IST
 });
 const DESTINATION = 'C0BH0D13GQK';
-const TZ_IST = 'Asia/Kolkata';
 const TZ_CT = 'America/Chicago';
 
 export function pilotReportSlot(cron) { return REPORT_CRONS[String(cron || '').trim()] || ''; }
@@ -20,9 +19,7 @@ function keyInZone(date, zone) {
   const get = key => parts.find(item => item.type === key)?.value || '';
   return get('year') + '-' + get('month') + '-' + get('day');
 }
-function priorKey(key) {
-  return new Date(Date.parse(key + 'T00:00:00Z') - 86400000).toISOString().slice(0,10);
-}
+export function reportDateCt(date) { return keyInZone(date,TZ_CT); }
 function shortDate(key) {
   const parts = String(key).split('-');
   return Number(parts[1]) + '/' + Number(parts[2]) + '/' + parts[0].slice(-2);
@@ -66,18 +63,18 @@ const QBO_BASE = `
   LEFT JOIN org_people s ON lower(trim(s.email)) = lower(trim(q.email)) AND s.active=1
   LEFT JOIN account_team_mapping a ON lower(trim(a.account)) = lower(trim(q.account)) AND a.active=1
   LEFT JOIN org_people c ON c.member_id=a.coe_member_id
-  WHERE (q.qbo <> 'Meeting' OR q.is_approved=1)
+  WHERE q.qbo='Meeting'
 `;
 const QBO_COLS = `
   q.id, q.qbo, q.source, q.account, q.company_name, q.email,
-  q.achievement_date, q.booked_date,
+  q.booked_date, q.is_approved,
   s.name AS sdr_name, s.member_id AS sdr_member_id,
   c.name AS coe_name, c.member_id AS coe_member_id
 `;
-function dateExpression() { return 'COALESCE(NULLIF(q.achievement_date,\'\'),q.booked_date)'; }
+function dateExpression() { return 'q.booked_date'; }
 async function qboBetween(db, first, last) {
   return rows(db, 'SELECT ' + QBO_COLS + QBO_BASE +
-    ' AND ' + dateExpression() + ' BETWEEN ? AND ? ORDER BY q.id ASC', first, last);
+    ' AND ' + dateExpression() + ' BETWEEN ? AND ? GROUP BY q.id ORDER BY q.id ASC', first, last);
 }
 function countActors(data, type) {
   const result = new Map();
@@ -116,40 +113,34 @@ export async function buildQboPilotMessage(db, key) {
     qboBetween(db,b.weekStart,b.weekEnd),
     qboBetween(db,b.monthStart,b.monthEnd)
   ]);
-  const lines = ['*QBO\'s - ' + shortDate(key) + '*', ''];
+  const approved=daily.filter(x=>Number(x.is_approved)===1).length;
+  const lines = ['*MANAGEMENT EOD — Meetings Booked Today — ' + longDate(key) + ' (CT)*',
+    '*Total meetings booked today: ' + daily.length + '*',
+    'Approved: ' + approved + ' | Not approved: ' + (daily.length-approved), ''];
   for(const [index, q] of daily.entries()) {
-    lines.push((index+1) + '. *' + safeText(q.qbo) + ' for ' + safeText(q.account) +
+    lines.push((index+1) + '. *Meeting for ' + safeText(q.account) +
       ' <> ' + safeText(q.company_name) + '*');
     lines.push('Via: ' + safeText(q.source) + ' SDR: ' +
       actor(q.sdr_name,q.sdr_member_id) + ' COE: ' + actor(q.coe_name,q.coe_member_id));
     lines.push('');
   }
-  if (!daily.length) lines.push('No eligible QBOs found for this date.', '');
-  lines.push('--------------------------------','',
-    '*CHUCK\'S SHOP-FLOOR SCOREBOARD*',
-    '*SDR Crew — ' + daily.length + '*', crewText(daily,'sdr'),
-    '*COE Crew — ' + daily.length + '*', crewText(daily,'coe'),'',
-    '*WEEKLY TOP 3 — ' + shortDate(b.weekStart) + '–' + shortDate(b.weekEnd) +
-    ' (Total QBOs — ' + weekly.length + ')*',
-    '*SDR:* ' + topThree(weekly,'sdr'),
-    '*COE:* ' + topThree(weekly,'coe'), '',
-    '*MONTHLY TOP 3 — ' + longDate(b.monthStart).split(' ')[0] +
-    ' (Total QBOs — ' + monthly.length + ')*',
-    '*SDR:* ' + topThree(monthly,'sdr'),
-    '*COE:* ' + topThree(monthly,'coe'),'',
-    '_Pilot / D1 snapshot — parallel verification; Power Automate remains authoritative._'
-  );
+  if (!daily.length) lines.push('No Meeting bookings for this CT date.', '');
+  lines.push('', '*By SDR:* ' + crewText(daily,'sdr'),
+    '*By COE:* ' + crewText(daily,'coe'), '',
+    '_Meeting records counted by booked_date only, not actual_date or achievement_date._',
+    '_Pilot / D1 snapshot; no QBO source records modified._');
   return lines.join('\n');
 }
 
 const MEETING_SQL = `
   SELECT q.id, q.account, q.company_name, q.actual_date,
          q.meeting_datetime_ct, q.meeting_datetime_ist,
-         q.verdict, q.event, q.canonical_status,
+         q.verdict, q.event, q.canonical_status, q.is_approved,
+         q.is_show, q.is_no_show, q.is_cancelled, q.is_rescheduled,
          s.name AS sdr_name
   FROM qbo_records q
   LEFT JOIN org_people s ON lower(trim(s.email))=lower(trim(q.email)) AND s.active=1
-  WHERE q.qbo='Meeting' AND q.is_approved=1 AND q.actual_date=?
+  WHERE q.qbo='Meeting' AND q.actual_date=?
   ORDER BY COALESCE(q.meeting_datetime_ct,''), q.id
 `;
 function status(row) {
@@ -200,7 +191,7 @@ export async function runScheduledPilotReport(event, env, deps={}) {
   if (!env?.SLACK_BOT_TOKEN) throw new Error('Slack bot token missing');
   const date = new Date(Number(event?.scheduledTime));
   if (!Number.isFinite(date.getTime())) throw new Error('Invalid scheduled time');
-  const key = type==='qbo' ? priorKey(keyInZone(date,TZ_IST)) : keyInZone(date,TZ_CT);
+  const key = reportDateCt(date);
   const unique = type + ':' + key;
   const db=getDb(env);
   const claim=await db.prepare(
