@@ -97,27 +97,40 @@ export async function validateSdrtlChange(env,actor,input,preview){
    return deny('Only current active SDR/ATL members may be transferred');
   if(key===actor.memberId||!await inDepartment(db,key,actor.memberId,actor.owner))
    return deny('Employee is outside the authorized SDR reporting tree');
+  if(preview.before.role==='ATL'&&preview.after.role!=='ATL'){
+   const clients=await db.prepare('SELECT 1 AS blocked FROM account_team_mapping WHERE atl_member_id=? AND active=1 LIMIT 1').bind(key).first();
+   if(clients)return deny('Reassign ATL-supervised clients before changing this ATL to an SDR');
+  }
   if(!await allowedNewManager(db,preview.after.role,preview.after.manager_member_id,
    actor.memberId,actor.owner))
    return deny('The new reporting manager must be within the authorized SDR leadership tree');
   return pass();
  }
  if(kind==='account.create'){
-  if(fields.some(f=>!['sdr_member_id','active'].includes(f))||
+  if(fields.some(f=>!['sdr_member_id','atl_member_id','active'].includes(f))||
    ('active' in patch&&patch.active!==1)||Number(preview.after.active)!==1)
    return deny('A department lead can create only an active account with optional SDR owner');
   if(preview.after.sdr_member_id&&
    !await inDepartment(db,preview.after.sdr_member_id,actor.memberId,actor.owner))
    return deny('New account SDR owner must belong to authorized SDR department');
+  if(preview.after.atl_member_id&&
+   !await inDepartment(db,preview.after.atl_member_id,actor.memberId,actor.owner))
+   return deny('New account ATL must belong to authorized SDR department');
   return pass();
  }
  if(kind==='account.update'){
-  if(!preview.before||Number(preview.before.active)!==1||
-   fields.length!==1||fields[0]!=='sdr_member_id')
-   return deny('Department lead can update only the SDR owner of an active client');
+  if(!preview.before||Number(preview.before.active)!==1||fields.length!==1||
+   !['sdr_member_id','atl_member_id'].includes(fields[0]))
+   return deny('Department lead can update only SDR or ATL assignment of an active client');
+  const oldAtl=preview.before.atl_member_id;
+  if(oldAtl&&!await inDepartment(db,oldAtl,actor.memberId,actor.owner))
+   return deny('Previously assigned ATL is outside the authorized SDR department');
   if(preview.after.sdr_member_id&&
    !await inDepartment(db,preview.after.sdr_member_id,actor.memberId,actor.owner))
    return deny('Assigned SDR is outside the authorized SDR reporting tree');
+  if(preview.after.atl_member_id&&
+   !await inDepartment(db,preview.after.atl_member_id,actor.memberId,actor.owner))
+   return deny('Assigned ATL is outside the authorized SDR reporting tree');
   return pass();
  }
  return deny('This administrative change requires Super Admin');
