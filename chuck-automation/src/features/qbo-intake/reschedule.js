@@ -6,7 +6,7 @@ import {isChuckSuperAdmin,CHUCK_ADMIN_ROLE} from '../../admin/permissions.js';
 import {openSlackModal,postSlackMessage,postSlackEphemeral} from '../../integrations/slack/client.js';
 import {readRuntimeValue,writeRuntimeValue} from '../../infrastructure/durableRuntimeState.js';
 import {getQboIntake,getDelivery,claimDelivery,completeDelivery} from './approvalStore.js';
-import {isASeriesRid} from './rid.js';
+import {isChuckMeetingRid} from './rid.js';
 import {isLegacyQfrMeetingId,loadApprovedLegacyMeeting,listApprovedProductionMeetings} from './meetingCatalog.js';
 import {qboCompanyRolloutEnabled,qboIsTestOrigin,qboProductionSourceAllowed,isAuthorizedSdrPerson} from './commandAccess.js';
 import {readQboProductionMirror} from './qboProductionWriter.js';
@@ -94,7 +94,7 @@ export async function loadRescheduleMeeting(env,id){
     if(!qboCompanyRolloutEnabled(env))return null;
     return loadApprovedLegacyMeeting(env,id);
   }
-  if(!isASeriesRid(id))return null;
+  if(!isChuckMeetingRid(id))return null;
   const intake=await getQboIntake(env,id);
   if(!intake||intake.qbo_type!=='Meeting'||intake.approval_status!=='APPROVED')return null;
   if(canonicalMeetingEnabled(env,intake.source_channel_id)){
@@ -328,7 +328,7 @@ export async function handleRescheduleInteraction(payload,env,ctx){
       view:chosen.legacy?buildLegacyRescheduleInfoView(token,chosen.row):
         buildRescheduleEditor(token,chosen.row)}};
   }
-  if(session.stage!=='edit'||!isASeriesRid(session.responseId))
+  if(session.stage!=='edit'||!isChuckMeetingRid(session.responseId))
     return err('actual_date','Session state invalid. Reopen /qbo-reschedule.');
   const form=parseRescheduleEditor(payload);
   if(!form.ampm)return err('meeting_ampm','Select AM or PM.');
@@ -578,7 +578,7 @@ async function approveCanonicalIdentity(env,row,requestId,actor,req,data,time){
       new:{name:data.new_name,email:data.new_email},actor:req.actor_member_id,approver:actor}};
 }
 export async function decideIdentity(env,responseId,requestId,actor,approve){
-  if(!isASeriesRid(responseId)||!/^[-0-9a-f]{36}$/i.test(requestId))
+  if(!isChuckMeetingRid(responseId)||!/^[-0-9a-f]{36}$/i.test(requestId))
     return {ok:false,message:'Invalid identity request.'};
   const reviewer=await permission(env,actor);
   if(!reviewer.manager)return {ok:false,message:'Only an active SDR ATL/TL can review identity changes.'};
