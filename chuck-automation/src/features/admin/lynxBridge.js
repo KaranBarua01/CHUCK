@@ -11,6 +11,7 @@ import {
 import {teamForRole,normalizeOrgRole,incompatibleAccountOwnerships} from '../../universal/organization/roles.js';
 import {CHUCK_APPROVED_SUPERADMINS,isChuckSuperAdmin} from '../../admin/permissions.js';
 import {parseAccessRoleChange,previewAccessRole,applyAccessRole} from './accessRoles.js';
+import {sdrtlActor,validateSdrtlChange} from './sdrtlDelegation.js';
 import {prepareCanonicalPersonStatements,prepareCanonicalClientStatements} from "../../data/db/organization/canonicalWriteStatements.js";
 
 import {prepareAdminEventStatement,recordedAdminRequest} from '../../../../shared/data-access/adminEventRepository.mjs';
@@ -179,7 +180,7 @@ function canonical(input){
   expectedUpdatedAt:input.expectedUpdatedAt,
   patch:Object.fromEntries(Object.entries(input.patch).sort(([x],[y])=>x.localeCompare(y)))});
 }
-async function commit(env,input,actor,requestId,now){
+async function commit(env,input,actor,requestId,now,sourceSystem='LYNX_ADMIN_CONTROL'){
  if(env.CHUCK_LYNX_ADMIN_WRITES_ENABLED!=='true'||env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED!=='true')
   return error(503,'Full-admin writes require the unified audit gate and are disabled.');
  if(!REQUEST.test(requestId)||!MEMBER.test(actor))return error(400,'Invalid audit request.');
@@ -222,7 +223,7 @@ async function commit(env,input,actor,requestId,now){
  // A failed guard aborts the full D1 batch; no partial grant or owner change.
  statements.push(prepareAdminEventStatement(db,{
   requestId,actorMemberId:actor,entityType:entity,entityKey:key,action:kind,
-  before,after,reason,sourceSystem:'LYNX_ADMIN_CONTROL',recordedAt:at,
+  before,after,reason,sourceSystem,recordedAt:at,
   context:{payloadHash:hash,changedFields:Object.keys(input.patch)},
   requirePreviousChange:true
  }));
@@ -301,7 +302,8 @@ async function commit(env,input,actor,requestId,now){
 export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
  const path=new URL(request.url).pathname;
  if(!['/internal/lynx-admin/preview','/internal/lynx-admin/apply',
-  '/internal/lynx-admin/status'].includes(path))return output({ok:false},404);
+  '/internal/lynx-admin/status','/internal/lynx-admin/sdrtl-status',
+  '/internal/lynx-admin/sdrtl-preview','/internal/lynx-admin/sdrtl-apply'].includes(path))return output({ok:false},404);
  if(env.CHUCK_LYNX_ADMIN_BRIDGE_ENABLED!=='true'||!timingSafe(
   request.headers.get('x-lynx-admin-internal'),env.LYNX_ADMIN_BRIDGE_TOKEN))
   return output({ok:false},404);
@@ -318,6 +320,38 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
   // Never trust the browser-supplied operational role or a display name.
   const db=env.CHUCK_DATA_DB;
   if(!db?.prepare)return output({ok:false,error:'Database unavailable'},503);
+
+  // Explicit SDRTL delegation: NOT the general owner-only admin route.
+  // An authenticated role of TL is insufficient; identity must match the
+  // approved numeric TL and the live verified org/OTP registration.
+  if(path.startsWith('/internal/lynx-admin/sdrtl-')){
+   const actor=await sdrtlActor(env,value.publicId,value.actorMemberId);
+   if(!actor)return output({ok:false,error:'Verified SDR TL identity required'},403);
+   const schema=await fetchOne(db,
+    "SELECT name FROM sqlite_master WHERE type='table' AND name='admin_event_log_v1'");
+   const ready=!!schema&&env.CHUCK_CANONICAL_OPS_WRITES_ENABLED==='true'&&
+    env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED==='true';
+   const enabled=ready&&env.CHUCK_LYNX_ADMIN_WRITES_ENABLED==='true'&&
+    env.CHUCK_SDRTL_ADMIN_WRITES_ENABLED==='true';
+   if(path.endsWith('-status'))return output({ok:true,ready,
+    writesEnabled:enabled,roleEditingReady:ready});
+   if(!ready)return output({ok:false,error:'Canonical SDR TL write dependencies are unavailable'},503);
+   const input=parse(value.input);
+   if(!input)return output({ok:false,error:'Invalid SDRTL operation'},400);
+   const verified=await view(env,input);
+   if(verified.status!==200)return output(verified.body,verified.status);
+   const scope=await validateSdrtlChange(env,actor,input,verified.body);
+   if(!scope.ok)return output({ok:false,error:scope.reason},403);
+   if(path.endsWith('-preview'))return output(verified.body,verified.status);
+   if(!enabled)return output({ok:false,error:'SDR TL organizational mutations are not enabled'},503);
+   if(!REQUEST.test(value.requestId))
+    return output({ok:false,error:'Signed change request required'},400);
+   // commit() revalidates the record version and all canonical hierarchy
+   // dependencies before the audit+business statements execute atomically.
+   const applied=await commit(env,input,value.actorMemberId,value.requestId,now,'LYNX_SDRTL');
+   return output(applied.body,applied.status);
+  }
+
   const personTable=adminCanonicalReads(env)
     ?'v_canonical_org_people_current':'org_people';
   const authorized=await fetchOne(db,
