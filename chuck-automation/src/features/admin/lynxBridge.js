@@ -8,7 +8,7 @@
 import {
  getPersonDependencies,validateAccountOwnerRole,validateManagerAssignment
 } from '../../data/db/organization/store.js';
-import {teamForRole,normalizeOrgRole} from '../../universal/organization/roles.js';
+import {teamForRole,normalizeOrgRole,incompatibleAccountOwnerships} from '../../universal/organization/roles.js';
 import {CHUCK_APPROVED_SUPERADMINS,isChuckSuperAdmin} from '../../admin/permissions.js';
 import {parseAccessRoleChange,previewAccessRole,applyAccessRole} from './accessRoles.js';
 import {prepareCanonicalPersonStatements,prepareCanonicalClientStatements} from "../../data/db/organization/canonicalWriteStatements.js";
@@ -128,8 +128,14 @@ async function view(env,input){
   const deactivating=Number(before.active)===1&&Number(after.active)===0;
   if(changedRole||deactivating){
    const dep=await getPersonDependencies(env,parsed.key);
-   if(dep.accounts.length||dep.subordinates.length)
-    return error(409,'Reassign active account owners and subordinate employees before changing this role or deactivating.');
+   // COE and COE_ATL may occupy the same existing coe_member_id field.
+   // Only INCOMPATIBLE assignments require transfer; deactivation retains none.
+   const incompatible=incompatibleAccountOwnerships(dep.accounts,parsed.key,
+    deactivating?null:after.role);
+   if(incompatible.length)
+    return error(409,'Reassign incompatible active account owners before changing this role or deactivating ('+incompatible.length+' account(s)).');
+   if(dep.subordinates.length)
+    return error(409,'Reassign active subordinate employees before changing this role or deactivating.');
   }
   if(Number(after.active)===1){
    const manager=await validateManagerAssignment(env,{
