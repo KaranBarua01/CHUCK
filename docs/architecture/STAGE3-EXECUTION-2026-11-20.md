@@ -1,5 +1,7 @@
 # CHUCK Stage 3 — Code Migration and Verification
 
+> **Historical execution checkpoint (pre-final approval).** The 39 pending exceptions and undeployed-code gates described below were accurate at the time of this record, but have since been superseded. Final live status: 39 reviewed/resolved, 0 pending; Stage 3 code deployed in the four main Workers; three empty Stage 4 candidate tables retired by PR #209; 52-row ATL backup deliberately retained by PR #210. Production privileged Admin writes and LYNX full-grant activation remain OFF. See `STAGE3-FINAL-RECONCILIATION-2026-11-20.md` and `STAGE4-FINAL-FREEZE-2026-11-20.md`. Do not execute legacy deletion decisions from this historical plan.
+
 Date: 2026-11-20 (Asia/Kolkata).
 Branches: `architecture/stage3-code-migration-20261120` in CHUCK, LYNX and Domain-engine.
 This is a release/change ledger, not a declaration that all Stage 3 gates have passed.
