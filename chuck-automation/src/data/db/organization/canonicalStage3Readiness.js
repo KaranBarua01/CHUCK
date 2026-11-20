@@ -2,6 +2,7 @@
 // Do not expose raw source member IDs without existing Admin authorization.
 // This module grants NO roles, client scopes, or permission changes.
 import {getMappingDb} from "./store.js";
+import {summarizeCanonicalExceptionEvidence} from "../../../../../shared/data-access/stage3ExceptionEvidence.mjs";
 
 function int(value){return Number(value??0)||0;}
 
@@ -70,4 +71,17 @@ export async function listCanonicalHistoricalAccountReview(env,{limit=50}={}){
    "ORDER BY qbo_records DESC,normalized_label LIMIT ?"
  ).bind(n).all();
  return rs?.results||[];
+}
+
+/** Internal-only evidence report. Callers must enforce existing Admin access. */
+export async function getCanonicalStage3ExceptionEvidence(env){
+ const db=getMappingDb(env);
+ const data=await db.prepare(
+  "SELECT e.exception_type,e.source_key,e.source_reference,o.role AS operational_role "+
+  "FROM canonical_migration_exceptions e "+
+  "LEFT JOIN org_people o ON o.member_id=e.source_key "+
+  "WHERE e.review_status IN ('PENDING','EVIDENCE_REVIEW') "+
+  "ORDER BY e.exception_id"
+ ).all();
+ return summarizeCanonicalExceptionEvidence(data?.results||[]);
 }

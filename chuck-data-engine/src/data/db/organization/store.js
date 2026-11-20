@@ -6,6 +6,7 @@
 // ======================================================
 
 import { normalizeOrgRole, teamForRole, accountFieldForRole, validateRoleTeam, validateManagerPair } from "../../../universal/organization/roles.js";
+import {organizationReadSource} from "../../../../../shared/data-access/organizationReadPolicy.mjs";
 
 export function getMappingDb(env = {}) {
   const db = env?.CHUCK_DATA_DB;
@@ -46,7 +47,7 @@ export async function listOrgPeople(env, { team = "", role = "", activeOnly = fa
   const statement = db.prepare(`
     SELECT member_id, name, email, team, role, manager_member_id, active,
            created_at, updated_at, updated_by_member_id
-    FROM org_people
+    FROM ${organizationReadSource(env,{entity:'people',purpose:'display'})}
     ${where}
     ORDER BY team ASC, role ASC, name COLLATE NOCASE ASC, member_id ASC
   `);
