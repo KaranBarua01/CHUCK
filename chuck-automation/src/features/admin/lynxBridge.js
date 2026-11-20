@@ -18,6 +18,7 @@ import {prepareAdminEventStatement,recordedAdminRequest} from '../../../../share
 const OWNER_FIELDS=['coe_member_id','sdr_member_id','apm_member_id','pm_member_id'];
 const ACCOUNT_FIELDS=[...OWNER_FIELDS,'sagi_workspace_label','active'];
 const PERSON_FIELDS=['name','email','role','manager_member_id','active'];
+const SDR_ONBOARD_FIELDS=['name','email','manager_member_id','joining_date'];
 const ACCOUNT_COLUMNS=['account',...ACCOUNT_FIELDS,'updated_at','updated_by_member_id'];
 const PERSON_COLUMNS=['member_id',...PERSON_FIELDS,'team','created_at','updated_at','updated_by_member_id'];
 const MEMBER=/^[UW][A-Z0-9]{8,16}$/;
@@ -48,21 +49,33 @@ const nullable=v=>v===''||v===null?null:v;
 function parse(raw){
  if(!exact(raw,['kind','key','patch','expectedUpdatedAt','reason'],
   ['kind','key','patch','expectedUpdatedAt','reason']))return null;
- if(!['account.create','account.update','person.update'].includes(raw.kind)||
+ if(!['account.create','account.update','person.update','person.create'].includes(raw.kind)||
   !safeObject(raw.patch)||!REASON.test(raw.reason)||raw.reason!==raw.reason.trim()||
   (raw.expectedUpdatedAt!==null&&(typeof raw.expectedUpdatedAt!=='string'||
     raw.expectedUpdatedAt.length>75)))return null;
- const allowed=raw.kind.startsWith('account')?ACCOUNT_FIELDS:PERSON_FIELDS;
+ const allowed=raw.kind==='person.create'?SDR_ONBOARD_FIELDS:
+  raw.kind.startsWith('account')?ACCOUNT_FIELDS:PERSON_FIELDS;
  if(Object.keys(raw.patch).length===0||
     Object.keys(raw.patch).some(f=>!allowed.includes(f)))return null;
  if(raw.kind.startsWith('account')&&(!NAME.test(raw.key)||raw.key!==raw.key.trim()))return null;
- if(raw.kind==='person.update'&&!MEMBER.test(raw.key))return null;
+ if(raw.kind.startsWith('person.')&&!MEMBER.test(raw.key))return null;
+ if(raw.kind==='person.create' && (raw.expectedUpdatedAt!==null||
+    Object.keys(raw.patch).length!==4||
+    SDR_ONBOARD_FIELDS.some(field=>!Object.hasOwn(raw.patch,field))))return null;
  if(raw.kind==='account.create'&&raw.expectedUpdatedAt!==null)return null;
  for(const [field,value] of Object.entries(raw.patch)){
   if(field==='active'){if(value!==0&&value!==1)return null;continue;}
   if(field==='role'){if(!normalizeOrgRole(value)||normalizeOrgRole(value)!==value)return null;continue;}
+  if(field==='joining_date'){
+   if(typeof value!=='string'||!/^20[0-9]{2}-(0[1-9]|1[0-2])-([0-2][0-9]|3[01])$/.test(value)||
+      Number.isNaN(Date.parse(value+'T00:00:00Z'))||
+      new Date(value+'T00:00:00Z').toISOString().slice(0,10)!==value)
+     return null;
+   continue;
+  }
   if(field==='email'){
-   if(value!==null&&(typeof value!=='string'||value.length>200||
+   if((raw.kind==='person.create'&&value===null)||
+      value!==null&&(typeof value!=='string'||value.length>200||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)))return null;
    continue;
   }
@@ -82,6 +95,7 @@ const fetchOne=(db,sql,...args)=>db.prepare(sql).bind(...args).first();
 const recordSql={
  'account.create':'SELECT '+ACCOUNT_COLUMNS.join(',')+' FROM account_team_mapping WHERE lower(account)=lower(?) LIMIT 1',
  'account.update':'SELECT '+ACCOUNT_COLUMNS.join(',')+' FROM account_team_mapping WHERE account=? LIMIT 1',
+ 'person.create':'SELECT '+PERSON_COLUMNS.join(',')+' FROM org_people WHERE member_id=? LIMIT 1',
  'person.update':'SELECT '+PERSON_COLUMNS.join(',')+' FROM org_people WHERE member_id=? LIMIT 1'
 };
 // CAN Stage 2: canonical business projections. SAGI's source-specific label
@@ -94,6 +108,8 @@ const recordSqlCanonical={
   ' FROM v_canonical_admin_account_display_only WHERE lower(account)=lower(?) LIMIT 1',
  'account.update':'SELECT '+ACCOUNT_COLUMNS.join(',')+
   ' FROM v_canonical_admin_account_display_only WHERE account=? LIMIT 1',
+ 'person.create':'SELECT '+PERSON_COLUMNS.join(',')+
+  ' FROM v_canonical_org_people_current WHERE member_id=? LIMIT 1',
  'person.update':'SELECT '+PERSON_COLUMNS.join(',')+
   ' FROM v_canonical_org_people_current WHERE member_id=? LIMIT 1'
 };
@@ -106,17 +122,37 @@ async function view(env,input){
  if(!parsed)return error(400,'Invalid operation or field value.');
  const source=adminCanonicalReads(env)?recordSqlCanonical:recordSql;
  const row=await fetchOne(db,source[parsed.kind],parsed.key);
- if(parsed.kind==='account.create'&&row)return error(409,'This account already exists.');
- if(parsed.kind!=='account.create'&&!row)return error(404,'Record not found.');
+ if((parsed.kind==='account.create'||parsed.kind==='person.create')&&row)
+  return error(409,'The requested identity already exists.');
+ if(parsed.kind==='person.create'){
+  const found=await fetchOne(db,
+   "SELECT 1 AS existing FROM user_registry WHERE slack_member_id=? "+
+   "UNION ALL SELECT 1 AS existing FROM lynx_otp_identities WHERE slack_member_id=? LIMIT 1",
+   parsed.key,parsed.key);
+  if(found)return error(409,'Slack member ID already registered; edit or reactivate the existing employee.');
+  const match=await fetchOne(db,
+   "SELECT 1 AS existing FROM org_people WHERE lower(email)=lower(?) "+
+   "UNION ALL SELECT 1 AS existing FROM user_registry "+
+   "WHERE employee_email IS NOT NULL AND lower(employee_email)=lower(?) LIMIT 1",
+   parsed.patch.email,parsed.patch.email);
+  if(match)return error(409,'Email address already belongs to an employee.');
+ }
+ if(parsed.kind!=='account.create'&&parsed.kind!=='person.create'&&!row)
+  return error(404,'Record not found.');
  if(row&&(row.updated_at??null)!==parsed.expectedUpdatedAt)
   return error(409,'Record changed. Reload before editing.');
  const before=row||null;
- const after=row?{...row,...parsed.patch}:{
+ const after=parsed.kind==='person.create'?{
+  member_id:parsed.key,name:parsed.patch.name,email:parsed.patch.email,
+  role:'SDR',team:'SDR',manager_member_id:parsed.patch.manager_member_id,
+  active:1,joining_date:parsed.patch.joining_date,
+  created_at:null,updated_at:null,updated_by_member_id:null
+ }:row?{...row,...parsed.patch}:{
   account:parsed.key,coe_member_id:null,sdr_member_id:null,
   apm_member_id:null,pm_member_id:null,sagi_workspace_label:null,
   active:1,updated_at:null,updated_by_member_id:null,...parsed.patch
  };
- if(parsed.kind==='person.update'){
+ if(parsed.kind==='person.update'||parsed.kind==='person.create'){
   after.team=teamForRole(after.role);
   if(!after.team||!NAME.test(after.name)||!text(after.name,120)||
     (after.role==='SDR'&&!after.email)||
@@ -125,8 +161,8 @@ async function view(env,input){
    return error(400,'Invalid employee profile or team/role.');
   if(after.manager_member_id!==null&&after.manager_member_id!==''&&!MEMBER.test(after.manager_member_id))
    return error(400,'Invalid manager member ID.');
-  const changedRole=before.role!==after.role||before.team!==after.team;
-  const deactivating=Number(before.active)===1&&Number(after.active)===0;
+  const changedRole=!!before&&(before.role!==after.role||before.team!==after.team);
+  const deactivating=!!before&&Number(before.active)===1&&Number(after.active)===0;
   if(changedRole||deactivating){
    const dep=await getPersonDependencies(env,parsed.key);
    // COE and COE_ATL may occupy the same existing coe_member_id field.
@@ -162,7 +198,7 @@ async function view(env,input){
  for(const field of Object.keys(parsed.patch)){
   if(before?.[field]!==after[field])differences[field]={before:before?.[field]??null,after:after[field]};
  }
- if(parsed.kind!=='account.create'&&!Object.keys(differences).length)
+ if(!['account.create','person.create'].includes(parsed.kind)&&!Object.keys(differences).length)
   return error(409,'Proposed change has no differences.');
  return {status:200,body:{ok:true,kind:parsed.kind,key:parsed.key,before,after,
   differences,reason:parsed.reason,expectedUpdatedAt:parsed.expectedUpdatedAt,
@@ -198,7 +234,7 @@ async function commit(env,input,actor,requestId,now,sourceSystem='LYNX_ADMIN_CON
  // Canonical numeric writes are part of the original guarded and audited D1
  // transaction. The separate admin capability checks remain unchanged.
  const statements=env.CHUCK_CANONICAL_OPS_WRITES_ENABLED==='true'
-  ?(kind==='person.update'
+  ?(kind==='person.update'||kind==='person.create'
     ?prepareCanonicalPersonStatements(db,{after:{...after,member_id:key},actor,at})
     :prepareCanonicalClientStatements(db,{account:key,after,actor,at}))
   :[];
@@ -207,6 +243,18 @@ async function commit(env,input,actor,requestId,now,sourceSystem='LYNX_ADMIN_CON
    'WHERE member_id=? AND updated_at IS ?').bind(
    after.name,nullable(after.email),after.team,after.role,nullable(after.manager_member_id),
    after.active,at,actor,key,input.expectedUpdatedAt));
+ }else if(kind==='person.create'){
+  statements.push(db.prepare(
+   'INSERT INTO org_people (member_id,name,email,team,role,manager_member_id,'+
+   'active,updated_at,updated_by_member_id) VALUES(?,?,?,\'SDR\',\'SDR\',?,1,?,?)'
+  ).bind(key,after.name,after.email,after.manager_member_id,at,actor));
+  // Enforce the exact imported/onboarded date on the canonical numeric
+  // identity. The immediately following audit guard requires changes()=1.
+  statements.push(db.prepare(
+   "UPDATE user_registry SET joining_date=?,"+
+   "joining_date_source='ADMIN_VERIFIED_SDR_ONBOARDING' "+
+   "WHERE slack_member_id=? AND joining_date IS NULL"
+  ).bind(after.joining_date,key));
  }else if(kind==='account.update'){
   statements.push(db.prepare('UPDATE account_team_mapping SET coe_member_id=?,sdr_member_id=?,apm_member_id=?,pm_member_id=?,sagi_workspace_label=?,active=?,updated_at=?,updated_by_member_id=? '+
    'WHERE account=? AND updated_at IS ?').bind(
@@ -227,7 +275,7 @@ async function commit(env,input,actor,requestId,now,sourceSystem='LYNX_ADMIN_CON
   context:{payloadHash:hash,changedFields:Object.keys(input.patch)},
   requirePreviousChange:true
  }));
- if(kind==='person.update'){
+ if(kind==='person.update'||kind==='person.create'){
   if(after.role==='SDR'&&Number(after.active)===1){
    statements.push(db.prepare(
     'INSERT INTO sdr_reporting_mapping '+
@@ -287,7 +335,7 @@ async function commit(env,input,actor,requestId,now,sourceSystem='LYNX_ADMIN_CON
   'INSERT INTO mapping_audit_log '+
   '(change_id,entity_type,entity_key,action,field_name,old_value,new_value,changed_by_member_id,changed_at) '+
   'VALUES(?,?,?,?,?,?,?,?,?)'
- ).bind(requestId,entity,key,kind==='account.create'?'insert':'update',
+ ).bind(requestId,entity,key,['account.create','person.create'].includes(kind)?'insert':'update',
   Object.keys(input.patch).join(','),before?JSON.stringify(before):'',
   JSON.stringify(after),actor,at));
 
@@ -333,8 +381,10 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
     env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED==='true';
    const enabled=ready&&env.CHUCK_LYNX_ADMIN_WRITES_ENABLED==='true'&&
     env.CHUCK_SDRTL_ADMIN_WRITES_ENABLED==='true';
+   const onboardingEnabled=ready&&env.CHUCK_LYNX_ADMIN_WRITES_ENABLED==='true'&&
+    env.CHUCK_SDRTL_ONBOARD_SDR_ENABLED==='true';
    if(path.endsWith('-status'))return output({ok:true,ready,
-    writesEnabled:enabled,roleEditingReady:ready});
+    writesEnabled:enabled,onboardingEnabled,roleEditingReady:ready});
    if(!ready)return output({ok:false,error:'Canonical SDR TL write dependencies are unavailable'},503);
    const input=parse(value.input);
    if(!input)return output({ok:false,error:'Invalid SDRTL operation'},400);
@@ -343,7 +393,8 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
    const scope=await validateSdrtlChange(env,actor,input,verified.body);
    if(!scope.ok)return output({ok:false,error:scope.reason},403);
    if(path.endsWith('-preview'))return output(verified.body,verified.status);
-   if(!enabled)return output({ok:false,error:'SDR TL organizational mutations are not enabled'},503);
+   if(input.kind==='person.create'?!onboardingEnabled:!enabled)
+    return output({ok:false,error:'SDR TL operation is not enabled'},503);
    if(!REQUEST.test(value.requestId))
     return output({ok:false,error:'Signed change request required'},400);
    // commit() revalidates the record version and all canonical hierarchy
