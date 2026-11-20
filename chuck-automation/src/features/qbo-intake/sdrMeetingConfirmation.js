@@ -99,7 +99,7 @@ function picker(token,meetings=[],message=''){
     },true));
   }else blocks.push(section('_No approved upcoming meetings were found for your SDR account._'));
   blocks.push(input('response_id','Response ID (optional direct lookup)',{
-    type:'plain_text_input',max_length:18,placeholder:pt('A25 or 1071')
+    type:'plain_text_input',max_length:18,placeholder:pt('261120-1, A25 or 1071')
   },true));
   return {type:'modal',callback_id:SDR_PICK_CALLBACK,private_metadata:token,
     title:pt('SDR confirmation'),submit:pt('Continue'),close:pt('Cancel'),blocks};
