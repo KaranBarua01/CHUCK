@@ -191,7 +191,11 @@ function fakePerson(role,team,managerMemberId=null){
   }
   if(sql.includes('FROM account_team_mapping')&&sql.includes('WHERE')){
    return {bind(){return {async all(){
-    return {results:dependencies?[{account:'Owned Account'}]:[]}
+    const count=typeof dependencies==='number'?dependencies:dependencies?1:0
+    return {results:Array.from({length:count},(_,i)=>({
+     account:'Owned Account '+i,coe_member_id:subject,sdr_member_id:null,
+     apm_member_id:null,pm_member_id:null,active:1
+    }))}
    }}}}
   }
   if(sql.includes('FROM org_people')&&sql.includes('manager_member_id = ?')){
@@ -236,6 +240,56 @@ test('COE can transfer to PM with no manager, but not while owning accounts',asy
  m.setDependencies(true)
  const blocked=await handleLynxAdminBridge(req('preview',{...actor,input:change}),m.env)
  assert.equal(blocked.status,409)
+})
+
+test('COE to COE ATL promotion retains nine owned clients and writes only employee/audit records',async()=>{
+ const m=fakePerson('COE','COE')
+ m.records[m.manager].role='COE_TL'
+ m.records[m.manager].team='COE'
+ m.setDependencies(9)
+ const change={kind:'person.update',key:m.subject,
+  patch:{role:'COE_ATL',manager_member_id:m.manager},
+  expectedUpdatedAt:updated,reason:'Approved COE ATL promotion retaining nine client accounts'}
+ const preview=await handleLynxAdminBridge(req('preview',{...actor,input:change}),m.env)
+ assert.equal(preview.status,200)
+ const result=await preview.json()
+ assert.equal(result.after.role,'COE_ATL')
+ assert.equal(result.after.team,'COE')
+ assert.equal(result.after.manager_member_id,m.manager)
+ assert.deepEqual(Object.keys(result.differences).sort(),['manager_member_id','role'])
+ m.env.CHUCK_LYNX_ADMIN_WRITES_ENABLED='true'
+ m.env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED='true'
+ const apply=await handleLynxAdminBridge(req('apply',{
+  ...actor,input:change,requestId:'fedcbafedcbafedcbafedcbafedcbafe'
+ }),m.env,{now:NOW})
+ assert.equal(apply.status,200)
+ const rows=m.batches[0]
+ assert(rows.some(x=>/UPDATE org_people SET/.test(x.sql)))
+ assert(rows.some(x=>/INSERT INTO admin_event_log_v1/.test(x.sql)))
+ assert(rows.some(x=>/INSERT INTO mapping_audit_log/.test(x.sql)))
+ assert(!rows.some(x=>/UPDATE account_team_mapping|UPDATE client_team_assignments/.test(x.sql)),
+   'promotion must never reassign or delete the nine account assignments')
+})
+
+test('COE transfer to COE TL cannot retain direct client ownership',async()=>{
+ const m=fakePerson('COE','COE');m.setDependencies(9)
+ const change={kind:'person.update',key:m.subject,
+  patch:{role:'COE_TL',manager_member_id:null},
+  expectedUpdatedAt:updated,reason:'Moving to COE team leadership without direct accounts'}
+ const preview=await handleLynxAdminBridge(req('preview',{...actor,input:change}),m.env)
+ assert.equal(preview.status,409)
+ assert.match((await preview.json()).error,/incompatible active account owners/i)
+})
+test('deactivation never retains direct COE account ownership',async()=>{
+ const m=fakePerson('COE_ATL','COE')
+ m.records[m.manager].role='COE_TL';m.records[m.manager].team='COE'
+ m.setDependencies(9)
+ const change={kind:'person.update',key:m.subject,
+  patch:{active:0},
+  expectedUpdatedAt:updated,reason:'Requested employee deactivation after ownership handover'}
+ const preview=await handleLynxAdminBridge(req('preview',{...actor,input:change}),m.env)
+ assert.equal(preview.status,409)
+ assert.match((await preview.json()).error,/incompatible active account owners/i)
 })
 
 test('CAN final: Admin preview uses canonical display and retains unresolved owner fields',async()=>{

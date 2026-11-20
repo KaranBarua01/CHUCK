@@ -5,7 +5,7 @@
 // database. QFR Truth and Cleaner D1 are intentionally not dependencies here.
 // ======================================================
 
-import { normalizeOrgRole, teamForRole, accountFieldForRole, validateRoleTeam, validateManagerPair } from "../../../universal/organization/roles.js";
+import { normalizeOrgRole, teamForRole, accountFieldForRole, incompatibleAccountOwnerships, validateRoleTeam, validateManagerPair } from "../../../universal/organization/roles.js";
 import { prepareCanonicalPersonStatements, prepareCanonicalClientStatements } from "./canonicalWriteStatements.js";
 
 export function getMappingDb(env = {}) {
@@ -160,7 +160,7 @@ export async function validateAccountOwnerRole(env, field, memberId) {
   const person = await getOrgPerson(env, id);
   if (!person) return { ok: false, reason: `${expectedRole} owner ${id} is not present in org_people.`, person: null };
   if (Number(person.active) !== 1) return { ok: false, reason: `${person.name || id} is inactive and cannot be assigned as ${expectedRole}.`, person };
-  if (person.role !== expectedRole) return { ok: false, reason: `${person.name || id} must have role ${expectedRole} for ${normalizedField}.`, person };
+  if (accountFieldForRole(person.role) !== normalizedField) return { ok: false, reason: `${person.name || id} must have role ${normalizedField === "coe_member_id" ? "COE or COE_ATL" : expectedRole} for ${normalizedField}.`, person };
   return { ok: true, reason: "", person };
 }
 
@@ -513,14 +513,16 @@ async function applyPersonOrganizationMutation(env, mutation, actor) {
   }
 
   const changingRole = !!current && (current.role !== after.role || current.team !== after.team);
-  if (current && (action === "deactivate" || changingRole)) {
+  const deactivating = !!current && Number(current.active) === 1 && Number(after.active) === 0;
+  if (current && (deactivating || changingRole)) {
     const deps = await getPersonDependencies(env, id);
-    const ownershipField = accountFieldForRole(current.role);
-    const ownedAccounts = ownershipField ? deps.accounts.filter(row => clean(row[ownershipField]) === id) : [];
-    if (ownedAccounts.length) throw new Error(`${current.name || id} still owns ${ownedAccounts.length} active account mapping(s); reassign account owner dependencies first.`);
+    // Compatible direct ownership survives a promotion (COE -> COE_ATL).
+    // A deactivated employee or an incompatible target role cannot own accounts.
+    const incompatibleOwners = incompatibleAccountOwnerships(deps.accounts, id,
+      deactivating ? null : after.role);
+    if (incompatibleOwners.length) throw new Error(`${current.name || id} still owns ${incompatibleOwners.length} incompatible active account mapping(s); reassign only those account owner dependencies first.`);
     if (deps.subordinates.length) throw new Error(`${current.name || id} still manages ${deps.subordinates.length} active subordinate(s); reassign subordinate dependencies first.`);
   }
-
   const changedAt = new Date().toISOString();
   // CAN: canonical + legacy projection + existing mapping audit are committed
   // atomically. Legacy triggers provide an independent compatibility backstop.
