@@ -80,6 +80,7 @@ function parse(raw){
    continue;
   }
   if(field==='manager_member_id'||OWNER_FIELDS.includes(field)){
+   if(raw.kind==='person.create'&&field==='manager_member_id'&&!MEMBER.test(value))return null;
    if(value!==null&&!MEMBER.test(value))return null;
    continue;
   }
