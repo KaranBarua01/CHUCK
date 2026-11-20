@@ -36,6 +36,21 @@ DROP TABLE sagi_hourly_aggregates;
 
 ## Post-release acceptance
 
-Verify: 54 remaining tables, 45 triggers, 132 indexes and 42 views (relative to 57/47/136/42 before), all 14 protected originals, audit count 59, QBO count 2063, COE_MASTER count 318397, 39 resolved/0 pending migration exceptions, 0 FK violations, 0 active super-admin grants. Historical 52-row backup remains.
+Verify: 54 remaining tables, 45 triggers, 129 indexes and 42 views (relative to 57/47/136/42 before), all 14 protected originals, audit count 59, QBO count 2063, COE_MASTER count 318397, 39 resolved/0 pending migration exceptions, 0 FK violations, 0 active super-admin grants. Historical 52-row backup remains.
 
 **Stage 4 is not declared fully complete** by this batch; remaining candidate `account_team_mapping_atl_backup_20261111` is held until explicit retention approval, archival/recovery verification and independent downstream-consumer clearance.
+
+## Executed and verified production result — 2026-11-20
+
+**Executed 2026-11-20T10:11:49Z** via a guarded D1 SQL batch. Three tables were dropped. The three D1 SQL drop statements and initial zero-row guard all returned success.
+
+- **Tables**: 57 → 54. **Views**: 42 → 42. **Triggers**: 47 → 45. **Indexes**: 136 → 129 (4 named indexes plus 3 SQLite autoindexes dropped with their owning tables).
+- **Original protected tables**: 14/14 still present.
+- **Historical preservation**: 59 `mapping_audit_log` rows; 59 unified admin history rows; 52 historical ATL backup rows.
+- **Operational preservation**: 2,063 `qbo_records`, 318,397 `COE_MASTER` records. Meeting 1057 remains Show / 9. Zero invalid APM references in current accounts.
+- **Identity/reconciliation**: 39 resolved, 0 pending exception reviews; 0 active Super Admin grants.
+- **Database health**: 0 foreign-key violations.
+- **Recovery**: D1 Time Travel bookmark captured before drop; exact restore schema committed in the separate private backup file. An isolated SQLite test recreated 3 tables, 4 named indexes, 2 triggers and verified zero rows.
+- **No production Worker redeployed**; the changes only removed empty, unused D1 schema objects.
+
+**Residual risk**: unmanaged direct D1 SQL clients are not enumerable from Worker code scans; if any private external consumer expects these table names, the restore SQL is available. This does not constitute a full Stage 4 database cleanup signoff. The nonempty 52-row backup remains until explicit retention authorization.
