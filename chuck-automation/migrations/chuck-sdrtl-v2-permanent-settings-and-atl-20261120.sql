@@ -5,6 +5,18 @@
 -- account strategy, next actions, and typed audit reason fields.
 -- Original authoritative people, client identities, QBOs and audit tables
 -- remain untouched. All names use the required quoted SDRTL- prefix.
+-- Fail closed before any DROP if the legacy management tables gained rows.
+-- The temporary guard is removed in the same one-time schema operation.
+CREATE TABLE IF NOT EXISTS "SDRTL-V2-Preflight-Guard"(
+  allowed INTEGER NOT NULL CHECK(allowed=1)
+);
+INSERT INTO "SDRTL-V2-Preflight-Guard"(allowed)
+SELECT CASE WHEN
+ (SELECT COUNT(*) FROM "SDRTL-SDR-Settings")=0 AND
+ (SELECT COUNT(*) FROM "SDRTL-Client-Management")=0
+ THEN 1 ELSE 0 END;
+DROP TABLE "SDRTL-V2-Preflight-Guard";
+
 DROP VIEW IF EXISTS "SDRTL-ATL-Summary";
 DROP VIEW IF EXISTS "SDRTL-Client-Overview";
 DROP VIEW IF EXISTS "SDRTL-Team-Management";
