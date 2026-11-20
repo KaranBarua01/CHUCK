@@ -37,6 +37,8 @@ export function normalizeQfrSnapshotRows(snapshot = {}) {
 
   for (const record of meetings) {
     const row = normalizeRecord(record, "Meeting");
+    if (/^A[1-9][0-9]*$/.test(row.id) || /^[0-9]{6}-[1-9][0-9]*$/.test(row.id))
+      throw Error('QFR workbook contains a CHUCK-owned ID; refusing to overwrite Slack-owned production records.');
     assertUniqueId(row.id, seen);
     rows.push(row);
   }
@@ -44,6 +46,8 @@ export function normalizeQfrSnapshotRows(snapshot = {}) {
     const qbo = String(record?.qboType || record?.qboRaw || "").trim().toUpperCase();
     if (!['NDA', 'RFQ'].includes(qbo)) continue;
     const row = normalizeRecord(record, "NonMeeting", qbo);
+    if (/^A[1-9][0-9]*$/.test(row.id) || /^[0-9]{6}-[1-9][0-9]*$/.test(row.id))
+      throw Error('QFR workbook contains a CHUCK-owned ID; refusing to overwrite Slack-owned production records.');
     assertUniqueId(row.id, seen);
     rows.push(row);
   }

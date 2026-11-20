@@ -202,7 +202,7 @@ test('pending NDA and RFQ preserve source while leaving OS status unconfirmed an
   assert.ok(sqls[2].args.includes('SUBMITTED'));
   const meetingSqls=[];
   const meetingDb={prepare(sql){return{sql,bind(...args){this.args=args;return this},async first(){
-    return sql.includes('WHERE submission_id=?')?{response_id:'A1'}:null;
+    return sql.includes('WHERE submission_id=?')?{response_id:'261111-1'}:null;
   }}},
     async batch(statements){meetingSqls.push(...statements)}};
   await savePendingQboIntake({CHUCK_DATA_DB:meetingDb},{
@@ -210,6 +210,8 @@ test('pending NDA and RFQ preserve source while leaving OS status unconfirmed an
     mapping:{atl_member_id:'U_ATL',tl_member_id:'U_TL'},
     values:{...merged,os_update:'Yes'}
   });
+  assert.ok(meetingSqls[0].sql.includes('qbo_rid_sequence'));
+  assert.ok(meetingSqls[1].sql.includes('261111-'));
   const meetingFields=meetingSqls[1].sql.match(/\(([^)]+)\) VALUES/)[1].split(',')
     .filter(name=>name!=='response_id');
   assert.equal(meetingSqls[1].args[meetingFields.indexOf('os_update')],null);

@@ -1,13 +1,17 @@
 // Unified, read-only selector for approved QBO Meetings in official D1.
-// A-series records are CHUCK-owned; numeric records are QFR/Excel-owned.
+// A-series and YYMMDD-n records are CHUCK-owned; plain numeric IDs are QFR-owned.
 // DO NOT write to workbook-owned qbo_records here: the scheduled QFR refresh
 // overwrites those rows. Operational edits need a source-aware writeback path.
+import {isASeriesRid,isDatedMeetingRid,isChuckMeetingRid} from './rid.js';
 export const isLegacyQfrMeetingId=value=>/^[1-9][0-9]{0,14}$/.test(String(value??'').trim());
-export const isASeriesMeetingId=value=>/^A[1-9][0-9]{0,14}$/.test(String(value??'').trim());
-export const isAnyMeetingId=value=>isLegacyQfrMeetingId(value)||isASeriesMeetingId(value);
+export const isASeriesMeetingId=isASeriesRid;
+export const isDatedMeetingId=isDatedMeetingRid;
+export const isAnyMeetingId=value=>isLegacyQfrMeetingId(value)||isChuckMeetingRid(value);
 const value=x=>String(x??'').trim();
 const approved="q.record_type='Meeting' AND q.qbo='Meeting' AND q.is_approved=1";
-const source="((q.refresh_run_id='CHUCK_SLACK' AND q.id GLOB 'A[1-9]*' " +
+const source="((q.refresh_run_id='CHUCK_SLACK' AND (q.id GLOB 'A[1-9]*' " +
+  "OR (q.id GLOB '[0-9][0-9][0-9][0-9][0-9][0-9]-[1-9]*' " +
+  "AND SUBSTR(q.id,8) NOT GLOB '*[^0-9]*' AND LENGTH(q.id)<=22)) " +
   "AND i.qbo_type='Meeting' AND i.approval_status='APPROVED' " +
   "AND i.source_channel_id IS NOT NULL AND i.source_channel_id<>?) " +
   "OR (COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND q.id GLOB '[1-9]*' " +
@@ -59,7 +63,7 @@ export async function listApprovedProductionMeetings(env,date,{
   const found=results(await database(env).prepare(sql).bind(...args).all());
   // The exact ID parser protects against SQLite GLOB prefix matches.
   return found.filter(x=>isAnyMeetingId(x.response_id)&&
-    (x.origin==='QFR'?isLegacyQfrMeetingId(x.response_id):isASeriesMeetingId(x.response_id)));
+    (x.origin==='QFR'?isLegacyQfrMeetingId(x.response_id):isChuckMeetingRid(x.response_id)));
 }
 /** Numeric/QFR records can be inspected, but are NOT safe to mutate through
  * CHUCK's A-series audit writer (which requires a CHUCK intake submission). */
