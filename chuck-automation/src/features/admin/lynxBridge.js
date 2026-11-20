@@ -328,7 +328,10 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
      !isChuckSuperAdmin(env,value.actorMemberId))
     return output({ok:false,error:'Super Admin identity changes require Super Admin authority'},403);
   const accessKind=value.input?.kind==='person.access';
-  if(accessKind){
+  // Owner-only release: every mutation, not just administrative grants,
+  // requires the verified owner and an independent live Super Admin grant.
+  // Non-owner base Admins may inspect and preview but may never apply.
+  if(accessKind||path.endsWith('/apply')){
    if(!isChuckSuperAdmin(env,value.actorMemberId))
     return output({ok:false,error:'Super Admin permission required for administrative grants'},403);
    const full=await fetchOne(db,
