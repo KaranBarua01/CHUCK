@@ -2,7 +2,7 @@
 // QFR, OS and Vik/Pedro ownership are deliberately not touched.
 import {getOrgPerson,getSdrMapping} from '../../data/db/organization/store.js';
 import {qboRecordingFilename} from './recordingNaming.js';
-import {isQboIntakeRid,isASeriesRid,qboIdLabel} from './rid.js';
+import {isQboIntakeRid,isChuckMeetingRid,qboIdLabel} from './rid.js';
 import {loadSlackRecordingInfo,streamRecordingToSlack,streamRecordingToR2} from './recordingTransport.js';
 import {
   openSlackModal,postSlackMessage,postSlackEphemeral,updateSlackMessage,
@@ -248,7 +248,7 @@ async function archiveQboRecording(env,row){
   if(String(env?.CHUCK_QBO_R2_ARCHIVE_ENABLED||'').toLowerCase()!=='true')
     return {status:'disabled'};
   // Historical CHQ records remain accessible but are not automatically archived.
-  if(!isASeriesRid(row.response_id))return {status:'skipped',reason:'historical-CHQ-id'};
+  if(!isChuckMeetingRid(row.response_id))return {status:'skipped',reason:'historical-CHQ-id'};
   if(!row.call_recording_file_id)return {status:'skipped',reason:'no-slack-source-file'};
   const bucket=env?.CHUCK_QBO_RECORDINGS;
   if(!bucket?.head||!bucket?.put)
