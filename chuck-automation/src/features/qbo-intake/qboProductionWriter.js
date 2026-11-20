@@ -1,4 +1,4 @@
-// CHUCK Slack -> official 51-column qbo_records projection.
+// CHUCK Slack -> official 51-column qbo_records projection (A or YYMMDD-n).
 //
 // This is a guarded, atomic D1 UPSERT assembled exclusively from the existing
 // canonical CHUCK intake + test mirror + approval audit; no additional table,
@@ -94,9 +94,16 @@ JOIN qbo_tracker_test AS t ON t.id=i.response_id
 LEFT JOIN ${canonical?'v_canonical_sdr_reporting_current':'sdr_reporting_mapping'} AS m ON m.sdr_member_id=i.sdr_member_id
 LEFT JOIN qbo_intake_events AS d ON d.event_id='qbo-decision-v1:'||i.submission_id
 WHERE i.approval_status='APPROVED'
-  AND i.response_id GLOB 'A[1-9]*'
-  AND SUBSTR(i.response_id,2) NOT GLOB '*[^0-9]*'
-  AND LENGTH(i.response_id)<=16
+  AND (
+    (i.response_id GLOB 'A[1-9]*'
+      AND SUBSTR(i.response_id,2) NOT GLOB '*[^0-9]*'
+      AND LENGTH(i.response_id)<=16)
+    OR
+    (i.qbo_type='Meeting'
+      AND i.response_id GLOB '[0-9][0-9][0-9][0-9][0-9][0-9]-[1-9]*'
+      AND SUBSTR(i.response_id,8) NOT GLOB '*[^0-9]*'
+      AND LENGTH(i.response_id) BETWEEN 8 AND 22)
+  )
   ${sourceClause}
   ${bulk?'':'AND i.submission_id=?'}
 ON CONFLICT(id) DO UPDATE SET
