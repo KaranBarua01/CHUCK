@@ -1,5 +1,5 @@
 import { getMappingDb } from '../../data/db/organization/store.js';
-import {QBO_RID_COUNTER_SQL,QBO_DATED_RID_SERIAL_LOCK_SQL,qboRidExpression,qboDatedRidExpression,isASeriesRid,isDatedMeetingRid} from './rid.js';
+import {QBO_RID_COUNTER_SQL,QBO_DATED_RID_SERIAL_LOCK_SQL,qboRidExpression,qboDatedRidExpression,isASeriesRid,isDatedMeetingRid,datedMeetingPrefix} from './rid.js';
 import {calculateQboMeetingTime} from './meetingTime.js';
 import {qboProductionUpsertStatement} from './qboProductionWriter.js';
 
@@ -89,7 +89,10 @@ export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,
   const saved=await db.prepare(
     'SELECT response_id FROM qbo_intake_submissions WHERE submission_id=? LIMIT 1'
   ).bind(submissionId).first();
-  if(meeting?!isDatedMeetingRid(saved?.response_id):!isASeriesRid(saved?.response_id))
+  if(meeting
+      ?(!isDatedMeetingRid(saved?.response_id)||
+        !String(saved.response_id).startsWith(datedMeetingPrefix(values.booked_date)+'-'))
+      :!isASeriesRid(saved?.response_id))
     throw Error('QBO Response ID was not persisted in its required format');
   return {submission_id:submissionId,response_id:saved.response_id,duplicate:false,
     approval_status:autoAccepted?'APPROVED':'PENDING',approval_required:!autoAccepted};
