@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  isLegacyQfrMeetingId,isASeriesMeetingId,isAnyMeetingId,
+  isLegacyQfrMeetingId,isASeriesMeetingId,isDatedMeetingId,isAnyMeetingId,
   listApprovedProductionMeetings,loadApprovedLegacyMeeting
 } from '../src/features/qbo-intake/meetingCatalog.js';
 import {loadOpsMeeting,listOpsMeetingsByDate,saveOpsMeetingOutcome}
@@ -26,6 +26,9 @@ function fixture(){
       company_name:'Test',prospect_name:'Test',actual_date:'2026-11-20',
       meeting_datetime_ct:'2026-11-20T09:00:00'},
     {...qfr,origin:'QFR'},
+    {response_id:'261120-1',origin:'CHUCK',account:'Bremer',
+      company_name:'Dated Slack Meeting',prospect_name:'New',actual_date:'2026-11-20',
+      meeting_datetime_ct:'2026-11-20T12:00:00'},
     {response_id:'1011',origin:'QFR',account:'Bremer',
       company_name:'Test',prospect_name:'Other',actual_date:'2026-11-20',
       meeting_datetime_ct:'2026-11-20T13:30:00'},
@@ -50,14 +53,15 @@ function fixture(){
   };
   return {env,queries,writes,qfr};
 }
-test('ID parser accepts numeric QFR and CHUCK A-series, refuses unrelated identifiers',()=>{
+test('ID parser accepts numeric QFR, historic A and new dated CHUCK IDs',()=>{
   for(const id of ['997','1011','1']){assert.equal(isLegacyQfrMeetingId(id),true);assert.equal(isAnyMeetingId(id),true)}
   for(const id of ['A4','A124']){assert.equal(isASeriesMeetingId(id),true);assert.equal(isAnyMeetingId(id),true)}
-  for(const id of ['0','0001','A0','A01','CHQ-123','A4x','997x','-2','1 OR 1=1',''])assert.equal(isAnyMeetingId(id),false);
+  for(const id of ['261120-1','261120-2']){assert.equal(isDatedMeetingId(id),true);assert.equal(isAnyMeetingId(id),true)}
+  for(const id of ['0','0001','A0','A01','CHQ-123','A4x','997x','-2','1 OR 1=1','261131-1','261120-01',''])assert.equal(isAnyMeetingId(id),false);
 });
-test('production Ops picker includes approved numeric and A IDs from canonical QBO table',async()=>{
+test('production Ops picker includes approved numeric QFR, old A and new YYMMDD IDs',async()=>{
   const f=fixture(),out=await listOpsMeetingsByDate(f.env,'2026-11-20','C_OPS');
-  assert.deepEqual(out.map(r=>r.response_id),['A5','997','1011']);
+  assert.deepEqual(out.map(r=>r.response_id),['A5','997','261120-1','1011']);
   const query=f.queries[0];
   assert.match(query.sql,/FROM qbo_records q LEFT JOIN qbo_intake_submissions i/);
   assert.match(query.sql,/q.record_type='Meeting'/);
@@ -72,7 +76,8 @@ test('production Ops picker includes approved numeric and A IDs from canonical Q
   const choices=view.blocks.find(b=>b.block_id==='selected_meeting').element.options;
   assert.match(choices[0].text.text,/A5 \(CHUCK\)/);
   assert.match(choices[1].text.text,/997 \(QFR\)/);
-  assert.match(choices[2].text.text,/1011 \(QFR\)/);
+  assert.match(choices[2].text.text,/261120-1 \(CHUCK\)/);
+  assert.match(choices[3].text.text,/1011 \(QFR\)/);
   assert.ok(view.blocks.some(b=>b.block_id==='manual_response_id'));
   const manual=parseOpsMeetingPick({view:{state:{values:{
     lookup_date:{lookup_date:{selected_date:'2026-11-20'}},
