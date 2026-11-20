@@ -78,6 +78,10 @@
     // This release DOES NOT enable QBO, Domain Engine, or other admin writers.
     "CHUCK_LYNX_ADMIN_BRIDGE_ENABLED": "true",
     "CHUCK_LYNX_ADMIN_WRITES_ENABLED": "true",
+    // Narrow release: verified Pranil TL may create SDRs under active ATLs;
+    // this does not enable role transfers, QBO edits or broad SDRTL writes.
+    "CHUCK_SDRTL_ONBOARD_SDR_ENABLED": "true",
+    "CHUCK_SDRTL_ADMIN_WRITES_ENABLED": "false",
     // Immutable audit migration is live and was tested; every write requires
     // a verified actor and atomic admin_event_log_v1 + legacy audit history.
     "CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED": "true",
