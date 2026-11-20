@@ -50,3 +50,13 @@ test('client create and SDR assignment cannot modify COE, PM, or unrelated owner
  assert.equal((await validateSdrtlChange(env(),ACTOR,
   {...update,patch:{active:0}},updatePreview)).ok,false)
 })
+
+test('ATL assignment may change only inside verified departmental hierarchy',async()=>{
+ const change={kind:'account.update',key:'Mapped Client',patch:{atl_member_id:'U0SDRATL123'}}
+ const preview={before:{active:1,atl_member_id:null},
+  after:{active:1,atl_member_id:'U0SDRATL123',sdr_member_id:null}}
+ assert.equal((await validateSdrtlChange(env(),ACTOR,change,preview)).ok,true)
+ assert.equal((await validateSdrtlChange(env({inScope:false}),ACTOR,change,preview)).ok,false)
+ const malicious={...change,patch:{atl_member_id:'U0SDRATL123',pm_member_id:'U0PMWANTED'}}
+ assert.equal((await validateSdrtlChange(env(),ACTOR,malicious,preview)).ok,false)
+})
