@@ -12,7 +12,7 @@ const input={
  expectedUpdatedAt:updated,reason:'Verified account deactivation and label correction'
 }
 function fake(){
- let allowed=true;
+ let allowed=true,fullAllowed=true;
  const sql=[],batches=[];
  const account={account:'Test Account',coe_member_id:null,sdr_member_id:null,
   apm_member_id:null,pm_member_id:null,sagi_workspace_label:'Previous Workspace',
@@ -24,7 +24,7 @@ function fake(){
    return {...prepared,
     async first(){
      if(statement.includes('FROM lynx_otp_identities i'))return allowed?{slack_member_id:args[1]}:null
-     if(statement.includes('FROM lynx_admin_full_grants'))return allowed?{permitted:1}:null
+     if(statement.includes('FROM lynx_admin_full_grants'))return fullAllowed?{permitted:1}:null
      if(statement.includes('FROM sqlite_master'))return {name:'admin_event_log_v1'}
      if(statement.includes('FROM admin_event_log_v1 WHERE request_id='))return null
      if(statement.includes('FROM v_canonical_admin_account_display_only WHERE account=?'))return args[0]==='Test Account'?account:null
@@ -43,7 +43,7 @@ function fake(){
   CHUCK_LYNX_ADMIN_WRITES_ENABLED:'false',CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED:'false',
   CHUCK_SUPERADMIN_USER_IDS:employee+','+second,
   LYNX_ADMIN_BRIDGE_TOKEN:token,CHUCK_DATA_DB:db}
- return {env,db,sql,batches,account,revoke:()=>{allowed=false}}
+ return {env,db,sql,batches,account,revoke:()=>{allowed=false},revokeFull:()=>{fullAllowed=false}}
 }
 function req(mode,body,secret=token){
  return new Request(origin+'/internal/lynx-admin/'+mode,{
@@ -117,6 +117,28 @@ test('arbitrary SQL field injection, stale versions, and empty reasons fail',asy
   assert(result.status>=400)
  }
  assert.equal(m.batches.length,0)
+})
+test('ordinary base Admin cannot apply a business mutation even if global write flags are enabled',async()=>{
+ const m=fake();
+ m.env.CHUCK_LYNX_ADMIN_WRITES_ENABLED='true';
+ m.env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED='true';
+ const other={...actor,actorMemberId:'U0B0000000X'};
+ const res=await handleLynxAdminBridge(req('apply',{
+  ...other,input,requestId:'11111111111111111111111111111111'
+ }),m.env,{now:NOW});
+ assert.equal(res.status,403);
+ assert.equal(m.batches.length,0);
+})
+test('owner with missing independent full grant cannot apply even if flags are enabled',async()=>{
+ const m=fake();
+ m.env.CHUCK_LYNX_ADMIN_WRITES_ENABLED='true';
+ m.env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED='true';
+ m.revokeFull();
+ const res=await handleLynxAdminBridge(req('apply',{
+  ...actor,input,requestId:'22222222222222222222222222222222'
+ }),m.env,{now:NOW});
+ assert.equal(res.status,403);
+ assert.equal(m.batches.length,0);
 })
 test('commit is disabled by default even when actor has full grant',async()=>{
  const m=fake()
