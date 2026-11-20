@@ -7,7 +7,7 @@ const ROLE_DEFINITIONS = Object.freeze({
   ATL: { team: "SDR", managerRole: "TL", accountField: "" },
   TL: { team: "SDR", managerRole: "", accountField: "" },
   COE: { team: "COE", managerRole: "COE_ATL", accountField: "coe_member_id" },
-  COE_ATL: { team: "COE", managerRole: "COE_TL", accountField: "" },
+  COE_ATL: { team: "COE", managerRole: "COE_TL", accountField: "coe_member_id" },
   COE_TL: { team: "COE", managerRole: "", accountField: "" },
   APM: { team: "APM", managerRole: "PM", accountField: "apm_member_id" },
   PM: { team: "APM", managerRole: "", accountField: "pm_member_id" }
@@ -28,6 +28,24 @@ export function requiredManagerRole(role) {
 
 export function accountFieldForRole(role) {
   return ROLE_DEFINITIONS[normalizeOrgRole(role)]?.accountField || "";
+}
+
+// Direct account ownership is independent of team-lead responsibility.
+// Only a role that maps to the SAME existing owner field may retain it.
+// No new account-owner columns or role permissions are introduced.
+const DIRECT_ACCOUNT_OWNER_FIELDS = Object.freeze([
+  "coe_member_id", "sdr_member_id", "apm_member_id", "pm_member_id"
+]);
+
+export function incompatibleAccountOwnerships(accounts, memberId, targetRole) {
+  const member = String(memberId || "").trim();
+  if (!member) return [];
+  const compatibleField = accountFieldForRole(targetRole);
+  return (Array.isArray(accounts) ? accounts : []).filter(account =>
+    DIRECT_ACCOUNT_OWNER_FIELDS.some(field =>
+      String(account?.[field] || "").trim() === member && field !== compatibleField
+    )
+  );
 }
 
 export function validateRoleTeam(team, role) {
