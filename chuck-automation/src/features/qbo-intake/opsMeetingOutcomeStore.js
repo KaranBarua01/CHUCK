@@ -1,7 +1,7 @@
 // One immutable D1 event per Ops outcome submission, plus a current status
 // projection in qbo_tracker_test. No official qbo_records or QFR workbook writes.
 // Prospect/client attendance and Ops rating (1-10) are distinct from TL rating.
-import {isASeriesRid} from './rid.js';
+import {isChuckMeetingRid} from './rid.js';
 import {isLegacyQfrMeetingId,loadApprovedLegacyMeeting,listApprovedProductionMeetings} from './meetingCatalog.js';
 import {qboIsTestOrigin} from './commandAccess.js';
 import {validateOpsMeetingOutcome} from './opsMeetingUpdateViews.js';
@@ -37,7 +37,7 @@ export async function loadOpsMeeting(env,responseId,originChannel=''){
     if(!qboCompanyRolloutEnabled(env)||qboIsTestOrigin(env,originChannel))return null;
     return loadApprovedLegacyMeeting(env,responseId);
   }
-  if(!isASeriesRid(responseId))return null;
+  if(!isChuckMeetingRid(responseId))return null;
   if(opsLiveRecordMode(env,originChannel)){
     const result=await db(env).prepare(
       'SELECT i.*, '+canonicalMeetingColumns('q')+' '+
@@ -69,11 +69,11 @@ export async function listOpsMeetingsByDate(env,date,originChannel=''){
     'FROM qbo_intake_submissions i JOIN qbo_tracker_test t ON t.id=i.response_id '+
     recordJoin(env,originChannel)+
     "WHERE i.qbo_type='Meeting' AND i.approval_status='APPROVED' "+
-    "AND i.response_id LIKE 'A%' AND "+recordSourceFilter(env,originChannel)+" "+
+    "AND (i.response_id LIKE 'A%' OR i.response_id GLOB '[0-9][0-9][0-9][0-9][0-9][0-9]-*') AND "+recordSourceFilter(env,originChannel)+" "+
     "AND SUBSTR(COALESCE(NULLIF(t.meeting_datetime_ct,''),i.actual_date),1,10)=? "+
     'ORDER BY t.meeting_datetime_ct ASC,i.response_id ASC LIMIT 96'
   ).bind(recordSourceValue(env,originChannel),date).all();
-  return (result?.results||[]).filter(row=>isASeriesRid(row.response_id));
+  return (result?.results||[]).filter(row=>isChuckMeetingRid(row.response_id));
 }
 export function ctMeetingDate(row){
   return clean(row?.meeting_datetime_ct||row?.actual_date).slice(0,10);
@@ -154,7 +154,7 @@ async function saveCanonicalOutcome(env,{database,row,actor,eventId,audit,verdic
 export async function saveOpsMeetingOutcome(env,{row,actor,viewId,attemptKey,form,originChannel=''}){
   const errors=validateOpsMeetingOutcome(form);
   if(Object.keys(errors).length)return {ok:false,reason:'validation',errors};
-  if(!isASeriesRid(row?.response_id)||!clean(actor)||!clean(viewId))
+  if(!isChuckMeetingRid(row?.response_id)||!clean(actor)||!clean(viewId))
     return {ok:false,reason:'invalid-request'};
   const database=db(env),eventId='ops-outcome:v1:'+row.submission_id+':'+clean(viewId);
   const earlier=await database.prepare(
