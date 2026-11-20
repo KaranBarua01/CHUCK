@@ -1,5 +1,5 @@
 import { getMappingDb } from '../../data/db/organization/store.js';
-import {QBO_RID_COUNTER_SQL,qboRidExpression,isASeriesRid} from './rid.js';
+import {QBO_RID_COUNTER_SQL,QBO_DATED_RID_SERIAL_LOCK_SQL,qboRidExpression,qboDatedRidExpression,isASeriesRid,isDatedMeetingRid} from './rid.js';
 import {calculateQboMeetingTime} from './meetingTime.js';
 import {qboProductionUpsertStatement} from './qboProductionWriter.js';
 
@@ -21,8 +21,8 @@ export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,
     .bind(viewId).first();
   if(duplicate)return { ...duplicate,duplicate:true };
   const submissionId=crypto.randomUUID();
-  // The A-series RID is allocated by D1 INSIDE the record's insert transaction.
-  // Never generate a number in JavaScript or reuse the old CHQ-* format.
+  // A IDs remain for NDA/RFQ; future Meetings get YYMMDD-n using booked_date.
+  // Allocation runs under the SAME existing D1 sequence-row lock + transaction.
   const now=new Date().toISOString();
   const converted=values.qbo_type==='Meeting'
     ?calculateQboMeetingTime(values.actual_date,values.meeting_time,values.time_zone):null;
@@ -40,13 +40,15 @@ export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,
     os_update:null,
     created_at:now,updated_at:now
   };
-  const placeholders=columns.map(key=>key==='response_id'?qboRidExpression():'?').join(',');
+  const meeting=values.qbo_type==='Meeting';
+  const placeholders=columns.map(key=>key==='response_id'
+    ?(meeting?qboDatedRidExpression(values.booked_date):qboRidExpression()):'?').join(',');
   const statements=[
-    db.prepare(QBO_RID_COUNTER_SQL).bind(now),
+    db.prepare(meeting?QBO_DATED_RID_SERIAL_LOCK_SQL:QBO_RID_COUNTER_SQL).bind(now),
     db.prepare('INSERT INTO qbo_intake_submissions ('+columns.join(',')+') VALUES ('+placeholders+')')
       .bind(...columns.filter(key=>key!=='response_id').map(key=>record[key]??null)),
     db.prepare('INSERT INTO qbo_intake_events (event_id,submission_id,event_type,actor_member_id,happened_at,details_json) VALUES (?,?,?,?,?,?)')
-      .bind(crypto.randomUUID(),submissionId,'SUBMITTED',userId,now,JSON.stringify({version:2,identity:'A_SERIES',approval_status:'PENDING'}))
+      .bind(crypto.randomUUID(),submissionId,'SUBMITTED',userId,now,JSON.stringify({version:2,identity:meeting?'YYMMDD_DAILY_MEETING':'A_SERIES',approval_status:'PENDING'}))
   ];
   // Test mirror trigger fires on INSERT. Fill its existing CT/IST columns in
   // this same D1 transaction; no production qbo_records writes occur here.
@@ -87,8 +89,8 @@ export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,
   const saved=await db.prepare(
     'SELECT response_id FROM qbo_intake_submissions WHERE submission_id=? LIMIT 1'
   ).bind(submissionId).first();
-  if(!isASeriesRid(saved?.response_id))
-    throw Error('A-series Response ID was not persisted correctly');
+  if(meeting?!isDatedMeetingRid(saved?.response_id):!isASeriesRid(saved?.response_id))
+    throw Error('QBO Response ID was not persisted in its required format');
   return {submission_id:submissionId,response_id:saved.response_id,duplicate:false,
     approval_status:autoAccepted?'APPROVED':'PENDING',approval_required:!autoAccepted};
 }
