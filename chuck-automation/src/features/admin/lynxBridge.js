@@ -16,10 +16,10 @@ import {prepareCanonicalPersonStatements,prepareCanonicalClientStatements} from 
 
 import {prepareAdminEventStatement,recordedAdminRequest} from '../../../../shared/data-access/adminEventRepository.mjs';
 const OWNER_FIELDS=['coe_member_id','sdr_member_id','apm_member_id','pm_member_id'];
-const ACCOUNT_FIELDS=[...OWNER_FIELDS,'sagi_workspace_label','active'];
+const ACCOUNT_FIELDS=[...OWNER_FIELDS,'atl_member_id','sagi_workspace_label','active'];
 const PERSON_FIELDS=['name','email','role','manager_member_id','active'];
 const SDR_ONBOARD_FIELDS=['name','email','manager_member_id','joining_date'];
-const ACCOUNT_COLUMNS=['account',...ACCOUNT_FIELDS,'updated_at','updated_by_member_id'];
+const ACCOUNT_COLUMNS=['account',...ACCOUNT_FIELDS,'atl_name','updated_at','updated_by_member_id'];
 const PERSON_COLUMNS=['member_id',...PERSON_FIELDS,'team','created_at','updated_at','updated_by_member_id'];
 const MEMBER=/^[UW][A-Z0-9]{8,16}$/;
 const REQUEST=/^[0-9a-f]{32}$/i;
@@ -151,7 +151,7 @@ async function view(env,input){
   created_at:null,updated_at:null,updated_by_member_id:null
  }:row?{...row,...parsed.patch}:{
   account:parsed.key,coe_member_id:null,sdr_member_id:null,
-  apm_member_id:null,pm_member_id:null,sagi_workspace_label:null,
+  atl_member_id:null,atl_name:null,apm_member_id:null,pm_member_id:null,sagi_workspace_label:null,
   active:1,updated_at:null,updated_by_member_id:null,...parsed.patch
  };
  if(parsed.kind==='person.update'||parsed.kind==='person.create'){
@@ -183,6 +183,18 @@ async function view(env,input){
    if(!manager.ok)return error(409,manager.reason);
   }
  }else{
+  if(Object.hasOwn(parsed.patch,'atl_member_id')){
+   if(after.atl_member_id){
+    const atl=await fetchOne(db,"SELECT name,manager_member_id FROM org_people WHERE member_id=? AND team='SDR' AND role='ATL' AND active=1",after.atl_member_id);
+    if(!atl)return error(409,'ATL owner must be a current active SDR-department ATL.');
+    after.atl_name=atl.name;
+   }else after.atl_name=null;
+  }
+  if(after.atl_member_id&&after.sdr_member_id){
+   const sdr=await fetchOne(db,"SELECT manager_member_id FROM org_people WHERE member_id=? AND team='SDR' AND role='SDR' AND active=1",after.sdr_member_id);
+   if(!sdr||sdr.manager_member_id!==after.atl_member_id)
+    return error(409,'Account SDR must report to the assigned ATL.');
+  }
   for(const field of OWNER_FIELDS){
    if(!Object.hasOwn(parsed.patch,field)||!after[field])continue;
    const test=await validateAccountOwnerRole(env,field,after[field]);
@@ -258,15 +270,15 @@ async function commit(env,input,actor,requestId,now,sourceSystem='LYNX_ADMIN_CON
    "WHERE slack_member_id=? AND joining_date IS NULL"
   ).bind(after.joining_date,key));
  }else if(kind==='account.update'){
-  statements.push(db.prepare('UPDATE account_team_mapping SET coe_member_id=?,sdr_member_id=?,apm_member_id=?,pm_member_id=?,sagi_workspace_label=?,active=?,updated_at=?,updated_by_member_id=? '+
+  statements.push(db.prepare('UPDATE account_team_mapping SET coe_member_id=?,sdr_member_id=?,apm_member_id=?,pm_member_id=?,atl_member_id=?,atl_name=?,sagi_workspace_label=?,active=?,updated_at=?,updated_by_member_id=? '+
    'WHERE account=? AND updated_at IS ?').bind(
-   ...OWNER_FIELDS.map(f=>nullable(after[f])),nullable(after.sagi_workspace_label),
-   after.active,at,actor,key,input.expectedUpdatedAt));
+   ...OWNER_FIELDS.map(f=>nullable(after[f])),nullable(after.atl_member_id),nullable(after.atl_name),
+   nullable(after.sagi_workspace_label),after.active,at,actor,key,input.expectedUpdatedAt));
  }else{
   statements.push(db.prepare('INSERT INTO account_team_mapping '+
-   '(account,coe_member_id,sdr_member_id,apm_member_id,pm_member_id,sagi_workspace_label,active,updated_at,updated_by_member_id) '+
-   'VALUES(?,?,?,?,?,?,?,?,?)').bind(key,...OWNER_FIELDS.map(f=>nullable(after[f])),
-   nullable(after.sagi_workspace_label),after.active,at,actor));
+   '(account,coe_member_id,sdr_member_id,apm_member_id,pm_member_id,atl_member_id,atl_name,sagi_workspace_label,active,updated_at,updated_by_member_id) '+
+   'VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(key,...OWNER_FIELDS.map(f=>nullable(after[f])),
+   nullable(after.atl_member_id),nullable(after.atl_name),nullable(after.sagi_workspace_label),after.active,at,actor));
  }
  // CHECK(guard=1) aborts the whole D1 batch for a raced version or absent row.
  // Guard must immediately follow the CAS mutation: changes() must be 1.

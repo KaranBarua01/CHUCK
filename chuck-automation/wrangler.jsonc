@@ -81,7 +81,7 @@
     // Narrow release: verified Pranil TL may create SDRs under active ATLs;
     // this does not enable role transfers, QBO edits or broad SDRTL writes.
     "CHUCK_SDRTL_ONBOARD_SDR_ENABLED": "true",
-    "CHUCK_SDRTL_ADMIN_WRITES_ENABLED": "false",
+    "CHUCK_SDRTL_ADMIN_WRITES_ENABLED": "true",
     // Immutable audit migration is live and was tested; every write requires
     // a verified actor and atomic admin_event_log_v1 + legacy audit history.
     "CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED": "true",
