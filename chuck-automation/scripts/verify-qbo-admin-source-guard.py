@@ -19,7 +19,12 @@ COLUMNS = re.findall(r'"([a-z_]+)"', match.group(1))
 assert len(COLUMNS) == 51 and len(set(COLUMNS)) == 51
 FIELDS = [name for name in COLUMNS if name not in {"id", "refresh_run_id", "updated_at"}]
 assert len(FIELDS) == 48
-SCHEMA = (BASE / "migrations/qbo-admin-source-guard-001.sql").read_text()
+SCHEMA = (BASE / "migrations/qbo-admin-source-guard-002-d1-safe.sql").read_text()
+for event in ('insert','update'):
+    for group in range(1, 7):
+        assert f"trg_qbo_admin_override_{event}_grp_{group:02d}" in SCHEMA
+assert "trg_qbo_admin_prevent_archived_reimport" in SCHEMA
+assert "DROP TRIGGER IF EXISTS trg_qbo_admin_override_on_insert" in SCHEMA
 assert "DELETE FROM qbo_records" not in SCHEMA
 conn = sqlite3.connect(":memory:", isolation_level=None)
 conn.row_factory = sqlite3.Row
