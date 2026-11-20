@@ -76,6 +76,17 @@ export async function validateSdrtlChange(env,actor,input,preview){
  const {kind,key,patch}=input;
  if(!preview?.after||!patch)return deny('Validated administrative preview required');
  const fields=Object.keys(patch);
+ if(kind==='person.create'){
+  const expected=['name','email','manager_member_id','joining_date'];
+  if(fields.length!==expected.length||expected.some(f=>!fields.includes(f))||
+   preview.before!==null||preview.after.role!=='SDR'||
+   preview.after.team!=='SDR'||Number(preview.after.active)!==1)
+   return deny('Only a new active SDR may be created; no other role or field is authorized');
+  if(!await allowedNewManager(db,'SDR',preview.after.manager_member_id,
+     actor.memberId,actor.owner))
+   return deny('New SDR must report to an authorized active ATL');
+  return pass();
+ }
  if(kind==='person.update'){
   if(fields.some(f=>!['role','manager_member_id'].includes(f)))
    return deny('Department lead may change only SDR/ATL roles and reporting manager');
