@@ -8,7 +8,7 @@ import {readRuntimeValue,writeRuntimeValue} from '../../infrastructure/durableRu
 import {todayKeyInZone,parseDateKey} from '../../core/dateTime.js';
 import {getDelivery,claimDelivery,completeDelivery} from './approvalStore.js';
 import {escapeSlack} from './approvalViews.js';
-import {isASeriesRid} from './rid.js';
+import {isChuckMeetingRid} from './rid.js';
 import {isAnyMeetingId,isLegacyQfrMeetingId} from './meetingCatalog.js';
 import {
   OPS_PICK_CALLBACK,OPS_OUTCOME_CALLBACK,buildOpsMeetingLoadingView,
@@ -208,7 +208,7 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
       return errors('lookup_date','Could not open the selected meeting.');
     return viewUpdate(buildOpsMeetingOutcomeView(token,row,attempt.prior,attempt.history||[]));
   }
-  if(state.stage!=='outcome'||(!isASeriesRid(state.responseId)&&
+  if(state.stage!=='outcome'||(!isChuckMeetingRid(state.responseId)&&
       !(isLegacyQfrMeetingId(state.responseId)&&legacyOutcomeLedgerEnabled(env))))
     return errors('prospect_showed','This meeting selection is invalid. Start again.');
   const form=parseOpsMeetingOutcome(payload);
