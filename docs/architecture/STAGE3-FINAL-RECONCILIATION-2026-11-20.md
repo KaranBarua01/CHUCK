@@ -1,31 +1,71 @@
-# Stage 3 final verification — 2026-11-20
+# Stage 3 — Final Reconciliation (post-closure verification, 20 November 2026)
 
-## Evidence quality and cutover
+> Current authoritative status: **39 RESOLVED / 0 PENDING** on production D1 `injcoedb`. The earlier version of this document was a **pre-approval historical checkpoint** from PR #208, when all 39 reviews remained pending. Do not mistake that older checkpoint for the final decision. Final approval and exact evidence are recorded in [Issue #207](https://github.com/KaranBarua01/CHUCK/issues/207).
 
-Live D1 verification found employee and client ACTIVE/identity parity mismatches = **0** and operational QBO count = canonical daily QBO count = **2063** (at audit). Those facts are NOT equivalent to full ownership, authorization or historic QBO evidence parity. Historical QBO evidence still included 361 records without canonical client_id; protected QFR and QBO remain authoritative as previously configured.
+## Reconciliation history and approved dispositions
 
-## 39 pending exceptions, four evidence classes
+The original 39 exceptions were analyzed without guessing identities or changing operational roles. Their final dispositions are:
 
-- **14** original nonidentity sentinels: 11 APM `0` and 3 COE `#N/A`. These are not user IDs, therefore canonical ownership slots stay unassigned. The original evidence is retained.
-- **16** APM references use the same legacy Slack-looking ID not present in `user_registry`. Slack's live user-profile lookup reported `user_not_found`. No replacement identity is verified. **Human owner decision is still required**; do not guess from names or transfer accounts automatically.
-- **8** rows (four ATL self references reported under two exception categories) are legacy ATL compatibility projections, not real SDR→ATL reporting lines. Confirmed against existing `org_people.role='ATL'` and source = ATL member ID. Keep them out of authoritative reporting relations.
-- **1** row uses a non-SDR operating role in legacy SDR compatibility data. Do not treat it as an actual SDR user or grant SDR scope; source role stays unchanged.
+| Class | Records | Final authorized disposition |
+|---|---:|---|
+| Invalid current APM references, with historical Steve evidence | 16 | Owner-directed **APM unassignment**; current invalid source references cleared to NULL, original history preserved; **no replacement APM assigned** |
+| APM sentinel value `0` | 11 | Reviewed as an **unassigned placeholder**, not a user identity |
+| COE sentinel `#N/A` | 3 | Reviewed as an **unassigned placeholder**, not a user identity |
+| ATL self-reference and manager-drift compatibility observations | 8 | Reviewed as **legacy display compatibility**, not actual SDR-to-ATL reporting edges |
+| Non-SDR legacy reporting row | 1 | Reviewed as **non-SDR compatibility**, without a new SDR role or reporting scope |
+| **Total** | **39** | **39 resolved, none pending** |
 
-`shared/data-access/stage3ExceptionEvidence.mjs` is evidence-only. The read-only summary in `getCanonicalStage3ExceptionEvidence` does not approve, modify or close any exception; user IDs are not returned in the summary. No protected table or permission is changed. Separating **evidence disposition** from **human review status** avoids falsely reducing the 39 pending review records.
+The 16 APM source-clearance actions are recorded as `apm.unassign.user_directed` in protected `mapping_audit_log`. The Nov. 11 snapshot and private versioned 52-row archive retain the evidence that Steve historically held the APM reference. This does **not** establish a current dual role or access entitlement.
 
-## Data Engine safe read cutover
+All 39 exception records contain review evidence. `reviewed_by_user_id` remains NULL because authorization through chat was not authenticated as a Slack employee. Do not invent actor identities or interpret the review as 39 new assignments.
 
-A shared `organizationReadSource` contract now permits canonical **employee display** reads when its existing flag is enabled, but forces employee authorization, client ownership and SDR compatibility to remain grounded in their operational sources. Data Engine's production flag stays **false**. The original Cleaner/QBO workflow behavior and table authority are unchanged. The shared contract guards against inadvertently interpreting canonical observations as grants.
+## Verified post-closure production state
 
-## Historical backup restoration
+D1 `injcoedb`, read-only inspection on 2026-11-20:
 
-52 rows of the unmodified `account_team_mapping_atl_backup_20261111` table were snapshotted to a private, versioned SQL export in this repository. SHA-256 over deterministic ordered JSON rows: `2a7621d2191671402da8f7ada3fd2f27390595c76ddc71a00c1e1b6496a1f06e`. A Node in-memory SQLite restore regression test checks all 52 rows match this source digest. **This does not authorize deletion**: Stage 4 still requires external-consumer confirmation and retention approval.
+- `canonical_migration_exceptions`: **39 RESOLVED, 0 PENDING**.
+- `org_people`: **44**; `user_registry`: **51**; `client_registry`: **56**.
+- `account_team_mapping`: **56**; `client_team_assignments`: **114**; `sdr_reporting_mapping`: **30** legacy display rows; canonical reporting intentionally excludes one non-SDR compatibility relationship.
+- `mapping_audit_log`: **59** immutable historical events; `v_admin_history_unified_v1`: **59** readable events; `admin_event_log_v1`: **0** new production events.
+- `qbo_records`: **2,063**; `qbo_intake_submissions`: **16**; `COE_MASTER`: **318,397**.
+- All **14 protected original tables** remain; historical `account_team_mapping_atl_backup_20261111` retains **52 rows**; foreign-key check reports **zero violations**.
+- No active LYNX full Super Admin grant. CHUCK LYNX bridge, privileged write flags and unified audit write flag remain **false**.
 
-## Stage 3 closure conditions
+An additional historical-QBO client evidence gap described in PR #208 is separate from these 39 current-relationship exceptions. Closing exception reviews does not automatically prove historic QBO identity attribution, or authorize new employee/client permissions.
 
-1. All four production Workers continue to pass protected Cleaner/QBO/ATL/PM/SAGI tests.
-2. No managed Worker references a retired candidate admin table (previously verified across 27 Workers); SQL views, foreign keys, triggers and third-party clients must be checked before Stage 4.
-3. 16 unresolved APM owner references need a real verified identity or explicit owner-unassigned/retirement decision. Do not silently mark the 39 issues resolved; none of the source `review_status` values are changed here.
-4. Stage 4 remains the only stage allowed to physically delete application tables. The original 14 and the immutable `mapping_audit_log` remain protected.
+## Unified admin audit verification
 
-**Accurate status:** Stage 3 administrative-code migration deployed; additional read-only reporting contract and evidence/backup verification implemented. Full *canonical authoritative ownership cutover* is **not certified** without authorized resolution of the 16 repeated APM references. Do not conflate historical QBO client evidence with a mandatory conversion of protected QBO records.
+Stage 2 `admin_event_log_v1` migration and Stage 3 shared audit writer are in CHUCK main (PRs #205 and #206). Existing production administrative mutation flags are intentionally OFF.
+
+Independent isolated Cloudflare D1 acceptance (test database deleted afterward) used the exact Stage 2 SQL migration and verified:
+
+1. A valid controlled business UPDATE plus its audit INSERT committed atomically.
+2. Duplicate event requests were rejected.
+3. A disabled employee actor caused the attempted mutation and audit to roll back together.
+4. A stale compare-and-swap attempt created neither a mutation nor an audit event.
+5. Audit UPDATE and DELETE were rejected by immutability triggers.
+6. The unified view read both new and legacy events; foreign-key check was clean.
+
+**Boundary:** This proves SQL/transaction integrity, not a complete authenticated LYNX OTP → signed preview → Super Admin grant → CHUCK bridge → business mutation acceptance. The latter remains a separate release gate and must not be simulated in production by enabling flags prematurely.
+
+## Stage 4 database cleanup — completed within approved scope
+
+[PR #209](https://github.com/KaranBarua01/CHUCK/pull/209) retired **three empty obsolete tables** after 27 deployed-Worker reference checks, D1 dependency analysis, a production bookmark and a verified schema-restoration test:
+
+- `lynx_admin_mapping_action_audit`
+- `admin_control_audit_log`
+- `sagi_hourly_aggregates`
+
+[PR #210](https://github.com/KaranBarua01/CHUCK/pull/210) formally closed the approved physical cleanup scope and **retained** the historical 52-row ATL mapping backup as protected evidence. Do not interpret backup retention as unfinished automatic deletion.
+
+Recovery and verification:
+- Private restore SQL: `backups/private/2026-11-20/stage4-three-empty-tables-restore.sql`.
+- Historical backup: `backups/private/2026-11-20/account_team_mapping_atl_backup_20261111.sql`, with SHA-256 and isolated 52-row restore test.
+- Frozen retirement gate inventory: `docs/architecture/STAGE3-TABLE-RETIREMENT-GATES-2026-11-20.json`.
+- Stage 4 release reports: `STAGE4-FIRST-BATCH-RETIREMENT-2026-11-20.md` and `STAGE4-FINAL-FREEZE-2026-11-20.md`.
+
+**Residual limitation:** Any unmanaged external direct-D1 SQL consumer cannot be exhaustively proved absent. The restore schema and D1 bookmark mitigate, rather than erase, that risk.
+
+## Release boundary
+
+**Stage 3 is closed for approved code and relationship-reconciliation scope. Stage 4 physical cleanup is closed for its approved three-table scope.** LYNX privileged editing is still a separate task. A merged owner-only authorization guard must be verified in the actual deployed CHUCK Worker, and an authenticated end-to-end pilot with signed previews, audit and rollback must pass before enabling production admin writes.

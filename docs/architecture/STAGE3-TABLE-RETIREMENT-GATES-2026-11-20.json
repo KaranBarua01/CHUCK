@@ -1,72 +1,62 @@
 {
-  "snapshot": "2026-11-20",
+  "snapshot": "2026-11-20 Stage 4 final closeout (later than historical Stage 3 inventory)",
   "database": "injcoedb",
-  "stage": 3,
-  "important": "Candidates are NOT deletion authorization; Stage 4 alone performs table drops after all gates pass.",
+  "stage": 4,
+  "important": "Frozen post-release inventory. Three empty tables were retired by PR #209. The 52-row historical backup is deliberately retained by PR #210. This document is NOT a reusable deletion authorization.",
   "protectedOriginalTableCount": 14,
   "canonicalPendingExceptions": {
-    "total": 39,
-    "unregistered_client_owner_APM": 27,
-    "unregistered_client_owner_COE": 3,
-    "sdr_manager_drift": 4,
-    "sdr_self_atl": 4,
-    "incompatible_sdr_reporting_role": 1
+    "total": 0,
+    "resolved": 39,
+    "unresolved": 0,
+    "historicalDispositions": {
+      "invalidAPMReferenceUserDirectedUnassigned": 16,
+      "apmZeroPlaceholder": 11,
+      "coeNaPlaceholder": 3,
+      "atlSelfCompatibilityObservations": 8,
+      "nonSdrCompatibilityRecord": 1
+    },
+    "reviewedByAuthenticatedSlackUserId": 0,
+    "note": "The 39 review statuses are RESOLVED on D1 with evidence preserved. NULL reviewed_by_user_id must not be presented as authenticated Slack approval."
   },
   "migrationTargets": [
     {
       "table": "sagi_hourly_aggregates",
-      "rows": 0,
-      "codeWorkersMentioned": [],
+      "rowsBeforeRetirement": 0,
+      "currentState": "RETIRED_2026_11_20_BY_PR_209",
+      "compiledWorkerReferencesAtRetirement": 0,
       "sqlReferencingViews": 0,
-      "sqlReferencingTriggers": 0,
-      "status": "CONDITIONAL_CANDIDATE",
-      "requires": [
-        "Check for external SQL consumers, backfill jobs and planned materialization users at Stage 3 freeze.",
-        "Confirm empty on deletion day."
-      ]
+      "sqlReferencingCrossTableTriggers": 0,
+      "restoreFile": "backups/private/2026-11-20/stage4-three-empty-tables-restore.sql",
+      "additionalNote": "No retained D1 SQL object depends on this retired table."
     },
     {
       "table": "lynx_admin_mapping_action_audit",
-      "rows": 0,
-      "codeWorkersMentioned": [
-        "chuck-automation (pre-Stage3)"
-      ],
+      "rowsBeforeRetirement": 0,
+      "currentState": "RETIRED_2026_11_20_BY_PR_209",
+      "compiledWorkerReferencesAtRetirement": 0,
       "sqlReferencingViews": 0,
-      "sqlReferencingTriggers": 0,
-      "status": "CODE_PATCHED_NOT_DEPLOYED",
-      "requires": [
-        "CHUCK Stage3 deployment with zero compiled references.",
-        "CAS/UUID/idempotency/security tests and verified new ledger.",
-        "No third-party direct D1 writer."
-      ]
+      "sqlReferencingCrossTableTriggers": 0,
+      "restoreFile": "backups/private/2026-11-20/stage4-three-empty-tables-restore.sql",
+      "additionalNote": "No retained D1 SQL object depends on this retired table."
     },
     {
       "table": "admin_control_audit_log",
-      "rows": 0,
-      "codeWorkersMentioned": [
-        "lynx (pre-Stage3)",
-        "chuck-domain-engine (pre-Stage3)"
-      ],
+      "rowsBeforeRetirement": 0,
+      "currentState": "RETIRED_2026_11_20_BY_PR_209",
+      "compiledWorkerReferencesAtRetirement": 0,
       "sqlReferencingViews": 0,
-      "sqlReferencingTriggers": 2,
-      "status": "CODE_PATCHED_NOT_DEPLOYED",
-      "requires": [
-        "LYNX and Domain Engine code deployed and no compiled references.",
-        "Domain Engine direct mutation permanently disabled and verified.",
-        "Confirm two table-local immutable triggers have no external linkage."
-      ]
+      "sqlReferencingCrossTableTriggers": 0,
+      "restoreFile": "backups/private/2026-11-20/stage4-three-empty-tables-restore.sql",
+      "additionalNote": "Its two local immutability triggers retired with the empty table."
     },
     {
       "table": "account_team_mapping_atl_backup_20261111",
-      "rows": 52,
-      "codeWorkersMentioned": [],
-      "sqlReferencingViews": 0,
-      "sqlReferencingTriggers": 0,
-      "status": "HOLD_FOR_DURABLE_ARCHIVE",
-      "requires": [
-        "Export all 52 rows to a private durable versioned archive, verify restore and retention approval.",
-        "Confirm no external SQL reader uses historical snapshot."
-      ]
+      "currentRows": 52,
+      "currentState": "RETAIN_PROTECTED_HISTORICAL_EVIDENCE",
+      "privateArchive": "backups/private/2026-11-20/account_team_mapping_atl_backup_20261111.sql",
+      "restoreTest": "PASS",
+      "retentionPolicy": "Retain intentionally; not an outstanding automatic deletion",
+      "reason": "Useful forensic ownership evidence; retention cost negligible"
     }
   ],
   "doNotDelete": [
@@ -94,7 +84,43 @@
     "lynx_admin_mapping_write_guard",
     "lynx_admin_role_versions",
     "lynx_otp_access_grants",
-    "lynx_admin_full_grants"
+    "lynx_admin_full_grants",
+    "admin_event_log_v1",
+    "account_team_mapping_atl_backup_20261111"
   ],
-  "Stage4Instruction": "No new feature code in Stage 4. All writer/read dependencies, SQL views, constraints, backup and rollback tests MUST be cleared during Stage 3."
+  "Stage4Instruction": "Stage 4 approved cleanup scope is CLOSED. Do not drop additional D1 tables or the retained 52-row backup without an independent evidenced approval. Never enable administrative write flags as a side effect of cleanup. Owner-only admin-write enforcement PR #210 is separate from successful production OTP acceptance.",
+  "status": "CLOSED_SCOPED_RETIREMENT_HISTORICAL_BACKUP_RETAINED",
+  "productionSnapshot": {
+    "dateUtc": "2026-11-20",
+    "tablesIncludingSqliteInternal": 54,
+    "views": 42,
+    "triggers": 45,
+    "indexesIncludingInternal": 129,
+    "protectedOriginalTablesRetained": 14,
+    "mappingAuditEvents": 59,
+    "unifiedAdminHistoryEvents": 59,
+    "newAdminLedgerEvents": 0,
+    "qboRecords": 2063,
+    "qboIntakeSubmissions": 16,
+    "coeMasterRows": 318397,
+    "historyBackupRows": 52,
+    "foreignKeyViolations": 0,
+    "fullLynxSuperAdminGrants": 0
+  },
+  "proof": {
+    "githubMergedReleasePrs": [
+      209,
+      210
+    ],
+    "compiledWorkersScanned": 27,
+    "compiledReferencesToRetiredTables": 0,
+    "knownCrossTableD1Dependencies": 0,
+    "archivalSchemaFile": "backups/private/2026-11-20/stage4-three-empty-tables-restore.sql",
+    "historicalBackupFile": "backups/private/2026-11-20/account_team_mapping_atl_backup_20261111.sql",
+    "restoreTest": "PASS: three table DDL restore with two table-local triggers; independent 52-row historical snapshot SHA-256 restoration",
+    "d1RecoveryBookmark": "000007ca-00000000-00005129-025f34c4f46be9ddbc2b9010caf8433b",
+    "externalSqlConsumers": "NOT_EXHAUSTIVELY_ENUMERABLE",
+    "adminLiveWriteAcceptance": "NOT_PERFORMED_WRITE_FLAGS_OFF",
+    "isolatedAdminLedgerQa": "PASS: valid CAS mutation and event; reject duplicate, inactive actor, stale CAS, audit UPDATE and DELETE; rollback verified; test D1 destroyed"
+  }
 }
