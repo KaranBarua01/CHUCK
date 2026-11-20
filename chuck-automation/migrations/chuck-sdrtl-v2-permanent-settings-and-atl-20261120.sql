@@ -13,7 +13,8 @@ DROP TABLE "SDRTL-SDR-Settings";
 
 CREATE TABLE "SDRTL-SDR-Settings" (
   user_id INTEGER NOT NULL PRIMARY KEY REFERENCES user_registry(user_id) ON DELETE RESTRICT,
-  account_capacity INTEGER NOT NULL DEFAULT 2 CHECK(account_capacity BETWEEN 0 AND 100),
+  -- NULL means the SDR's default of 2; ATL rows never store personal capacity.
+  account_capacity INTEGER CHECK(account_capacity BETWEEN 0 AND 100),
   risk_level TEXT CHECK(risk_level IN ('HIGH','MEDIUM','LOW')),
   manager_notes TEXT CHECK(manager_notes IS NULL OR length(manager_notes) <= 2000),
   review_due_date TEXT CHECK(review_due_date IS NULL OR
