@@ -91,6 +91,7 @@ function parse(raw){
  }
  return raw;
 }
+export const parseLynxBusinessInput=parse;
 const fetchOne=(db,sql,...args)=>db.prepare(sql).bind(...args).first();
 const recordSql={
  'account.create':'SELECT '+ACCOUNT_COLUMNS.join(',')+' FROM account_team_mapping WHERE lower(account)=lower(?) LIMIT 1',
