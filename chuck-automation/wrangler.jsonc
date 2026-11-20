@@ -71,7 +71,7 @@
     "CHUCK_QBO_COMPANY_ROLLOUT_ENABLED": "true",
     "CHUCK_QBO_SDR_TEAM_CHANNELS_JSON": "[]",
     "LYNX_OTP_DISPATCH_ENABLED": "true",
-    "CHUCK_LYNX_ADMIN_BRIDGE_ENABLED": "false",
+    // Stage 4 owner-only LYNX pilot: private token-protected read/preview bridge.\n    // Mutation switches below remain OFF until authenticated owner pilot.\n    "CHUCK_LYNX_ADMIN_BRIDGE_ENABLED": "true",
     "CHUCK_LYNX_ADMIN_WRITES_ENABLED": "false",
     // Stage 2: append to common admin ledger only after verified additive migration.
     "CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED": "false",
