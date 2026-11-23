@@ -50,7 +50,7 @@ export async function listTwoTableSdrMeetings(env,actor,low,high){
 const latestContact=(tasks,key)=>{
  const events=tasks.map(x=>x?.data).filter(x=>
   x?.task_status==='COMPLETED'&&x.schedule_key===key&&
-  String(x.task_id).startsWith('sdr-update:'));
+  x.call_result&&x.completed_at_utc);
  return events.sort((a,b)=>String(b.completed_at_utc).localeCompare(String(a.completed_at_utc)))[0]||null;
 };
 const reminderAllowed=(stage,last)=>stage==='CALLBACK'
