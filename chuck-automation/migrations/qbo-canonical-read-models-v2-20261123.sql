@@ -77,14 +77,19 @@ SELECT json_extract(j.value,'$.data.event_id') AS event_id,
  COALESCE(json_extract(j.value,'$.data.event_status'),'VERIFIED') AS event_status,
  COALESCE(json_extract(j.value,'$.data.actor_member_id'),
           json_extract(j.value,'$.data.recorded_by_member_id')) AS actor_member_id,
- COALESCE(json_extract(j.value,'$.data.source_name'),
-          json_extract(j.value,'$.origin')) AS source_name,
+ CASE WHEN json_extract(j.value,'$.origin')='meeting_outcome_ledger' THEN 'QFR_OUTCOME_LEDGER'
+      WHEN json_extract(j.value,'$.origin')='qbo_intake_events' THEN 'CHUCK_INTAKE'
+      ELSE COALESCE(json_extract(j.value,'$.data.source_name'),
+        json_extract(j.value,'$.origin')) END AS source_name,
  COALESCE(json_extract(j.value,'$.data.source_event_id'),
           json_extract(j.value,'$.data.event_id')) AS source_event_id,
  json_extract(j.value,'$.data.related_task_id') AS related_task_id,
  COALESCE(json_extract(j.value,'$.data.old_value_json'),'{}') AS old_value_json,
  COALESCE(json_extract(j.value,'$.data.new_value_json'),
-  CASE WHEN json_extract(j.value,'$.origin')='meeting_outcome_ledger'
+  CASE WHEN json_extract(j.value,'$.origin')='qbo_intake_events'
+    THEN COALESCE(json_extract(json_extract(j.value,'$.data.details_json'),'$.new'),
+      json_extract(j.value,'$.data.details_json'),'{}')
+  WHEN json_extract(j.value,'$.origin')='meeting_outcome_ledger'
     THEN json_object('verdict',json_extract(j.value,'$.data.verdict'),
         'prospect_showed',json_extract(j.value,'$.data.prospect_showed'),
         'client_showed',json_extract(j.value,'$.data.client_showed'),
@@ -121,8 +126,10 @@ SELECT json_extract(body,'$.data.event_id') AS event_id,
  COALESCE(json_extract(body,'$.data.client_showed'),
   json_extract(json_extract(body,'$.data.details_json'),'$.client_showed')) AS client_showed,
  COALESCE(json_extract(body,'$.data.verdict'),
-  CASE WHEN COALESCE(json_extract(body,'$.data.prospect_showed'),0)=1
-       AND COALESCE(json_extract(body,'$.data.client_showed'),0)=1
+  CASE WHEN COALESCE(json_extract(body,'$.data.prospect_showed'),
+       json_extract(json_extract(body,'$.data.details_json'),'$.prospect_showed'),0)=1
+       AND COALESCE(json_extract(body,'$.data.client_showed'),
+       json_extract(json_extract(body,'$.data.details_json'),'$.client_showed'),0)=1
     THEN 'Show' ELSE 'No Show' END) AS verdict,
  COALESCE(json_extract(body,'$.data.ops_rating'),
   json_extract(body,'$.data.rating'),
