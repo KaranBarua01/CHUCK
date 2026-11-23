@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {isCompletedShow,rescheduleNotificationText,handleRescheduleInteraction,isRescheduleSlashCommand,reschedulePilotAllowed,openRescheduleSlashCommand} from '../src/features/qbo-intake/reschedule.js';
+import {isCompletedShow,rescheduleNotificationText,handleRescheduleInteraction,isRescheduleSlashCommand,reschedulePilotAllowed,openRescheduleSlashCommand,prepareSdrFollowupReschedule} from '../src/features/qbo-intake/reschedule.js';
 import {buildReschedulePicker,buildRescheduleEditor,parseReschedulePicker,parseRescheduleEditor,
   identityReviewBlocks,RS_IDENTITY_APPROVE,RS_IDENTITY_REJECT} from '../src/features/qbo-intake/rescheduleViews.js';
 const row={response_id:'A124',company_name:'ABC Manufacturing',account:'Bremer',
@@ -79,4 +79,24 @@ test('identity actions outside the real QBO approval channel are ignored',async(
   actions:[{action_id:RS_IDENTITY_APPROVE,value:'A124|550e8400-e29b-41d4-a716-446655440000'}],
   user:{id:'U_SDR'},channel:{id:'C_WRONG'}},env);
  assert.deepEqual(result,{handled:true,responseBody:{}});
+});
+
+test('Direct SDR reschedule handoff fails closed for disabled workflows, unauthorized channel and QFR IDs',async()=>{
+ const actor='U_SDR',channel='D0123456789',team='T_TEAM',meetingId='261123-1';
+ const disabled=await prepareSdrFollowupReschedule({CHUCK_QBO_RESCHEDULE_ENABLED:'false'},
+  {actor,channel,team,meetingId});
+ assert.equal(disabled.ok,false);
+ assert.match(disabled.message,/disabled/i);
+ const unauthorized=await prepareSdrFollowupReschedule({
+  CHUCK_QBO_RESCHEDULE_ENABLED:'true',CHUCK_QBO_COMPANY_ROLLOUT_ENABLED:'false',
+  CHUCK_QBO_RESCHEDULE_PILOT_TESTER_ID:'U_OWNER',
+  CHUCK_QBO_RESCHEDULE_PILOT_CHANNEL_ID:'C_TEST'
+ },{actor,channel,team,meetingId});
+ assert.equal(unauthorized.ok,false);
+ assert.match(unauthorized.message,/not authorized/i);
+ const qfr=await prepareSdrFollowupReschedule({
+  CHUCK_QBO_RESCHEDULE_ENABLED:'true',CHUCK_QBO_COMPANY_ROLLOUT_ENABLED:'true'
+ },{actor,channel,team,meetingId:'1054'});
+ assert.equal(qfr.ok,false);
+ assert.match(qfr.message,/QFR/i);
 });
