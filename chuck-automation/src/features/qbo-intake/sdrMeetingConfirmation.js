@@ -431,7 +431,7 @@ async function planAdvance(env,now){
     try{
       const slot=schedule(row),journey=useStrict(env)?await loadTwoTableJourney(env,row.id):null;
       const latest=journey?.tasks?.map(x=>x?.data).filter(t=>
-        t?.task_status==='COMPLETED'&&t.schedule_key===slot.key&&String(t.task_id).startsWith('sdr-update:'))
+        t?.task_status==='COMPLETED'&&t.schedule_key===slot.key&&t.call_result&&t.completed_at_utc)
         .sort((a,b)=>String(b.completed_at_utc).localeCompare(String(a.completed_at_utc)))[0];
       const isConfirmed=useStrict(env)?latest?.call_result==='CONFIRMED':
         await confirmed(database(env),row.id,slot.key);
