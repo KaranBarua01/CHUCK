@@ -422,8 +422,58 @@ async function planReminder(env,row,stage,dueAt,key){
     "SET reminder_status='QUEUED',updated_at_utc=? "+
     "WHERE task_id=? AND task_status='PLANNED' AND reminder_status='NONE' AND due_at_utc<=?")
     .bind(at,taskId,new Date(Date.now()+5*60000).toISOString()).run();
-  return Number(r?.[1]?.meta?.changes||0)===1||Number(activate?.meta?.changes||0)===1;
+  return Number(r?.[1]?.meta?.changes||0)>0||Number(activate?.meta?.changes||0)>0;
 }
+// On an approved Meeting, stage the NEXT applicable automatic SDR SOP
+// reminder immediately, instead of asking the ATL to provide a date/time.
+// The regular Cron owns later D2/D1/H2/H1 reminders; matching deterministic
+// task IDs and schedule keys make both planners idempotent.
+export function nextAutomaticSdrFollowup(row,nowMs=Date.now()){
+  const current=Number(nowMs);
+  if(!Number.isFinite(current))throw Error('Invalid current time');
+  const slot=schedule(row),gap=calendarDayGap(row.booked_date,row.actual_date);
+  const candidates=[];
+  const candidate=(stage,epoch)=>{
+    if(Number.isFinite(epoch)&&epoch>current+60000&&epoch<slot.epoch)
+      candidates.push({stage,dueAtUtc:new Date(epoch).toISOString(),scheduleKey:slot.key});
+  };
+  if(gap!==null&&gap>=0){
+    if(gap>=4)
+      candidate('D2',Date.parse(addCalendarDays(row.actual_date,-2)+'T14:30:00.000Z'));
+    candidate('D1',Date.parse(addCalendarDays(row.actual_date,-1)+'T14:30:00.000Z'));
+  }
+  candidate('H2',slot.epoch-2*3600000);
+  candidate('H1',slot.epoch-3600000);
+  candidates.sort((a,b)=>a.dueAtUtc.localeCompare(b.dueAtUtc));
+  return candidates[0]||null;
+}
+
+export async function planApprovedSdrFollowup(env,responseId,now=new Date()){
+  if(!automate(env))return {planned:false,reason:'SDR_SOP_DISABLED'};
+  const strict=useStrict(env),id=clean(responseId);
+  if(!id)return {planned:false,reason:'MISSING_MEETING_ID'};
+  // Only approved, active CHUCK Meeting QBOs with an authorized SDR
+  // may receive an automated task. Historical QFR schedules use Cron.
+  const sdrJoin=strict
+    ?'q.workflow_sdr_member_id AS sdr_member_id '
+    :'i.sdr_member_id AS sdr_member_id ';
+  const legacyJoin=strict?'':"JOIN qbo_intake_submissions i ON i.response_id=q.id AND i.approval_status='APPROVED' ";
+  const result=await database(env).prepare(
+    'SELECT q.*,'+sdrJoin+'FROM qbo_records q '+
+    'JOIN qbo_activity a ON a.response_id=q.id AND a.approval_status=\'APPROVED\' '+
+    legacyJoin+
+    "WHERE q.id=? AND q.refresh_run_id='CHUCK_SLACK' AND "+activeMeeting+
+    'LIMIT 1'
+  ).bind(id).first();
+  if(!result?.sdr_member_id)return {planned:false,reason:'APPROVED_SDR_NOT_FOUND'};
+  const person=await getOrgPerson(env,result.sdr_member_id).catch(()=>null);
+  if(!isAuthorizedSdrPerson(person))return {planned:false,reason:'SDR_NOT_ACTIVE'};
+  const next=nextAutomaticSdrFollowup(result,now.getTime());
+  if(!next)return {planned:false,reason:'NO_FUTURE_SOP_REMINDER'};
+  const planned=await planReminder(env,result,next.stage,next.dueAtUtc,next.scheduleKey);
+  return {planned,...next};
+}
+
 async function planAdvance(env,now){
   const today=dayKey(now),rows=await fetchActive(env,addCalendarDays(today,1),addCalendarDays(today,2));
   const due=new Date(dayKey(now)+'T14:30:00Z').toISOString();

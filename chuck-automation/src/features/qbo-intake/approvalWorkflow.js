@@ -11,8 +11,7 @@ import {
 import {
   QBO_APPROVE_ACTION,QBO_REJECT_ACTION,QBO_RATE_ACTION,
   QBO_DECISION_CALLBACK,QBO_RATE_CALLBACK,
-  buildQboCard,buildQboReviewModal,parseQboReviewModal,escapeSlack,clientInvitationLabel,
-  validateApprovalSdrFollowup
+  buildQboCard,buildQboReviewModal,parseQboReviewModal,escapeSlack,clientInvitationLabel
 } from './approvalViews.js';
 import {
   getQboIntake,getQboRating,rateQboMeeting,decideQboMeeting,
@@ -21,6 +20,7 @@ import {
 
 import {qboIntakeOriginAllowed} from './commandAccess.js';
 import {qboNotificationTarget} from './notificationRouting.js';
+import {planApprovedSdrFollowup} from './sdrMeetingConfirmation.js';
 import {isChuckSuperAdmin,CHUCK_ADMIN_ROLE} from '../../admin/permissions.js';
 const clean=v=>String(v??'').trim();
 const validChannel=id=>/^C[A-Z0-9]{8,}$/.test(clean(id));
@@ -477,6 +477,11 @@ export async function finalizeQboDecisionNotifications(env,responseId){
   if(!event)return;
   await updateDecisionCards(env,row,event.audit);
   await Promise.allSettled([
+    row.approval_status==='APPROVED'
+      ?planApprovedSdrFollowup(env,row.response_id).catch(error=>{
+        logError('automatic SDR follow-up planning',error);
+        return {planned:false};
+      }):Promise.resolve(),
     postDecisionReplies(env,row,event.actor,row.approval_status,event.audit),
     row.approval_status==='APPROVED'?postApprovedOps(env,row,event.audit):
       notifyRejectedSdr(env,row,event.audit),
@@ -552,11 +557,6 @@ export async function handleQboReviewInteraction(payload,env,ctx){
   }
   if(parsed.action==='APPROVED'&&!['YES','NO','PM_WILL_DECIDE'].includes(parsed.clientInvited))
     return err('Select Yes, No, or PM Will Decide.','client_invited');
-  if(parsed.action==='APPROVED'){
-    const schedule=validateApprovalSdrFollowup(parsed.sdrFollowupDate,parsed.sdrFollowupTime);
-    if(schedule.error)return err(schedule.error,
-      !parsed.sdrFollowupDate?'sdr_followup_date':'sdr_followup_time');
-  }
   if(parsed.action==='REJECTED'&&!parsed.reason)
     return err('Enter a reason for rejection.');
   if(parsed.action==='RATED'){
@@ -572,12 +572,12 @@ export async function handleQboReviewInteraction(payload,env,ctx){
   const ratedBy=previous?.rating===parsed.rating?previous.actor_member_id:actor;
   const manager=await getOrgPerson(env,actor);
   const actorRole=isChuckSuperAdmin(env,actor)?CHUCK_ADMIN_ROLE:manager.role;
-  const schedule=parsed.action==='APPROVED'
-    ?validateApprovalSdrFollowup(parsed.sdrFollowupDate,parsed.sdrFollowupTime)
-    :{dueAtUtc:null};
+  // Ignore legacy follow-up input from already-open Slack modals. No ATL
+  // deadline is authoritative; a verified Meeting SOP schedule is generated
+  // after the approval commits, and normal Cron remains the fallback.
   const decided=await decideQboMeeting(env,{row,actorId:actor,actorRole,
     decision:parsed.action,rating:parsed.rating,reason:parsed.reason,ratedBy,
-    clientInvited:parsed.clientInvited,sdrFollowupDueAtUtc:schedule.dueAtUtc});
+    clientInvited:parsed.clientInvited});
   if(!decided.applied)return err('Another TL has already decided this Meeting.');
   if(ctx?.waitUntil)ctx.waitUntil(finalizeQboDecisionNotifications(env,row.response_id));
   return {handled:true,responseBody:{response_action:'clear'}};

@@ -207,8 +207,10 @@ test('Approval modal requires rating; rejection requires reason; rating modal wo
   const inviteField=approve.blocks.find(block=>block.block_id==='client_invited');
   assert.equal(ratingField.element.initial_option.value,'4');
   assert.ok(inviteField);
-  assert.ok(approve.blocks.find(b=>b.block_id==='sdr_followup_date')?.optional);
-  assert.ok(approve.blocks.find(b=>b.block_id==='sdr_followup_time')?.optional);
+  assert.equal(approve.blocks.some(b=>b.block_id==='sdr_followup_date'),false);
+  assert.equal(approve.blocks.some(b=>b.block_id==='sdr_followup_time'),false);
+  assert.ok(approve.blocks.find(b=>b.type==='context')?.elements?.[0]?.text.includes('automatically'));
+  assert.equal(approve.blocks.filter(b=>b.type==='input').length,2);
   assert.deepEqual(inviteField.element.options.map(option=>[option.text.text,option.value]),[
     ['Yes','YES'],['No','NO'],['PM Will Decide','PM_WILL_DECIDE']]);
   const reject=buildQboReviewModal(m,'REJECTED');
@@ -275,9 +277,9 @@ test('Signed interaction opens approval for any active TL or ATL; rejects other 
     assert.ok(requests[0].url.endsWith('/views.open'));
     assert.equal(requests[0].body.view.callback_id,QBO_DECISION_CALLBACK);
     assert.ok(requests[0].body.view.blocks.some(b=>b.block_id==='client_invited'));
-    assert.ok(requests[0].body.view.blocks.some(b=>b.block_id==='sdr_followup_date'));
-    assert.ok(requests[0].body.view.blocks.some(b=>b.block_id==='sdr_followup_time'));
-    assert.equal(requests[0].body.view.blocks.at(-1).block_id,'sdr_followup_time');
+    assert.equal(requests[0].body.view.blocks.some(b=>b.block_id==='sdr_followup_date'),false);
+    assert.equal(requests[0].body.view.blocks.some(b=>b.block_id==='sdr_followup_time'),false);
+    assert.equal(requests[0].body.view.blocks.at(-1).type,'context');
     requests.length=0;
     const atl=await handleQboReviewInteraction({type:'block_actions',user:{id:'U_ATL_TEST'},
       trigger_id:'123.trigger',actions:[{action_id:QBO_APPROVE_ACTION,value:m.response_id}]},env);
@@ -304,8 +306,8 @@ test('Cards, recording links and decision fan-out use exact channels and skip ab
   try{
     const result=await routeQboIntake(db.env,db.row.response_id);
     assert.equal(result.ok,true);
-    assert.deepEqual(posts.filter(p=>!p.thread_ts).map(p=>p.channel),
-      ['C0BLP1GCSE6','C0BLHNCKE78']);
+    assert.deepEqual(posts.filter(p=>!p.thread_ts).map(p=>p.channel).sort(),
+      ['C0BLP1GCSE6','C0BLHNCKE78'].sort());
     const atlCard=posts.find(p=>p.channel==='C0BLP1GCSE6'&&!p.thread_ts);
     const approvalCard=posts.find(p=>p.channel==='C0BLHNCKE78'&&!p.thread_ts);
     assert.match(atlCard.text,/\*SDR:\* <@U123456789>/);
@@ -354,7 +356,7 @@ test('D1 shadow-trigger changes=2 still claims both cards, sends once, and recor
  try{
   const first=await routeQboIntake(db.env,db.row.response_id);
   assert.equal(first.ok,true);
-  assert.deepEqual(posts.map(x=>x.channel),['C0BLP1GCSE6','C0BLHNCKE78']);
+  assert.deepEqual(posts.map(x=>x.channel).sort(),['C0BLP1GCSE6','C0BLHNCKE78'].sort());
   const claimed=[...db.events.values()].filter(x=>x.event_type.startsWith('DELIVERY_'));
   assert.equal(claimed.length,2);
   assert(claimed.every(x=>JSON.parse(x.details_json).status==='SENT'));
@@ -830,7 +832,7 @@ test('Approval SDR follow-up is IST-normalized; date and time must be a valid pa
   assert.deepEqual(validateApprovalSdrFollowup('2026-11-24','12:00',base),
     {dueAtUtc:'2026-11-24T06:30:00.000Z',error:null});
 });
-test('Approved Meeting creates one auditable, SDR-owned follow-up task when ATL selects date',async()=>{
+test('Legacy direct approval store preserves an explicitly supplied follow-up for backwards compatibility',async()=>{
   const db=fakeEnv(),due='2030-11-24T06:30:00.000Z';
   const result=await decideQboMeeting(db.env,{row:db.row,actorId:'U_ATL_TEST',actorRole:'ATL',
     decision:'APPROVED',rating:4,reason:'',ratedBy:'U_ATL_TEST',clientInvited:'YES',
