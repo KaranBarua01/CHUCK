@@ -5,6 +5,7 @@
 // and scheduled tasks are arrays in the corresponding Meeting Journey.
 import {calculateQboMeetingTime} from './meetingTime.js';
 import {openSlackDM,postSlackMessage} from '../../integrations/slack/client.js';
+import {qboNotificationTarget} from './notificationRouting.js';
 import {planTwoTableFollowup,recordTwoTableEvent,loadTwoTableJourney,
  changeTwoTableFollowup,claimTwoTableReminder,completeTwoTableReminder,
  listDueTwoTableReminders,earliestDueUtc} from './twoTableJourneyStore.js';
@@ -280,7 +281,7 @@ export async function dispatchTwoTableTeamUpdates(env,taskId=''){
    });
    if(!claim.ok||claim.already||!claim.task)continue;
    try{
-    const channel=clean(env.CHUCK_QBO_MEETING_CONFIRMATIONS_CHANNEL_ID);
+    const channel=qboNotificationTarget(env,'confirmations');
     if(!channel)throw Error('Meeting confirmation channel not configured');
     const text=['*SDR Meeting Follow-Up — '+esc(row.response_id)+'*',
      '*Client:* '+esc(row.account),'*Company:* '+esc(row.company_name),

@@ -20,6 +20,7 @@ import {
 } from './approvalStore.js';
 
 import {qboIntakeOriginAllowed} from './commandAccess.js';
+import {qboNotificationTarget} from './notificationRouting.js';
 import {isChuckSuperAdmin,CHUCK_ADMIN_ROLE} from '../../admin/permissions.js';
 const clean=v=>String(v??'').trim();
 const validChannel=id=>/^C[A-Z0-9]{8,}$/.test(clean(id));
@@ -393,7 +394,7 @@ async function notifyRejectedSdr(env,row,audit){
   }
 }
 async function postApprovedOps(env,row,audit){
-  const dest=channel(env,'CHUCK_QBO_OPS_CHANNEL_ID');
+  const dest=qboNotificationTarget(env,'ops');
   if(!dest)return {ok:false,reason:'not-configured'};
   const card=buildQboCard(row,{decision:'APPROVED',mentionSdr:false,
     clientInvited:audit.client_invited||'',sdrDisplayName:await sdrDisplayName(env,row)});
@@ -426,7 +427,7 @@ export async function notifyQboPendingClientInvitation(env,row,audit={}){
   if(!permitRow(env,row)||row.qbo_type!=='Meeting'||
      row.approval_status!=='APPROVED'||audit.client_invited!=='PM_WILL_DECIDE')
     return {ok:false,reason:'not-pending-pm-decision'};
-  const destination=channel(env,'CHUCK_QBO_MEETING_CONFIRMATIONS_CHANNEL_ID');
+  const destination=qboNotificationTarget(env,'confirmations');
   if(!destination){
     logError('PM client invitation alert',new Error('meeting-confirmations channel is not configured'));
     return {ok:false,reason:'confirmation-channel-not-configured'};

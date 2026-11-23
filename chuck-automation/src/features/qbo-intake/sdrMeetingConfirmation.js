@@ -7,6 +7,7 @@ import {isAnyMeetingId} from './meetingCatalog.js';
 import {calculateQboMeetingTime,formatQboConvertedMeeting} from './meetingTime.js';
 import {readRuntimeValue,writeRuntimeValue} from '../../infrastructure/durableRuntimeState.js';
 import {escapeSlack} from './approvalViews.js';
+import {qboNotificationTarget} from './notificationRouting.js';
 import {currentOpsCtDate} from './meetingOpsStage.js';
 import {loadTwoTableJourney} from './twoTableJourneyStore.js';
 import {ownTwoTableSdrMeeting,listTwoTableSdrMeetings,saveTwoTableSdrUpdate,
@@ -288,7 +289,7 @@ async function publishTeamTask(env,task){
     .bind(at,task.task_id,old).run();
   if(Number(claim?.meta?.changes||0)!==1)return false;
   try{
-    const dest=clean(env.CHUCK_QBO_MEETING_CONFIRMATIONS_CHANNEL_ID);
+    const dest=qboNotificationTarget(env,'confirmations');
     if(!dest)throw Error('Meeting confirmations channel is not configured');
     const label=FOLLOWUP_RESULTS.find(([v])=>v===task.call_result)?.[1]||task.call_result;
     const text=['*SDR Meeting Follow-Up — '+escapeSlack(task.meeting_id)+'*',
