@@ -136,14 +136,24 @@ async function verifiedProductionMix(db,month,principal,selected){
  return mix;
 }
 async function intakeDecisions(db,month,principal,selected){
- const scope=datedSourceScope(principal,'i.sdr_member_id','i.booked_date');
+ // Canonical intake outcomes must not depend on legacy QBO intake tables.
+ // Scope by VERIFIED Slack identity and original booked date, not current team.
+ // NDA/RFQ never have Meeting Journey rows: use master approval instead.
+ const scope=datedSourceScope(principal,'i.workflow_sdr_member_id','i.booked_date');
  if(!scope)throw Error('Forbidden approval scope');
+ const status="UPPER(TRIM(COALESCE(CASE WHEN i.qbo='Meeting' "+
+   "THEN COALESCE(a.approval_status,'UNVERIFIED') "+
+   "WHEN i.is_approved=1 AND i.approved='Yes' THEN 'APPROVED' "+
+   "WHEN i.approved='No' THEN 'REJECTED' ELSE 'PENDING' END,'')))";
  const list=await rows(db,
-  'SELECT UPPER(TRIM(COALESCE(i.approval_status,\'\'))) AS state,COUNT(*) n '+
-  'FROM qbo_intake_submissions i WHERE i.booked_date>=? AND i.booked_date<? '+
-  'AND i.sdr_member_id IS NOT NULL'+scope.sql+
-  (selected?' AND i.sdr_member_id=?':'')+' GROUP BY UPPER(TRIM(COALESCE(i.approval_status,\'\')))',
-  [month+'-01',championshipMonthBounds(month).endExclusive,...scope.params,...(selected?[selected]:[])]);
+  'SELECT '+status+' AS state,COUNT(*) n '+
+  'FROM qbo_records i LEFT JOIN qbo_activity a ON a.response_id=i.id '+
+  "WHERE i.refresh_run_id='CHUCK_SLACK' AND i.workflow_submission_id IS NOT NULL "+
+  'AND i.booked_date>=? AND i.booked_date<? '+
+  'AND i.workflow_sdr_member_id IS NOT NULL'+scope.sql+
+  (selected?' AND i.workflow_sdr_member_id=?':'')+' GROUP BY state',
+  [month+'-01',championshipMonthBounds(month).endExclusive,
+   ...scope.params,...(selected?[selected]:[])]);
  const result={approved:0,rejected:0,pending:0,unknown:0,total:0};
  for(const r of list){
   const n=Number(r.n);if(!num(n))throw Error('Invalid intake count');
@@ -152,11 +162,12 @@ async function intakeDecisions(db,month,principal,selected){
   result[key]+=n;result.total+=n;
  }
  const decided=result.approved+result.rejected;
- return {source:'CHUCK_INTAKE_ONLY',...result,approvalRatePercent:decided?
+ return {source:'CHUCK_MASTER_AND_JOURNEY',...result,approvalRatePercent:decided?
   Math.round(result.approved/decided*1000)/10:null,
   coverage:'PARTIAL_OF_ALL_QBO_SOURCES',
-  note:'CHUCK intake decisions only; QFR decisions are not inferred from emails.'};
+  note:'CHUCK canonical submission decisions only; QFR decisions are not inferred from emails.'};
 }
+
 async function verifiedSagi(db,month,principal,selected){
  if(!canAccessChampionship(principal,'championship.sagi.calls.read',{
   atlMemberId:principal.memberId,tlMemberId:principal.memberId}))

@@ -31,7 +31,8 @@ function fixture(){
   'CREATE TABLE lynx_otp_identities(public_id TEXT PRIMARY KEY,slack_member_id TEXT,active INTEGER,verified_at_utc TEXT,verified_by TEXT)',
   'CREATE TABLE lynx_otp_access_grants(public_id TEXT,permission TEXT,revoked_at_utc TEXT,PRIMARY KEY(public_id,permission))',
   'CREATE TABLE lynx_admin_full_grants(public_id TEXT PRIMARY KEY,revoked_at_utc TEXT)',
-  'CREATE TABLE qbo_records(id TEXT PRIMARY KEY,record_type TEXT,qbo TEXT,email TEXT,booked_date TEXT,achievement_date TEXT,month_key TEXT,week_start TEXT,approved TEXT,is_approved INTEGER,refresh_run_id TEXT)',
+  'CREATE TABLE qbo_records(id TEXT PRIMARY KEY,record_type TEXT,qbo TEXT,email TEXT,booked_date TEXT,achievement_date TEXT,month_key TEXT,week_start TEXT,approved TEXT,is_approved INTEGER,refresh_run_id TEXT,workflow_submission_id TEXT,workflow_sdr_member_id TEXT)',
+   'CREATE TABLE qbo_activity(response_id TEXT PRIMARY KEY,approval_status TEXT NOT NULL)',
   'CREATE TABLE qfr_refresh_runs(status TEXT,started_at TEXT,completed_at TEXT)',
   'CREATE TABLE qbo_intake_submissions(response_id TEXT PRIMARY KEY,sdr_member_id TEXT,booked_date TEXT,approval_status TEXT,external_qfr_rid TEXT,qbo_type TEXT)',
   'CREATE TABLE sagi_call_logs(workspace_label TEXT,sdr_name TEXT,call_date_local TEXT,call_hour_local INTEGER,direction TEXT,disposition TEXT)'
@@ -73,7 +74,7 @@ function fixture(){
  roster.run('verified-roster-2',SDR2,ATL2,TL2,'ASSIGN','2026-11-01',
   'independent-dated-team-proof',OWNER,'signed source roster',
   '2026-11-17T12:00:00Z');
- const qbo=sql.prepare('INSERT INTO qbo_records VALUES(?,?,?,?,?,?,?,?,?,?,?)');
+ const qbo=sql.prepare('INSERT INTO qbo_records(id,record_type,qbo,email,booked_date,achievement_date,month_key,week_start,approved,is_approved,refresh_run_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
  for(const [id,who,date]of [
   ['4001',SDR1,'2026-11-02'],['4002',SDR2,'2026-11-10']]){
   qbo.run(id,'Meeting','Meeting',who===SDR1?'d1@example.invalid':'d2@example.invalid',
@@ -86,6 +87,25 @@ function fixture(){
  intake.run('A-INT-02',SDR1,'2026-11-03','REJECTED');
  intake.run('A-INT-03',SDR1,'2026-11-04','PENDING');
  intake.run('A-INT-04',SDR2,'2026-11-03','APPROVED');
+ // The same intake decisions are now counted from canonical CHUCK master
+ // + Meeting Journey, not the legacy intake table. All four are synthetic
+ // fixtures and cannot be mistaken for actual historical achievements.
+ const master=sql.prepare('INSERT INTO qbo_records '+
+  '(id,record_type,qbo,email,booked_date,achievement_date,month_key,week_start,'+
+  'approved,is_approved,refresh_run_id,workflow_submission_id,workflow_sdr_member_id) '+
+  'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
+ const journey=sql.prepare('INSERT INTO qbo_activity VALUES(?,?)');
+ for(const [id,sdr,date,status] of [
+  ['A-INT-01',SDR1,'2026-11-02','APPROVED'],
+  ['A-INT-02',SDR1,'2026-11-03','REJECTED'],
+  ['A-INT-03',SDR1,'2026-11-04','PENDING'],
+  ['A-INT-04',SDR2,'2026-11-03','APPROVED']]){
+  master.run(id,'Meeting','Meeting',null,date,null,'2026-11',
+   sundayWeekStart(date),status==='APPROVED'?'Yes':
+   status==='REJECTED'?'No':null,status==='APPROVED'?1:0,
+   'CHUCK_SLACK','submission-'+id,sdr);
+  journey.run(id,status);
+ }
  const db={
   prepare(query){
    const statement=sql.prepare(query);
@@ -181,6 +201,14 @@ test('SDR sees verified personal production but no individual SAGI aggregates or
  assert.equal(result.intake.rejected,1);
  assert.equal(result.intake.pending,1);
  assert.equal(result.intake.approvalRatePercent,50);
+ assert.equal(result.intake.source,'CHUCK_MASTER_AND_JOURNEY');
+ // Removing legacy intake completely must not break Performance's read model.
+ f.sql.exec('DROP TABLE qbo_intake_submissions');
+ const canonicalOnly=await f.read(SDR1);
+ assert.equal(canonicalOnly.ok,true);
+ assert.equal(canonicalOnly.intake.approved,1);
+ assert.equal(canonicalOnly.intake.rejected,1);
+ assert.equal(canonicalOnly.intake.pending,1);
  assert.equal(result.sagi.status,'RESTRICTED_TO_VERIFIED_MANAGERS');
  assert.equal(result.sagi.individualLogsExposed,false);
  assert.equal(result.team.personalSummary.verifiedTeamQbos,0);
