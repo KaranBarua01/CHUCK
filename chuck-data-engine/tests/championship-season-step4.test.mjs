@@ -345,6 +345,21 @@ test('direct INSERT finalization with wrong counters and invalid transitions rej
  assert.equal(f.count('championship_season_events'),1);
  f.close();
 });
+test('strict source inventory and exclusion avoid legacy intake tables entirely',async()=>{
+ const f=setup();
+ f.env.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED='true';
+ f.env.CHUCK_CHAMPIONSHIP_ALLOWED_SLACK_CHANNEL_IDS='Cproduction001';
+ f.sqlite.exec('DROP TABLE qbo_intake_submissions');
+ const coverage=await championshipSeasonSourceCoverage(f.env,{seasonMonth:'2026-11'});
+ assert.equal(coverage.ok,true);
+ assert.equal(coverage.approvedStageOnly,0);
+ assert.equal(coverage.total,1);
+ const owner=await f.person(OWNER);
+ const missing=await f.exclusion('A501',{principal:owner,namespace:'CHUCK_SLACK'});
+ assert.equal(missing.reason,'SOURCE_EVIDENCE_NOT_FOUND');
+ f.close();
+});
+
 test('source-only approved production intake without canonical projection blocks finalization',async()=>{
  const f=setup();
  const owner=await f.person(OWNER);
