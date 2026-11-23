@@ -53,7 +53,9 @@ function fake(){
             sqls.push(this);
             if(sql.includes('FROM account_team_mapping'))
               throw Error('Reschedule client selector must not read global client mappings');
-            if(sql.includes('FROM qbo_records q LEFT JOIN qbo_intake_submissions i')){
+            if(sql.includes('FROM qbo_activity a JOIN qbo_records q ON q.id=a.response_id')){
+              assert.match(sql,/a\.qbo_type='Meeting'/);
+              assert.match(sql,/a\.approval_status='APPROVED'/);
               const date=this.params[1],withClient=sql.includes('LOWER(TRIM(q.account))=LOWER(TRIM(?))');
               const client=withClient?this.params.at(-2):'';
               const today=todayKeyInZone('America/Chicago');
