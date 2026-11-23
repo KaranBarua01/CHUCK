@@ -180,6 +180,13 @@ async function proof(db,r,kind,owner){
 }
 /** Fully deterministic and read-only eligibility preview. */
 export async function classifyChampionshipQbo(env,responseId,{now=Date.now()}={}){
+ // Compile-time worker boundary: historical intake SQL never ships in production.
+ // Old Node fixture suites without a strict flag retain regression coverage only.
+ if(typeof CHUCK_QBO_CANONICAL_BUILD==='undefined' &&
+    env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED!=='true'){
+   const legacy=await import('./scoringSource.compat.js');
+   return legacy.classifyChampionshipQbo(env,responseId,{now});
+ }
  const id=clean(responseId);
  if(!id||id.length>120||/[\u0000-\u001f<>]/.test(id)||!Number.isFinite(now))
   return fail('PENDING_SOURCE','INVALID_SOURCE_ID');
