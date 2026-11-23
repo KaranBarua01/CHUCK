@@ -15,7 +15,7 @@ const columns=[
   'source','os_update','call_recording_url'
 ];
 export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,values,mapping}) {
-  if(String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()==='true')
+  if((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()==='true')
     return savePendingQboTwoTables(env,{userId,teamId,channelId,viewId,values,mapping});
   const db=getMappingDb(env);
   if(typeof db.batch!=='function')throw new Error('QBO intake requires transactional D1 batch support.');
