@@ -64,6 +64,7 @@ export function validateSdrUpdate(status,notes){
   const issues={};
   if(!FOLLOWUP_RESULTS.some(([v])=>v===status))issues.call_result='Select the follow-up result.';
   if(clean(notes).length>2000)issues.notes='Keep the update under 2000 characters.';
+  if(status==='OTHER'&&!clean(notes))issues.notes='Explain the outcome and what should happen next.';
   return issues;
 }
 // Callback is a user-entered IST instant, never inferred from meeting time.
