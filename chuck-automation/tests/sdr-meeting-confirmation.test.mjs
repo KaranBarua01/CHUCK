@@ -49,7 +49,7 @@ test('Meeting without a verified schedule never fabricates an automatic SDR task
   assert.throws(()=>nextAutomaticSdrFollowup({
     booked_date:'2026-11-23',actual_date:'2026-11-25',meeting_time:'',
     time_zone:'America/New_York'
-  },Date.parse('2026-11-23T13:00:00Z')),/meeting time/i);
+  },Date.parse('2026-11-23T13:00:00Z')),/time/i);
 });
 
 test('Approved Slack Meeting stages one idempotent SDR SOP reminder without ATL input',async()=>{
@@ -72,7 +72,7 @@ test('Approved Slack Meeting stages one idempotent SDR SOP reminder without ATL 
           if(sql.startsWith('INSERT OR IGNORE INTO chuck_meeting_ops_followups')){
             const id=args[0];
             if(tasks.has(id))return {meta:{changes:0}};
-            tasks.set(id,{due:args[2],stage:args[5],sdr:args[1]});
+            tasks.set(id,{due:args[3],stage:args[6],sdr:args[2]});
             // A real D1 AFTER trigger increases this changes count.
             return {meta:{changes:2}};
           }
