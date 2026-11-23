@@ -7,7 +7,7 @@ import {
 const meeting=()=>({response_id:'997',actual_date:'2026-11-18',
   meeting_time:'9:00 AM',time_zone:'America/Chicago',
   updated_at:'2026-11-18T09:00:00.000Z'});
-function fixture(){
+function fixture({shadowTriggerChanges=1}={}){
   const entries=new Map(),source=meeting();
   const db={prepare(sql){
     let args=[];
@@ -48,7 +48,8 @@ function fixture(){
           prospect_showed,client_showed,verdict,ops_rating,notes,recorded_by_member_id,
           recorded_at_utc,previous_event_id,meeting_date_snapshot,meeting_time_snapshot,
           time_zone_snapshot});
-        return {meta:{changes:1}};
+        // D1 includes AFTER-trigger mutations in meta.changes.
+        return {meta:{changes:shadowTriggerChanges}};
       }
     };
     return stmt;
@@ -97,4 +98,30 @@ test('stale QFR refresh rejects save and malformed rating is rejected',async()=>
     viewId:'V4',attemptKey:attempt,
     form:{prospectShowed:'YES',clientShowed:'NO',rating:'',notes:''}});
   assert.equal(invalid.reason,'validation');
+});
+
+test('D1 trigger-inclusive change count accepts outcomes and audited corrections',async()=>{
+ const f=fixture({shadowTriggerChanges:3}),attempt=legacyAttemptKey(f.source);
+ const first=await saveLegacyMeetingOutcome(f.env,{row:f.source,actor:'U_PM',
+   viewId:'V_SHADOW1',attemptKey:attempt,
+   form:{prospectShowed:'NO',clientShowed:'YES',rating:'',notes:'Voicemail'}});
+ assert.equal(first.ok,true,'successful ledger insert should not be labeled stale');
+ assert.equal(first.already,false);
+ assert.equal(f.entries.size,1);
+ const next=await saveLegacyMeetingOutcome(f.env,{row:f.source,actor:'U_PM',
+   viewId:'V_SHADOW2',attemptKey:attempt,
+   form:{prospectShowed:'YES',clientShowed:'YES',rating:'8',notes:'Corrected'}});
+ assert.equal(next.ok,true);
+ assert.equal(f.entries.size,2);
+ assert.equal([...f.entries.values()][1].previous_event_id,first.eventId);
+ assert.equal((await saveLegacyMeetingOutcome(f.env,{row:f.source,actor:'U_PM',
+   viewId:'V_SHADOW2',attemptKey:attempt,
+   form:{prospectShowed:'YES',clientShowed:'YES',rating:'8',notes:'Corrected'}})).already,true);
+ assert.equal(f.entries.size,2,'view ID replay cannot duplicate corrections');
+ const stale={...f.source,updated_at:'stale'};
+ const reject=await saveLegacyMeetingOutcome(f.env,{row:stale,actor:'U_PM',
+   viewId:'V_SHADOW3',attemptKey:attempt,
+   form:{prospectShowed:'YES',clientShowed:'YES',rating:'8',notes:''}});
+ assert.equal(reject.reason,'stale-or-not-authorized');
+ assert.equal(f.entries.size,2,'CAS rejection still protects the original history');
 });
