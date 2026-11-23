@@ -213,7 +213,7 @@ function parseUpdate(p){
     callbackDate:clean(v.callback_date?.callback_date?.selected_date),
     callbackTime:clean(v.callback_time?.callback_time?.selected_time)};
 }
-async function saveUpdate(env,s,row,status,notes,viewId){
+async function saveUpdate(env,s,row,status,notes,viewId,callbackDueAtUtc=null){
   const issue=validateSdrUpdate(status,notes);
   if(Object.keys(issue).length)return {ok:false,issues:issue};
   const db=database(env),at=iso(),slot=schedule(row);
@@ -221,9 +221,9 @@ async function saveUpdate(env,s,row,status,notes,viewId){
   const taskId='sdr-update:'+viewId,eventId='ops:'+taskId;
   const seen=await db.prepare('SELECT task_id FROM chuck_meeting_ops_followups WHERE task_id=?').bind(taskId).first();
   if(seen)return {ok:true,already:true,taskId};
-  const statusForStage=status==='CONFIRMED'?'CONFIRMED':status==='DECLINED'?'DECLINED':
-    status==='RESCHEDULE_REQUESTED'?'PENDING':null;
-  const data={status,notes,stage:s.stage,meetingUtc:slot.key,sdr:s.actor,submittedAtUtc:at};
+  const statusForStage=status==='CONFIRMED'?'CONFIRMED':status==='DECLINED'?'DECLINED':'PENDING';
+  const data={status,notes,stage:s.stage,meetingUtc:slot.key,sdr:s.actor,submittedAtUtc:at,
+    ...(callbackDueAtUtc?{callbackDueAtUtc,callbackTimeZone:'Asia/Kolkata'}:{})};
   const sourceSystem=source(row);
   const statements=[
     db.prepare('INSERT OR IGNORE INTO chuck_meeting_ops_stage (meeting_id,source_system,source_seen_updated_at_utc,created_at_utc,updated_at_utc) VALUES (?,?,?,?,?)')
@@ -240,9 +240,31 @@ async function saveUpdate(env,s,row,status,notes,viewId){
     statements.push(db.prepare("UPDATE chuck_meeting_ops_stage SET last_contact_at_utc=?,updated_at_utc=?,version=version+1 WHERE meeting_id=?")
       .bind(at,at,row.id));
   }
-  if(['D1','D2','H1'].includes(s.stage)){
-    statements.push(db.prepare("UPDATE chuck_meeting_ops_followups SET task_status='SKIPPED',updated_at_utc=? WHERE meeting_id=? AND followup_stage=? AND schedule_key=? AND task_status='PLANNED'")
-      .bind(at,row.id,s.stage,slot.key));
+  // Recording an actual attempt is separate from the planned reminder or callback.
+  // Superseded tasks become SKIPPED but remain in the audit trail.
+  if(['CONFIRMED','DECLINED','RESCHEDULE_REQUESTED'].includes(status)){
+    statements.push(db.prepare("UPDATE chuck_meeting_ops_followups SET task_status='SKIPPED',updated_at_utc=? "+
+      "WHERE meeting_id=? AND schedule_key=? AND task_status='PLANNED' "+
+      "AND followup_stage IN ('D2','D1','H2','H1','CALLBACK','ATL_APPROVAL')")
+      .bind(at,row.id,slot.key));
+  }else{
+    statements.push(db.prepare("UPDATE chuck_meeting_ops_followups SET task_status='SKIPPED',updated_at_utc=? "+
+      "WHERE meeting_id=? AND schedule_key=? AND task_status='PLANNED' AND followup_stage='CALLBACK'")
+      .bind(at,row.id,slot.key));
+    if(['D1','D2','H2','H1','ATL_APPROVAL'].includes(s.stage)){
+      statements.push(db.prepare("UPDATE chuck_meeting_ops_followups SET task_status='SKIPPED',updated_at_utc=? "+
+        "WHERE meeting_id=? AND followup_stage=? AND schedule_key=? AND task_status='PLANNED'")
+        .bind(at,row.id,s.stage,slot.key));
+    }
+  }
+  if(status==='CALLBACK_REQUESTED'&&callbackDueAtUtc){
+    const callbackTaskId='sdr-callback:v1:'+viewId;
+    statements.push(db.prepare("INSERT OR IGNORE INTO chuck_meeting_ops_followups "+
+      "(task_id,meeting_id,contact_target,contact_method,assigned_member_id,due_at_utc,"+
+      "task_status,notes,created_at_utc,updated_at_utc,followup_stage,schedule_key,reminder_status,team_message_status) "+
+      "VALUES (?,?,'PROSPECT','CALL',?,?,'PLANNED',?,?,?,'CALLBACK',?,'QUEUED','NONE')")
+      .bind(callbackTaskId,row.id,s.actor,callbackDueAtUtc,
+        notes||'Prospect requested a callback',at,at,slot.key));
   }
   const r=await db.batch(statements);
   const created=Number(r?.[1]?.meta?.changes||0)===1;
