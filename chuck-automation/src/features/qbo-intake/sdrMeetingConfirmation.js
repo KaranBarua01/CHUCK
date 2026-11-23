@@ -9,7 +9,8 @@ import {readRuntimeValue,writeRuntimeValue} from '../../infrastructure/durableRu
 import {escapeSlack} from './approvalViews.js';
 import {qboNotificationTarget} from './notificationRouting.js';
 import {currentOpsCtDate} from './meetingOpsStage.js';
-import {loadTwoTableJourney} from './twoTableJourneyStore.js';
+import {loadTwoTableJourney,changeTwoTableFollowup} from './twoTableJourneyStore.js';
+import {prepareSdrFollowupReschedule} from './reschedule.js';
 import {ownTwoTableSdrMeeting,listTwoTableSdrMeetings,saveTwoTableSdrUpdate,
  planTwoTableReminder,fetchTwoTableActiveMeetings,deliverTwoTableReminder,
  dispatchTwoTableReminders,dispatchTwoTableTeamUpdates} from './twoTableSdrRuntime.js';
@@ -19,6 +20,7 @@ export const SDR_CONFIRM_COMMAND='/sdr-meeting-confirmation';
 export const SDR_PICK_CALLBACK='chuck_sdr_confirm_pick_v1';
 export const SDR_UPDATE_CALLBACK='chuck_sdr_confirm_update_v1';
 export const SDR_INFORM_BUTTON='chuck_sdr_confirm_inform_team_v1';
+export const SDR_RESCHEDULE_BUTTON='chuck_sdr_confirm_reschedule_v1';
 const ADVANCE_CRON='30 14 * * *'; // 20:00 Asia/Kolkata
 const CHECK_CRON='*/5 * * * *'; // one-hour reminders and durable retry
 const TTL_SECONDS=1800;
@@ -72,6 +74,25 @@ export function validateSdrUpdate(status,notes){
   if(clean(notes).length>2000)issues.notes='Keep the update under 2000 characters.';
   if(status==='OTHER'&&!clean(notes))issues.notes='Explain the outcome and what should happen next.';
   return issues;
+}
+export const SDR_CALLBACK_CHOICES=Object.freeze([
+ ['30','30 minutes from now'],
+ ['60','1 hour from now'],
+ ['120','2 hours from now'],
+ ['CUSTOM','Choose date & time (IST)']
+]);
+// Routine D2/D1/H2/H1 are always anchored to the verified Meeting instant.
+// The callback is a separate SDR-selected task, never an ATL-provided time.
+export function validateSdrCallbackChoice(status,choice,date,time,meetingEpochMs,nowMs=Date.now()){
+ if(status!=='CALLBACK_REQUESTED')return {dueAtUtc:null,error:null};
+ const selected=clean(choice);
+ if(selected==='CUSTOM')return validateSdrCallbackSchedule(status,date,time,meetingEpochMs,nowMs);
+ if(!['30','60','120'].includes(selected))
+  return {dueAtUtc:null,error:'Choose 30 minutes, 1 hour, 2 hours or Custom.'};
+ const due=Number(nowMs)+Number(selected)*60000;
+ if(!Number.isFinite(due)||!Number.isFinite(meetingEpochMs)||due>=meetingEpochMs)
+  return {dueAtUtc:null,error:'Callback would be at or after the Meeting. Reschedule the Meeting instead.'};
+ return {dueAtUtc:new Date(due).toISOString(),error:null};
 }
 // Callback is a user-entered IST instant, never inferred from meeting time.
 export function validateSdrCallbackSchedule(status,date,time,meetingEpochMs,nowMs=Date.now()){
@@ -145,25 +166,47 @@ function loading(token){
   return {type:'modal',callback_id:SDR_PICK_CALLBACK,private_metadata:token,
     title:pt('SDR confirmation'),close:pt('Close'),blocks:[section('Loading your booked meetings...')]};
 }
-function entry(token,row,stage='MANUAL'){
+export function buildSdrFollowupEntry(token,row,stage='MANUAL',form={}){
   const resultOptions=FOLLOWUP_RESULTS.map(([value,label])=>({value,text:pt(label)}));
-  return {type:'modal',callback_id:SDR_UPDATE_CALLBACK,private_metadata:token,
-    title:pt('Inform Team'),submit:pt('Send update'),close:pt('Cancel'),blocks:[
-      section('*Meeting:* '+escapeSlack(row.id)+'\n*Client:* '+escapeSlack(row.account||'')+
-        '\n*Prospect:* '+escapeSlack(row.prospect_name||'')+
-        '\n*Company:* '+escapeSlack(row.company_name||'')+
-        '\n*Scheduled:* '+escapeSlack(row.actual_date+' '+row.meeting_time+' '+row.time_zone)+
-        '\n*Follow-up:* '+escapeSlack(stage==='MANUAL'?'Manual SDR update':stage)),
-      input('call_result','Result',{type:'static_select',options:resultOptions,placeholder:pt('Select call result')}),
-      input('notes','SDR update',{type:'plain_text_input',multiline:true,max_length:2000,
-        placeholder:pt('What happened on the call?')},true),
-      section('_If Callback Requested, enter the callback date and time in IST._'),
-      input('callback_date','Callback date (IST)',{type:'datepicker',
-        placeholder:pt('Required for Callback Requested')},true),
+  const status=clean(form.status),choice=clean(form.callbackChoice);
+  const resultInput={type:'static_select',options:resultOptions,placeholder:pt('Select call result')};
+  const selectedResult=resultOptions.find(x=>x.value===status);
+  if(selectedResult)resultInput.initial_option=selectedResult;
+  const blocks=[
+    section('*Meeting:* '+escapeSlack(row.id)+'\n*Client:* '+escapeSlack(row.account||'')+
+      '\n*Prospect:* '+escapeSlack(row.prospect_name||'')+
+      '\n*Company:* '+escapeSlack(row.company_name||'')+
+      '\n*Scheduled:* '+escapeSlack(row.actual_date+' '+row.meeting_time+' '+row.time_zone)+
+      '\n*Scheduled in IST:* '+escapeSlack(formatQboConvertedMeeting(schedule(row).ist,'IST'))+
+      '\n*Follow-up:* '+escapeSlack(stage==='MANUAL'?'Manual SDR update':stage)),
+    input('call_result','Result',resultInput),
+    input('notes','SDR update',{type:'plain_text_input',multiline:true,max_length:2000,
+      placeholder:pt('What happened on the call?'),
+      ...(clean(form.notes)?{initial_value:clean(form.notes).slice(0,2000)}:{})},true)
+  ];
+  if(status==='CALLBACK_REQUESTED'){
+    const timings=SDR_CALLBACK_CHOICES.map(([value,label])=>({value,text:pt(label)}));
+    const select={type:'static_select',options:timings,placeholder:pt('Select callback timing')};
+    const selected=timings.find(x=>x.value===choice);
+    if(selected)select.initial_option=selected;
+    blocks.push(section('_Choose a callback offset from now, or enter a custom IST time. The callback replaces the superseded pending task; it does not count as an attempted call._'),
+      input('callback_choice','Callback reminder',select));
+    if(choice==='CUSTOM'){
+      blocks.push(input('callback_date','Callback date (IST)',{type:'datepicker',
+        placeholder:pt('Choose callback date'),
+        ...(form.callbackDate?{initial_date:form.callbackDate}:{})}),
       input('callback_time','Callback time (IST)',{type:'timepicker',
-        placeholder:pt('Required for Callback Requested')},true)
-    ]};
+        placeholder:pt('Choose callback time'),
+        ...(form.callbackTime?{initial_time:form.callbackTime}:{})}));
+    }
+  }
+  if(status==='RESCHEDULE_REQUESTED')
+    blocks.push(section('_Submitting will open the existing Meeting reschedule editor with this QBO selected. No new QBO is created._'));
+  return {type:'modal',callback_id:SDR_UPDATE_CALLBACK,private_metadata:token,
+    title:pt('Inform Team'),submit:pt(status==='RESCHEDULE_REQUESTED'?'Reschedule meeting':'Send update'),
+    close:pt('Cancel'),blocks};
 }
+const entry=buildSdrFollowupEntry;
 async function updateSlackView(env,viewId,view){
   const r=await fetch('https://slack.com/api/views.update',{
     method:'POST',headers:{Authorization:'Bearer '+env.SLACK_BOT_TOKEN,'Content-Type':'application/json'},
@@ -221,6 +264,7 @@ function parseUpdate(p){
   const v=p?.view?.state?.values||{};
   return {status:clean(v.call_result?.call_result?.selected_option?.value),
     notes:clean(v.notes?.notes?.value),
+    callbackChoice:clean(v.callback_choice?.callback_choice?.selected_option?.value),
     callbackDate:clean(v.callback_date?.callback_date?.selected_date),
     callbackTime:clean(v.callback_time?.callback_time?.selected_time)};
 }
@@ -335,6 +379,24 @@ export async function handleSdrConfirmationInteraction(payload,env,ctx){
     return {handled:true,responseBody:{}};
   }
   const callback=clean(payload?.view?.callback_id);
+  const changing=payload?.type==='block_actions'&&callback===SDR_UPDATE_CALLBACK?
+    payload.actions?.find(a=>['call_result','callback_choice'].includes(a.action_id)):null;
+  if(changing){
+    const token=clean(payload.view.private_metadata);
+    const s=await readRuntimeValue(env,stateKey(token)).catch(()=>null);
+    if(!sessionValid(s,payload,env)||s.step!=='UPDATE'||!await scope(env,s.actor,s.channel))
+      return {handled:true,responseBody:{}};
+    const row=await ownMeeting(env,s.meetingId,s.actor);
+    if(!row)return {handled:true,responseBody:{}};
+    const values=parseUpdate(payload);
+    const status=changing.action_id==='call_result'?
+      clean(changing.selected_option?.value):values.status;
+    const choice=changing.action_id==='callback_choice'?
+      clean(changing.selected_option?.value):changing.action_id==='call_result'?'':values.callbackChoice;
+    defer(ctx,updateSlackView(env,clean(payload?.view?.id),
+      entry(token,row,s.stage,{...values,status,callbackChoice:choice})),'conditional callback form');
+    return {handled:true,responseBody:{}};
+  }
   if(payload?.type!=='view_submission'||![SDR_PICK_CALLBACK,SDR_UPDATE_CALLBACK].includes(callback))
     return {handled:false};
   const field=callback===SDR_PICK_CALLBACK?'meeting':'call_result';
@@ -364,19 +426,23 @@ export async function handleSdrConfirmationInteraction(payload,env,ctx){
   if(s.step!=='UPDATE'||!s.meetingId)return errors('call_result','Reopen /sdr-meeting-confirmation.');
   const row=await ownMeeting(env,s.meetingId,s.actor);
   if(!row)return errors('call_result','This meeting is no longer active or assigned to you.');
-  const {status,notes,callbackDate,callbackTime}=parseUpdate(payload);
+  const {status,notes,callbackChoice,callbackDate,callbackTime}=parseUpdate(payload);
   let slot;
   try{slot=schedule(row)}catch{return errors('call_result','Meeting time is invalid.');}
-  const callbackPlan=validateSdrCallbackSchedule(status,callbackDate,callbackTime,slot.epoch);
+  const callbackPlan=validateSdrCallbackChoice(status,callbackChoice,callbackDate,callbackTime,slot.epoch);
   const issues=validateSdrUpdate(status,notes);
-  if(callbackPlan.error)issues[!callbackDate?'callback_date':'callback_time']=callbackPlan.error;
+  if(callbackPlan.error)issues[callbackChoice==='CUSTOM'?(callbackDate?'callback_time':'callback_date'):'call_result']=callbackPlan.error;
   if(Object.keys(issues).length)return {handled:true,responseBody:{response_action:'errors',errors:issues}};
+  const reschedule=status==='RESCHEDULE_REQUESTED'?
+    await prepareSdrFollowupReschedule(env,{actor:s.actor,channel:s.channel,team:s.team,meetingId:row.id}):null;
+  if(reschedule&&!reschedule.ok)return errors('call_result',reschedule.message||'Reschedule editor unavailable.');
   const result=await saveUpdate(env,s,row,status,notes,clean(payload.view.id),callbackPlan.dueAtUtc).catch(err=>{
     console.warn('SDR follow-up save failed',clean(err?.message||err).slice(0,160));
     return {ok:false,issues:{call_result:'Unable to save. Please retry.'}};
   });
   if(!result.ok)return {handled:true,responseBody:{response_action:'errors',errors:result.issues}};
   if(!result.already)defer(ctx,dispatchTeamUpdates(env,result.taskId),'team notification');
+  if(reschedule?.ok)return update(reschedule.view);
   return complete();
 }
 const fetchActive=async(env,min,max)=>{
