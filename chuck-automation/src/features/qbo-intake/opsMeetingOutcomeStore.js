@@ -7,6 +7,8 @@ import {qboIsTestOrigin} from './commandAccess.js';
 import {validateOpsMeetingOutcome} from './opsMeetingUpdateViews.js';
 import {qboProductionUpsertStatement} from './qboProductionWriter.js';
 import {qboCompanyRolloutEnabled} from './commandAccess.js';
+import {loadTwoTableOpsMeeting,listTwoTableOpsMeetingsByDate,readTwoTableOpsOutcomeAttempt,saveTwoTableOpsMeetingOutcome} from './twoTableChuckPmOutcome.js';
+const strict=env=>String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()==='true';
 import {canonicalMeetingEnabled,canonicalMeetingColumns,hydrateCanonicalMeeting,
   canonicalMeetingSourceId,CANONICAL_OWNERSHIP_SQL} from './canonicalMeeting.js';
 
@@ -38,6 +40,7 @@ export async function loadOpsMeeting(env,responseId,originChannel=''){
     return loadApprovedLegacyMeeting(env,responseId);
   }
   if(!isChuckMeetingRid(responseId))return null;
+  if(strict(env))return loadTwoTableOpsMeeting(env,responseId,originChannel);
   if(opsLiveRecordMode(env,originChannel)){
     const result=await db(env).prepare(
       'SELECT i.*, '+canonicalMeetingColumns('q')+' '+
@@ -61,6 +64,7 @@ export async function loadOpsMeeting(env,responseId,originChannel=''){
 }
 export async function listOpsMeetingsByDate(env,date,originChannel=''){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Invalid CT meeting date');
+  if(strict(env))return listApprovedProductionMeetings(env,date,{limit:96});
   if(opsLiveRecordMode(env,originChannel)){
     return listApprovedProductionMeetings(env,date,{limit:96});
   }
@@ -80,6 +84,7 @@ export function ctMeetingDate(row){
   return clean(row?.meeting_datetime_ct||row?.actual_date).slice(0,10);
 }
 export async function readOpsOutcomeAttempt(env,row){
+  if(strict(env))return readTwoTableOpsOutcomeAttempt(env,row);
   const database=db(env);
   const latestSchedule=await database.prepare(
     "SELECT event_id FROM qbo_intake_events WHERE submission_id=? "+
@@ -153,6 +158,7 @@ async function saveCanonicalOutcome(env,{database,row,actor,eventId,audit,verdic
   return {ok:true,already:false,eventId,audit,verdict};
 }
 export async function saveOpsMeetingOutcome(env,{row,actor,viewId,attemptKey,form,originChannel=''}){
+  if(strict(env))return saveTwoTableOpsMeetingOutcome(env,{row,actor,viewId,attemptKey,form,originChannel});
   const errors=validateOpsMeetingOutcome(form);
   if(Object.keys(errors).length)return {ok:false,reason:'validation',errors};
   if(!isChuckMeetingRid(row?.response_id)||!clean(actor)||!clean(viewId))
