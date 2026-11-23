@@ -125,27 +125,10 @@ function schedule(row){
   const time=calculateQboMeetingTime(row.actual_date,row.meeting_time,row.time_zone);
   return {key:time.utc_iso,epoch:time.epoch_ms,ct:time.meeting_datetime_ct,ist:time.meeting_datetime_ist};
 }
-const ownershipSql="( (q.refresh_run_id='CHUCK_SLACK' AND i.sdr_member_id=? AND i.approval_status='APPROVED') OR (COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND EXISTS(SELECT 1 FROM org_people p WHERE p.member_id=? AND p.active=1 AND p.team='SDR' AND p.role='SDR' AND LOWER(TRIM(p.email))=LOWER(TRIM(q.email)) AND TRIM(COALESCE(q.email,''))<>'')))";
-const meetingBase="FROM qbo_activity a JOIN qbo_records q ON q.id=a.response_id "+
-  "AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' "+
-  "LEFT JOIN qbo_intake_submissions i ON i.response_id=q.id AND q.refresh_run_id='CHUCK_SLACK' ";
+
 const activeMeeting="q.qbo='Meeting' AND q.is_approved=1 AND COALESCE(q.is_cancelled,0)=0 AND LOWER(TRIM(COALESCE(q.verdict,''))) NOT IN ('show','no show','cancelled','canceled') ";
-async function ownMeeting(env,meetingId,actor){
-  if(!isAnyMeetingId(meetingId))return null;
-  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env)))return ownTwoTableSdrMeeting(env,meetingId,actor);
-  return database(env).prepare("SELECT q.*,i.sdr_member_id AS booking_sdr "+meetingBase+"WHERE q.id=? AND "+activeMeeting+"AND "+ownershipSql+" LIMIT 1")
-    .bind(meetingId,actor,actor).first();
-}
-async function myMeetings(env,actor){
-  const today=currentOpsCtDate(),low=addCalendarDays(today,-2),high=addCalendarDays(today,60);
-  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env)))return listTwoTableSdrMeetings(env,actor,low,high);
-  const out=await database(env).prepare(
-    "SELECT q.id,q.account,q.company_name,q.actual_date,q.meeting_datetime_ct "+meetingBase+
-    "WHERE "+activeMeeting+"AND q.actual_date BETWEEN ? AND ? AND "+ownershipSql+
-    " ORDER BY q.actual_date,q.meeting_datetime_ct,q.id LIMIT 95"
-  ).bind(low,high,actor,actor).all();
-  return out?.results||[];
-}
+async function ownMeeting(env,meetingId,actor){if(!isAnyMeetingId(meetingId))return null;return ownTwoTableSdrMeeting(env,meetingId,actor);}
+async function myMeetings(env,actor){const today=currentOpsCtDate();return listTwoTableSdrMeetings(env,actor,addCalendarDays(today,-2),addCalendarDays(today,60));}
 function picker(token,meetings=[],message=''){
   const blocks=[section('*Select a meeting you booked.* Only approved, active meetings assigned to your SDR identity appear here.'),
     ...(message?[section('*'+escapeSlack(message)+'*')]:[])];
@@ -235,6 +218,7 @@ function defer(ctx,promise,label){
   if(ctx?.waitUntil)ctx.waitUntil(job);
 }
 export async function openSdrConfirmationCommand(params,env,ctx){
+ if(typeof CHUCK_QBO_CANONICAL_BUILD==='undefined'&&String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()!=='true')return (await import('./sdrMeetingConfirmation.compat.js')).openSdrConfirmationCommand(params,env,ctx);
   if(!enabled(env))return {ok:false,error:'SDR confirmation is not enabled.'};
   const actor=clean(params.get('user_id')),channel=clean(params.get('channel_id')),
     trigger=clean(params.get('trigger_id')),team=clean(params.get('team_id'));
@@ -283,111 +267,10 @@ function parseUpdate(p){
     callbackDate:clean(v.callback_date?.callback_date?.selected_date),
     callbackTime:clean(v.callback_time?.callback_time?.selected_time)};
 }
-async function saveUpdate(env,s,row,status,notes,viewId,callbackDueAtUtc=null){
-  const issue=validateSdrUpdate(status,notes);
-  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env))&&!Object.keys(issue).length)
-    return saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callbackDueAtUtc);
-  if(Object.keys(issue).length)return {ok:false,issues:issue};
-  const db=database(env),at=iso(),slot=schedule(row);
-  if(s.scheduleKey!==slot.key)return {ok:false,issues:{call_result:'Meeting schedule changed. Reopen the form.'}};
-  const taskId='sdr-update:'+viewId,eventId='ops:'+taskId;
-  const seen=await db.prepare('SELECT task_id FROM chuck_meeting_ops_followups WHERE task_id=?').bind(taskId).first();
-  if(seen)return {ok:true,already:true,taskId};
-  const statusForStage=status==='CONFIRMED'?'CONFIRMED':status==='DECLINED'?'DECLINED':'PENDING';
-  const data={status,notes,stage:s.stage,meetingUtc:slot.key,sdr:s.actor,submittedAtUtc:at,
-    ...(callbackDueAtUtc?{callbackDueAtUtc,callbackTimeZone:'Asia/Kolkata'}:{})};
-  const sourceSystem=source(row);
-  const statements=[
-    db.prepare('INSERT OR IGNORE INTO chuck_meeting_ops_stage (meeting_id,source_system,source_seen_updated_at_utc,created_at_utc,updated_at_utc) VALUES (?,?,?,?,?)')
-      .bind(row.id,sourceSystem,row.updated_at||at,at,at),
-    db.prepare("INSERT OR IGNORE INTO chuck_meeting_ops_followups (task_id,meeting_id,contact_target,contact_method,assigned_member_id,due_at_utc,task_status,call_result,completed_at_utc,completed_by_member_id,notes,created_at_utc,updated_at_utc,followup_stage,schedule_key,reminder_status,team_message_status) VALUES (?,?,'PROSPECT','CALL',?,?,'COMPLETED',?,?,?,?,?,?,?,?,'NONE','PENDING')")
-      .bind(taskId,row.id,s.actor,at,status,at,s.actor,notes,at,at,s.stage,slot.key),
-    db.prepare("INSERT OR IGNORE INTO chuck_meeting_ops_events (event_id,meeting_id,source_system,event_type,event_status,actor_member_id,source_name,source_event_id,related_task_id,old_value_json,new_value_json,happened_at_utc,idempotency_key,notes) VALUES (?,?,?,'SDR_FOLLOWUP_UPDATE','OBSERVED',?,'SDR_CONFIRMATION',?,?,'{}',?,?,?,?)")
-      .bind(eventId,row.id,sourceSystem,s.actor,taskId,taskId,JSON.stringify(data),at,taskId,notes)
-  ];
-  if(statusForStage){
-    statements.push(db.prepare('UPDATE chuck_meeting_ops_stage SET confirmation_status=?,last_contact_at_utc=?,updated_at_utc=?,version=version+1 WHERE meeting_id=?')
-      .bind(statusForStage,at,at,row.id));
-  }else{
-    statements.push(db.prepare("UPDATE chuck_meeting_ops_stage SET last_contact_at_utc=?,updated_at_utc=?,version=version+1 WHERE meeting_id=?")
-      .bind(at,at,row.id));
-  }
-  // Recording an actual attempt is separate from the planned reminder or callback.
-  // Superseded tasks become SKIPPED but remain in the audit trail.
-  if(['CONFIRMED','DECLINED','RESCHEDULE_REQUESTED'].includes(status)){
-    statements.push(db.prepare("UPDATE chuck_meeting_ops_followups SET task_status='SKIPPED',updated_at_utc=? "+
-      "WHERE meeting_id=? AND schedule_key=? AND task_status='PLANNED' "+
-      "AND followup_stage IN ('D2','D1','H2','H1','CALLBACK','ATL_APPROVAL')")
-      .bind(at,row.id,slot.key));
-  }else{
-    statements.push(db.prepare("UPDATE chuck_meeting_ops_followups SET task_status='SKIPPED',updated_at_utc=? "+
-      "WHERE meeting_id=? AND schedule_key=? AND task_status='PLANNED' AND followup_stage='CALLBACK'")
-      .bind(at,row.id,slot.key));
-    if(['D1','D2','H2','H1','ATL_APPROVAL'].includes(s.stage)){
-      statements.push(db.prepare("UPDATE chuck_meeting_ops_followups SET task_status='SKIPPED',updated_at_utc=? "+
-        "WHERE meeting_id=? AND followup_stage=? AND schedule_key=? AND task_status='PLANNED'")
-        .bind(at,row.id,s.stage,slot.key));
-    }
-  }
-  if(status==='CALLBACK_REQUESTED'&&callbackDueAtUtc){
-    const callbackTaskId='sdr-callback:v1:'+viewId;
-    statements.push(db.prepare("INSERT OR IGNORE INTO chuck_meeting_ops_followups "+
-      "(task_id,meeting_id,contact_target,contact_method,assigned_member_id,due_at_utc,"+
-      "task_status,notes,created_at_utc,updated_at_utc,followup_stage,schedule_key,reminder_status,team_message_status) "+
-      "VALUES (?,?,'PROSPECT','CALL',?,?,'PLANNED',?,?,?,'CALLBACK',?,'QUEUED','NONE')")
-      .bind(callbackTaskId,row.id,s.actor,callbackDueAtUtc,
-        notes||'Prospect requested a callback',at,at,slot.key));
-  }
-  const r=await db.batch(statements);
-  const created=Number(r?.[1]?.meta?.changes||0)===1;
-  return {ok:true,already:!created,taskId};
-}
-async function publishTeamTask(env,task){
-  const db=database(env),at=iso(),old=new Date(Date.now()-10*60000).toISOString();
-  const claim=await db.prepare("UPDATE chuck_meeting_ops_followups SET team_message_status='CLAIMED',updated_at_utc=? WHERE task_id=? AND task_status='COMPLETED' AND (team_message_status IN ('PENDING','FAILED') OR (team_message_status='CLAIMED' AND updated_at_utc<?)) AND team_message_attempts<4")
-    .bind(at,task.task_id,old).run();
-  if(Number(claim?.meta?.changes||0)!==1)return false;
-  try{
-    const dest=qboNotificationTarget(env,'confirmations');
-    if(!dest)throw Error('Meeting confirmations channel is not configured');
-    const label=FOLLOWUP_RESULTS.find(([v])=>v===task.call_result)?.[1]||task.call_result;
-    const text=['*SDR Meeting Follow-Up — '+escapeSlack(task.meeting_id)+'*',
-      '*Client:* '+escapeSlack(task.account||''),
-      '*Company:* '+escapeSlack(task.company_name||''),
-      '*Prospect:* '+escapeSlack(task.prospect_name||''),
-      '*Meeting:* '+escapeSlack(task.actual_date+' '+task.meeting_time+' '+task.time_zone),
-      '*SDR:* <@'+task.completed_by_member_id+'>',
-      '*Result:* '+escapeSlack(label),
-      '*Stage:* '+escapeSlack(task.followup_stage||'MANUAL'),
-      '*Updated at:* '+escapeSlack(task.completed_at_utc)+' UTC',
-      '*Update:* '+escapeSlack(task.notes||'No additional notes.')].join('\n');
-    const posted=await postSlackMessage(env.SLACK_BOT_TOKEN,dest,text,
-      {clientMsgId:await stableUuid(task.task_id)});
-    await db.prepare("UPDATE chuck_meeting_ops_followups SET team_message_status='SENT',team_message_ts=?,team_message_attempts=team_message_attempts+1,updated_at_utc=? WHERE task_id=?")
-      .bind(clean(posted.ts),iso(),task.task_id).run();
-    return true;
-  }catch(err){
-    await db.prepare("UPDATE chuck_meeting_ops_followups SET team_message_status='FAILED',team_message_attempts=team_message_attempts+1,updated_at_utc=? WHERE task_id=?")
-      .bind(iso(),task.task_id).run().catch(()=>{});
-    console.warn('SDR team update delivery failed',task.task_id,clean(err?.message||err).slice(0,150));
-    return false;
-  }
-}
-async function stableUuid(value){
-  const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)));
-  bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
-  const h=Array.from(bytes.slice(0,16),x=>x.toString(16).padStart(2,'0')).join('');
-  return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20,32);
-}
-async function dispatchTeamUpdates(env,taskId=''){
-  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env)))return dispatchTwoTableTeamUpdates(env,taskId);
-  const db=database(env),old=new Date(Date.now()-10*60000).toISOString();
-  const where="f.task_status='COMPLETED' AND (f.team_message_status IN ('PENDING','FAILED') OR (f.team_message_status='CLAIMED' AND f.updated_at_utc<?)) AND f.team_message_attempts<4 ";
-  const sql="SELECT f.*,q.account,q.company_name,q.prospect_name,q.actual_date,q.meeting_time,q.time_zone FROM chuck_meeting_ops_followups f JOIN qbo_records q ON q.id=f.meeting_id WHERE "+where+(taskId?" AND f.task_id=? ":"")+"ORDER BY f.completed_at_utc LIMIT 30";
-  const rows=await db.prepare(sql).bind(...(taskId?[old,taskId]:[old])).all();
-  for(const row of rows?.results||[])await publishTeamTask(env,row);
-}
+async function saveUpdate(env,s,row,status,notes,viewId,callbackDueAtUtc=null){const issue=validateSdrUpdate(status,notes);if(Object.keys(issue).length)return {ok:false,issues:issue};return saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callbackDueAtUtc);}
+const dispatchTeamUpdates=(env,taskId='')=>dispatchTwoTableTeamUpdates(env,taskId);
 export async function handleSdrConfirmationInteraction(payload,env,ctx){
+ if(typeof CHUCK_QBO_CANONICAL_BUILD==='undefined'&&String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()!=='true')return (await import('./sdrMeetingConfirmation.compat.js')).handleSdrConfirmationInteraction(payload,env,ctx);
   const action=payload?.actions?.find(a=>a?.action_id===SDR_INFORM_BUTTON);
   if(payload?.type==='block_actions'&&action){
     try{await openFromReminder(payload,env)}catch(e){console.warn('SDR reminder modal failed',clean(e?.message||e).slice(0,140));}
@@ -427,12 +310,9 @@ export async function handleSdrConfirmationInteraction(payload,env,ctx){
     if(!row)return errors('meeting','Select an approved meeting you booked, or enter its Response ID.');
     let slot;
     try{slot=schedule(row)}catch{return errors('meeting','Meeting time requires correction before follow-up reporting.');}
-    const planned=((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env))
-      ?(await loadTwoTableJourney(env,id))?.tasks
-        ?.map(x=>x.data).filter(x=>x.schedule_key===slot.key&&x.task_status==='PLANNED'&&x.reminder_status==='SENT')
-        .sort((a,b)=>String(b.due_at_utc).localeCompare(String(a.due_at_utc)))[0]
-      :await database(env).prepare("SELECT followup_stage FROM chuck_meeting_ops_followups WHERE meeting_id=? AND schedule_key=? AND task_status='PLANNED' AND reminder_status='SENT' ORDER BY due_at_utc DESC LIMIT 1")
-        .bind(id,slot.key).first().catch(()=>null);
+    const planned=(await loadTwoTableJourney(env,id))?.tasks?.map(x=>x.data)
+      .filter(x=>x.schedule_key===slot.key&&x.task_status==='PLANNED'&&x.reminder_status==='SENT')
+      .sort((a,b)=>String(b.due_at_utc).localeCompare(String(a.due_at_utc)))[0];
     const stage=['D1','D2','H2','H1','CALLBACK','ATL_APPROVAL'].includes(planned?.followup_stage)?planned.followup_stage:'MANUAL';
     if(!await writeRuntimeValue(env,stateKey(token),{...s,step:'UPDATE',meetingId:id,stage,scheduleKey:slot.key},TTL_SECONDS))
       return errors('meeting','Could not prepare update; retry.');
@@ -463,55 +343,8 @@ export async function handleSdrConfirmationInteraction(payload,env,ctx){
   if(reschedule?.ok)return update(reschedule.view);
   return complete();
 }
-const fetchActive=async(env,min,max)=>{
-  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env)))return fetchTwoTableActiveMeetings(env,min,max);
-  const db=database(env);
-  const orgTable=env.CHUCK_CANONICAL_OPS_READS_ENABLED==='true'
-    ?'v_canonical_org_people_current':'org_people';
-  const sql="SELECT q.*, CASE WHEN q.refresh_run_id='CHUCK_SLACK' THEN i.sdr_member_id ELSE p.member_id END AS sdr_member_id "+
-    meetingBase+"LEFT JOIN "+orgTable+" p ON COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND LOWER(TRIM(p.email))=LOWER(TRIM(q.email)) AND p.active=1 AND p.team='SDR' AND p.role='SDR' "+
-    "LEFT JOIN "+orgTable+" own ON own.member_id=i.sdr_member_id AND own.active=1 AND own.team='SDR' AND own.role='SDR' "+
-    "WHERE "+activeMeeting+"AND q.actual_date BETWEEN ? AND ? AND ( "+
-    "(q.refresh_run_id='CHUCK_SLACK' AND i.approval_status='APPROVED' AND own.member_id IS NOT NULL) OR "+
-    "(COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND p.member_id IS NOT NULL)) "+
-    "ORDER BY q.actual_date,q.meeting_datetime_ct,q.id LIMIT 450";
-  const out=await db.prepare(sql).bind(min,max).all();
-  return out?.results||[];
-};
-async function confirmed(db,id,key){
-  // A past Confirmed call must not override a later Declined or Reschedule Requested update.
-  // Keep schedule-aware evidence: a confirmation from an old meeting date never transfers.
-  const stage=await db.prepare('SELECT confirmation_status FROM chuck_meeting_ops_stage WHERE meeting_id=?').bind(id).first();
-  if(stage?.confirmation_status!=='CONFIRMED')return false;
-  const x=await db.prepare("SELECT task_id FROM chuck_meeting_ops_followups WHERE meeting_id=? AND schedule_key=? AND task_status='COMPLETED' AND call_result='CONFIRMED' LIMIT 1")
-    .bind(id,key).first();
-  return Boolean(x);
-}
-function reminderId(row,stage,key){return 'sdr-sop:'+row.id+':'+key.replace(/[^0-9]/g,'')+':'+stage;}
-async function planReminder(env,row,stage,dueAt,key){
-  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env)))return planTwoTableReminder(env,row,stage,dueAt,key);
-  const db=database(env),taskId=reminderId(row,stage,key),at=iso(),origin=source(row);
-  const eventId='ops:'+taskId;
-  const r=await db.batch([
-    db.prepare('INSERT OR IGNORE INTO chuck_meeting_ops_stage (meeting_id,source_system,source_seen_updated_at_utc,created_at_utc,updated_at_utc) VALUES (?,?,?,?,?)')
-      .bind(row.id,origin,row.updated_at||at,at,at),
-    db.prepare("INSERT OR IGNORE INTO chuck_meeting_ops_followups (task_id,meeting_id,contact_target,contact_method,assigned_member_id,due_at_utc,task_status,created_at_utc,updated_at_utc,followup_stage,schedule_key,reminder_status,team_message_status) VALUES (?,?,'PROSPECT','CALL',?,?,'PLANNED',?,?,?,?,'QUEUED','NONE')")
-      .bind(taskId,row.id,row.sdr_member_id,dueAt,at,at,stage,key),
-    db.prepare("INSERT OR IGNORE INTO chuck_meeting_ops_events (event_id,meeting_id,source_system,event_type,event_status,actor_member_id,source_name,source_event_id,related_task_id,old_value_json,new_value_json,happened_at_utc,idempotency_key,notes) VALUES (?,?,?,'FOLLOWUP_PLANNED','OBSERVED','CHUCK','SDR_SOP',?,?, '{}',?,?,?,?)")
-      .bind(eventId,row.id,origin,taskId,taskId,JSON.stringify({stage,dueAt,assigned:row.sdr_member_id,scheduleKey:key}),at,taskId,'Scheduled by SDR SOP')
-  ]);
-  // A manually staged task uses NONE and cannot notify until its real due window.
-  // The scheduled cron activates that exact task ID, avoiding duplicates.
-  const activate=await db.prepare("UPDATE chuck_meeting_ops_followups "+
-    "SET reminder_status='QUEUED',updated_at_utc=? "+
-    "WHERE task_id=? AND task_status='PLANNED' AND reminder_status='NONE' AND due_at_utc<=?")
-    .bind(at,taskId,new Date(Date.now()+5*60000).toISOString()).run();
-  return Number(r?.[1]?.meta?.changes||0)>0||Number(activate?.meta?.changes||0)>0;
-}
-// On an approved Meeting, stage the NEXT applicable automatic SDR SOP
-// reminder immediately, instead of asking the ATL to provide a date/time.
-// The regular Cron owns later D2/D1/H2/H1 reminders; matching deterministic
-// task IDs and schedule keys make both planners idempotent.
+const fetchActive=(env,min,max)=>fetchTwoTableActiveMeetings(env,min,max);
+const planReminder=(env,row,stage,dueAt,key)=>planTwoTableReminder(env,row,stage,dueAt,key);
 export function nextAutomaticSdrFollowup(row,nowMs=Date.now()){
   const current=Number(nowMs);
   if(!Number.isFinite(current))throw Error('Invalid current time');
@@ -533,43 +366,29 @@ export function nextAutomaticSdrFollowup(row,nowMs=Date.now()){
 }
 
 export async function planApprovedSdrFollowup(env,responseId,now=new Date()){
-  if(!automate(env))return {planned:false,reason:'SDR_SOP_DISABLED'};
-  const strict=((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env)),id=clean(responseId);
-  if(!id)return {planned:false,reason:'MISSING_MEETING_ID'};
-  // Only approved, active CHUCK Meeting QBOs with an authorized SDR
-  // may receive an automated task. Historical QFR schedules use Cron.
-  const sdrJoin=strict
-    ?'q.workflow_sdr_member_id AS sdr_member_id '
-    :'i.sdr_member_id AS sdr_member_id ';
-  const legacyJoin=strict?'':"JOIN qbo_intake_submissions i ON i.response_id=q.id AND i.approval_status='APPROVED' ";
-  const result=await database(env).prepare(
-    'SELECT q.*,'+sdrJoin+'FROM qbo_records q '+
-    'JOIN qbo_activity a ON a.response_id=q.id AND a.approval_status=\'APPROVED\' '+
-    legacyJoin+
-    "WHERE q.id=? AND q.refresh_run_id='CHUCK_SLACK' AND "+activeMeeting+
-    'LIMIT 1'
-  ).bind(id).first();
-  if(!result?.sdr_member_id)return {planned:false,reason:'APPROVED_SDR_NOT_FOUND'};
-  const person=await getOrgPerson(env,result.sdr_member_id).catch(()=>null);
-  if(!isAuthorizedSdrPerson(person))return {planned:false,reason:'SDR_NOT_ACTIVE'};
-  const next=nextAutomaticSdrFollowup(result,now.getTime());
-  if(!next)return {planned:false,reason:'NO_FUTURE_SOP_REMINDER'};
-  const planned=await planReminder(env,result,next.stage,next.dueAtUtc,next.scheduleKey);
-  return {planned,...next};
+ if(typeof CHUCK_QBO_CANONICAL_BUILD==='undefined'&&String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()!=='true')return (await import('./sdrMeetingConfirmation.compat.js')).planApprovedSdrFollowup(env,responseId,now);
+ if(!automate(env))return {planned:false,reason:'SDR_SOP_DISABLED'};
+ const id=clean(responseId);
+ if(!id)return {planned:false,reason:'MISSING_MEETING_ID'};
+ const row=await database(env).prepare("SELECT q.*,q.workflow_sdr_member_id AS sdr_member_id FROM qbo_records q JOIN qbo_activity a ON a.response_id=q.id AND a.approval_status='APPROVED' WHERE q.id=? AND q.refresh_run_id='CHUCK_SLACK' AND "+activeMeeting+"LIMIT 1").bind(id).first();
+ if(!row?.sdr_member_id)return {planned:false,reason:'APPROVED_SDR_NOT_FOUND'};
+ const person=await getOrgPerson(env,row.sdr_member_id).catch(()=>null);
+ if(!isAuthorizedSdrPerson(person))return {planned:false,reason:'SDR_NOT_ACTIVE'};
+ const next=nextAutomaticSdrFollowup(row,now.getTime());
+ if(!next)return {planned:false,reason:'NO_FUTURE_SOP_REMINDER'};
+ const planned=await planReminder(env,row,next.stage,next.dueAtUtc,next.scheduleKey);
+ return {planned,...next};
 }
-
 async function planAdvance(env,now){
   const today=dayKey(now),rows=await fetchActive(env,addCalendarDays(today,1),addCalendarDays(today,2));
   const due=new Date(dayKey(now)+'T14:30:00Z').toISOString();
   let created=0;
   for(const row of rows){
     try{
-      const slot=schedule(row),journey=((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env))?await loadTwoTableJourney(env,row.id):null;
-      const latest=journey?.tasks?.map(x=>x?.data).filter(t=>
-        t?.task_status==='COMPLETED'&&t.schedule_key===slot.key&&t.call_result&&t.completed_at_utc)
+      const slot=schedule(row),journey=await loadTwoTableJourney(env,row.id);
+      const latest=journey?.tasks?.map(x=>x?.data).filter(t=>t?.task_status==='COMPLETED'&&t.schedule_key===slot.key&&t.call_result&&t.completed_at_utc)
         .sort((a,b)=>String(b.completed_at_utc).localeCompare(String(a.completed_at_utc)))[0];
-      const isConfirmed=((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env))?latest?.call_result==='CONFIRMED':
-        await confirmed(database(env),row.id,slot.key);
+      const isConfirmed=latest?.call_result==='CONFIRMED';
       const stage=advanceStageForDay(row.booked_date,row.actual_date,today,isConfirmed);
       if(stage&&await planReminder(env,row,stage,due,slot.key))created++;
     }catch(e){console.warn('SDR SOP advanced skipped',row.id,clean(e?.message||e).slice(0,100));}
@@ -592,80 +411,11 @@ async function planHourly(env,now){
   }
   return created;
 }
-async function deliverReminder(env,task,now){
-  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env)))return deliverTwoTableReminder(env,task,now,SDR_INFORM_BUTTON);
-  const db=database(env),row=await db.prepare('SELECT q.* FROM qbo_activity a '+
-    'JOIN qbo_records q ON q.id=a.response_id '+
-    "WHERE a.qbo_type='Meeting' AND a.approval_status='APPROVED' AND q.id=? AND "+
-    activeMeeting+'LIMIT 1').bind(task.meeting_id).first();
-  if(!row){await db.prepare("UPDATE chuck_meeting_ops_followups SET task_status='CANCELLED',updated_at_utc=? WHERE task_id=? AND task_status='PLANNED'").bind(iso(),task.task_id).run();return false;}
-  let slot;
-  try{slot=schedule(row)}catch{return false;}
-  const latest=await db.prepare("SELECT call_result FROM chuck_meeting_ops_followups "+
-    "WHERE meeting_id=? AND schedule_key=? AND task_status='COMPLETED' AND task_id LIKE 'sdr-update:%' "+
-    "ORDER BY completed_at_utc DESC,task_id DESC LIMIT 1")
-    .bind(row.id,slot.key).first();
-  const currentStatus=latest?.call_result||
-    (await confirmed(db,row.id,slot.key)?'CONFIRMED':'');
-  if(slot.key!==task.schedule_key||slot.epoch<=now.getTime()||
-    !reminderAllowed(task.followup_stage,currentStatus)){
-    await db.prepare("UPDATE chuck_meeting_ops_followups SET task_status='SKIPPED',updated_at_utc=? WHERE task_id=? AND task_status='PLANNED'").bind(iso(),task.task_id).run();
-    return false;
-  }
-  const cutoff=new Date(now.getTime()-10*60000).toISOString();
-  const claim=await db.prepare("UPDATE chuck_meeting_ops_followups SET reminder_status='CLAIMED',reminder_claimed_at_utc=?,reminder_attempts=reminder_attempts+1,updated_at_utc=? WHERE task_id=? AND task_status='PLANNED' AND reminder_attempts<4 AND (reminder_status IN ('QUEUED','FAILED') OR (reminder_status='CLAIMED' AND reminder_claimed_at_utc<?))")
-    .bind(iso(),iso(),task.task_id,cutoff).run();
-  if(Number(claim?.meta?.changes||0)!==1)return false;
-  try{
-    const dm=await openSlackDM(env.SLACK_BOT_TOKEN,task.assigned_member_id);
-    const kind=({
-      D2:'Two-day advance reminder',D1:'One-day advance reminder',
-      H2:'Two-hour meeting-day reminder',H1:'One-hour meeting-day reminder',
-      CALLBACK:'Scheduled callback',ATL_APPROVAL:'ATL-scheduled follow-up'
-    })[task.followup_stage]||'SDR contact reminder';
-    const text=['*CHUCK — '+kind+'*',
-      '*Meeting:* '+escapeSlack(row.id)+' · '+escapeSlack(row.account||''),
-      '*Company:* '+escapeSlack(row.company_name||''),
-      '*Prospect:* '+escapeSlack(row.prospect_name||''),
-      '*Scheduled:* '+escapeSlack(row.actual_date+' '+row.meeting_time+' '+row.time_zone),
-      '*Action:* Contact the prospect at a suitable time and send the result to the team.'].join('\n');
-    await postSlackMessage(env.SLACK_BOT_TOKEN,dm,text,{clientMsgId:await stableUuid(task.task_id),
-      blocks:[section(text),{type:'actions',elements:[{type:'button',action_id:SDR_INFORM_BUTTON,
-        text:pt('Inform Team'),style:'primary',value:row.id+'|'+task.followup_stage+'|'+slot.key}]}]});
-    await db.prepare("UPDATE chuck_meeting_ops_followups SET reminder_status='SENT',reminder_sent_at_utc=?,updated_at_utc=? WHERE task_id=?")
-      .bind(iso(),iso(),task.task_id).run();
-    return true;
-  }catch(e){
-    await db.prepare("UPDATE chuck_meeting_ops_followups SET reminder_status='FAILED',updated_at_utc=? WHERE task_id=?")
-      .bind(iso(),task.task_id).run().catch(()=>{});
-    console.warn('SDR reminder delivery failed',task.task_id,clean(e?.message||e).slice(0,130));
-    return false;
-  }
-}
-async function activateDirectTasks(env,now){
-  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env)))return 0; // NONE tasks are claimed atomically from journey when due.
-  // The ATL approval writer schedules PLANNED rows with reminder_status NONE;
-  // activate only in a short due window, never immediately upon approval.
-  const db=database(env),at=now.toISOString();
-  const result=await db.prepare("UPDATE chuck_meeting_ops_followups SET "+
-    "reminder_status='QUEUED',updated_at_utc=? "+
-    "WHERE task_status='PLANNED' AND followup_stage='ATL_APPROVAL' "+
-    "AND reminder_status='NONE' AND due_at_utc<=? AND due_at_utc>=?")
-    .bind(at,new Date(now.getTime()+5*60000).toISOString(),
-      new Date(now.getTime()-5*60000).toISOString()).run();
-  return Number(result?.meta?.changes||0);
-}
-async function dispatchReminders(env,now){
-  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env)))return dispatchTwoTableReminders(env,now,SDR_INFORM_BUTTON);
-  const db=database(env),windowStart=new Date(now.getTime()-6*3600000).toISOString();
-  const old=new Date(now.getTime()-10*60000).toISOString();
-  const out=await db.prepare("SELECT * FROM chuck_meeting_ops_followups WHERE task_status='PLANNED' AND due_at_utc<=? AND due_at_utc>=? AND reminder_attempts<4 AND (reminder_status IN ('QUEUED','FAILED') OR (reminder_status='CLAIMED' AND reminder_claimed_at_utc<?)) ORDER BY due_at_utc LIMIT 100")
-    .bind(now.toISOString(),windowStart,old).all();
-  let sent=0;
-  for(const task of out?.results||[])if(await deliverReminder(env,task,now))sent++;
-  return sent;
-}
+const deliverReminder=(env,task,now)=>deliverTwoTableReminder(env,task,now,SDR_INFORM_BUTTON);
+const activateDirectTasks=async()=>0;
+const dispatchReminders=(env,now)=>dispatchTwoTableReminders(env,now,SDR_INFORM_BUTTON);
 export async function runSdrConfirmationCron(event,env){
+ if(typeof CHUCK_QBO_CANONICAL_BUILD==='undefined'&&String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()!=='true')return (await import('./sdrMeetingConfirmation.compat.js')).runSdrConfirmationCron(event,env);
   if(!automate(env))return {status:'disabled'};
   const key=clean(event?.cron),now=new Date(Number(event?.scheduledTime)||Date.now());
   if(![ADVANCE_CRON,CHECK_CRON].includes(key))return {status:'not-scheduled'};
