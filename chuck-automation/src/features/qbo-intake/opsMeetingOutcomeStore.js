@@ -64,7 +64,9 @@ export async function loadOpsMeeting(env,responseId,originChannel=''){
 }
 export async function listOpsMeetingsByDate(env,date,originChannel=''){
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Invalid CT meeting date');
-  if(strict(env))return listApprovedProductionMeetings(env,date,{limit:96});
+  if(strict(env))return qboIsTestOrigin(env,originChannel)
+    ?listTwoTableOpsMeetingsByDate(env,date,originChannel)
+    :listApprovedProductionMeetings(env,date,{limit:96});
   if(opsLiveRecordMode(env,originChannel)){
     return listApprovedProductionMeetings(env,date,{limit:96});
   }
