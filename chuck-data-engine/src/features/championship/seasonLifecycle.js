@@ -198,7 +198,7 @@ export async function reviewChampionshipSourceExclusion(env,{
    'FROM qbo_records WHERE id=? LIMIT 1',[sourceResponseId]);
   const stage=raw||strictTwoTables(env)||sourceNamespace!=='CHUCK_SLACK'?null:await one(db,
    'SELECT response_id,booked_date FROM qbo_intake_submissions WHERE response_id=? LIMIT 1',
-   [sourceResponseId]):null;
+   [sourceResponseId]);
   if(!raw&&!stage)return denied('SOURCE_EVIDENCE_NOT_FOUND');
   const date=raw?(raw.achievement_date||raw.booked_date):stage.booked_date;
   const actualNamespace=raw?.refresh_run_id==='CHUCK_SLACK'?'CHUCK_SLACK':
