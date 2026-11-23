@@ -8,6 +8,7 @@ import {readRuntimeValue,writeRuntimeValue} from '../../infrastructure/durableRu
 import {todayKeyInZone,parseDateKey} from '../../core/dateTime.js';
 import {getDelivery,claimDelivery,completeDelivery} from './approvalStore.js';
 import {escapeSlack} from './approvalViews.js';
+import {qboNotificationTarget} from './notificationRouting.js';
 import {isChuckMeetingRid} from './rid.js';
 import {isAnyMeetingId,isLegacyQfrMeetingId} from './meetingCatalog.js';
 import {
@@ -151,7 +152,7 @@ async function outcomeMessageId(eventId){
 export async function postLegacyOutcomeNotification(env,row,result){
   if(!result?.ok||result.already||!result.audit||!isLegacyQfrMeetingId(row?.response_id))
     return {sent:false,reason:'not-a-new-qfr-outcome'};
-  const channel=clean(env?.CHUCK_QBO_OPS_CHANNEL_ID);
+  const channel=qboNotificationTarget(env,'ops');
   if(!channel)throw Error('Missing configured CHUCK_QBO_OPS_CHANNEL_ID');
   const message=await postSlackMessage(env.SLACK_BOT_TOKEN,channel,
     formatOpsOutcomeReply(row,result.audit,result.verdict),
