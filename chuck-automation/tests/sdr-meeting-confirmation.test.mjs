@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {addCalendarDays,calendarDayGap,advanceStageForDay,nextAutomaticSdrFollowup,planApprovedSdrFollowup,validateSdrUpdate,FOLLOWUP_RESULTS} from '../src/features/qbo-intake/sdrMeetingConfirmation.js';
+import {addCalendarDays,calendarDayGap,advanceStageForDay,nextAutomaticSdrFollowup,planApprovedSdrFollowup,validateSdrUpdate,validateSdrCallbackChoice,buildSdrFollowupEntry,FOLLOWUP_RESULTS} from '../src/features/qbo-intake/sdrMeetingConfirmation.js';
 
 test('4+ day gap follows two-day and conditional one-day schedule',()=>{
   assert.equal(calendarDayGap('2026-11-15','2026-11-20'),5);
@@ -102,4 +102,38 @@ test('Approved Slack Meeting stages one idempotent SDR SOP reminder without ATL 
   const unavailable=await planApprovedSdrFollowup(
     {...env,CHUCK_SDR_REMINDERS_ENABLED:'false'},'261123-1',time);
   assert.equal(unavailable.reason,'SDR_SOP_DISABLED');
+});
+
+test('Callback quick choices are relative to selection time and cannot cross Meeting',()=>{
+ const now=Date.parse('2026-11-23T14:00:00.000Z');
+ const meeting=Date.parse('2026-11-23T18:00:00.000Z');
+ for(const [option,minutes] of [['30',30],['60',60],['120',120]]){
+  const r=validateSdrCallbackChoice('CALLBACK_REQUESTED',option,'','',meeting,now);
+  assert.deepEqual(r,{dueAtUtc:new Date(now+minutes*60000).toISOString(),error:null});
+ }
+ assert.match(validateSdrCallbackChoice('CALLBACK_REQUESTED','120','','',now+60*60000,now).error,/Reschedule/);
+ assert.match(validateSdrCallbackChoice('CALLBACK_REQUESTED','','','',meeting,now).error,/Choose/);
+ assert.deepEqual(validateSdrCallbackChoice('NO_ANSWER','','','',meeting,now),{dueAtUtc:null,error:null});
+ const custom=validateSdrCallbackChoice('CALLBACK_REQUESTED','CUSTOM','2026-11-23','20:30',meeting,now);
+ assert.equal(custom.dueAtUtc,'2026-11-23T15:00:00.000Z','custom date/time must be IST');
+ assert.match(validateSdrCallbackChoice('CALLBACK_REQUESTED','CUSTOM','2026-11-23','23:59',meeting,now).error,/before the meeting/);
+});
+
+test('SDR Inform Team shows callback durations only after Callback Requested, reschedule opens editor',()=>{
+ const row={id:'261123-1',account:'ACME',prospect_name:'Example',company_name:'Demo',
+  actual_date:'2026-11-25',meeting_time:'2:30 PM',time_zone:'America/New_York'};
+ const base=buildSdrFollowupEntry('token',row);
+ assert.equal(base.blocks.filter(x=>x.block_id?.startsWith('callback_')).length,0);
+ const callback=buildSdrFollowupEntry('token',row,'D1',{status:'CALLBACK_REQUESTED'});
+ const quick=callback.blocks.find(x=>x.block_id==='callback_choice');
+ assert.deepEqual(quick.element.options.map(x=>x.value),['30','60','120','CUSTOM']);
+ assert.equal(callback.blocks.some(x=>x.block_id==='callback_date'),false);
+ assert.equal(callback.blocks.some(x=>x.block_id==='callback_time'),false);
+ const custom=buildSdrFollowupEntry('token',row,'D1',{status:'CALLBACK_REQUESTED',callbackChoice:'CUSTOM'});
+ assert.ok(custom.blocks.some(x=>x.block_id==='callback_date'));
+ assert.ok(custom.blocks.some(x=>x.block_id==='callback_time'));
+ const requested=buildSdrFollowupEntry('token',row,'D1',{status:'RESCHEDULE_REQUESTED'});
+ assert.equal(requested.submit.text,'Reschedule meeting');
+ assert.equal(requested.blocks.some(x=>x.block_id==='callback_date'),false);
+ assert.match(requested.blocks[0].text.text,/IST/);
 });
