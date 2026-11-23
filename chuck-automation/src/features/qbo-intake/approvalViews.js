@@ -96,20 +96,13 @@ export function buildQboReviewModal(row,action,currentRating=null){
         options:CLIENT_INVITED_OPTIONS,
         placeholder:pt('Yes, No, or PM Will Decide')}
     });
-    // Source of truth for explicit SDR follow-up due time. Both fields optional
-    // together; the server rejects partial, expired, or invalid deadlines.
-    // IST matches the SDR operations team; store a normalized UTC instant.
-    inputs.push({
-      type:'input',optional:true,block_id:'sdr_followup_date',
-      label:pt('Next SDR follow-up date (IST)'),
-      element:{type:'datepicker',action_id:'sdr_followup_date',
-        placeholder:pt('Select follow-up date')}
-    },{
-      type:'input',optional:true,block_id:'sdr_followup_time',
-      label:pt('Next SDR follow-up time (IST)'),
-      element:{type:'timepicker',action_id:'sdr_followup_time',
-        placeholder:pt('Select follow-up time')}
-    });
+    // The ATL approves the Meeting; the SDR SOP scheduler owns follow-ups.
+    // Read-only guidance avoids asking the reviewer to invent operational dates.
+    inputs.push({type:'context',elements:[mrkdwn(
+      'SDR follow-ups are scheduled automatically under the Meeting SOP '+
+      '(two-day / one-day and two-hour / one-hour reminders where applicable). '+
+      'The SDR records actual contact results with *Inform Team*.'
+    )]});
   }
   return {
     type:'modal',callback_id:isRating?QBO_RATE_CALLBACK:QBO_DECISION_CALLBACK,
@@ -139,8 +132,9 @@ export function parseQboReviewModal(payload){
     sdrFollowupDate,sdrFollowupTime};
 }
 
-// A follow-up is a prospective operational task, never derived from the
-// meeting date. Only a verified ATL/TL-selected IST date + time is accepted.
+// Legacy date/time validator retained for older open Slack modal payloads; new
+// approval modals do not request follow-up dates. Approved Meeting SOP tasks
+// are generated from verified QBO schedule data in sdrMeetingConfirmation.js.
 export function validateApprovalSdrFollowup(date,time,nowMs=Date.now()){
   if(!date&&!time)return {dueAtUtc:null,error:null};
   if(!date||!time)return {dueAtUtc:null,error:'Select both a follow-up date and time, or leave both empty.'};
