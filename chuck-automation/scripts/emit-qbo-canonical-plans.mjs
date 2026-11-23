@@ -49,8 +49,13 @@ const make=()=>{
         if(sql.includes('FROM sdr_reporting_mapping'))return null;
         if(sql.includes('SELECT * FROM qbo_intake_submissions WHERE response_id='))
           return this.args[0]===intake.response_id?{...intake}:null;
-        if(sql.includes('FROM qbo_records q JOIN qbo_intake_submissions i'))
+        if(sql.includes('FROM qbo_records q JOIN qbo_intake_submissions i') ||
+           sql.includes('FROM qbo_activity a JOIN qbo_records q ON q.id=a.response_id')){
+          if(sql.includes('FROM qbo_activity a JOIN qbo_records q ON q.id=a.response_id') &&
+            (!sql.includes("a.qbo_type='Meeting'")||!sql.includes("a.approval_status='APPROVED'")))
+            throw Error('Ops lookup bypassed approved Meeting activity gate');
           return this.args[0]===official.id?canonRow():null;
+        }
         if(sql.includes('SELECT is_show,verdict,canonical_status FROM qbo_records'))
           return {...official};
         if(sql.includes("event_type='RESCHEDULED'"))return null;
@@ -67,7 +72,9 @@ const make=()=>{
       async all(){
         queries.push(sql);
         if(sql.includes('FROM qbo_records q JOIN qbo_intake_submissions i') ||
-          sql.includes('FROM qbo_records q LEFT JOIN qbo_intake_submissions i'))
+          sql.includes('FROM qbo_records q LEFT JOIN qbo_intake_submissions i') ||
+          (sql.includes('FROM qbo_activity a JOIN qbo_records q ON q.id=a.response_id') &&
+           sql.includes("a.qbo_type='Meeting'") && sql.includes("a.approval_status='APPROVED'")))
           return {results:[{response_id:official.id,origin:'CHUCK',account:official.account,
             company_name:official.company_name,prospect_name:official.prospect_name,
             actual_date:official.actual_date,
