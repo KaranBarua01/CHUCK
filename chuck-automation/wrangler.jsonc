@@ -122,6 +122,9 @@
     // Enabled only for the existing signed Slack QBO test-channel submissions.
     // Official A-series backfill verified 1 owned row, 1972 historical rows,
     // 0 source collisions (owner workflow #43423399470).
+    // Release: authoritative QBO Master + Meeting Journey runtime. Legacy tables
+    // remain preserved for audited compatibility and a controlled rollback.
+    "CHUCK_QBO_STRICT_TWO_TABLES_ENABLED": "true",
     "CHUCK_QBO_PRODUCTION_WRITE_ENABLED": "true",
     "CHUCK_QBO_PRODUCTION_PILOT_CHANNEL_ID": "C0CGFMA9E4E",
     // Separate read-path cutover. Do not retire QFR until all consumers
