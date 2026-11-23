@@ -10,7 +10,9 @@ test('official projection contains exactly canonical 51 columns',()=>{
  assert.equal(sql.startsWith('INSERT INTO qbo_records ('+QBO_COLUMNS.join(', ')+')'),true);
  assert.match(sql,/ON CONFLICT\(id\) DO UPDATE SET/);
  assert.match(sql,/qbo_records\.refresh_run_id='CHUCK_SLACK'/);
- assert.match(sql,/i\.approval_status='APPROVED'/);
+ assert.match(sql,/i\.approval_status IN \('PENDING','APPROVED','REJECTED'\)/);
+ assert.match(sql,/CASE WHEN i\.approval_status='APPROVED' THEN 1 ELSE 0 END/);
+ assert.match(sql,/WHEN i\.approval_status='REJECTED' THEN 'No'/);
  assert.match(sql,/i\.source_channel_id=\?/);
  assert.match(sql,/i\.submission_id=\?/);
  for(const flag of ['is_show','is_no_show','is_cancelled','is_rescheduled','is_confirmed'])
