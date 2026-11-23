@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   QBO_APPROVE_ACTION,QBO_REJECT_ACTION,QBO_RATE_ACTION,
   QBO_DECISION_CALLBACK,QBO_RATE_CALLBACK,
-  buildQboCard,buildQboReviewModal,parseQboReviewModal
+  buildQboCard,buildQboReviewModal,parseQboReviewModal,validateApprovalSdrFollowup
 } from '../src/features/qbo-intake/approvalViews.js';
 import {
   reviewPermission,resolveAtlChannel,handleQboReviewInteraction,
@@ -33,7 +33,11 @@ function fakeEnv(){
     U_COE_TL:{member_id:'U_COE_TL',name:'COE TL',team:'COE',role:'COE_TL',active:1}
   };
   const events=new Map();
+  const tasks=[];
   const runSql=async(sql,args)=>{
+    if(sql.startsWith('INSERT OR IGNORE INTO chuck_meeting_ops_followups')){
+      tasks.push({sql,args});return {meta:{changes:1}};
+    }
     if(sql.startsWith('INSERT OR IGNORE INTO qbo_intake_events')){
       const fromSelect=sql.includes('SELECT ?');
       const [id]=args;
@@ -92,7 +96,7 @@ function fakeEnv(){
     CHUCK_QBO_MEETING_CONFIRMATIONS_CHANNEL_ID:'C0C99QFK6TY',
     CHUCK_QBO_PEDRO_MEMBER_ID:'U0B07Q1JREX',CHUCK_QBO_VIKTOR_MEMBER_ID:'U0C0FJBDRGC'
   };
-  return {env,get row(){return submission},events,people};
+  return {env,get row(){return submission},events,people,tasks};
 }
 test('Meeting has approval actions only in QBO Approval channel and rating action only at ATL',()=>{
   const meeting={...row(),sdr_member_id:'U123456789'};
@@ -125,6 +129,8 @@ test('Approval modal requires rating; rejection requires reason; rating modal wo
   const inviteField=approve.blocks.find(block=>block.block_id==='client_invited');
   assert.equal(ratingField.element.initial_option.value,'4');
   assert.ok(inviteField);
+  assert.ok(approve.blocks.find(b=>b.block_id==='sdr_followup_date')?.optional);
+  assert.ok(approve.blocks.find(b=>b.block_id==='sdr_followup_time')?.optional);
   assert.deepEqual(inviteField.element.options.map(option=>[option.text.text,option.value]),[
     ['Yes','YES'],['No','NO'],['PM Will Decide','PM_WILL_DECIDE']]);
   const reject=buildQboReviewModal(m,'REJECTED');
@@ -139,7 +145,7 @@ test('Approval modal requires rating; rejection requires reason; rating modal wo
       state:{values:{rating:{rating:{selected_option:{value:'5'}}},
         client_invited:{client_invited:{selected_option:{value:'PM_WILL_DECIDE'}}}}}}
   });
-  assert.deepEqual(parsed,{response_id:m.response_id,action:'APPROVED',rating:5,reason:'',clientInvited:'PM_WILL_DECIDE'});
+  assert.deepEqual(parsed,{response_id:m.response_id,action:'APPROVED',rating:5,reason:'',clientInvited:'PM_WILL_DECIDE',sdrFollowupDate:'',sdrFollowupTime:''});
 });
 test('Every active SDR ATL/TL can rate, approve and reject regardless of hierarchy',async()=>{
   const {env,people}=fakeEnv(),m=row();
@@ -686,4 +692,29 @@ test('PM Will Decide allows optional no-recording QBO and still tags Pedro/Vikto
     assert.equal(posts.filter(p=>p.channel==='C0BLP1GCSE6'&&p.thread_ts).length,0,
       'no recording or follow-up copy in ATL');
   }finally{global.fetch=previous}
+});
+
+test('Approval SDR follow-up is IST-normalized; date and time must be a valid pair',()=>{
+  const base=Date.parse('2026-11-23T10:00:00Z');
+  assert.deepEqual(validateApprovalSdrFollowup('','',base),{dueAtUtc:null,error:null});
+  assert.match(validateApprovalSdrFollowup('2026-11-24','',base).error,/both/);
+  assert.match(validateApprovalSdrFollowup('','11:30',base).error,/both/);
+  assert.match(validateApprovalSdrFollowup('2026-02-30','11:30',base).error,/Invalid/);
+  assert.match(validateApprovalSdrFollowup('2026-11-23','10:00',base).error,/future/);
+  assert.deepEqual(validateApprovalSdrFollowup('2026-11-24','12:00',base),
+    {dueAtUtc:'2026-11-24T06:30:00.000Z',error:null});
+});
+test('Approved Meeting creates one auditable, SDR-owned follow-up task when ATL selects date',async()=>{
+  const db=fakeEnv(),due='2030-11-24T06:30:00.000Z';
+  const result=await decideQboMeeting(db.env,{row:db.row,actorId:'U_ATL_TEST',actorRole:'ATL',
+    decision:'APPROVED',rating:4,reason:'',ratedBy:'U_ATL_TEST',clientInvited:'YES',
+    sdrFollowupDueAtUtc:due});
+  assert.equal(result.applied,true);
+  assert.equal(result.audit.sdr_followup_due_at_utc,due);
+  assert.equal(result.audit.sdr_followup_timezone,'Asia/Kolkata');
+  assert.equal(db.tasks.length,1);
+  assert.match(db.tasks[0].sql,/followup_stage,schedule_key/);
+  assert.match(db.tasks[0].sql,/ATL_APPROVAL/);
+  assert.deepEqual(db.tasks[0].args.slice(0,2),[
+    'qbo-atl-followup-v1:'+db.row.submission_id,due]);
 });

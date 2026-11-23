@@ -39,7 +39,7 @@ export async function rateQboMeeting(env,{row,actorId,actorRole,rating,viewId}){
   ).bind(eventId,actorId,now(),JSON.stringify({rating,actor_role:actorRole}),row.submission_id).run();
   return {applied:affected(changed)===1,event_id:eventId};
 }
-export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,decision,ratedBy,clientInvited}){
+export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,decision,ratedBy,clientInvited,sdrFollowupDueAtUtc=null}){
   if(!['APPROVED','REJECTED'].includes(decision))throw Error('Invalid decision');
   const allowedManager=['ATL','TL'].includes(actorRole);
   const allowedAdmin=actorRole===CHUCK_ADMIN_ROLE&&isChuckSuperAdmin(env,actorId);
@@ -55,6 +55,10 @@ export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,
     throw Error('A rejection reason is required');
   if(decision==='APPROVED'&&!['YES','NO','PM_WILL_DECIDE'].includes(clientInvited))
     throw Error('Client Invited must be Yes, No, or PM Will Decide');
+  const due=sdrFollowupDueAtUtc?String(sdrFollowupDueAtUtc).trim():'';
+  if(due&&(decision!=='APPROVED'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(due)||
+      !Number.isFinite(Date.parse(due))||Date.parse(due)<=Date.now()))
+    throw Error('A proposed SDR follow-up must have a valid future UTC deadline on an approved Meeting.');
   const db=getMappingDb(env),time=now();
   const eventId='qbo-decision-v1:'+row.submission_id;
   const audit={decision,reviewer_role:actorRole,rating:decision==='APPROVED'?rating:null,
@@ -63,6 +67,7 @@ export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,
     // Durable invitation state is linked to this QBO by submission_id and
     // its authoritative Response ID in qbo_intake_submissions.
     client_invited:decision==='APPROVED'?clientInvited:null,
+    ...(due?{sdr_followup_due_at_utc:due,sdr_followup_timezone:'Asia/Kolkata'}:{}),
     source:'CHUCK_SLACK'};
   const statements=[
     // D1 batch is atomic. Insert a SINGLE decision event only while Pending;
@@ -84,6 +89,21 @@ export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,
   // Both APPROVED and REJECTED are retained; is_approved stays 0 for rejected.
   const official=qboProductionUpsertStatement(env,db,row.submission_id);
   if(official)statements.push(official);
+  if(due){
+    // One idempotent PLANNED task, assigned to the verified submitting SDR.
+    // OTHER method does not assume CALL for email-only accounts. This does NOT
+    // consume a completed follow-up slot before a real contact is recorded.
+    const taskId='qbo-atl-followup-v1:'+row.submission_id;
+    statements.push(db.prepare(
+      'INSERT OR IGNORE INTO chuck_meeting_ops_followups '+
+      '(task_id,meeting_id,contact_target,contact_method,assigned_member_id,'+
+      'due_at_utc,task_status,notes,created_at_utc,updated_at_utc,followup_stage,schedule_key) '+
+      "SELECT ?,i.response_id,'PROSPECT','OTHER',i.sdr_member_id,?,"+
+      "'PLANNED','Assigned during Meeting approval',?,?, 'ATL_APPROVAL',? "+
+      "FROM qbo_intake_submissions i WHERE i.submission_id=? "+
+      "AND i.qbo_type='Meeting' AND i.approval_status='APPROVED'"
+    ).bind(taskId,due,time,time,taskId,row.submission_id));
+  }
   await db.batch(statements);
   const [event,updated]=await Promise.all([
     db.prepare("SELECT actor_member_id,event_type,details_json FROM qbo_intake_events WHERE event_id=? LIMIT 1")

@@ -11,7 +11,8 @@ import {
 import {
   QBO_APPROVE_ACTION,QBO_REJECT_ACTION,QBO_RATE_ACTION,
   QBO_DECISION_CALLBACK,QBO_RATE_CALLBACK,
-  buildQboCard,buildQboReviewModal,parseQboReviewModal,escapeSlack,clientInvitationLabel
+  buildQboCard,buildQboReviewModal,parseQboReviewModal,escapeSlack,clientInvitationLabel,
+  validateApprovalSdrFollowup
 } from './approvalViews.js';
 import {
   getQboIntake,getQboRating,rateQboMeeting,decideQboMeeting,
@@ -345,6 +346,9 @@ const reviewSummary=(row,actor,decision,data={},sdrName='',mentionSdr=true)=>{
     lines.push('*TL Rating:* '+data.rating+'/5');
     if(data.client_invited)
       lines.push('*Client Invited:* '+escapeSlack(clientInvitationLabel(data.client_invited)));
+    if(data.sdr_followup_due_at_utc)
+      lines.push('*Next SDR follow-up (IST):* '+new Date(data.sdr_followup_due_at_utc)
+        .toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}));
   }else lines.push('*Reason:* '+escapeSlack(data.reason||'Not provided'));
   lines.push('*OS update:* Awaiting Vik confirmation');
   return lines.join('\n');
@@ -536,6 +540,11 @@ export async function handleQboReviewInteraction(payload,env,ctx){
   }
   if(parsed.action==='APPROVED'&&!['YES','NO','PM_WILL_DECIDE'].includes(parsed.clientInvited))
     return err('Select Yes, No, or PM Will Decide.','client_invited');
+  if(parsed.action==='APPROVED'){
+    const schedule=validateApprovalSdrFollowup(parsed.sdrFollowupDate,parsed.sdrFollowupTime);
+    if(schedule.error)return err(schedule.error,
+      !parsed.sdrFollowupDate?'sdr_followup_date':'sdr_followup_time');
+  }
   if(parsed.action==='REJECTED'&&!parsed.reason)
     return err('Enter a reason for rejection.');
   if(parsed.action==='RATED'){
@@ -551,9 +560,12 @@ export async function handleQboReviewInteraction(payload,env,ctx){
   const ratedBy=previous?.rating===parsed.rating?previous.actor_member_id:actor;
   const manager=await getOrgPerson(env,actor);
   const actorRole=isChuckSuperAdmin(env,actor)?CHUCK_ADMIN_ROLE:manager.role;
+  const schedule=parsed.action==='APPROVED'
+    ?validateApprovalSdrFollowup(parsed.sdrFollowupDate,parsed.sdrFollowupTime)
+    :{dueAtUtc:null};
   const decided=await decideQboMeeting(env,{row,actorId:actor,actorRole,
     decision:parsed.action,rating:parsed.rating,reason:parsed.reason,ratedBy,
-    clientInvited:parsed.clientInvited});
+    clientInvited:parsed.clientInvited,sdrFollowupDueAtUtc:schedule.dueAtUtc});
   if(!decided.applied)return err('Another TL has already decided this Meeting.');
   if(ctx?.waitUntil)ctx.waitUntil(finalizeQboDecisionNotifications(env,row.response_id));
   return {handled:true,responseBody:{response_action:'clear'}};
