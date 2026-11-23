@@ -164,7 +164,7 @@ export async function claimTwoTableReminder(env,meetingId,taskId,nowUtc=iso()) {
   return changeTwoTableFollowup(env,meetingId,taskId,prior=>{
     if (prior.task_status!=='PLANNED'||Number(prior.reminder_attempts||0)>=4)
       return {changed:false};
-    const allowed=['QUEUED','FAILED'].includes(prior.reminder_status)||
+    const allowed=['NONE','QUEUED','FAILED'].includes(prior.reminder_status)||
       prior.reminder_status==='CLAIMED' &&
       Date.parse(prior.reminder_claimed_at_utc||'')<staleMs;
     if (!allowed || Date.parse(prior.due_at_utc)>nowMs+5*60000) return {changed:false};
@@ -193,7 +193,7 @@ export async function listDueTwoTableReminders(env,nowUtc=iso(),{limit=100}={}) 
   for (const row of results?.results||[]) {
     for (const item of parseArray(row.scheduled_actions_json,'scheduled_actions_json')) {
       const t=item?.data;
-      if (t?.task_status==='PLANNED' && ['QUEUED','FAILED','CLAIMED'].includes(t.reminder_status) &&
+      if (t?.task_status==='PLANNED' && ['NONE','QUEUED','FAILED','CLAIMED'].includes(t.reminder_status) &&
           t.due_at_utc<=nowUtc && Number(t.reminder_attempts||0)<4)
         tasks.push({meeting:row,task:t});
     }
