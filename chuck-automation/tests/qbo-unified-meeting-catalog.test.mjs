@@ -136,3 +136,17 @@ test('legacy numeric outcome and reschedule never write through A-series writers
   assert.match(change.message,/workbook-synchronized/);
   assert.equal(f.writes.length,0);
 });
+
+test('strict Meeting Catalog does not require retired qbo_intake_submissions',async()=>{
+  const f=fixture();f.env.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED='true';
+  const meetings=await listApprovedProductionMeetings(f.env,'2026-11-20',{
+    manager:false,actorId:'U_SDR',reschedulable:true
+  });
+  assert.ok(meetings.some(r=>r.response_id==='997'));
+  const query=f.queries[0];
+  assert.doesNotMatch(query.sql,/qbo_intake_submissions/);
+  assert.match(query.sql,/q.workflow_submission_id IS NOT NULL/);
+  assert.ok(query.sql.includes('q.workflow_sdr_member_id=?'));
+  assert.ok(query.sql.includes('q.workflow_source_channel_id<>?'));
+  assert.equal(f.writes.length,0);
+});
