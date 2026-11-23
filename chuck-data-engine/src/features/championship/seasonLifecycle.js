@@ -149,7 +149,7 @@ export async function championshipSeasonSourceCoverage(env,{seasonMonth}={}){
   const channels=clean(env?.CHUCK_CHAMPIONSHIP_ALLOWED_SLACK_CHANNEL_IDS)
    .split(',').map(clean).filter(Boolean).slice(0,25);
   let stageOnly=0;
-  if(channels.length&&!strictTwoTables(env)){
+  if(channels.length && typeof CHUCK_QBO_CANONICAL_BUILD==='undefined' && !strictTwoTables(env)){
    // Only the old intake writer can create approved stage-only records.
    // Strict mode does not create these rows; historical pilot exceptions
    // remain outside official QBO source inventory by explicit policy.
@@ -196,7 +196,7 @@ export async function reviewChampionshipSourceExclusion(env,{
   const raw=await one(db,
    'SELECT id,refresh_run_id,achievement_date,booked_date '+
    'FROM qbo_records WHERE id=? LIMIT 1',[sourceResponseId]);
-  const stage=raw||strictTwoTables(env)||sourceNamespace!=='CHUCK_SLACK'?null:await one(db,
+  const stage=raw||typeof CHUCK_QBO_CANONICAL_BUILD!=='undefined'||strictTwoTables(env)||sourceNamespace!=='CHUCK_SLACK'?null:await one(db,
    'SELECT response_id,booked_date FROM qbo_intake_submissions WHERE response_id=? LIMIT 1',
    [sourceResponseId]);
   if(!raw&&!stage)return denied('SOURCE_EVIDENCE_NOT_FOUND');
