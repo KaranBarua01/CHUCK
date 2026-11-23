@@ -9,10 +9,9 @@ import {getQboIntake,getDelivery,claimDelivery,completeDelivery} from './approva
 import {isChuckMeetingRid} from './rid.js';
 import {isLegacyQfrMeetingId,loadApprovedLegacyMeeting,listApprovedProductionMeetings} from './meetingCatalog.js';
 import {qboCompanyRolloutEnabled,qboIsTestOrigin,qboProductionSourceAllowed,isAuthorizedSdrPerson} from './commandAccess.js';
-import {readQboProductionMirror} from './qboProductionWriter.js';
+import {readQboProductionMirror} from './qboMasterMirrorReader.js';
 import {loadTwoTableRescheduleMeeting,applyTwoTableReschedule,decideTwoTableIdentity} from './twoTableReschedule.js';
 const strict=env=>String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()==='true';
-import {qboProductionUpsertStatement} from './qboProductionWriter.js';
 import {canonicalMeetingEnabled,canonicalMeetingColumns,hydrateCanonicalMeeting,
   canonicalMeetingSourceId,CANONICAL_OWNERSHIP_SQL} from './canonicalMeeting.js';
 import {escapeSlack} from './approvalViews.js';

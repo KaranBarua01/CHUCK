@@ -451,23 +451,20 @@ export async function notifyQboPendingClientInvitation(env,row,audit={}){
   return result;
 }
 async function getQboDecisionEvent(env,row){
-  if((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()==='true'){
-    const result=await env.CHUCK_DATA_DB.prepare(
-      "SELECT workflow_last_decision_json FROM qbo_records "+
-      "WHERE id=? AND workflow_submission_id=? AND refresh_run_id='CHUCK_SLACK' LIMIT 1"
-    ).bind(row.response_id,row.submission_id).first();
-    if(!result?.workflow_last_decision_json)return null;
-    try{
-      const audit=JSON.parse(result.workflow_last_decision_json);
-      return {actor:audit.actor_member_id,audit};
-    }catch{return null}
-  }
-  const e=await env.CHUCK_DATA_DB.prepare(
-    "SELECT actor_member_id,details_json FROM qbo_intake_events "+
-    "WHERE event_id=? LIMIT 1"
-  ).bind('qbo-decision-v1:'+row.submission_id).first();
-  if(!e)return null;
-  try{return {actor:e.actor_member_id,audit:JSON.parse(e.details_json||'{}')}}catch{return null}
+ if(typeof CHUCK_QBO_CANONICAL_BUILD==='undefined'&&
+  String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()!=='true'){
+  const legacy=await import('./approvalWorkflowDecision.compat.js');
+  return legacy.readLegacyDecision(env,row);
+ }
+ const saved=await env.CHUCK_DATA_DB.prepare(
+  "SELECT workflow_last_decision_json FROM qbo_records "+
+  "WHERE id=? AND workflow_submission_id=? AND refresh_run_id='CHUCK_SLACK' LIMIT 1"
+ ).bind(row.response_id,row.submission_id).first();
+ if(!saved?.workflow_last_decision_json)return null;
+ try{
+  const audit=JSON.parse(saved.workflow_last_decision_json);
+  return {actor:audit.actor_member_id,audit};
+ }catch{return null;}
 }
 export async function finalizeQboDecisionNotifications(env,responseId){
   const row=await getQboIntake(env,responseId);
