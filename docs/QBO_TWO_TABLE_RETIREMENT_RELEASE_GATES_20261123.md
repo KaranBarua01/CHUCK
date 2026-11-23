@@ -17,7 +17,7 @@
 
 ## Stage B — acceptance and reversible activation
 - [ ] Verify the exact deployed CHUCK commit, all Worker bindings and signed D1 recovery bookmark.
-- [ ] Reproduce the original production QBO schema in a disposable D1 and test the post-cutover insert trigger `qbo-strict-canonical-master-insert-20261123.sql`.
+- [x] Test the post-cutover insert trigger against exact production `qbo_records`/`qbo_activity` DDL in disposable Cloudflare D1 (2026-11-23). Inserted a new CHUCK Slack Meeting, historical QFR Meeting, and NDA without any legacy intake/event tables: 2 correctly typed Meeting Journeys, 0 NDA Journeys, 0 foreign-key violations. Disposable QA D1 deleted. Full workflow acceptance remains separate.
 - [ ] Test authorized Slack Meeting form `YYMMDD-N`, ATL/TL approval/rejection and delivery, reschedule/identity change, SDR reminder due/claim/retry, OPS stage, PM QFR/CHUCK correction, and NDA/RFQ master-only approvals.
 - [ ] Test real LYNX QBO view/archive preview, check immutable QFR identity and dual-source precedence.
 - [ ] Demonstrate rollback for a QBO created **after** strict mode activation; simply turning the flag off is NOT a valid rollback until that is proven.
