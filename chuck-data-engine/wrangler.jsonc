@@ -8,6 +8,9 @@
 
   // Keep manually-added SLACK_BOT_TOKEN and any optional engine overrides.
   "keep_vars": true,
+  // Canonical QBO branch constant; minimize unused legacy source SQL in live Worker.
+  "define": { "CHUCK_QBO_CANONICAL_BUILD": "true" },
+  "minify": true,
 
   "vars": {
     // CAN Stage 2: independent queued-COE identity verification rollout gate.
