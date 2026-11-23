@@ -9,6 +9,8 @@
   // Preserve existing dashboard secrets such as Slack/Microsoft/Google credentials.
   // Moved COE/CAR text variables are listed in TWO-WORKER-MIGRATION.md for manual deletion.
   "keep_vars": true,
+  // Dead-code elimination for canonical QBO production build.
+  "minify": true,
   // Compile-only canonical boundary; tests without Wrangler preserve legacy fixtures.
   // Live strict mode is already enabled. Removes dormant legacy SQL from production bundle.
   "define": { "CHUCK_QBO_CANONICAL_BUILD": "true" },
