@@ -90,7 +90,11 @@ export async function saveLegacyMeetingOutcome(env,{row,actor,viewId,attemptKey,
     row.response_id,row.updated_at,clean(row.actual_date),clean(row.meeting_time),clean(row.time_zone)];
   try{
     const saved=await db.prepare(sql).bind(...args).run();
-    if(Number(saved?.meta?.changes??0)!==1)return {ok:false,reason:'stale-or-not-authorized'};
+    // D1 meta.changes includes AFTER-trigger writes into qbo_activity.
+    // A successful ledger INSERT can count 2+ changes. Zero means the
+    // conditional source guard rejected it; keep that rejection intact.
+    if(Number(saved?.meta?.changes??saved?.changes??0)<1)
+      return {ok:false,reason:'stale-or-not-authorized'};
     return {ok:true,already:false,eventId,verdict,
       audit:{prospect_showed:Boolean(ps),client_showed:Boolean(cs),rating,notes,
         recorded_by:actor,previous:prior?{event_id:prior.event_id}:null}};
