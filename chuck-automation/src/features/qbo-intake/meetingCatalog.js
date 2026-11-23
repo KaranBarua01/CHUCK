@@ -42,7 +42,7 @@ export async function listApprovedProductionMeetings(env,date,{
   if(!manager&&!value(actorId))throw Error('Actor required for personal meeting selection');
   const personSource=env.CHUCK_CANONICAL_OPS_READS_ENABLED==='true'
     ?'v_canonical_org_people_current':'org_people';
-  const strict=String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()==='true';
+  const strict=(typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()==='true';
   const ownership=manager?'':" AND ((q.refresh_run_id='CHUCK_SLACK' AND "+(strict?'q.workflow_sdr_member_id':'i.sdr_member_id')+"=?) "+
     "OR (COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND EXISTS ("
     +"SELECT 1 FROM "+personSource+" me WHERE me.member_id=? AND me.active=1 "

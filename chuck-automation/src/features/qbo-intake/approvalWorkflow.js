@@ -451,7 +451,7 @@ export async function notifyQboPendingClientInvitation(env,row,audit={}){
   return result;
 }
 async function getQboDecisionEvent(env,row){
-  if(String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()==='true'){
+  if((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()==='true'){
     const result=await env.CHUCK_DATA_DB.prepare(
       "SELECT workflow_last_decision_json FROM qbo_records "+
       "WHERE id=? AND workflow_submission_id=? AND refresh_run_id='CHUCK_SLACK' LIMIT 1"

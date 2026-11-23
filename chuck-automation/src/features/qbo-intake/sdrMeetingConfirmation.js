@@ -132,13 +132,13 @@ const meetingBase="FROM qbo_activity a JOIN qbo_records q ON q.id=a.response_id 
 const activeMeeting="q.qbo='Meeting' AND q.is_approved=1 AND COALESCE(q.is_cancelled,0)=0 AND LOWER(TRIM(COALESCE(q.verdict,''))) NOT IN ('show','no show','cancelled','canceled') ";
 async function ownMeeting(env,meetingId,actor){
   if(!isAnyMeetingId(meetingId))return null;
-  if(useStrict(env))return ownTwoTableSdrMeeting(env,meetingId,actor);
+  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env)))return ownTwoTableSdrMeeting(env,meetingId,actor);
   return database(env).prepare("SELECT q.*,i.sdr_member_id AS booking_sdr "+meetingBase+"WHERE q.id=? AND "+activeMeeting+"AND "+ownershipSql+" LIMIT 1")
     .bind(meetingId,actor,actor).first();
 }
 async function myMeetings(env,actor){
   const today=currentOpsCtDate(),low=addCalendarDays(today,-2),high=addCalendarDays(today,60);
-  if(useStrict(env))return listTwoTableSdrMeetings(env,actor,low,high);
+  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env)))return listTwoTableSdrMeetings(env,actor,low,high);
   const out=await database(env).prepare(
     "SELECT q.id,q.account,q.company_name,q.actual_date,q.meeting_datetime_ct "+meetingBase+
     "WHERE "+activeMeeting+"AND q.actual_date BETWEEN ? AND ? AND "+ownershipSql+
@@ -285,7 +285,7 @@ function parseUpdate(p){
 }
 async function saveUpdate(env,s,row,status,notes,viewId,callbackDueAtUtc=null){
   const issue=validateSdrUpdate(status,notes);
-  if(useStrict(env)&&!Object.keys(issue).length)
+  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env))&&!Object.keys(issue).length)
     return saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callbackDueAtUtc);
   if(Object.keys(issue).length)return {ok:false,issues:issue};
   const db=database(env),at=iso(),slot=schedule(row);
@@ -380,7 +380,7 @@ async function stableUuid(value){
   return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20,32);
 }
 async function dispatchTeamUpdates(env,taskId=''){
-  if(useStrict(env))return dispatchTwoTableTeamUpdates(env,taskId);
+  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env)))return dispatchTwoTableTeamUpdates(env,taskId);
   const db=database(env),old=new Date(Date.now()-10*60000).toISOString();
   const where="f.task_status='COMPLETED' AND (f.team_message_status IN ('PENDING','FAILED') OR (f.team_message_status='CLAIMED' AND f.updated_at_utc<?)) AND f.team_message_attempts<4 ";
   const sql="SELECT f.*,q.account,q.company_name,q.prospect_name,q.actual_date,q.meeting_time,q.time_zone FROM chuck_meeting_ops_followups f JOIN qbo_records q ON q.id=f.meeting_id WHERE "+where+(taskId?" AND f.task_id=? ":"")+"ORDER BY f.completed_at_utc LIMIT 30";
@@ -427,7 +427,7 @@ export async function handleSdrConfirmationInteraction(payload,env,ctx){
     if(!row)return errors('meeting','Select an approved meeting you booked, or enter its Response ID.');
     let slot;
     try{slot=schedule(row)}catch{return errors('meeting','Meeting time requires correction before follow-up reporting.');}
-    const planned=useStrict(env)
+    const planned=((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env))
       ?(await loadTwoTableJourney(env,id))?.tasks
         ?.map(x=>x.data).filter(x=>x.schedule_key===slot.key&&x.task_status==='PLANNED'&&x.reminder_status==='SENT')
         .sort((a,b)=>String(b.due_at_utc).localeCompare(String(a.due_at_utc)))[0]
@@ -464,7 +464,7 @@ export async function handleSdrConfirmationInteraction(payload,env,ctx){
   return complete();
 }
 const fetchActive=async(env,min,max)=>{
-  if(useStrict(env))return fetchTwoTableActiveMeetings(env,min,max);
+  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env)))return fetchTwoTableActiveMeetings(env,min,max);
   const db=database(env);
   const orgTable=env.CHUCK_CANONICAL_OPS_READS_ENABLED==='true'
     ?'v_canonical_org_people_current':'org_people';
@@ -489,7 +489,7 @@ async function confirmed(db,id,key){
 }
 function reminderId(row,stage,key){return 'sdr-sop:'+row.id+':'+key.replace(/[^0-9]/g,'')+':'+stage;}
 async function planReminder(env,row,stage,dueAt,key){
-  if(useStrict(env))return planTwoTableReminder(env,row,stage,dueAt,key);
+  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env)))return planTwoTableReminder(env,row,stage,dueAt,key);
   const db=database(env),taskId=reminderId(row,stage,key),at=iso(),origin=source(row);
   const eventId='ops:'+taskId;
   const r=await db.batch([
@@ -534,7 +534,7 @@ export function nextAutomaticSdrFollowup(row,nowMs=Date.now()){
 
 export async function planApprovedSdrFollowup(env,responseId,now=new Date()){
   if(!automate(env))return {planned:false,reason:'SDR_SOP_DISABLED'};
-  const strict=useStrict(env),id=clean(responseId);
+  const strict=((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env)),id=clean(responseId);
   if(!id)return {planned:false,reason:'MISSING_MEETING_ID'};
   // Only approved, active CHUCK Meeting QBOs with an authorized SDR
   // may receive an automated task. Historical QFR schedules use Cron.
@@ -564,11 +564,11 @@ async function planAdvance(env,now){
   let created=0;
   for(const row of rows){
     try{
-      const slot=schedule(row),journey=useStrict(env)?await loadTwoTableJourney(env,row.id):null;
+      const slot=schedule(row),journey=((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env))?await loadTwoTableJourney(env,row.id):null;
       const latest=journey?.tasks?.map(x=>x?.data).filter(t=>
         t?.task_status==='COMPLETED'&&t.schedule_key===slot.key&&t.call_result&&t.completed_at_utc)
         .sort((a,b)=>String(b.completed_at_utc).localeCompare(String(a.completed_at_utc)))[0];
-      const isConfirmed=useStrict(env)?latest?.call_result==='CONFIRMED':
+      const isConfirmed=((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env))?latest?.call_result==='CONFIRMED':
         await confirmed(database(env),row.id,slot.key);
       const stage=advanceStageForDay(row.booked_date,row.actual_date,today,isConfirmed);
       if(stage&&await planReminder(env,row,stage,due,slot.key))created++;
@@ -593,7 +593,7 @@ async function planHourly(env,now){
   return created;
 }
 async function deliverReminder(env,task,now){
-  if(useStrict(env))return deliverTwoTableReminder(env,task,now,SDR_INFORM_BUTTON);
+  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env)))return deliverTwoTableReminder(env,task,now,SDR_INFORM_BUTTON);
   const db=database(env),row=await db.prepare('SELECT q.* FROM qbo_activity a '+
     'JOIN qbo_records q ON q.id=a.response_id '+
     "WHERE a.qbo_type='Meeting' AND a.approval_status='APPROVED' AND q.id=? AND "+
@@ -643,7 +643,7 @@ async function deliverReminder(env,task,now){
   }
 }
 async function activateDirectTasks(env,now){
-  if(useStrict(env))return 0; // NONE tasks are claimed atomically from journey when due.
+  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env)))return 0; // NONE tasks are claimed atomically from journey when due.
   // The ATL approval writer schedules PLANNED rows with reminder_status NONE;
   // activate only in a short due window, never immediately upon approval.
   const db=database(env),at=now.toISOString();
@@ -656,7 +656,7 @@ async function activateDirectTasks(env,now){
   return Number(result?.meta?.changes||0);
 }
 async function dispatchReminders(env,now){
-  if(useStrict(env))return dispatchTwoTableReminders(env,now,SDR_INFORM_BUTTON);
+  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useStrict(env)))return dispatchTwoTableReminders(env,now,SDR_INFORM_BUTTON);
   const db=database(env),windowStart=new Date(now.getTime()-6*3600000).toISOString();
   const old=new Date(now.getTime()-10*60000).toISOString();
   const out=await db.prepare("SELECT * FROM chuck_meeting_ops_followups WHERE task_status='PLANNED' AND due_at_utc<=? AND due_at_utc>=? AND reminder_attempts<4 AND (reminder_status IN ('QUEUED','FAILED') OR (reminder_status='CLAIMED' AND reminder_claimed_at_utc<?)) ORDER BY due_at_utc LIMIT 100")
