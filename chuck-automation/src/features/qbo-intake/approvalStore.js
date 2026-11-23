@@ -11,6 +11,9 @@ const useTwoTables=env=>String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toL
 
 const now=()=>new Date().toISOString();
 const details=value=>{try{return JSON.parse(value||'{}')}catch{return{}}};
+// D1 meta.changes includes AFTER-trigger writes (e.g. event -> Journey shadow).
+// INSERT OR IGNORE returning zero still means no claim; a successful insert
+// can report 2+ changes and must not be misclassified as unclaimed.
 const affected=result=>Number(result?.meta?.changes??result?.changes??0);
 async function legacyGetQboIntake(env,responseId){
   if(!isQboIntakeRid(responseId))return null;
@@ -39,7 +42,7 @@ async function legacyRateQboMeeting(env,{row,actorId,actorRole,rating,viewId}){
     "SELECT ?,submission_id,'RATED',?,?,? FROM qbo_intake_submissions "+
     "WHERE submission_id=? AND qbo_type='Meeting' AND approval_status='PENDING'"
   ).bind(eventId,actorId,now(),JSON.stringify({rating,actor_role:actorRole}),row.submission_id).run();
-  return {applied:affected(changed)===1,event_id:eventId};
+  return {applied:affected(changed)>0,event_id:eventId};
 }
 async function legacyDecideQboMeeting(env,{row,actorId,actorRole,rating,reason,decision,ratedBy,clientInvited,sdrFollowupDueAtUtc=null}){
   if(!['APPROVED','REJECTED'].includes(decision))throw Error('Invalid decision');
@@ -147,7 +150,7 @@ async function legacyClaimDelivery(env,row,key){
   }else{
     return {...current,claimed:false,done:false};
   }
-  return {...current,claimed:affected(result)===1,done:false};
+  return {...current,claimed:affected(result)>0,done:false};
 }
 async function legacyCompleteDelivery(env,id,{ok,channelId='',ts='',error='',extra={}}){
   const value={status:ok?'SENT':'FAILED',at:now(),

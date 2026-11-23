@@ -11,6 +11,7 @@ import {
 } from '../src/features/qbo-intake/approvalWorkflow.js';
 import {decideQboMeeting,getQboRating,rateQboMeeting} from '../src/features/qbo-intake/approvalStore.js';
 import {qboRecordingFilename} from '../src/features/qbo-intake/recordingNaming.js';
+import {handleRequestPipelineMessage} from '../src/infrastructure/requestPipeline.js';
 
 const row=()=>({
   submission_id:'11111111-1111-4111-8111-111111111111',response_id:'CHQ-11111111-1111-4111-8111-111111111111',
@@ -23,7 +24,7 @@ const row=()=>({
   call_recording_url:'https://recordings.example.invalid/123',
   call_recording_file_id:null,sdr_rating:4,approval_status:'PENDING'
 });
-function fakeEnv(){
+function fakeEnv({triggerMirrorChanges=false}={}){
   let submission=row();
   const people={
     U_TL_OTHER:{member_id:'U_TL_OTHER',name:'Another TL',team:'SDR',role:'TL',active:1},
@@ -55,12 +56,13 @@ function fakeEnv(){
         events.set(id,{event_id:id,submission_id:args[1],event_type:args[2],
           actor_member_id:'CHUCK_SYSTEM',happened_at:args[3],details_json:args[4]});
       }
-      return {meta:{changes:1}};
+      return {meta:{changes:triggerMirrorChanges?2:1}};
     }
     if(sql.startsWith('UPDATE qbo_intake_events')){
       const e=events.get(args[2]);if(!e)return {meta:{changes:0}};
       if(sql.includes('AND details_json=?')&&e.details_json!==args[3])return {meta:{changes:0}};
-      e.details_json=args[0];e.happened_at=args[1];return {meta:{changes:1}};
+      e.details_json=args[0];e.happened_at=args[1];
+      return {meta:{changes:triggerMirrorChanges?2:1}};
     }
     if(sql.startsWith('UPDATE qbo_intake_submissions')){
       if(submission.approval_status!=='PENDING')return {meta:{changes:0}};
@@ -262,6 +264,51 @@ test('Cards, recording links and decision fan-out use exact channels and skip ab
     assert.deepEqual(await postQboKudos(db.env,db.row),
       {ok:false,reason:'kudos-channel-not-configured'});
   }finally{global.fetch=previous}
+});
+
+test('D1 shadow-trigger changes=2 still claims both cards, sends once, and records ATL rating',async()=>{
+ const db=fakeEnv({triggerMirrorChanges:true});
+ const posts=[],previous=global.fetch;
+ db.row.call_recording_url='';
+ global.fetch=async(url,init)=>{
+  if(!url.endsWith('chat.postMessage'))throw Error('unexpected Slack request');
+  posts.push(JSON.parse(init.body));
+  return new Response(JSON.stringify({ok:true,ts:'1795443000.'+String(posts.length).padStart(6,'0')}),{status:200});
+ };
+ try{
+  const first=await routeQboIntake(db.env,db.row.response_id);
+  assert.equal(first.ok,true);
+  assert.deepEqual(posts.map(x=>x.channel),['C0BLP1GCSE6','C0BLHNCKE78']);
+  const claimed=[...db.events.values()].filter(x=>x.event_type.startsWith('DELIVERY_'));
+  assert.equal(claimed.length,2);
+  assert(claimed.every(x=>JSON.parse(x.details_json).status==='SENT'));
+  await routeQboIntake(db.env,db.row.response_id);
+  assert.equal(posts.length,2,'idempotent delivery must not duplicate Slack cards');
+  const rated=await rateQboMeeting(db.env,{row:db.row,actorId:'U_ATL_TEST',
+   actorRole:'ATL',rating:4,viewId:'V_MULTI_TRIGGER'});
+  assert.equal(rated.applied,true,'rating remains applied with Journey shadow trigger');
+  const replay=await rateQboMeeting(db.env,{row:db.row,actorId:'U_ATL_TEST',
+   actorRole:'ATL',rating:4,viewId:'V_MULTI_TRIGGER'});
+  assert.equal(replay.applied,false,'duplicate rating event must not be double-counted');
+ }finally{global.fetch=previous}
+});
+
+test('QBO recovery queue retries partial cards and accepts only existing formatted IDs',async()=>{
+ const env={};
+ const type='QBO_INTAKE_REDELIVER',schema='chuck-request-pipeline-v1';
+ const calls=[];
+ const hooks={routeQboIntake:async(e,id)=>{calls.push(id);return {
+  ok:true,results:[{status:'fulfilled',value:{ok:true}},{status:'fulfilled',value:{ok:true}}]};}};
+ const done=await handleRequestPipelineMessage({type,schema,responseId:'261123-1',
+  requestId:'qbo-recovery:261123-1'},env,null,hooks);
+ assert.deepEqual(done,{ok:true,responseId:'261123-1',deliveredCards:2});
+ assert.deepEqual(calls,['261123-1']);
+ await assert.rejects(()=>handleRequestPipelineMessage({type,schema,responseId:'bad',
+  requestId:'qbo-recovery-invalid'},env,null,hooks),/Invalid existing QBO/);
+ await assert.rejects(()=>handleRequestPipelineMessage({type,schema,responseId:'261123-1',
+  requestId:'qbo-recovery-partial'},env,null,{routeQboIntake:async()=>({ok:true,
+   results:[{status:'fulfilled',value:{ok:true}},{status:'fulfilled',value:{ok:false}}]})}),
+  /QBO redelivery incomplete/);
 });
 
 test('Reject requires a reason and blocks Ops/Kudos while recording D1 audit',async()=>{
