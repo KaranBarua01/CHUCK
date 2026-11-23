@@ -98,7 +98,9 @@ function schedule(row){
   return {key:time.utc_iso,epoch:time.epoch_ms,ct:time.meeting_datetime_ct,ist:time.meeting_datetime_ist};
 }
 const ownershipSql="( (q.refresh_run_id='CHUCK_SLACK' AND i.sdr_member_id=? AND i.approval_status='APPROVED') OR (COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND EXISTS(SELECT 1 FROM org_people p WHERE p.member_id=? AND p.active=1 AND p.team='SDR' AND p.role='SDR' AND LOWER(TRIM(p.email))=LOWER(TRIM(q.email)) AND TRIM(COALESCE(q.email,''))<>'')))";
-const meetingBase="FROM qbo_records q LEFT JOIN qbo_intake_submissions i ON i.response_id=q.id AND q.refresh_run_id='CHUCK_SLACK' ";
+const meetingBase="FROM qbo_activity a JOIN qbo_records q ON q.id=a.response_id "+
+  "AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' "+
+  "LEFT JOIN qbo_intake_submissions i ON i.response_id=q.id AND q.refresh_run_id='CHUCK_SLACK' ";
 const activeMeeting="q.qbo='Meeting' AND q.is_approved=1 AND COALESCE(q.is_cancelled,0)=0 AND LOWER(TRIM(COALESCE(q.verdict,''))) NOT IN ('show','no show','cancelled','canceled') ";
 async function ownMeeting(env,meetingId,actor){
   if(!isAnyMeetingId(meetingId))return null;
@@ -396,7 +398,13 @@ async function planReminder(env,row,stage,dueAt,key){
     db.prepare("INSERT OR IGNORE INTO chuck_meeting_ops_events (event_id,meeting_id,source_system,event_type,event_status,actor_member_id,source_name,source_event_id,related_task_id,old_value_json,new_value_json,happened_at_utc,idempotency_key,notes) VALUES (?,?,?,'FOLLOWUP_PLANNED','OBSERVED','CHUCK','SDR_SOP',?,?, '{}',?,?,?,?)")
       .bind(eventId,row.id,origin,taskId,taskId,JSON.stringify({stage,dueAt,assigned:row.sdr_member_id,scheduleKey:key}),at,taskId,'Scheduled by SDR SOP')
   ]);
-  return Number(r?.[1]?.meta?.changes||0)===1;
+  // A manually staged task uses NONE and cannot notify until its real due window.
+  // The scheduled cron activates that exact task ID, avoiding duplicates.
+  const activate=await db.prepare("UPDATE chuck_meeting_ops_followups "+
+    "SET reminder_status='QUEUED',updated_at_utc=? "+
+    "WHERE task_id=? AND task_status='PLANNED' AND reminder_status='NONE' AND due_at_utc<=?")
+    .bind(at,taskId,new Date(Date.now()+5*60000).toISOString()).run();
+  return Number(r?.[1]?.meta?.changes||0)===1||Number(activate?.meta?.changes||0)===1;
 }
 async function planAdvance(env,now){
   const today=dayKey(now),rows=await fetchActive(env,addCalendarDays(today,1),addCalendarDays(today,2));
@@ -417,22 +425,32 @@ async function planHourly(env,now){
   for(const row of rows){
     try{
       const slot=schedule(row),diff=slot.epoch-now.getTime();
-      if(diff>60*60000||diff<45*60000)continue;
-      if(!await confirmed(database(env),row.id,slot.key))continue;
-      if(await planReminder(env,row,'H1',new Date(slot.epoch-3600000).toISOString(),slot.key))created++;
-    }catch(e){console.warn('SDR SOP final skipped',row.id,clean(e?.message||e).slice(0,100));}
+      // Plan both meeting-day notifications; each is conditional at SEND time.
+      for(const [stage,hours] of [['H2',2],['H1',1]]){
+        if(diff>hours*3600000||diff<(hours*60-15)*60000)continue;
+        if(await planReminder(env,row,stage,new Date(slot.epoch-hours*3600000).toISOString(),slot.key))
+          created++;
+      }
+    }catch(e){console.warn('SDR SOP meeting-day skipped',row.id,clean(e?.message||e).slice(0,100));}
   }
   return created;
 }
 async function deliverReminder(env,task,now){
-  const db=database(env),row=await db.prepare('SELECT q.* FROM qbo_records q WHERE q.id=? AND '+activeMeeting+'LIMIT 1').bind(task.meeting_id).first();
+  const db=database(env),row=await db.prepare('SELECT q.* FROM qbo_activity a '+
+    'JOIN qbo_records q ON q.id=a.response_id '+
+    "WHERE a.qbo_type='Meeting' AND a.approval_status='APPROVED' AND q.id=? AND "+
+    activeMeeting+'LIMIT 1').bind(task.meeting_id).first();
   if(!row){await db.prepare("UPDATE chuck_meeting_ops_followups SET task_status='CANCELLED',updated_at_utc=? WHERE task_id=? AND task_status='PLANNED'").bind(iso(),task.task_id).run();return false;}
   let slot;
   try{slot=schedule(row)}catch{return false;}
-  const isConfirmed=await confirmed(db,row.id,slot.key);
+  const latest=await db.prepare("SELECT call_result FROM chuck_meeting_ops_followups "+
+    "WHERE meeting_id=? AND schedule_key=? AND task_status='COMPLETED' AND task_id LIKE 'sdr-update:%' "+
+    "ORDER BY completed_at_utc DESC,task_id DESC LIMIT 1")
+    .bind(row.id,slot.key).first();
+  const currentStatus=latest?.call_result||
+    (await confirmed(db,row.id,slot.key)?'CONFIRMED':'');
   if(slot.key!==task.schedule_key||slot.epoch<=now.getTime()||
-    (['D1','D2'].includes(task.followup_stage)&&isConfirmed)||
-    (task.followup_stage==='H1'&&!isConfirmed)){
+    !reminderAllowed(task.followup_stage,currentStatus)){
     await db.prepare("UPDATE chuck_meeting_ops_followups SET task_status='SKIPPED',updated_at_utc=? WHERE task_id=? AND task_status='PLANNED'").bind(iso(),task.task_id).run();
     return false;
   }
@@ -442,8 +460,11 @@ async function deliverReminder(env,task,now){
   if(Number(claim?.meta?.changes||0)!==1)return false;
   try{
     const dm=await openSlackDM(env.SLACK_BOT_TOKEN,task.assigned_member_id);
-    const kind=task.followup_stage==='D2'?'Two-day advance reminder':
-      task.followup_stage==='D1'?'One-day advance reminder':'One-hour final reminder';
+    const kind=({
+      D2:'Two-day advance reminder',D1:'One-day advance reminder',
+      H2:'Two-hour meeting-day reminder',H1:'One-hour meeting-day reminder',
+      CALLBACK:'Scheduled callback',ATL_APPROVAL:'ATL-scheduled follow-up'
+    })[task.followup_stage]||'SDR contact reminder';
     const text=['*CHUCK — '+kind+'*',
       '*Meeting:* '+escapeSlack(row.id)+' · '+escapeSlack(row.account||''),
       '*Company:* '+escapeSlack(row.company_name||''),
@@ -463,6 +484,18 @@ async function deliverReminder(env,task,now){
     return false;
   }
 }
+async function activateDirectTasks(env,now){
+  // The ATL approval writer schedules PLANNED rows with reminder_status NONE;
+  // activate only in a short due window, never immediately upon approval.
+  const db=database(env),at=now.toISOString();
+  const result=await db.prepare("UPDATE chuck_meeting_ops_followups SET "+
+    "reminder_status='QUEUED',updated_at_utc=? "+
+    "WHERE task_status='PLANNED' AND followup_stage='ATL_APPROVAL' "+
+    "AND reminder_status='NONE' AND due_at_utc<=? AND due_at_utc>=?")
+    .bind(at,new Date(now.getTime()+5*60000).toISOString(),
+      new Date(now.getTime()-5*60000).toISOString()).run();
+  return Number(result?.meta?.changes||0);
+}
 async function dispatchReminders(env,now){
   const db=database(env),windowStart=new Date(now.getTime()-6*3600000).toISOString();
   const old=new Date(now.getTime()-10*60000).toISOString();
@@ -478,7 +511,10 @@ export async function runSdrConfirmationCron(event,env){
   if(![ADVANCE_CRON,CHECK_CRON].includes(key))return {status:'not-scheduled'};
   let planned=0;
   if(key===ADVANCE_CRON)planned=await planAdvance(env,now);
-  if(key===CHECK_CRON)planned=await planHourly(env,now);
+  if(key===CHECK_CRON){
+    planned=await planHourly(env,now);
+    planned+=await activateDirectTasks(env,now);
+  }
   const sent=await dispatchReminders(env,new Date());
   await dispatchTeamUpdates(env);
   return {status:'ok',key,planned,sent};
