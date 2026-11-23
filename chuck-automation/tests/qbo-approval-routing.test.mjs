@@ -11,6 +11,9 @@ import {
 } from '../src/features/qbo-intake/approvalWorkflow.js';
 import {decideQboMeeting,getQboRating,rateQboMeeting} from '../src/features/qbo-intake/approvalStore.js';
 import {qboRecordingFilename} from '../src/features/qbo-intake/recordingNaming.js';
+import {qboNotificationTarget} from '../src/features/qbo-intake/notificationRouting.js';
+import {qboOpsInvocationAllowed,qboMeetingFinderInvocationAllowed} from '../src/features/qbo-intake/commandAccess.js';
+import {postLegacyOutcomeNotification} from '../src/features/qbo-intake/opsMeetingUpdate.js';
 import {handleRequestPipelineMessage} from '../src/infrastructure/requestPipeline.js';
 
 const row=()=>({
@@ -100,6 +103,79 @@ function fakeEnv({triggerMirrorChanges=false}={}){
   };
   return {env,get row(){return submission},events,people,tasks};
 }
+test('Independent bridge switches redirect only outbound notifications, not command authorizations',()=>{
+ const {env}=fakeEnv();
+ env.CHUCK_QBO_NOTIFICATION_BRIDGE_CHANNEL_ID='C0BH0D13GQK';
+ env.CHUCK_QBO_COMPANY_ROLLOUT_ENABLED='true';
+ assert.equal(qboNotificationTarget(env,'ops'),'C0BHCU4DH4L');
+ assert.equal(qboNotificationTarget(env,'confirmations'),'C0C99QFK6TY');
+ env.CHUCK_QBO_OPS_TO_BRIDGE_ENABLED='true';
+ assert.equal(qboNotificationTarget(env,'ops'),'C0BH0D13GQK');
+ assert.equal(qboNotificationTarget(env,'confirmations'),'C0C99QFK6TY');
+ env.CHUCK_QBO_CONFIRMATIONS_TO_BRIDGE_ENABLED='true';
+ assert.equal(qboNotificationTarget(env,'confirmations'),'C0BH0D13GQK');
+ assert.equal(qboOpsInvocationAllowed(env,'C0BHCU4DH4L'),true);
+ assert.equal(qboMeetingFinderInvocationAllowed(env,'C0C99QFK6TY'),true);
+ assert.equal(qboOpsInvocationAllowed(env,'C0BH0D13GQK'),false);
+ assert.equal(qboMeetingFinderInvocationAllowed(env,'C0BH0D13GQK'),false);
+ env.CHUCK_QBO_NOTIFICATION_BRIDGE_CHANNEL_ID='invalid';
+ assert.equal(qboNotificationTarget(env,'ops'),'C0BHCU4DH4L');
+ assert.equal(qboNotificationTarget(env,'confirmations'),'C0C99QFK6TY');
+ assert.throws(()=>qboNotificationTarget(env,'unknown'),/Unknown QBO notification/);
+});
+
+test('Optional bridge sends OPS handoff and PM invitation to bridge, preserving original approval channel',async()=>{
+ const db=fakeEnv(),posts=[],old=global.fetch;
+ db.row.response_id='A3';
+ db.env.CHUCK_QBO_NOTIFICATION_BRIDGE_CHANNEL_ID='C0BH0D13GQK';
+ db.env.CHUCK_QBO_OPS_TO_BRIDGE_ENABLED='true';
+ db.env.CHUCK_QBO_CONFIRMATIONS_TO_BRIDGE_ENABLED='true';
+ db.env.CHUCK_REQUEST_PIPELINE={async send(){return true}};
+ global.fetch=async(url,init)=>{
+  const u=String(url);if(!u.endsWith('chat.postMessage'))throw Error('Unexpected API '+u);
+  const data=JSON.parse(init.body);posts.push(data);
+  return new Response(JSON.stringify({ok:true,ts:'1795443000.'+String(posts.length).padStart(6,'0')}),{status:200});
+ };
+ try{
+  const result=await decideQboMeeting(db.env,{row:db.row,actorId:'U_TL_OTHER',actorRole:'TL',
+   decision:'APPROVED',rating:4,clientInvited:'PM_WILL_DECIDE'});
+  assert.equal(result.applied,true);
+  await finalizeQboDecisionNotifications(db.env,db.row.response_id);
+  await finalizeQboDecisionNotifications(db.env,db.row.response_id);
+  const handoffs=posts.filter(x=>x.text?.includes('Approved Meeting — Ops Handoff'));
+  const invites=posts.filter(x=>x.text?.includes('Client Calendar Invitation'));
+  assert.equal(handoffs.length,1);
+  assert.equal(invites.length,1);
+  assert.equal(handoffs[0].channel,'C0BH0D13GQK');
+  assert.equal(invites[0].channel,'C0BH0D13GQK');
+  assert.equal(posts.filter(x=>['C0BHCU4DH4L','C0C99QFK6TY'].includes(x.channel)).length,0);
+  const status=[...db.events.values()].filter(x=>
+   ['DELIVERY_OPS_HANDOFF','DELIVERY_PM_CLIENT_INVITATION_CONFIRMATION'].includes(x.event_type));
+  assert.equal(status.length,2);
+  assert.ok(status.every(x=>JSON.parse(x.details_json).channel_id==='C0BH0D13GQK'));
+ }finally{global.fetch=old}
+});
+
+test('Bridge switch also routes numeric QFR OPS outcome notification without changing QFR row',async()=>{
+ const db=fakeEnv(),posts=[],old=global.fetch;
+ db.env.CHUCK_QBO_NOTIFICATION_BRIDGE_CHANNEL_ID='C0BH0D13GQK';
+ db.env.CHUCK_QBO_OPS_TO_BRIDGE_ENABLED='true';
+ global.fetch=async(url,init)=>{
+  posts.push(JSON.parse(init.body));
+  return new Response(JSON.stringify({ok:true,ts:'1795443000.000100'}),{status:200});
+ };
+ try{
+  const id='1000',obj={...db.row,response_id:id};
+  const r=await postLegacyOutcomeNotification(db.env,obj,{
+   ok:true,already:false,eventId:'event-qa-1000',verdict:'Show',
+   audit:{prospect_showed:1,client_showed:1,ops_rating:4,notes:'Test complete'}});
+  assert.equal(r.sent,true);
+  assert.equal(r.channel,'C0BH0D13GQK');
+  assert.equal(posts.length,1);
+  assert.equal(posts[0].channel,'C0BH0D13GQK');
+ }finally{global.fetch=old}
+});
+
 test('Meeting has approval actions only in QBO Approval channel and rating action only at ATL',()=>{
   const meeting={...row(),sdr_member_id:'U123456789'};
   const approval=buildQboCard(meeting,{approval:true});
