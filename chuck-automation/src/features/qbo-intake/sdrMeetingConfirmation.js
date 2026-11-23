@@ -66,6 +66,32 @@ export function validateSdrUpdate(status,notes){
   if(clean(notes).length>2000)issues.notes='Keep the update under 2000 characters.';
   return issues;
 }
+// Callback is a user-entered IST instant, never inferred from meeting time.
+export function validateSdrCallbackSchedule(status,date,time,meetingEpochMs,nowMs=Date.now()){
+  const d=clean(date),t=clean(time);
+  if(status!=='CALLBACK_REQUESTED'){
+    if(d||t)return {dueAtUtc:null,error:'Callback fields require Callback Requested.'};
+    return {dueAtUtc:null,error:null};
+  }
+  if(!d||!t)return {dueAtUtc:null,error:'Select both callback date and time in IST.'};
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(t))
+    return {dueAtUtc:null,error:'Enter a valid callback date and time in IST.'};
+  const dateObj=new Date(d+'T00:00:00.000Z');
+  if(!Number.isFinite(dateObj.getTime())||dateObj.toISOString().slice(0,10)!==d)
+    return {dueAtUtc:null,error:'The callback calendar date is invalid.'};
+  const epoch=Date.parse(d+'T'+t+':00+05:30');
+  if(!Number.isFinite(epoch)||epoch<=nowMs)
+    return {dueAtUtc:null,error:'Callback must be in the future (IST).'};
+  if(!Number.isFinite(meetingEpochMs)||epoch>=meetingEpochMs)
+    return {dueAtUtc:null,error:'Callback must be before the meeting; request a meeting reschedule instead.'};
+  return {dueAtUtc:new Date(epoch).toISOString(),error:null};
+}
+export function reminderAllowed(stage,latestStatus=''){
+  if(stage==='CALLBACK')return latestStatus==='CALLBACK_REQUESTED';
+  if(['D2','D1','H2','H1','ATL_APPROVAL'].includes(stage))
+    return !latestStatus||latestStatus==='NO_ANSWER';
+  return false;
+}
 function source(row){return row.refresh_run_id==='CHUCK_SLACK'?'CHUCK':'QFR';}
 function schedule(row){
   const time=calculateQboMeetingTime(row.actual_date,row.meeting_time,row.time_zone);
@@ -119,7 +145,12 @@ function entry(token,row,stage='MANUAL'){
         '\n*Follow-up:* '+escapeSlack(stage==='MANUAL'?'Manual SDR update':stage)),
       input('call_result','Result',{type:'static_select',options:resultOptions,placeholder:pt('Select call result')}),
       input('notes','SDR update',{type:'plain_text_input',multiline:true,max_length:2000,
-        placeholder:pt('What happened on the call?')},true)
+        placeholder:pt('What happened on the call?')},true),
+      section('_If Callback Requested, enter the callback date and time in IST._'),
+      input('callback_date','Callback date (IST)',{type:'datepicker',
+        placeholder:pt('Required for Callback Requested')},true),
+      input('callback_time','Callback time (IST)',{type:'timepicker',
+        placeholder:pt('Required for Callback Requested')},true)
     ]};
 }
 async function updateSlackView(env,viewId,view){
@@ -165,7 +196,7 @@ async function openFromReminder(payload,env){
   if(current!==key)return {ok:false};
   const token=crypto.randomUUID();
   const state={actor:user,channel:clean(payload?.channel?.id),team:clean(payload?.team?.id),
-    created:Date.now(),step:'UPDATE',meetingId:id,stage:['D1','D2','H1'].includes(stage)?stage:'MANUAL',scheduleKey:key};
+    created:Date.now(),step:'UPDATE',meetingId:id,stage:['D1','D2','H2','H1','CALLBACK','ATL_APPROVAL'].includes(stage)?stage:'MANUAL',scheduleKey:key};
   if(!await writeRuntimeValue(env,stateKey(token),state,TTL_SECONDS))return {ok:false};
   await openSlackModal(env.SLACK_BOT_TOKEN,trigger,entry(token,row,state.stage));
   return {ok:true};
@@ -178,7 +209,9 @@ function sessionValid(s,p,env){
 function parseUpdate(p){
   const v=p?.view?.state?.values||{};
   return {status:clean(v.call_result?.call_result?.selected_option?.value),
-    notes:clean(v.notes?.notes?.value)};
+    notes:clean(v.notes?.notes?.value),
+    callbackDate:clean(v.callback_date?.callback_date?.selected_date),
+    callbackTime:clean(v.callback_time?.callback_time?.selected_time)};
 }
 async function saveUpdate(env,s,row,status,notes,viewId){
   const issue=validateSdrUpdate(status,notes);
@@ -283,7 +316,7 @@ export async function handleSdrConfirmationInteraction(payload,env,ctx){
     try{slot=schedule(row)}catch{return errors('meeting','Meeting time requires correction before follow-up reporting.');}
     const planned=await database(env).prepare("SELECT followup_stage FROM chuck_meeting_ops_followups WHERE meeting_id=? AND schedule_key=? AND task_status='PLANNED' AND reminder_status='SENT' ORDER BY due_at_utc DESC LIMIT 1")
       .bind(id,slot.key).first().catch(()=>null);
-    const stage=['D1','D2','H1'].includes(planned?.followup_stage)?planned.followup_stage:'MANUAL';
+    const stage=['D1','D2','H2','H1','CALLBACK','ATL_APPROVAL'].includes(planned?.followup_stage)?planned.followup_stage:'MANUAL';
     if(!await writeRuntimeValue(env,stateKey(token),{...s,step:'UPDATE',meetingId:id,stage,scheduleKey:slot.key},TTL_SECONDS))
       return errors('meeting','Could not prepare update; retry.');
     return update(entry(token,row,stage));
@@ -291,10 +324,14 @@ export async function handleSdrConfirmationInteraction(payload,env,ctx){
   if(s.step!=='UPDATE'||!s.meetingId)return errors('call_result','Reopen /sdr-meeting-confirmation.');
   const row=await ownMeeting(env,s.meetingId,s.actor);
   if(!row)return errors('call_result','This meeting is no longer active or assigned to you.');
-  const {status,notes}=parseUpdate(payload);
+  const {status,notes,callbackDate,callbackTime}=parseUpdate(payload);
+  let slot;
+  try{slot=schedule(row)}catch{return errors('call_result','Meeting time is invalid.');}
+  const callbackPlan=validateSdrCallbackSchedule(status,callbackDate,callbackTime,slot.epoch);
   const issues=validateSdrUpdate(status,notes);
+  if(callbackPlan.error)issues[!callbackDate?'callback_date':'callback_time']=callbackPlan.error;
   if(Object.keys(issues).length)return {handled:true,responseBody:{response_action:'errors',errors:issues}};
-  const result=await saveUpdate(env,s,row,status,notes,clean(payload.view.id)).catch(err=>{
+  const result=await saveUpdate(env,s,row,status,notes,clean(payload.view.id),callbackPlan.dueAtUtc).catch(err=>{
     console.warn('SDR follow-up save failed',clean(err?.message||err).slice(0,160));
     return {ok:false,issues:{call_result:'Unable to save. Please retry.'}};
   });
