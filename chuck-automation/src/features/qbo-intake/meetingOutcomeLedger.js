@@ -19,7 +19,7 @@ const getDb=env=>{
   return db;
 };
 export async function readLegacyOutcomeHistory(env,row,{limit=20}={}){
-  if(twoTables(env))return readTwoTableQfrOutcomeHistory(env,row,{limit});
+  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || twoTables(env)))return readTwoTableQfrOutcomeHistory(env,row,{limit});
   if(!isLegacyQfrMeetingId(row?.response_id)||!isEnabled(env))return [];
   const attempt=legacyAttemptKey(row);
   const n=Math.max(1,Math.min(50,Number(limit)||20));
@@ -33,7 +33,7 @@ export async function readLegacyOutcomeHistory(env,row,{limit=20}={}){
   return result?.results||[];
 }
 export async function readLegacyOutcomeAttempt(env,row){
-  if(twoTables(env))return readTwoTableQfrOutcomeAttempt(env,row);
+  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || twoTables(env)))return readTwoTableQfrOutcomeAttempt(env,row);
   const history=await readLegacyOutcomeHistory(env,row,{limit:20});
   const db=getDb(env);
   const latest=await db.prepare(
@@ -52,7 +52,7 @@ export async function readLegacyOutcomeAttempt(env,row){
     }:null};
 }
 export async function saveLegacyMeetingOutcome(env,{row,actor,viewId,attemptKey,form}){
-  if(twoTables(env))return saveTwoTableQfrMeetingOutcome(env,{row,actor,viewId,attemptKey,form});
+  if(((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || twoTables(env)))return saveTwoTableQfrMeetingOutcome(env,{row,actor,viewId,attemptKey,form});
   if(!isEnabled(env))return {ok:false,reason:'feature-disabled'};
   if(!isLegacyQfrMeetingId(row?.response_id)||!clean(actor)||!clean(viewId))
     return {ok:false,reason:'invalid-request'};
