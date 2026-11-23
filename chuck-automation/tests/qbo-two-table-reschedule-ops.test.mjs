@@ -99,6 +99,6 @@ test('OPS event/state/plan live in activity JSON with deduplication',async()=>{
  assert.equal(JSON.parse(state.activity.scheduled_actions_json).length,1);
  const done=await completeTwoTableOpsFollowup(env,{meetingId:id,actorId:'U_SDR',
   actionId:'COMPLETE-1',taskId:'followup:FOLLOW-1',callResult:'NO_ANSWER'});
- // Mock deliberately excludes the 5 SDR slot projection UPDATE.
- assert.equal(done.ok,false);
+ assert.equal(done.ok,true);
+ assert.equal(JSON.parse(state.activity.scheduled_actions_json)[0].data.task_status,'COMPLETED');
 });
