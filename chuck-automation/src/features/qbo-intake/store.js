@@ -50,12 +50,17 @@ export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,
     db.prepare('INSERT INTO qbo_intake_events (event_id,submission_id,event_type,actor_member_id,happened_at,details_json) VALUES (?,?,?,?,?,?)')
       .bind(crypto.randomUUID(),submissionId,'SUBMITTED',userId,now,JSON.stringify({version:2,identity:meeting?'YYMMDD_DAILY_MEETING':'A_SERIES',approval_status:'PENDING'}))
   ];
-  // Test mirror trigger fires on INSERT. Fill its existing CT/IST columns in
-  // this same D1 transaction; no production qbo_records writes occur here.
+  // Test mirror trigger fires on INSERT. Fill existing CT/IST columns in
+  // this same D1 transaction before seeding the official pending QBO row.
   if(converted)statements.push(
     db.prepare('UPDATE qbo_tracker_test SET meeting_datetime_ct=?,meeting_datetime_ist=?,slot_ct=? WHERE id=(SELECT response_id FROM qbo_intake_submissions WHERE submission_id=?)')
       .bind(converted.meeting_datetime_ct,converted.meeting_datetime_ist,converted.slot_ct,submissionId)
   );
+  // The first official UPSERT captures PENDING Meetings and initial NDA/RFQ
+  // immediately, before approval. Production channel/identity policy still gates it.
+  // QBO activity is seeded via the additive qbo_records AFTER INSERT trigger.
+  const initialOfficial=qboProductionUpsertStatement(env,db,submissionId);
+  if(initialOfficial)statements.push(initialOfficial);
   // NDA and RFQ are valid without a human approval. Auto-accept atomically,
   // recording the distinction from TL-approved Meetings in the audit history.
   // The existing test mirror's status trigger handles the PENDING -> APPROVED change.

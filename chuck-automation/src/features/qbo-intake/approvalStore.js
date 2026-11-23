@@ -1,6 +1,7 @@
 // CHUCK QBO decisions. Current status is in qbo_intake_submissions;
 // immutable decision/rating/delivery audit events live in qbo_intake_events.
-// Does not touch qbo_records or external OS/QFR.
+// The existing guarded CHUCK-owned qbo_records projection reflects every decision;
+// external OS/QFR workbook rows remain protected.
 import {getMappingDb} from '../../data/db/organization/store.js';
 import {isChuckSuperAdmin,CHUCK_ADMIN_ROLE} from '../../admin/permissions.js';
 import {isQboIntakeRid} from './rid.js';
@@ -79,11 +80,10 @@ export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,
   ];
   // The approval-status trigger updates qbo_tracker_test first. The official
   // projection then reads that same committed decision within this D1 batch.
-  // Rejected Meetings never enter qbo_records.
-  if(decision==='APPROVED'){
-    const official=qboProductionUpsertStatement(env,db,row.submission_id);
-    if(official)statements.push(official);
-  }
+  // A rejection is a durable QBO outcome, not grounds to discard the record.
+  // Both APPROVED and REJECTED are retained; is_approved stays 0 for rejected.
+  const official=qboProductionUpsertStatement(env,db,row.submission_id);
+  if(official)statements.push(official);
   await db.batch(statements);
   const [event,updated]=await Promise.all([
     db.prepare("SELECT actor_member_id,event_type,details_json FROM qbo_intake_events WHERE event_id=? LIMIT 1")
