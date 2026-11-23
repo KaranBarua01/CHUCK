@@ -196,7 +196,10 @@ test('Signed interaction opens approval for any active TL or ATL; rejects other 
     assert.equal(action.handled,true);
     assert.ok(requests[0].url.endsWith('/views.open'));
     assert.equal(requests[0].body.view.callback_id,QBO_DECISION_CALLBACK);
-    assert.equal(requests[0].body.view.blocks.at(-1).block_id,'client_invited');
+    assert.ok(requests[0].body.view.blocks.some(b=>b.block_id==='client_invited'));
+    assert.ok(requests[0].body.view.blocks.some(b=>b.block_id==='sdr_followup_date'));
+    assert.ok(requests[0].body.view.blocks.some(b=>b.block_id==='sdr_followup_time'));
+    assert.equal(requests[0].body.view.blocks.at(-1).block_id,'sdr_followup_time');
     requests.length=0;
     const atl=await handleQboReviewInteraction({type:'block_actions',user:{id:'U_ATL_TEST'},
       trigger_id:'123.trigger',actions:[{action_id:QBO_APPROVE_ACTION,value:m.response_id}]},env);
