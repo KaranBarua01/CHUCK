@@ -248,7 +248,11 @@ export async function classifyChampionshipQbo(env,responseId,{now=Date.now()}={}
  try{
   const candidates=await rows(db,
    'SELECT id,record_type,qbo,email,booked_date,achievement_date,month_key,'+
-   'week_start,approved,is_approved,refresh_run_id,workflow_submission_id,workflow_source_channel_id,workflow_sdr_member_id,workflow_atl_member_id,workflow_tl_member_id,workflow_last_decision_json,workflow_nonmeeting_events_json FROM qbo_records WHERE id=? LIMIT 2',[id]);
+   'week_start,approved,is_approved,refresh_run_id'+
+   (strictTwoTables(env)?',workflow_submission_id,workflow_source_channel_id,'+
+    'workflow_sdr_member_id,workflow_atl_member_id,workflow_tl_member_id,'+
+    'workflow_last_decision_json,workflow_nonmeeting_events_json':'')+
+   ' FROM qbo_records WHERE id=? LIMIT 2',[id]);
   if(candidates.length!==1)return fail('PENDING_SOURCE','SOURCE_ROW_MISSING');
   const r=candidates[0],kind=recordType(r);
   if(!kind)return fail('INELIGIBLE','UNSUPPORTED_QBO_TYPE');
