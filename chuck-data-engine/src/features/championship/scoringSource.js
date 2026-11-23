@@ -46,10 +46,11 @@ function sourceOwner(r,env){
  if(run==='HISTORICAL_TRACKER_BACKFILL_V1')return 'HISTORICAL';
  if(run==='CHUCK_SLACK'){
   if(datedSlackRid(id)&&clean(r.workflow_submission_id))return 'CHUCK_SLACK';
-  // Historical A-series is kept readable, but cannot earn new points under
-  // the strict numeric-ID release. This does not rewrite original records.
-  if(strictTwoTables(env))return null;
-  return /^A[1-9]\d*$/.test(id)?'CHUCK_SLACK':null;
+  // Legacy A-series Meetings are excluded from strict Championship scoring.
+  // Current NDA/RFQ submissions still use A-series, so they remain eligible
+  // only with canonical auto-approval evidence and an authorized channel.
+  if(strictTwoTables(env)&&r.qbo==='Meeting')return null;
+  return /^A[1-9]\d*$/.test(id)&&(!strictTwoTables(env)||clean(r.workflow_submission_id))?'CHUCK_SLACK':null;
  }
  if(/^A[1-9]\d*$/.test(id))return null;
  if(run.startsWith('SCHEDULE_')||run.startsWith('QFR:'))return 'QFR';
@@ -100,7 +101,8 @@ async function canonicalSlackApproval(db,r,kind,env){
   return fail('PENDING_SOURCE','SLACK_PILOT_OR_UNKNOWN_CHANNEL');
  if(!allowed.includes(channel))
   return fail('PENDING_SOURCE','SLACK_CHANNEL_NOT_APPROVED_FOR_CHAMPIONSHIP');
- if(!datedSlackRid(r.id)||r.id.slice(0,6)!==r.booked_date?.replaceAll('-','').slice(2))
+ if(kind==='Meeting'&&(!datedSlackRid(r.id)||
+    r.id.slice(0,6)!==r.booked_date?.replaceAll('-','').slice(2)))
   return fail('PENDING_SOURCE','SLACK_DATED_RESPONSE_ID_MISMATCH');
  let eventId=null;
  if(kind==='Meeting'){
