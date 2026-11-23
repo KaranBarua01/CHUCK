@@ -1,4 +1,5 @@
 // CHUCK Slack -> official 51-column qbo_records projection (A or YYMMDD-n).
+// Persist valid PENDING / APPROVED / REJECTED source records; is_approved protects achievement metrics.
 //
 // This is a guarded, atomic D1 UPSERT assembled exclusively from the existing
 // canonical CHUCK intake + test mirror + approval audit; no additional table,
@@ -32,7 +33,8 @@ const fields={
   atl:"COALESCE(NULLIF(m.atl_name,''),t.atl,i.atl_member_id)",
   team_lead:"COALESCE(NULLIF(m.tl_name,''),t.team_lead,i.tl_member_id)",
   tl_rating:"CAST(json_extract(d.details_json,'$.rating') AS REAL)",
-  approved:"'Yes'",
+  approved:"CASE WHEN i.approval_status='APPROVED' THEN 'Yes' "+
+    "WHEN i.approval_status='REJECTED' THEN 'No' ELSE NULL END",
   client_invited:"CASE json_extract(d.details_json,'$.client_invited') "+
     "WHEN 'YES' THEN 'Yes' WHEN 'NO' THEN 'No' "+
     "WHEN 'PM_WILL_DECIDE' THEN 'PM Will Decide' ELSE t.client_invited END",
@@ -49,7 +51,7 @@ const fields={
   // The live test tracker is a historical CTAS clone with nullable INT
   // flags. Normalize every production NOT NULL flag inside the SELECT; D1
   // must never depend on staging defaults to satisfy official constraints.
-  is_approved:'1',is_show:'COALESCE(t.is_show,0)',is_no_show:'COALESCE(t.is_no_show,0)',
+  is_approved:"CASE WHEN i.approval_status='APPROVED' THEN 1 ELSE 0 END",is_show:'COALESCE(t.is_show,0)',is_no_show:'COALESCE(t.is_no_show,0)',
   is_cancelled:'COALESCE(t.is_cancelled,0)',is_rescheduled:'COALESCE(t.is_rescheduled,0)',
   is_confirmed:'COALESCE(t.is_confirmed,0)',
   lead_days:"CASE WHEN i.actual_date IS NOT NULL AND i.booked_date IS NOT NULL "+
@@ -93,7 +95,7 @@ FROM qbo_intake_submissions AS i
 JOIN qbo_tracker_test AS t ON t.id=i.response_id
 LEFT JOIN ${canonical?'v_canonical_sdr_reporting_current':'sdr_reporting_mapping'} AS m ON m.sdr_member_id=i.sdr_member_id
 LEFT JOIN qbo_intake_events AS d ON d.event_id='qbo-decision-v1:'||i.submission_id
-WHERE i.approval_status='APPROVED'
+WHERE i.approval_status IN ('PENDING','APPROVED','REJECTED')
   AND (
     (i.response_id GLOB 'A[1-9]*'
       AND SUBSTR(i.response_id,2) NOT GLOB '*[^0-9]*'
