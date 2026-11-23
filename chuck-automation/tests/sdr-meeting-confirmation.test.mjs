@@ -124,8 +124,14 @@ test('SDR Inform Team shows callback durations only after Callback Requested, re
   actual_date:'2026-11-25',meeting_time:'2:30 PM',time_zone:'America/New_York'};
  const base=buildSdrFollowupEntry('token',row);
  assert.equal(base.blocks.filter(x=>x.block_id?.startsWith('callback_')).length,0);
+ assert.equal(base.blocks.find(x=>x.block_id==='call_result').dispatch_action,true,
+   'Selecting Callback Requested must send a Slack block_actions event before Submit');
+ assert.equal(base.blocks.find(x=>x.block_id==='notes').dispatch_action,undefined,
+   'Text notes should not dispatch each keystroke');
  const callback=buildSdrFollowupEntry('token',row,'D1',{status:'CALLBACK_REQUESTED'});
  const quick=callback.blocks.find(x=>x.block_id==='callback_choice');
+ assert.equal(quick.dispatch_action,true,
+   'Selecting Custom must emit a second block_actions event to show date/time fields');
  assert.deepEqual(quick.element.options.map(x=>x.value),['30','60','120','CUSTOM']);
  assert.equal(callback.blocks.some(x=>x.block_id==='callback_date'),false);
  assert.equal(callback.blocks.some(x=>x.block_id==='callback_time'),false);
