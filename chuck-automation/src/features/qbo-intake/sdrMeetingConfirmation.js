@@ -179,7 +179,9 @@ export function buildSdrFollowupEntry(token,row,stage='MANUAL',form={}){
       '\n*Scheduled:* '+escapeSlack(row.actual_date+' '+row.meeting_time+' '+row.time_zone)+
       '\n*Scheduled in IST:* '+escapeSlack(formatQboConvertedMeeting(schedule(row).ist,'IST'))+
       '\n*Follow-up:* '+escapeSlack(stage==='MANUAL'?'Manual SDR update':stage)),
-    input('call_result','Result',resultInput),
+    // Slack input blocks are silent until submit unless dispatch_action is set.
+    // The follow-up choices depend on this live block_actions payload.
+    {...input('call_result','Result',resultInput),dispatch_action:true},
     input('notes','SDR update',{type:'plain_text_input',multiline:true,max_length:2000,
       placeholder:pt('What happened on the call?'),
       ...(clean(form.notes)?{initial_value:clean(form.notes).slice(0,2000)}:{})},true)
@@ -190,7 +192,7 @@ export function buildSdrFollowupEntry(token,row,stage='MANUAL',form={}){
     const selected=timings.find(x=>x.value===choice);
     if(selected)select.initial_option=selected;
     blocks.push(section('_Choose a callback offset from now, or enter a custom IST time. The callback replaces the superseded pending task; it does not count as an attempted call._'),
-      input('callback_choice','Callback reminder',select));
+      {...input('callback_choice','Callback reminder',select),dispatch_action:true});
     if(choice==='CUSTOM'){
       blocks.push(input('callback_date','Callback date (IST)',{type:'datepicker',
         placeholder:pt('Choose callback date'),
