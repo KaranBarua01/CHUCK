@@ -10,6 +10,8 @@ import {isChuckMeetingRid} from './rid.js';
 import {isLegacyQfrMeetingId,loadApprovedLegacyMeeting,listApprovedProductionMeetings} from './meetingCatalog.js';
 import {qboCompanyRolloutEnabled,qboIsTestOrigin,qboProductionSourceAllowed,isAuthorizedSdrPerson} from './commandAccess.js';
 import {readQboProductionMirror} from './qboProductionWriter.js';
+import {loadTwoTableRescheduleMeeting,applyTwoTableReschedule,decideTwoTableIdentity} from './twoTableReschedule.js';
+const strict=env=>String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()==='true';
 import {qboProductionUpsertStatement} from './qboProductionWriter.js';
 import {canonicalMeetingEnabled,canonicalMeetingColumns,hydrateCanonicalMeeting,
   canonicalMeetingSourceId,CANONICAL_OWNERSHIP_SQL} from './canonicalMeeting.js';
@@ -95,6 +97,7 @@ export async function loadRescheduleMeeting(env,id){
     return loadApprovedLegacyMeeting(env,id);
   }
   if(!isChuckMeetingRid(id))return null;
+  if(strict(env))return loadTwoTableRescheduleMeeting(env,id);
   const intake=await getQboIntake(env,id);
   if(!intake||intake.qbo_type!=='Meeting'||intake.approval_status!=='APPROVED')return null;
   if(canonicalMeetingEnabled(env,intake.source_channel_id)){
@@ -137,7 +140,7 @@ async function listForDate(env,userId,date,originChannel='',client=''){
   const manager=p.manager;
   const test=qboIsTestOrigin(env,originChannel);
   const canonical=canonicalMeetingEnabled(env,originChannel);
-  if(canonical){
+  if(strict(env)||canonical){
     return listApprovedProductionMeetings(env,date,{
       limit:96,reschedulable:true,manager,actorId:userId,client
     });
@@ -435,6 +438,7 @@ async function applyCanonicalReschedule(env,row,actor,{
     schedule:scheduleChanged?{old:oldSchedule,new:newSchedule}:null,identity};
 }
 export async function applyReschedule(env,row,actor,form,viewId){
+  if(strict(env))return applyTwoTableReschedule(env,row,actor,form,viewId);
   if(row?.legacy||isLegacyQfrMeetingId(row?.response_id))
     return {ok:false,message:'QFR-owned meetings require workbook-synchronized reschedule processing.'};
   if(!txt(viewId))return {ok:false,message:'Missing Slack view identity.'};
@@ -578,6 +582,7 @@ async function approveCanonicalIdentity(env,row,requestId,actor,req,data,time){
       new:{name:data.new_name,email:data.new_email},actor:req.actor_member_id,approver:actor}};
 }
 export async function decideIdentity(env,responseId,requestId,actor,approve){
+  if(strict(env))return decideTwoTableIdentity(env,responseId,requestId,actor,approve);
   if(!isChuckMeetingRid(responseId)||!/^[-0-9a-f]{36}$/i.test(requestId))
     return {ok:false,message:'Invalid identity request.'};
   const reviewer=await permission(env,actor);

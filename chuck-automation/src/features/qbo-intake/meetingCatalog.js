@@ -42,7 +42,8 @@ export async function listApprovedProductionMeetings(env,date,{
   if(!manager&&!value(actorId))throw Error('Actor required for personal meeting selection');
   const personSource=env.CHUCK_CANONICAL_OPS_READS_ENABLED==='true'
     ?'v_canonical_org_people_current':'org_people';
-  const ownership=manager?'':" AND ((q.refresh_run_id='CHUCK_SLACK' AND i.sdr_member_id=?) "+
+  const strict=String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()==='true';
+  const ownership=manager?'':" AND ((q.refresh_run_id='CHUCK_SLACK' AND "+(strict?'q.workflow_sdr_member_id':'i.sdr_member_id')+"=?) "+
     "OR (COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND EXISTS ("
     +"SELECT 1 FROM "+personSource+" me WHERE me.member_id=? AND me.active=1 "
     +"AND me.team='SDR' AND me.role='SDR' "
@@ -50,6 +51,13 @@ export async function listApprovedProductionMeetings(env,date,{
   const clientFilter=value(client);
   const noShow=reschedulable?" AND COALESCE(q.is_show,0)=0 "+
     "AND LOWER(TRIM(COALESCE(q.verdict,''))) NOT IN ('show','showed','attended','completed') ":'';
+  const strictSource="((q.refresh_run_id='CHUCK_SLACK' AND (q.id GLOB 'A[1-9]*' "+
+   "OR (q.id GLOB '[0-9][0-9][0-9][0-9][0-9][0-9]-[1-9]*' "+
+   "AND SUBSTR(q.id,8) NOT GLOB '*[^0-9]*' AND LENGTH(q.id)<=22)) "+
+   "AND q.workflow_submission_id IS NOT NULL AND q.workflow_source_channel_id IS NOT NULL "+
+   "AND q.workflow_source_channel_id<>?) OR "+
+   "(COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND q.id GLOB '[1-9]*' "+
+   "AND q.id NOT GLOB '*[^0-9]*'))";
   const sql="SELECT q.id AS response_id,q.account,q.company_name,q.prospect_name,"
     +"q.prospect_email,q.actual_date,q.meeting_datetime_ct,q.time_zone,"
     +"CASE WHEN q.refresh_run_id='CHUCK_SLACK' THEN 'CHUCK' ELSE 'QFR' END AS origin "
@@ -57,7 +65,7 @@ export async function listApprovedProductionMeetings(env,date,{
      "AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' " +
      "LEFT JOIN qbo_intake_submissions i "
     +"ON i.response_id=q.id AND q.refresh_run_id='CHUCK_SLACK' "
-    +"WHERE "+approved+" AND "+source+" "
+    +"WHERE "+approved+" AND "+(strict?strictSource:source)+" "
     +"AND SUBSTR(COALESCE(NULLIF(q.meeting_datetime_ct,''),q.actual_date),1,10)=? "
     +noShow+ownership+(clientFilter?" AND LOWER(TRIM(q.account))=LOWER(TRIM(?)) ":"")+
     " ORDER BY q.meeting_datetime_ct ASC,q.id ASC LIMIT ?";

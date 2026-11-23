@@ -70,7 +70,8 @@ export async function loadTwoTableJourney(env, responseId) {
     "scheduled_actions_json,next_scheduled_action_due_at_utc,"+
     "pm_outcome_history,pm_prospect_showed,pm_client_showed,pm_rating,pm_notes,"+
     "pm_update_date_utc,pm_attempt_key,pm_actor_member_id,pm_latest_event_id,"+
-    "sdr_followup_count,sdr_followup_1,sdr_followup_2,sdr_followup_3,sdr_followup_4,sdr_followup_5 "+
+    "sdr_followup_count,sdr_followup_1,sdr_followup_2,sdr_followup_3,sdr_followup_4,sdr_followup_5,"+
+    "ops_stage_json "+
     "FROM qbo_activity WHERE response_id=? AND qbo_type='Meeting' LIMIT 1"
   ).bind(clean(responseId)).first();
   if (!row) return null;
