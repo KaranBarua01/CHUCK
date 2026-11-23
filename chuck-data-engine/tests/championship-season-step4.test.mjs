@@ -31,7 +31,7 @@ function setup({seasonWrite=true,scoringWrite=true}={}){
   'CREATE TABLE lynx_otp_identities(public_id TEXT PRIMARY KEY,slack_member_id TEXT,active INTEGER,verified_at_utc TEXT,verified_by TEXT)',
   'CREATE TABLE lynx_otp_access_grants(public_id TEXT,permission TEXT,revoked_at_utc TEXT,PRIMARY KEY(public_id,permission))',
   'CREATE TABLE lynx_admin_full_grants(public_id TEXT PRIMARY KEY,revoked_at_utc TEXT)',
-  'CREATE TABLE qbo_records(id TEXT PRIMARY KEY,record_type TEXT,qbo TEXT,email TEXT,booked_date TEXT,achievement_date TEXT,month_key TEXT,week_start TEXT,approved TEXT,is_approved INTEGER,refresh_run_id TEXT,updated_at TEXT)',
+  'CREATE TABLE qbo_records(id TEXT PRIMARY KEY,record_type TEXT,qbo TEXT,email TEXT,booked_date TEXT,achievement_date TEXT,month_key TEXT,week_start TEXT,approved TEXT,is_approved INTEGER,refresh_run_id TEXT,updated_at TEXT,workflow_submission_id TEXT,workflow_source_channel_id TEXT,workflow_sdr_member_id TEXT,workflow_atl_member_id TEXT,workflow_tl_member_id TEXT,workflow_last_decision_json TEXT,workflow_nonmeeting_events_json TEXT)',
   'CREATE TABLE qfr_refresh_runs(status TEXT,started_at TEXT,completed_at TEXT)',
   'CREATE TABLE qbo_intake_submissions(response_id TEXT PRIMARY KEY,qbo_type TEXT,booked_date TEXT,approval_status TEXT,source_channel_id TEXT,external_qfr_rid TEXT)'
  ].join(';')+';');
@@ -99,7 +99,7 @@ function setup({seasonWrite=true,scoringWrite=true}={}){
  putRoster();
  const record=(id,member=SDR1,date='2026-11-02',kind='Meeting',extra={})=>{
   const email=member===SDR1?'sdr1@sample.invalid':'sdr2@sample.invalid';
-  sqlite.prepare('INSERT INTO qbo_records VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+  sqlite.prepare('INSERT INTO qbo_records(id,record_type,qbo,email,booked_date,achievement_date,month_key,week_start,approved,is_approved,refresh_run_id,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
    .run(id,kind==='Meeting'?'Meeting':'NonMeeting',kind,email,date,date,
     date.slice(0,7),sundayWeekStart(date),
     extra.approved??'Yes',extra.isApproved??1,extra.source||'SCHEDULE_202612011355',
@@ -355,6 +355,7 @@ test('strict source inventory and exclusion avoid legacy intake tables entirely'
  assert.equal(coverage.approvedStageOnly,0);
  assert.equal(coverage.total,1);
  const owner=await f.person(OWNER);
+ assert.equal((await f.season('2026-11',{principal:owner})).status,'OPEN');
  const missing=await f.exclusion('A501',{principal:owner,namespace:'CHUCK_SLACK'});
  assert.equal(missing.reason,'SOURCE_EVIDENCE_NOT_FOUND');
  f.close();
