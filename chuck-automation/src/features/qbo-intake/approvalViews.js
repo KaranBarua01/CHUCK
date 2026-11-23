@@ -89,12 +89,28 @@ export function buildQboReviewModal(row,action,currentRating=null){
   ]);
   // Client invitation is a distinct human decision, not a calendar action.
   // Rating-only and rejection modals must not request this field.
-  if(!isRejected&&!isRating)inputs.push({
-    type:'input',block_id:'client_invited',label:pt('Client Invited'),
-    element:{type:'static_select',action_id:'client_invited',
-      options:CLIENT_INVITED_OPTIONS,
-      placeholder:pt('Yes, No, or PM Will Decide')}
-  });
+  if(!isRejected&&!isRating){
+    inputs.push({
+      type:'input',block_id:'client_invited',label:pt('Client Invited'),
+      element:{type:'static_select',action_id:'client_invited',
+        options:CLIENT_INVITED_OPTIONS,
+        placeholder:pt('Yes, No, or PM Will Decide')}
+    });
+    // Source of truth for explicit SDR follow-up due time. Both fields optional
+    // together; the server rejects partial, expired, or invalid deadlines.
+    // IST matches the SDR operations team; store a normalized UTC instant.
+    inputs.push({
+      type:'input',optional:true,block_id:'sdr_followup_date',
+      label:pt('Next SDR follow-up date (IST)'),
+      element:{type:'datepicker',action_id:'sdr_followup_date',
+        placeholder:pt('Select follow-up date')}
+    },{
+      type:'input',optional:true,block_id:'sdr_followup_time',
+      label:pt('Next SDR follow-up time (IST)'),
+      element:{type:'timepicker',action_id:'sdr_followup_time',
+        placeholder:pt('Select follow-up time')}
+    });
+  }
   return {
     type:'modal',callback_id:isRating?QBO_RATE_CALLBACK:QBO_DECISION_CALLBACK,
     private_metadata:JSON.stringify({response_id:row.response_id,action}),
@@ -116,6 +132,25 @@ export function parseQboReviewModal(payload){
   const rating=Number(state.rating?.rating?.selected_option?.value||0);
   const reason=String(state.reason?.reason?.value||'').trim();
   const clientInvited=String(state.client_invited?.client_invited?.selected_option?.value||'').trim();
+  const sdrFollowupDate=String(state.sdr_followup_date?.sdr_followup_date?.selected_date||'').trim();
+  const sdrFollowupTime=String(state.sdr_followup_time?.sdr_followup_time?.selected_time||'').trim();
   return {response_id:String(meta.response_id||'').trim(),
-    action:String(meta.action||''),rating,reason,clientInvited};
+    action:String(meta.action||''),rating,reason,clientInvited,
+    sdrFollowupDate,sdrFollowupTime};
+}
+
+// A follow-up is a prospective operational task, never derived from the
+// meeting date. Only a verified ATL/TL-selected IST date + time is accepted.
+export function validateApprovalSdrFollowup(date,time,nowMs=Date.now()){
+  if(!date&&!time)return {dueAtUtc:null,error:null};
+  if(!date||!time)return {dueAtUtc:null,error:'Select both a follow-up date and time, or leave both empty.'};
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))
+    return {dueAtUtc:null,error:'Select a valid SDR follow-up date and time in IST.'};
+  const day=new Date(date+'T00:00:00Z');
+  if(!Number.isFinite(day.getTime())||day.toISOString().slice(0,10)!==date)
+    return {dueAtUtc:null,error:'Invalid SDR follow-up calendar date.'};
+  const ms=Date.parse(date+'T'+time+':00+05:30');
+  if(!Number.isFinite(ms)||ms<=nowMs)
+    return {dueAtUtc:null,error:'SDR follow-up must be scheduled for a future date and time (IST).'};
+  return {dueAtUtc:new Date(ms).toISOString(),error:null};
 }
