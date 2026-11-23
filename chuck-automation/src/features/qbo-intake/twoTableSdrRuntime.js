@@ -16,7 +16,9 @@ const schedule=r=>{
  const t=calculateQboMeetingTime(r.actual_date,r.meeting_time,r.time_zone);
  return {key:t.utc_iso,epoch:t.epoch_ms,ct:t.meeting_datetime_ct,ist:t.meeting_datetime_ist};
 };
-const active="q.qbo='Meeting' AND q.is_approved=1 AND COALESCE(q.is_cancelled,0)=0 AND LOWER(TRIM(COALESCE(q.verdict,''))) NOT IN ('show','no show','cancelled','canceled')";
+const active="q.qbo='Meeting' AND q.is_approved=1 AND COALESCE(q.is_cancelled,0)=0 "+
+ "AND LOWER(TRIM(COALESCE(q.verdict,''))) NOT IN ('show','no show','cancelled','canceled') "+
+ "AND LOWER(TRIM(COALESCE(q.canonical_status,''))) NOT IN ('show','no show','cancelled','canceled')";
 const owner=(env)=>{
  const people=env?.CHUCK_CANONICAL_OPS_READS_ENABLED==='true'?'v_canonical_org_people_current':'org_people';
  return {people,sql:"((q.refresh_run_id='CHUCK_SLACK' AND q.workflow_sdr_member_id=?) OR "+
@@ -202,6 +204,11 @@ export async function deliverTwoTableReminder(env,task,now,buttonId){
  let slot;
  try{slot=schedule(row)}catch{return false;}
  const j=await loadTwoTableJourney(env,row.id);
+ const lateMs=now.getTime()-Date.parse(task.due_at_utc);
+ if(['D2','D1','H2','H1'].includes(task.followup_stage)&&lateMs>20*60000){
+  await changeTwoTableFollowup(env,task.meeting_id,task.task_id,()=>({task_status:'SKIPPED'}));
+  return false; // Never send a misleading 8 PM or meeting-day alert hours late.
+ }
  const latest=latestContact(j?.tasks||[],slot.key);
  if(slot.key!==task.schedule_key||slot.epoch<=now.getTime()||
   !reminderAllowed(task.followup_stage,latest?.call_result||'')){
