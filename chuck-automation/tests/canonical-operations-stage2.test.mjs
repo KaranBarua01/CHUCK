@@ -117,7 +117,9 @@ test("CAN-207: production QBO accepts only mapped current SDR",()=>{
  assert.match(sql,/JOIN qbo_tracker_test/);
  assert.match(sql,/v_canonical_sdr_reporting_current AS m/);
  assert.match(sql,/m.active=1/);
- assert.match(sql,/WHERE i.approval_status='APPROVED'/);
+ assert.match(sql,/WHERE i\.approval_status IN \('PENDING','APPROVED','REJECTED'\)/);
+ assert.match(sql,/CASE WHEN i\.approval_status='APPROVED' THEN 1 ELSE 0 END/);
+ assert.match(sql,/WHERE qbo_records\.refresh_run_id='CHUCK_SLACK'/);
 });
 
 test("CAN-201..213: no legacy source deletion and no SAGI mapping or authorization changes",()=>{
