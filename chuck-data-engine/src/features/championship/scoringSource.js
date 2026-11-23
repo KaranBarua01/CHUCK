@@ -10,9 +10,6 @@ export const CHAMPIONSHIP_RULES_VERSION='CHAMPIONSHIP-QBO-1.0';
 export const POINTS_PER_QUALIFIED_QBO=10;
 const SOURCE=new Set(['QFR','CHUCK_SLACK']);
 const clean=x=>String(x??'').trim();
-const strictTwoTables=env=>
- (typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) ||
- env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED==='true';
 const datedSlackRid=id=>/^\d{6}-[1-9]\d*$/.test(id);
 const fail=(status,reason)=>({ok:false,status,reason});
 const validDate=x=>{
@@ -51,8 +48,8 @@ function sourceOwner(r,env){
   // Legacy A-series Meetings are excluded from strict Championship scoring.
   // Current NDA/RFQ submissions still use A-series, so they remain eligible
   // only with canonical auto-approval evidence and an authorized channel.
-  if(strictTwoTables(env)&&r.qbo==='Meeting')return null;
-  return /^A[1-9]\d*$/.test(id)&&(!strictTwoTables(env)||clean(r.workflow_submission_id))?'CHUCK_SLACK':null;
+  if(r.qbo==='Meeting')return null;
+  return /^A[1-9]\d*$/.test(id)&&Boolean(clean(r.workflow_submission_id))?'CHUCK_SLACK':null;
  }
  if(/^A[1-9]\d*$/.test(id))return null;
  if(run.startsWith('SCHEDULE_')||run.startsWith('QFR:'))return 'QFR';
@@ -151,46 +148,7 @@ async function sourceApproval(db,r,kind,owner,env){
  }
  if(env?.CHUCK_CHAMPIONSHIP_SLACK_RELEASE_ENABLED!=='true')
   return fail('PENDING_SOURCE','SLACK_CHAMPIONSHIP_ROLLOUT_DISABLED');
- if(strictTwoTables(env))return canonicalSlackApproval(db,r,kind,env);
- const list=await rows(db,
-  'SELECT submission_id,response_id,qbo_type,approval_status,source_channel_id,'+
-  'sdr_member_id,atl_member_id,tl_member_id,external_qfr_rid '+
-  'FROM qbo_intake_submissions WHERE response_id=? LIMIT 2',[r.id]);
- if(list.length!==1)return fail('PENDING_SOURCE','SLACK_SUBMISSION_UNRECONCILED');
- const stage=list[0];
- if(stage.qbo_type!==kind)return fail('PENDING_SOURCE','SOURCE_TYPE_CONFLICT');
- const channel=clean(stage.source_channel_id);
- const testChannel=clean(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID);
- const pilotChannel=clean(env.CHUCK_QBO_PRODUCTION_PILOT_CHANNEL_ID);
- // Explicit allowlisting prevents any pilot or unknown channel being scored
- // if the Worker is enabled without all its safety bindings.
- const allowed=clean(env.CHUCK_CHAMPIONSHIP_ALLOWED_SLACK_CHANNEL_IDS)
-  .split(',').map(clean).filter(Boolean);
- if(!testChannel||!pilotChannel||!allowed.length)
-  return fail('PENDING_SOURCE','SLACK_SOURCE_ALLOWLIST_UNCONFIGURED');
- if(!channel||channel===testChannel||channel===pilotChannel)
-  return fail('PENDING_SOURCE','SLACK_PILOT_OR_UNKNOWN_CHANNEL');
- if(!allowed.includes(channel))
-  return fail('PENDING_SOURCE','SLACK_CHANNEL_NOT_APPROVED_FOR_CHAMPIONSHIP');
- if(clean(stage.external_qfr_rid))
-  return fail('PENDING_SOURCE','CROSS_SOURCE_REFERENCE_UNREVIEWED');
- if(stage.approval_status==='REJECTED')return fail('REJECTED','SLACK_REJECTED');
- if(stage.approval_status!=='APPROVED')
-  return fail('PENDING_VERIFICATION','SLACK_APPROVAL_PENDING');
- const eventType=kind==='Meeting'?'APPROVED':'AUTO_ACCEPTED';
- const decisions=await rows(db,
-  'SELECT event_id,actor_member_id FROM qbo_intake_events '+
-  'WHERE submission_id=? AND event_type=? ORDER BY happened_at DESC LIMIT 2',
-  [stage.submission_id,eventType]);
- if(decisions.length===0)return fail('PENDING_SOURCE','SIGNED_DECISION_MISSING');
- if(kind==='Meeting'){
-  if(clean(r.approved).toLowerCase()!=='yes'||Number(r.is_approved)!==1)
-   return fail('PENDING_VERIFICATION','MEETING_APPROVAL_CONFLICT');
-  if(decisions.length!==1||decisions[0].actor_member_id!==stage.atl_member_id)
-   return fail('PENDING_VERIFICATION','MEETING_REVIEWER_UNRECONCILED');
- }
- return {ok:true,approvalEvidenceRef:'CHUCK-DECISION:'+decisions[0].event_id,
-  sourceMemberId:stage.sdr_member_id,stage};
+ return canonicalSlackApproval(db,r,kind,env);
 }
 async function sourceEquivalence(db,r,kind,owner,env){
  const tips=await rows(db,
@@ -206,28 +164,7 @@ async function sourceEquivalence(db,r,kind,owner,env){
  if(eq&&eq.qbo_kind!==kind)
   return fail('PENDING_SOURCE','SOURCE_EQUIVALENCE_TYPE_CONFLICT');
  if(eq?.action==='LINK')return fail('DUPLICATE','REVIEWED_CROSS_SOURCE_ALIAS');
- if(owner==='QFR'){
-  // Strict-mode QBO source references are governed by the reviewed
-  // championship_source_equivalence_events ledger above, not old intake.
-  // Retain the historical lookup only while the legacy runtime is active.
-  if(strictTwoTables(env))return {ok:true};
-  const linked=await rows(db,
-   'SELECT response_id,qbo_type FROM qbo_intake_submissions '+
-   'WHERE external_qfr_rid=? LIMIT 3',[r.id]);
-  // If CHUCK already names this QFR Response ID, the source link must have
-  // independent signed equivalence evidence before the primary can score.
-  for(const item of linked){
-   if(item.qbo_type!==kind)
-    return fail('PENDING_SOURCE','CROSS_SOURCE_TYPE_CONFLICT');
-   const review=await latestTip(db,'championship_source_equivalence_events',
-    'alias_namespace','alias_response_id','CHUCK_SLACK',item.response_id,kind);
-   if(!review||review.ambiguous||review.action!=='LINK'||
-     review.canonical_namespace!=='QFR'||review.canonical_response_id!==r.id)
-    return fail('PENDING_SOURCE','CROSS_SOURCE_REFERENCE_UNREVIEWED');
-  }
-  if(linked.length>=3)
-   return fail('PENDING_SOURCE','CROSS_SOURCE_REFERENCE_LIMIT');
- }
+
  return {ok:true};
 }
 async function proof(db,r,kind,owner){
@@ -251,9 +188,9 @@ export async function classifyChampionshipQbo(env,responseId,{now=Date.now()}={}
   const candidates=await rows(db,
    'SELECT id,record_type,qbo,email,booked_date,achievement_date,month_key,'+
    'week_start,approved,is_approved,refresh_run_id'+
-   (strictTwoTables(env)?',workflow_submission_id,workflow_source_channel_id,'+
-    'workflow_sdr_member_id,workflow_atl_member_id,workflow_tl_member_id,'+
-    'workflow_last_decision_json,workflow_nonmeeting_events_json':'')+
+   ',workflow_submission_id,workflow_source_channel_id,'+
+   'workflow_sdr_member_id,workflow_atl_member_id,workflow_tl_member_id,'+
+   'workflow_last_decision_json,workflow_nonmeeting_events_json'+
    ' FROM qbo_records WHERE id=? LIMIT 2',[id]);
   if(candidates.length!==1)return fail('PENDING_SOURCE','SOURCE_ROW_MISSING');
   const r=candidates[0],kind=recordType(r);
