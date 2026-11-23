@@ -2,6 +2,7 @@ import { getMappingDb } from '../../data/db/organization/store.js';
 import {QBO_RID_COUNTER_SQL,QBO_DATED_RID_SERIAL_LOCK_SQL,qboRidExpression,qboDatedRidExpression,isASeriesRid,isDatedMeetingRid,datedMeetingPrefix} from './rid.js';
 import {calculateQboMeetingTime} from './meetingTime.js';
 import {qboProductionUpsertStatement} from './qboProductionWriter.js';
+import {savePendingQboTwoTables} from './twoTableIntakeStore.js';
 
 const columns=[
   'submission_id','response_id','submission_key','slack_team_id','source_channel_id',
@@ -14,6 +15,8 @@ const columns=[
   'source','os_update','call_recording_url'
 ];
 export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,values,mapping}) {
+  if(String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()==='true')
+    return savePendingQboTwoTables(env,{userId,teamId,channelId,viewId,values,mapping});
   const db=getMappingDb(env);
   if(typeof db.batch!=='function')throw new Error('QBO intake requires transactional D1 batch support.');
   if(!userId||!viewId||!mapping?.atl_member_id||!mapping?.tl_member_id)throw new Error('Invalid requester or reporting mapping.');
