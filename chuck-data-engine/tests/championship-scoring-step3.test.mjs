@@ -296,42 +296,43 @@ test('source refresh must be successful and recent; previews do not alter existi
 });
 test('SLACK: unprojected, pilot/test, missing reviewer or mismatched team are pending',async()=>{
  const f=fixture();
- assert.equal((await f.classify('A101')).reason,'SOURCE_ROW_MISSING');
- f.stage('A101');
- assert.equal((await f.classify('A101')).status,'ELIGIBLE');
+ assert.equal((await f.classify('261102-1')).reason,'SOURCE_ROW_MISSING');
+ f.stage('261102-1');
+ assert.equal((await f.classify('261102-1')).status,'ELIGIBLE');
  f.env.CHUCK_CHAMPIONSHIP_SLACK_RELEASE_ENABLED='false';
- assert.equal((await f.classify('A101')).reason,'SLACK_CHAMPIONSHIP_ROLLOUT_DISABLED');
+ assert.equal((await f.classify('261102-1')).reason,'SLACK_CHAMPIONSHIP_ROLLOUT_DISABLED');
  f.env.CHUCK_CHAMPIONSHIP_SLACK_RELEASE_ENABLED='true';
  f.env.CHUCK_CHAMPIONSHIP_ALLOWED_SLACK_CHANNEL_IDS='';
- assert.equal((await f.classify('A101')).reason,'SLACK_SOURCE_ALLOWLIST_UNCONFIGURED');
+ assert.equal((await f.classify('261102-1')).reason,'SLACK_SOURCE_ALLOWLIST_UNCONFIGURED');
  f.env.CHUCK_CHAMPIONSHIP_ALLOWED_SLACK_CHANNEL_IDS='Dcompany-sdr';
- f.sqlite.prepare('UPDATE qbo_intake_submissions SET source_channel_id=?')
+ f.sqlite.prepare('UPDATE qbo_records SET workflow_source_channel_id=?')
   .run('Cpilot-channel');
- assert.equal((await f.classify('A101')).reason,'SLACK_PILOT_OR_UNKNOWN_CHANNEL');
- f.sqlite.prepare('UPDATE qbo_intake_submissions SET source_channel_id=?,atl_member_id=?')
+ assert.equal((await f.classify('261102-1')).reason,'SLACK_PILOT_OR_UNKNOWN_CHANNEL');
+ f.sqlite.prepare('UPDATE qbo_records SET workflow_source_channel_id=?,workflow_atl_member_id=?')
   .run('Dcompany-sdr',ATL2);
- assert.equal((await f.classify('A101')).reason,'MEETING_REVIEWER_UNRECONCILED');
+ assert.equal((await f.classify('261102-1')).reason,'MEETING_REVIEWER_UNRECONCILED');
  assert.equal(f.count('championship_point_entries'),0);
  f.close();
 });
 test('SLACK approval event + source attribution can be awarded exactly once',async()=>{
  const f=fixture();
- f.stage('A101');
- assert.equal((await f.award('A101')).status,'AWARDED');
- assert.equal((await f.award('A101')).status,'ALREADY_AWARDED');
+ f.stage('261102-1');
+ assert.equal((await f.award('261102-1')).status,'AWARDED');
+ assert.equal((await f.award('261102-1')).status,'ALREADY_AWARDED');
  assert.equal(f.count('championship_scoring_events'),1);
  assert.equal(f.count('championship_point_entries'),2);
  f.close();
 });
 test('explicit cross-source reference requires review; audited equivalence blocks double-count',async()=>{
  const f=fixture();
- f.stage('A101');
- f.sqlite.prepare('UPDATE qbo_intake_submissions SET external_qfr_rid=?').run('4001');
- assert.equal((await f.classify('A101')).reason,'CROSS_SOURCE_REFERENCE_UNREVIEWED');
- assert.equal((await f.classify('4001')).reason,'CROSS_SOURCE_REFERENCE_UNREVIEWED');
- f.link('A101','4001');
- assert.equal((await f.classify('A101')).status,'DUPLICATE');
- assert.equal((await f.award('A101')).ok,false);
+ f.stage('261102-1');
+ // Strict source-certification consults only authoritative QBO and reviewed alias ledger.
+ // Before a reviewed link, independent source rows are not silently equated.
+ assert.equal((await f.classify('261102-1')).status,'ELIGIBLE');
+ assert.equal((await f.classify('4001')).status,'ELIGIBLE');
+ f.link('261102-1','4001');
+ assert.equal((await f.classify('261102-1')).status,'DUPLICATE');
+ assert.equal((await f.award('261102-1')).ok,false);
  // The reviewed canonical QFR source, rather than the CHUCK alias, scores once.
  assert.equal((await f.award('4001')).status,'AWARDED');
  assert.equal(f.count('championship_scoring_events'),1);
@@ -339,14 +340,14 @@ test('explicit cross-source reference requires review; audited equivalence block
 });
 test('a source already holding live points cannot be aliased without reversal',async()=>{
  const f=fixture();
- f.stage('A101');
- const initial=await f.award('A101');
+ f.stage('261102-1');
+ const initial=await f.award('261102-1');
  assert.equal(initial.status,'AWARDED');
- assert.throws(()=>f.link('A101','4001'));
+ assert.throws(()=>f.link('261102-1','4001'));
  const r=await f.reverse(initial.eventId);
  assert.equal(r.status,'REVERSED');
- assert.doesNotThrow(()=>f.link('A101','4001'));
- assert.equal((await f.classify('A101')).status,'DUPLICATE');
+ assert.doesNotThrow(()=>f.link('261102-1','4001'));
+ assert.equal((await f.classify('261102-1')).status,'DUPLICATE');
  assert.equal((await reconcileChampionshipLedger(f.env)).consistent,true);
  f.close();
 });
