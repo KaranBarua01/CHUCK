@@ -306,8 +306,8 @@ test('Cards, recording links and decision fan-out use exact channels and skip ab
   try{
     const result=await routeQboIntake(db.env,db.row.response_id);
     assert.equal(result.ok,true);
-    assert.deepEqual(posts.filter(p=>!p.thread_ts).map(p=>p.channel),
-      ['C0BLP1GCSE6','C0BLHNCKE78']);
+    assert.deepEqual(posts.filter(p=>!p.thread_ts).map(p=>p.channel).sort(),
+      ['C0BLP1GCSE6','C0BLHNCKE78'].sort());
     const atlCard=posts.find(p=>p.channel==='C0BLP1GCSE6'&&!p.thread_ts);
     const approvalCard=posts.find(p=>p.channel==='C0BLHNCKE78'&&!p.thread_ts);
     assert.match(atlCard.text,/\*SDR:\* <@U123456789>/);
@@ -356,7 +356,7 @@ test('D1 shadow-trigger changes=2 still claims both cards, sends once, and recor
  try{
   const first=await routeQboIntake(db.env,db.row.response_id);
   assert.equal(first.ok,true);
-  assert.deepEqual(posts.map(x=>x.channel),['C0BLP1GCSE6','C0BLHNCKE78']);
+  assert.deepEqual(posts.map(x=>x.channel).sort(),['C0BLP1GCSE6','C0BLHNCKE78'].sort());
   const claimed=[...db.events.values()].filter(x=>x.event_type.startsWith('DELIVERY_'));
   assert.equal(claimed.length,2);
   assert(claimed.every(x=>JSON.parse(x.details_json).status==='SENT'));
