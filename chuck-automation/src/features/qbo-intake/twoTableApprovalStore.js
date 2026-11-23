@@ -117,7 +117,9 @@ export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,
     approved?rating:null,approved?{YES:'Yes',NO:'No',PM_WILL_DECIDE:'PM Will Decide'}[clientInvited]:null,
     approved?rating:null,approved?rating:null,JSON.stringify(audit),at,
     row.response_id,row.submission_id).run();
-  if(affected(result)!==1){
+  // D1 meta.changes can include the atomic Meeting Journey trigger update.
+  // Zero means the conditional master transition did not apply.
+  if(affected(result)<1){
     const latest=await getQboIntake(env,row.response_id);
     return {applied:false,reason:'already-decided',decision,
       actorId,existing:latest?.approval_status};

@@ -123,7 +123,8 @@ export async function applyTwoTableReschedule(env,row,actor,form,viewId){
     next.meeting_datetime_ct,next.meeting_datetime_ist,next.slot_ct,
     JSON.stringify(ev),at,latest.response_id,latest.updated_at,
     latest.actual_date,latest.meeting_time,latest.time_zone,journey.version).run();
-  if(changes(update)!==1)
+  // The master reschedule trigger also updates the Meeting Journey.
+  if(changes(update)<1)
    return {ok:false,message:'Concurrent Meeting change. Reopen and retry.'};
  }else if(identityChanged){
   const ev={event_id:'rs-request:'+requestId,event_type:'RESCHEDULE_IDENTITY_REQUEST',
@@ -202,7 +203,8 @@ export async function decideTwoTableIdentity(env,responseId,requestId,actor,appr
  ).bind(data.new_name,data.new_email,JSON.stringify(decision),at,
   responseId,row.updated_at,row.prospect_name,row.prospect_email,
   journey.version,requestId,decision.event_id).run();
- if(changes(result)!==1)return {ok:false,message:'Concurrent review; retry or reopen'};
+ // The master identity-correction trigger also updates the Journey.
+ if(changes(result)<1)return {ok:false,message:'Concurrent review; retry or reopen'};
  return {ok:true,message:'Prospect identity corrected and recorded.',
   row:await loadTwoTableRescheduleMeeting(env,responseId),
   notify:{id:requestId,type:'identity',

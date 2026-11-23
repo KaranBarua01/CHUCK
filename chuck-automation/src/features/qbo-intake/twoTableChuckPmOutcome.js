@@ -106,7 +106,8 @@ export async function saveTwoTableOpsMeetingOutcome(env,{row,actor,viewId,attemp
    JSON.stringify(audit),now,meeting.response_id,meeting.updated_at,
    meeting.actual_date,meeting.meeting_time,meeting.time_zone,
    journey.version,eventId).run();
- if(Number(changed?.meta?.changes||0)!==1)
+ // The master update also updates the Journey through a D1 trigger.
+ if(Number(changed?.meta?.changes||0)<1)
   return {ok:false,reason:'stale-or-concurrent'};
  return {ok:true,already:false,eventId,audit,verdict};
 }
