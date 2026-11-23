@@ -41,7 +41,8 @@ function fakeDb(){
         async first(){
           statements.push(this);
           if(sql.includes('FROM qbo_intake_submissions WHERE response_id=?'))return row;
-          if(sql.includes('FROM qbo_records q JOIN qbo_intake_submissions i'))return row;
+          if(sql.includes('FROM qbo_records q JOIN qbo_intake_submissions i') ||
+             sql.includes('FROM qbo_activity a JOIN qbo_records q ON q.id=a.response_id'))return row;
           if(sql.includes("event_type='RESCHEDULED'"))return null;
           if(sql.includes("event_type='OPS_MEETING_OUTCOME'"))return null;
           if(sql.includes('FROM qbo_tracker_test'))throw Error('Production unexpectedly queried test tracker');
@@ -49,7 +50,8 @@ function fakeDb(){
         },
         async all(){
           statements.push(this);
-          if(sql.includes('FROM qbo_records q LEFT JOIN qbo_intake_submissions i') ||
+          if(sql.includes('FROM qbo_activity a JOIN qbo_records q') ||
+             sql.includes('FROM qbo_records q LEFT JOIN qbo_intake_submissions i') ||
              sql.includes('FROM qbo_records q JOIN qbo_intake_submissions i'))
             return {results:[{response_id:'A124',account:'Bremer',
               company_name:'ABC Manufacturing',prospect_name:'Official Prospect',
@@ -93,7 +95,8 @@ test('production Ops and reschedule selectors read only official approved CHUCK 
   assert.equal(outcome.actual_date,'2026-11-21');
   const listing=await listOpsMeetingsByDate(env,'2026-11-21','C_PROD');
   assert.equal(listing.length,1);
-  const canonicalQueries=fixture.statements.filter(s=>s.sql.includes('FROM qbo_records'));
+  const canonicalQueries=fixture.statements.filter(s=>s.sql.includes('FROM qbo_records')||
+    s.sql.includes('FROM qbo_activity a JOIN qbo_records'));
   assert.equal(canonicalQueries.length,3);
   for(const query of canonicalQueries){
     assert.match(query.sql,/refresh_run_id='CHUCK_SLACK'/);
