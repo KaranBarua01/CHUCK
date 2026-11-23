@@ -6,16 +6,18 @@ import {getMappingDb} from '../../data/db/organization/store.js';
 import {isChuckSuperAdmin,CHUCK_ADMIN_ROLE} from '../../admin/permissions.js';
 import {isQboIntakeRid} from './rid.js';
 import {qboProductionUpsertStatement} from './qboProductionWriter.js';
+import * as direct from './twoTableApprovalStore.js';
+const useTwoTables=env=>String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()==='true';
 
 const now=()=>new Date().toISOString();
 const details=value=>{try{return JSON.parse(value||'{}')}catch{return{}}};
 const affected=result=>Number(result?.meta?.changes??result?.changes??0);
-export async function getQboIntake(env,responseId){
+async function legacyGetQboIntake(env,responseId){
   if(!isQboIntakeRid(responseId))return null;
   return getMappingDb(env).prepare('SELECT * FROM qbo_intake_submissions WHERE response_id=? LIMIT 1')
     .bind(responseId).first();
 }
-export async function getQboRating(env,submissionId){
+async function legacyGetQboRating(env,submissionId){
   const event=await getMappingDb(env).prepare(
     "SELECT actor_member_id,details_json,happened_at FROM qbo_intake_events "+
     "WHERE submission_id=? AND event_type='RATED' ORDER BY happened_at DESC,event_id DESC LIMIT 1"
@@ -26,7 +28,7 @@ export async function getQboRating(env,submissionId){
     ?{rating:data.rating,actor_member_id:event.actor_member_id,actor_role:data.actor_role,at:event.happened_at}
     :null;
 }
-export async function rateQboMeeting(env,{row,actorId,actorRole,rating,viewId}){
+async function legacyRateQboMeeting(env,{row,actorId,actorRole,rating,viewId}){
   if(row?.qbo_type!=='Meeting'||row.approval_status!=='PENDING')
     return {applied:false,reason:'already-decided'};
   if(!Number.isInteger(rating)||rating<1||rating>5)throw Error('Invalid TL rating');
@@ -39,7 +41,7 @@ export async function rateQboMeeting(env,{row,actorId,actorRole,rating,viewId}){
   ).bind(eventId,actorId,now(),JSON.stringify({rating,actor_role:actorRole}),row.submission_id).run();
   return {applied:affected(changed)===1,event_id:eventId};
 }
-export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,decision,ratedBy,clientInvited,sdrFollowupDueAtUtc=null}){
+async function legacyDecideQboMeeting(env,{row,actorId,actorRole,rating,reason,decision,ratedBy,clientInvited,sdrFollowupDueAtUtc=null}){
   if(!['APPROVED','REJECTED'].includes(decision))throw Error('Invalid decision');
   const allowedManager=['ATL','TL'].includes(actorRole);
   const allowedAdmin=actorRole===CHUCK_ADMIN_ROLE&&isChuckSuperAdmin(env,actorId);
@@ -115,7 +117,7 @@ export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,
       event?.event_type===decision,decision,actorId,
     audit:event?details(event.details_json):null};
 }
-export async function getDelivery(env,row,key){
+async function legacyGetDelivery(env,row,key){
   const id='qbo-delivery-v1:'+row.submission_id+':'+key;
   const event=await getMappingDb(env).prepare(
     'SELECT event_id,details_json FROM qbo_intake_events WHERE event_id=? LIMIT 1'
@@ -123,7 +125,7 @@ export async function getDelivery(env,row,key){
   return {id,record:event?details(event.details_json):null};
 }
 // An atomic outbox claim in the existing event table: no D1 schema changes.
-export async function claimDelivery(env,row,key){
+async function legacyClaimDelivery(env,row,key){
   const db=getMappingDb(env),current=await getDelivery(env,row,key);
   if(current.record?.status==='SENT')return {...current,claimed:false,done:true};
   const time=now();
@@ -147,7 +149,7 @@ export async function claimDelivery(env,row,key){
   }
   return {...current,claimed:affected(result)===1,done:false};
 }
-export async function completeDelivery(env,id,{ok,channelId='',ts='',error='',extra={}}){
+async function legacyCompleteDelivery(env,id,{ok,channelId='',ts='',error='',extra={}}){
   const value={status:ok?'SENT':'FAILED',at:now(),
     ...(ok?{channel_id:channelId,ts,...extra}:{error:String(error).slice(0,160)})};
   await getMappingDb(env).prepare(
@@ -155,3 +157,13 @@ export async function completeDelivery(env,id,{ok,channelId='',ts='',error='',ex
     "WHERE event_id=?"
   ).bind(JSON.stringify(value),value.at,id).run();
 }
+
+// Compatibility router for the cutover flag. The new path uses exclusively
+// qbo_records and qbo_activity; legacy path remains unmodified until proven.
+export const getQboIntake=(env,...rest)=>useTwoTables(env)?direct.getQboIntake(env,...rest):legacyGetQboIntake(env,...rest);
+export const getQboRating=(env,...rest)=>useTwoTables(env)?direct.getQboRating(env,...rest):legacyGetQboRating(env,...rest);
+export const rateQboMeeting=(env,...rest)=>useTwoTables(env)?direct.rateQboMeeting(env,...rest):legacyRateQboMeeting(env,...rest);
+export const decideQboMeeting=(env,...rest)=>useTwoTables(env)?direct.decideQboMeeting(env,...rest):legacyDecideQboMeeting(env,...rest);
+export const getDelivery=(env,...rest)=>useTwoTables(env)?direct.getDelivery(env,...rest):legacyGetDelivery(env,...rest);
+export const claimDelivery=(env,...rest)=>useTwoTables(env)?direct.claimDelivery(env,...rest):legacyClaimDelivery(env,...rest);
+export const completeDelivery=(env,...rest)=>useTwoTables(env)?direct.completeDelivery(env,...rest):legacyCompleteDelivery(env,...rest);
