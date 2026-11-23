@@ -47,8 +47,9 @@ def main():
     assert sql.count('?')==2
     assert 'WHERE qbo_records.refresh_run_id' in sql
     intake('A1')
-    assert db.execute(sql,('C_TEST','SUBA1')).rowcount==0, 'Pending Meeting must not publish'
-    assert db.execute("SELECT COUNT(*) FROM qbo_records").fetchone()[0]==1
+    assert db.execute(sql,('C_TEST','SUBA1')).rowcount==1, 'Valid Pending Meeting must be retained'
+    assert db.execute("SELECT approved,is_approved FROM qbo_records WHERE id='A1'").fetchone()==(None,0)
+    assert db.execute("SELECT COUNT(*) FROM qbo_records").fetchone()[0]==2
     db.execute("INSERT INTO qbo_intake_events(event_id,submission_id,event_type,actor_member_id,happened_at,details_json) VALUES (?,?,?,?,?,?)",
       ('qbo-decision-v1:SUBA1','SUBA1','APPROVED','U_ATL','2026-11-13','{"rating":5,"client_invited":"PM_WILL_DECIDE"}'))
     db.execute("UPDATE qbo_intake_submissions SET approval_status='APPROVED' WHERE response_id='A1'")
@@ -76,9 +77,17 @@ def main():
     intake('A3',status='APPROVED')
     assert db.execute(sql,('C_TEST','SUBA3')).rowcount==0
     assert db.execute("SELECT account,refresh_run_id FROM qbo_records WHERE id='A3'").fetchone()==('Do Not Touch','QFR:OLD')
+    # Rejected Meetings and pending RFQs are retained but never counted as approved.
+    intake('A4')
+    db.execute("UPDATE qbo_intake_submissions SET approval_status='REJECTED' WHERE response_id='A4'")
+    assert db.execute(sql,('C_TEST','SUBA4')).rowcount==1
+    assert db.execute("SELECT qbo,approved,is_approved FROM qbo_records WHERE id='A4'").fetchone()==('Meeting','No',0)
+    intake('A5','RFQ')
+    assert db.execute(sql,('C_TEST','SUBA5')).rowcount==1
+    assert db.execute("SELECT qbo,approved,is_approved FROM qbo_records WHERE id='A5'").fetchone()==('RFQ',None,0)
     assert db.execute("SELECT * FROM qbo_records WHERE id='1501'").fetchone()==base_legacy
     assert db.execute("SELECT COUNT(*) FROM qbo_records WHERE id='A1'").fetchone()[0]==1
-    # Wrong source channel and still-pending records cannot slip into official table.
+    # Invalid origin must still fail even though valid Pending QBOs are retained.
     db.execute("UPDATE qbo_intake_submissions SET source_channel_id='C_OTHER' WHERE response_id='A2'")
     assert db.execute(sql,('C_TEST','SUBA2')).rowcount==0
     # Live D1 has a *strict* qbo_records target but qbo_tracker_test is a
@@ -120,7 +129,7 @@ def main():
     assert ct.execute(sql,('C_TEST','SUBA10')).rowcount==1
     assert ct.execute("SELECT COUNT(*) FROM qbo_records WHERE id='A10'").fetchone()[0]==1
     print('PASS: legacy CTAS staging with NULL flags projects safely into official strict NOT NULL 51-column target.')
-    print('PASS: official 51-column SQLite UPSERT, approved gate, two meeting updates, NDA, legacy protection, collision guard, idempotency, CT/IST and OS-owned field preservation.')
+    print('PASS: official 51-column SQLite UPSERT retains pending/rejected/approved Meeting, NDA, RFQ; preserves source ownership, achievement gate, collision guard, idempotency, CT/IST and OS-owned fields.')
 
 if __name__=='__main__':
     main()
