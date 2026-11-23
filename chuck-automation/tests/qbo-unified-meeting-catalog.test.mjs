@@ -146,7 +146,7 @@ test('strict Meeting Catalog does not require retired qbo_intake_submissions',as
   const query=f.queries[0];
   assert.doesNotMatch(query.sql,/qbo_intake_submissions/);
   assert.match(query.sql,/q.workflow_submission_id IS NOT NULL/);
-  assert.match(query.sql,/q.workflow_sdr_member_id=\\?/);
-  assert.match(query.sql,/q.workflow_source_channel_id<>\\?/);
+  assert.ok(query.sql.includes('q.workflow_sdr_member_id=?'));
+  assert.ok(query.sql.includes('q.workflow_source_channel_id<>?'));
   assert.equal(f.writes.length,0);
 });
