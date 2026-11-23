@@ -1,6 +1,12 @@
 // CHUCK Meeting OPS staging service (internal only).
 // Operational updates and follow-up activities do NOT modify QFR/Excel or qbo_records.
 // Canonical outcomes remain in existing QBO and outcome-ledger workflows.
+import {
+ listTwoTableUpcomingOps,listTwoTableOverdueFollowups,readTwoTableOpsTimeline,
+ recordTwoTableOpsEvent,updateTwoTableOpsStage,planTwoTableOpsFollowup,
+ completeTwoTableOpsFollowup
+} from './twoTableOpsStage.js';
+const useStrict=env=>String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()==='true';
 const trim=x=>String(x??'').trim();
 const requireString=(value,name)=>{const x=trim(value);if(!x)throw new Error(name+' required');return x;};
 const dbOf=env=>{
@@ -33,6 +39,7 @@ export async function listUpcomingMeetingOps(env,{
   startCtDate=currentOpsCtDate(),days=7,limit=100,approvedOnly=true
 }={}){
   const db=dbOf(env),w=upcomingOpsCtWindow(startCtDate,days);
+  if(useStrict(env))return listTwoTableUpcomingOps(env,{startCtDate,days,limit,approvedOnly});
   const cap=Math.min(250,Math.max(1,Math.trunc(limit)||100));
   const approved=approvedOnly?' AND is_approved=1 ':'';
   const out=await db.prepare(
@@ -45,6 +52,7 @@ export async function listUpcomingMeetingOps(env,{
 export async function listOverdueMeetingFollowups(env,{
   asOfUtc=iso(),limit=100
 }={}){
+  if(useStrict(env))return listTwoTableOverdueFollowups(env,{asOfUtc,limit});
   const db=dbOf(env);
   const out=await db.prepare(
     'SELECT f.*,q.account,q.company_name,q.actual_date,q.meeting_datetime_ct '+
@@ -55,6 +63,7 @@ export async function listOverdueMeetingFollowups(env,{
   return out?.results||[];
 }
 export async function readMeetingOpsTimeline(env,meetingId,{limit=100}={}){
+  if(useStrict(env))return readTwoTableOpsTimeline(env,meetingId,{limit});
   const db=dbOf(env),id=requireString(meetingId,'meetingId');
   const out=await db.prepare(
     'SELECT * FROM chuck_meeting_ops_timeline WHERE meeting_id=? '+
@@ -107,6 +116,7 @@ function checkAction(o){
 // Store an OPS event without claiming a change to the authoritative meeting.
 // Use PROPOSED for any not-yet-reconciled source-owned schedule/outcome request.
 export async function recordMeetingOpsEvent(env,options){
+  if(useStrict(env))return recordTwoTableOpsEvent(env,options);
   const db=dbOf(env),o=checkAction(options);
   const earlier=await priorAction(db,o.actionId);
   if(earlier)return {ok:true,already:true,eventId:earlier.event_id};
@@ -138,6 +148,7 @@ const writable=new Set([
 export async function updateMeetingOpsStage(env,{
   meetingId,actorId,actionId,patch,eventType='OPS_STATE_UPDATED'
 }){
+  if(useStrict(env))return updateTwoTableOpsStage(env,{meetingId,actorId,actionId,patch,eventType});
   const db=dbOf(env),o=checkAction({meetingId,actorId,actionId});
   const earlier=await priorAction(db,o.actionId);
   if(earlier)return {ok:true,already:true,eventId:earlier.event_id};
@@ -181,6 +192,8 @@ export async function planMeetingFollowup(env,{
   meetingId,actorId,actionId,dueAtUtc,assignedMemberId='',
   contactTarget='PROSPECT',contactMethod='CALL',notes=''
 }){
+  if(useStrict(env))return planTwoTableOpsFollowup(env,{meetingId,actorId,actionId,
+    dueAtUtc,assignedMemberId,contactTarget,contactMethod,notes});
   const db=dbOf(env),o=checkAction({meetingId,actorId,actionId});
   if(!Number.isFinite(Date.parse(dueAtUtc)))throw new Error('Invalid follow-up date');
   const earlier=await priorAction(db,o.actionId);
@@ -210,6 +223,7 @@ export async function planMeetingFollowup(env,{
 export async function completeMeetingFollowup(env,{
   meetingId,actorId,actionId,taskId,callResult,notes=''
 }){
+  if(useStrict(env))return completeTwoTableOpsFollowup(env,{meetingId,actorId,actionId,taskId,callResult,notes});
   const db=dbOf(env),o=checkAction({meetingId,actorId,actionId});
   const t=requireString(taskId,'taskId');
   const earlier=await priorAction(db,o.actionId);
