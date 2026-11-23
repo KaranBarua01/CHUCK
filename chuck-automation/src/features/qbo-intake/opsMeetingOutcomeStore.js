@@ -31,7 +31,7 @@ export async function loadOpsMeeting(env,responseId,originChannel=''){
 }
 export async function listOpsMeetingsByDate(env,date,originChannel=''){
  if(compat(env))return (await import('./opsMeetingOutcomeStore.compat.js')).listOpsMeetingsByDate(env,date,originChannel);
- if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))throw Error('Invalid CT meeting date');
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Invalid CT meeting date');
  return qboIsTestOrigin(env,originChannel)?
   listTwoTableOpsMeetingsByDate(env,date,originChannel):
   listApprovedProductionMeetings(env,date,{limit:96});
