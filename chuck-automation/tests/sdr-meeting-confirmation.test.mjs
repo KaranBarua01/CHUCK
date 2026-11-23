@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {addCalendarDays,calendarDayGap,advanceStageForDay,validateSdrUpdate,FOLLOWUP_RESULTS} from '../src/features/qbo-intake/sdrMeetingConfirmation.js';
+import {addCalendarDays,calendarDayGap,advanceStageForDay,nextAutomaticSdrFollowup,validateSdrUpdate,FOLLOWUP_RESULTS} from '../src/features/qbo-intake/sdrMeetingConfirmation.js';
 
 test('4+ day gap follows two-day and conditional one-day schedule',()=>{
   assert.equal(calendarDayGap('2026-11-15','2026-11-20'),5);
@@ -25,4 +25,29 @@ test('dropdown is explicit and notes length constrained',()=>{
   assert.deepEqual(validateSdrUpdate('NO_ANSWER','Could not reach prospect.'),{});
   assert.ok(validateSdrUpdate('not-a-status','').call_result);
   assert.ok(validateSdrUpdate('CONFIRMED','x'.repeat(2001)).notes);
+});
+
+test('Approval auto-selects upcoming D1 SDR SOP task from the real Meeting time, no ATL input',()=>{
+  const row={id:'261123-1',booked_date:'2026-11-23',actual_date:'2026-11-25',
+    meeting_time:'2:30 PM',time_zone:'America/New_York'};
+  const next=nextAutomaticSdrFollowup(row,Date.parse('2026-11-23T14:34:25Z'));
+  assert.deepEqual(next,{stage:'D1',dueAtUtc:'2026-11-24T14:30:00.000Z',
+    scheduleKey:'2026-11-25T19:30:00.000Z'});
+  assert.equal(nextAutomaticSdrFollowup(row,Date.parse('2026-11-24T14:34:00Z')).stage,'H2');
+  assert.equal(nextAutomaticSdrFollowup(row,Date.parse('2026-11-25T18:00:00Z')).stage,'H1');
+  assert.equal(nextAutomaticSdrFollowup(row,Date.parse('2026-11-25T19:30:00Z')),null);
+});
+test('Long-lead Meeting auto-selects D2 and never schedules a past reminder',()=>{
+  const row={id:'261116-1',booked_date:'2026-11-16',actual_date:'2026-11-20',
+    meeting_time:'10:00 AM',time_zone:'America/Chicago'};
+  const plan=nextAutomaticSdrFollowup(row,Date.parse('2026-11-17T12:00:00Z'));
+  assert.equal(plan.stage,'D2');
+  assert.equal(plan.dueAtUtc,'2026-11-18T14:30:00.000Z');
+  assert.equal(nextAutomaticSdrFollowup(row,Date.parse('2026-11-22T14:00:00Z')),null);
+});
+test('Meeting without a verified schedule never fabricates an automatic SDR task',()=>{
+  assert.throws(()=>nextAutomaticSdrFollowup({
+    booked_date:'2026-11-23',actual_date:'2026-11-25',meeting_time:'',
+    time_zone:'America/New_York'
+  },Date.parse('2026-11-23T13:00:00Z')),/meeting time/i);
 });
