@@ -41,8 +41,9 @@ export async function loadOpsMeeting(env,responseId,originChannel=''){
   if(opsLiveRecordMode(env,originChannel)){
     const result=await db(env).prepare(
       'SELECT i.*, '+canonicalMeetingColumns('q')+' '+
-      'FROM qbo_records q JOIN qbo_intake_submissions i ON i.response_id=q.id '+
-      'WHERE q.id=? AND '+CANONICAL_OWNERSHIP_SQL+
+      'FROM qbo_activity a JOIN qbo_records q ON q.id=a.response_id ' +
+      'JOIN qbo_intake_submissions i ON i.response_id=q.id '+
+      "WHERE a.qbo_type='Meeting' AND a.approval_status='APPROVED' AND q.id=? AND "+CANONICAL_OWNERSHIP_SQL+
       " AND i.approval_status='APPROVED' AND i.qbo_type='Meeting' "+
       'AND i.source_channel_id<>? LIMIT 1'
     ).bind(responseId,canonicalMeetingSourceId(env)).first();

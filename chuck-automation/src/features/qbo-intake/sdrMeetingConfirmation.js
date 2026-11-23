@@ -64,7 +64,34 @@ export function validateSdrUpdate(status,notes){
   const issues={};
   if(!FOLLOWUP_RESULTS.some(([v])=>v===status))issues.call_result='Select the follow-up result.';
   if(clean(notes).length>2000)issues.notes='Keep the update under 2000 characters.';
+  if(status==='OTHER'&&!clean(notes))issues.notes='Explain the outcome and what should happen next.';
   return issues;
+}
+// Callback is a user-entered IST instant, never inferred from meeting time.
+export function validateSdrCallbackSchedule(status,date,time,meetingEpochMs,nowMs=Date.now()){
+  const d=clean(date),t=clean(time);
+  if(status!=='CALLBACK_REQUESTED'){
+    if(d||t)return {dueAtUtc:null,error:'Callback fields require Callback Requested.'};
+    return {dueAtUtc:null,error:null};
+  }
+  if(!d||!t)return {dueAtUtc:null,error:'Select both callback date and time in IST.'};
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(t))
+    return {dueAtUtc:null,error:'Enter a valid callback date and time in IST.'};
+  const dateObj=new Date(d+'T00:00:00.000Z');
+  if(!Number.isFinite(dateObj.getTime())||dateObj.toISOString().slice(0,10)!==d)
+    return {dueAtUtc:null,error:'The callback calendar date is invalid.'};
+  const epoch=Date.parse(d+'T'+t+':00+05:30');
+  if(!Number.isFinite(epoch)||epoch<=nowMs)
+    return {dueAtUtc:null,error:'Callback must be in the future (IST).'};
+  if(!Number.isFinite(meetingEpochMs)||epoch>=meetingEpochMs)
+    return {dueAtUtc:null,error:'Callback must be before the meeting; request a meeting reschedule instead.'};
+  return {dueAtUtc:new Date(epoch).toISOString(),error:null};
+}
+export function reminderAllowed(stage,latestStatus=''){
+  if(stage==='CALLBACK')return latestStatus==='CALLBACK_REQUESTED';
+  if(['D2','D1','H2','H1','ATL_APPROVAL'].includes(stage))
+    return !latestStatus||latestStatus==='NO_ANSWER';
+  return false;
 }
 function source(row){return row.refresh_run_id==='CHUCK_SLACK'?'CHUCK':'QFR';}
 function schedule(row){
@@ -72,7 +99,9 @@ function schedule(row){
   return {key:time.utc_iso,epoch:time.epoch_ms,ct:time.meeting_datetime_ct,ist:time.meeting_datetime_ist};
 }
 const ownershipSql="( (q.refresh_run_id='CHUCK_SLACK' AND i.sdr_member_id=? AND i.approval_status='APPROVED') OR (COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND EXISTS(SELECT 1 FROM org_people p WHERE p.member_id=? AND p.active=1 AND p.team='SDR' AND p.role='SDR' AND LOWER(TRIM(p.email))=LOWER(TRIM(q.email)) AND TRIM(COALESCE(q.email,''))<>'')))";
-const meetingBase="FROM qbo_records q LEFT JOIN qbo_intake_submissions i ON i.response_id=q.id AND q.refresh_run_id='CHUCK_SLACK' ";
+const meetingBase="FROM qbo_activity a JOIN qbo_records q ON q.id=a.response_id "+
+  "AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' "+
+  "LEFT JOIN qbo_intake_submissions i ON i.response_id=q.id AND q.refresh_run_id='CHUCK_SLACK' ";
 const activeMeeting="q.qbo='Meeting' AND q.is_approved=1 AND COALESCE(q.is_cancelled,0)=0 AND LOWER(TRIM(COALESCE(q.verdict,''))) NOT IN ('show','no show','cancelled','canceled') ";
 async function ownMeeting(env,meetingId,actor){
   if(!isAnyMeetingId(meetingId))return null;
@@ -119,7 +148,12 @@ function entry(token,row,stage='MANUAL'){
         '\n*Follow-up:* '+escapeSlack(stage==='MANUAL'?'Manual SDR update':stage)),
       input('call_result','Result',{type:'static_select',options:resultOptions,placeholder:pt('Select call result')}),
       input('notes','SDR update',{type:'plain_text_input',multiline:true,max_length:2000,
-        placeholder:pt('What happened on the call?')},true)
+        placeholder:pt('What happened on the call?')},true),
+      section('_If Callback Requested, enter the callback date and time in IST._'),
+      input('callback_date','Callback date (IST)',{type:'datepicker',
+        placeholder:pt('Required for Callback Requested')},true),
+      input('callback_time','Callback time (IST)',{type:'timepicker',
+        placeholder:pt('Required for Callback Requested')},true)
     ]};
 }
 async function updateSlackView(env,viewId,view){
@@ -165,7 +199,7 @@ async function openFromReminder(payload,env){
   if(current!==key)return {ok:false};
   const token=crypto.randomUUID();
   const state={actor:user,channel:clean(payload?.channel?.id),team:clean(payload?.team?.id),
-    created:Date.now(),step:'UPDATE',meetingId:id,stage:['D1','D2','H1'].includes(stage)?stage:'MANUAL',scheduleKey:key};
+    created:Date.now(),step:'UPDATE',meetingId:id,stage:['D1','D2','H2','H1','CALLBACK','ATL_APPROVAL'].includes(stage)?stage:'MANUAL',scheduleKey:key};
   if(!await writeRuntimeValue(env,stateKey(token),state,TTL_SECONDS))return {ok:false};
   await openSlackModal(env.SLACK_BOT_TOKEN,trigger,entry(token,row,state.stage));
   return {ok:true};
@@ -178,9 +212,11 @@ function sessionValid(s,p,env){
 function parseUpdate(p){
   const v=p?.view?.state?.values||{};
   return {status:clean(v.call_result?.call_result?.selected_option?.value),
-    notes:clean(v.notes?.notes?.value)};
+    notes:clean(v.notes?.notes?.value),
+    callbackDate:clean(v.callback_date?.callback_date?.selected_date),
+    callbackTime:clean(v.callback_time?.callback_time?.selected_time)};
 }
-async function saveUpdate(env,s,row,status,notes,viewId){
+async function saveUpdate(env,s,row,status,notes,viewId,callbackDueAtUtc=null){
   const issue=validateSdrUpdate(status,notes);
   if(Object.keys(issue).length)return {ok:false,issues:issue};
   const db=database(env),at=iso(),slot=schedule(row);
@@ -188,9 +224,9 @@ async function saveUpdate(env,s,row,status,notes,viewId){
   const taskId='sdr-update:'+viewId,eventId='ops:'+taskId;
   const seen=await db.prepare('SELECT task_id FROM chuck_meeting_ops_followups WHERE task_id=?').bind(taskId).first();
   if(seen)return {ok:true,already:true,taskId};
-  const statusForStage=status==='CONFIRMED'?'CONFIRMED':status==='DECLINED'?'DECLINED':
-    status==='RESCHEDULE_REQUESTED'?'PENDING':null;
-  const data={status,notes,stage:s.stage,meetingUtc:slot.key,sdr:s.actor,submittedAtUtc:at};
+  const statusForStage=status==='CONFIRMED'?'CONFIRMED':status==='DECLINED'?'DECLINED':'PENDING';
+  const data={status,notes,stage:s.stage,meetingUtc:slot.key,sdr:s.actor,submittedAtUtc:at,
+    ...(callbackDueAtUtc?{callbackDueAtUtc,callbackTimeZone:'Asia/Kolkata'}:{})};
   const sourceSystem=source(row);
   const statements=[
     db.prepare('INSERT OR IGNORE INTO chuck_meeting_ops_stage (meeting_id,source_system,source_seen_updated_at_utc,created_at_utc,updated_at_utc) VALUES (?,?,?,?,?)')
@@ -207,9 +243,31 @@ async function saveUpdate(env,s,row,status,notes,viewId){
     statements.push(db.prepare("UPDATE chuck_meeting_ops_stage SET last_contact_at_utc=?,updated_at_utc=?,version=version+1 WHERE meeting_id=?")
       .bind(at,at,row.id));
   }
-  if(['D1','D2','H1'].includes(s.stage)){
-    statements.push(db.prepare("UPDATE chuck_meeting_ops_followups SET task_status='SKIPPED',updated_at_utc=? WHERE meeting_id=? AND followup_stage=? AND schedule_key=? AND task_status='PLANNED'")
-      .bind(at,row.id,s.stage,slot.key));
+  // Recording an actual attempt is separate from the planned reminder or callback.
+  // Superseded tasks become SKIPPED but remain in the audit trail.
+  if(['CONFIRMED','DECLINED','RESCHEDULE_REQUESTED'].includes(status)){
+    statements.push(db.prepare("UPDATE chuck_meeting_ops_followups SET task_status='SKIPPED',updated_at_utc=? "+
+      "WHERE meeting_id=? AND schedule_key=? AND task_status='PLANNED' "+
+      "AND followup_stage IN ('D2','D1','H2','H1','CALLBACK','ATL_APPROVAL')")
+      .bind(at,row.id,slot.key));
+  }else{
+    statements.push(db.prepare("UPDATE chuck_meeting_ops_followups SET task_status='SKIPPED',updated_at_utc=? "+
+      "WHERE meeting_id=? AND schedule_key=? AND task_status='PLANNED' AND followup_stage='CALLBACK'")
+      .bind(at,row.id,slot.key));
+    if(['D1','D2','H2','H1','ATL_APPROVAL'].includes(s.stage)){
+      statements.push(db.prepare("UPDATE chuck_meeting_ops_followups SET task_status='SKIPPED',updated_at_utc=? "+
+        "WHERE meeting_id=? AND followup_stage=? AND schedule_key=? AND task_status='PLANNED'")
+        .bind(at,row.id,s.stage,slot.key));
+    }
+  }
+  if(status==='CALLBACK_REQUESTED'&&callbackDueAtUtc){
+    const callbackTaskId='sdr-callback:v1:'+viewId;
+    statements.push(db.prepare("INSERT OR IGNORE INTO chuck_meeting_ops_followups "+
+      "(task_id,meeting_id,contact_target,contact_method,assigned_member_id,due_at_utc,"+
+      "task_status,notes,created_at_utc,updated_at_utc,followup_stage,schedule_key,reminder_status,team_message_status) "+
+      "VALUES (?,?,'PROSPECT','CALL',?,?,'PLANNED',?,?,?,'CALLBACK',?,'QUEUED','NONE')")
+      .bind(callbackTaskId,row.id,s.actor,callbackDueAtUtc,
+        notes||'Prospect requested a callback',at,at,slot.key));
   }
   const r=await db.batch(statements);
   const created=Number(r?.[1]?.meta?.changes||0)===1;
@@ -283,7 +341,7 @@ export async function handleSdrConfirmationInteraction(payload,env,ctx){
     try{slot=schedule(row)}catch{return errors('meeting','Meeting time requires correction before follow-up reporting.');}
     const planned=await database(env).prepare("SELECT followup_stage FROM chuck_meeting_ops_followups WHERE meeting_id=? AND schedule_key=? AND task_status='PLANNED' AND reminder_status='SENT' ORDER BY due_at_utc DESC LIMIT 1")
       .bind(id,slot.key).first().catch(()=>null);
-    const stage=['D1','D2','H1'].includes(planned?.followup_stage)?planned.followup_stage:'MANUAL';
+    const stage=['D1','D2','H2','H1','CALLBACK','ATL_APPROVAL'].includes(planned?.followup_stage)?planned.followup_stage:'MANUAL';
     if(!await writeRuntimeValue(env,stateKey(token),{...s,step:'UPDATE',meetingId:id,stage,scheduleKey:slot.key},TTL_SECONDS))
       return errors('meeting','Could not prepare update; retry.');
     return update(entry(token,row,stage));
@@ -291,10 +349,14 @@ export async function handleSdrConfirmationInteraction(payload,env,ctx){
   if(s.step!=='UPDATE'||!s.meetingId)return errors('call_result','Reopen /sdr-meeting-confirmation.');
   const row=await ownMeeting(env,s.meetingId,s.actor);
   if(!row)return errors('call_result','This meeting is no longer active or assigned to you.');
-  const {status,notes}=parseUpdate(payload);
+  const {status,notes,callbackDate,callbackTime}=parseUpdate(payload);
+  let slot;
+  try{slot=schedule(row)}catch{return errors('call_result','Meeting time is invalid.');}
+  const callbackPlan=validateSdrCallbackSchedule(status,callbackDate,callbackTime,slot.epoch);
   const issues=validateSdrUpdate(status,notes);
+  if(callbackPlan.error)issues[!callbackDate?'callback_date':'callback_time']=callbackPlan.error;
   if(Object.keys(issues).length)return {handled:true,responseBody:{response_action:'errors',errors:issues}};
-  const result=await saveUpdate(env,s,row,status,notes,clean(payload.view.id)).catch(err=>{
+  const result=await saveUpdate(env,s,row,status,notes,clean(payload.view.id),callbackPlan.dueAtUtc).catch(err=>{
     console.warn('SDR follow-up save failed',clean(err?.message||err).slice(0,160));
     return {ok:false,issues:{call_result:'Unable to save. Please retry.'}};
   });
@@ -337,7 +399,13 @@ async function planReminder(env,row,stage,dueAt,key){
     db.prepare("INSERT OR IGNORE INTO chuck_meeting_ops_events (event_id,meeting_id,source_system,event_type,event_status,actor_member_id,source_name,source_event_id,related_task_id,old_value_json,new_value_json,happened_at_utc,idempotency_key,notes) VALUES (?,?,?,'FOLLOWUP_PLANNED','OBSERVED','CHUCK','SDR_SOP',?,?, '{}',?,?,?,?)")
       .bind(eventId,row.id,origin,taskId,taskId,JSON.stringify({stage,dueAt,assigned:row.sdr_member_id,scheduleKey:key}),at,taskId,'Scheduled by SDR SOP')
   ]);
-  return Number(r?.[1]?.meta?.changes||0)===1;
+  // A manually staged task uses NONE and cannot notify until its real due window.
+  // The scheduled cron activates that exact task ID, avoiding duplicates.
+  const activate=await db.prepare("UPDATE chuck_meeting_ops_followups "+
+    "SET reminder_status='QUEUED',updated_at_utc=? "+
+    "WHERE task_id=? AND task_status='PLANNED' AND reminder_status='NONE' AND due_at_utc<=?")
+    .bind(at,taskId,new Date(Date.now()+5*60000).toISOString()).run();
+  return Number(r?.[1]?.meta?.changes||0)===1||Number(activate?.meta?.changes||0)===1;
 }
 async function planAdvance(env,now){
   const today=dayKey(now),rows=await fetchActive(env,addCalendarDays(today,1),addCalendarDays(today,2));
@@ -358,22 +426,32 @@ async function planHourly(env,now){
   for(const row of rows){
     try{
       const slot=schedule(row),diff=slot.epoch-now.getTime();
-      if(diff>60*60000||diff<45*60000)continue;
-      if(!await confirmed(database(env),row.id,slot.key))continue;
-      if(await planReminder(env,row,'H1',new Date(slot.epoch-3600000).toISOString(),slot.key))created++;
-    }catch(e){console.warn('SDR SOP final skipped',row.id,clean(e?.message||e).slice(0,100));}
+      // Plan both meeting-day notifications; each is conditional at SEND time.
+      for(const [stage,hours] of [['H2',2],['H1',1]]){
+        if(diff>hours*3600000||diff<(hours*60-15)*60000)continue;
+        if(await planReminder(env,row,stage,new Date(slot.epoch-hours*3600000).toISOString(),slot.key))
+          created++;
+      }
+    }catch(e){console.warn('SDR SOP meeting-day skipped',row.id,clean(e?.message||e).slice(0,100));}
   }
   return created;
 }
 async function deliverReminder(env,task,now){
-  const db=database(env),row=await db.prepare('SELECT q.* FROM qbo_records q WHERE q.id=? AND '+activeMeeting+'LIMIT 1').bind(task.meeting_id).first();
+  const db=database(env),row=await db.prepare('SELECT q.* FROM qbo_activity a '+
+    'JOIN qbo_records q ON q.id=a.response_id '+
+    "WHERE a.qbo_type='Meeting' AND a.approval_status='APPROVED' AND q.id=? AND "+
+    activeMeeting+'LIMIT 1').bind(task.meeting_id).first();
   if(!row){await db.prepare("UPDATE chuck_meeting_ops_followups SET task_status='CANCELLED',updated_at_utc=? WHERE task_id=? AND task_status='PLANNED'").bind(iso(),task.task_id).run();return false;}
   let slot;
   try{slot=schedule(row)}catch{return false;}
-  const isConfirmed=await confirmed(db,row.id,slot.key);
+  const latest=await db.prepare("SELECT call_result FROM chuck_meeting_ops_followups "+
+    "WHERE meeting_id=? AND schedule_key=? AND task_status='COMPLETED' AND task_id LIKE 'sdr-update:%' "+
+    "ORDER BY completed_at_utc DESC,task_id DESC LIMIT 1")
+    .bind(row.id,slot.key).first();
+  const currentStatus=latest?.call_result||
+    (await confirmed(db,row.id,slot.key)?'CONFIRMED':'');
   if(slot.key!==task.schedule_key||slot.epoch<=now.getTime()||
-    (['D1','D2'].includes(task.followup_stage)&&isConfirmed)||
-    (task.followup_stage==='H1'&&!isConfirmed)){
+    !reminderAllowed(task.followup_stage,currentStatus)){
     await db.prepare("UPDATE chuck_meeting_ops_followups SET task_status='SKIPPED',updated_at_utc=? WHERE task_id=? AND task_status='PLANNED'").bind(iso(),task.task_id).run();
     return false;
   }
@@ -383,8 +461,11 @@ async function deliverReminder(env,task,now){
   if(Number(claim?.meta?.changes||0)!==1)return false;
   try{
     const dm=await openSlackDM(env.SLACK_BOT_TOKEN,task.assigned_member_id);
-    const kind=task.followup_stage==='D2'?'Two-day advance reminder':
-      task.followup_stage==='D1'?'One-day advance reminder':'One-hour final reminder';
+    const kind=({
+      D2:'Two-day advance reminder',D1:'One-day advance reminder',
+      H2:'Two-hour meeting-day reminder',H1:'One-hour meeting-day reminder',
+      CALLBACK:'Scheduled callback',ATL_APPROVAL:'ATL-scheduled follow-up'
+    })[task.followup_stage]||'SDR contact reminder';
     const text=['*CHUCK — '+kind+'*',
       '*Meeting:* '+escapeSlack(row.id)+' · '+escapeSlack(row.account||''),
       '*Company:* '+escapeSlack(row.company_name||''),
@@ -404,6 +485,18 @@ async function deliverReminder(env,task,now){
     return false;
   }
 }
+async function activateDirectTasks(env,now){
+  // The ATL approval writer schedules PLANNED rows with reminder_status NONE;
+  // activate only in a short due window, never immediately upon approval.
+  const db=database(env),at=now.toISOString();
+  const result=await db.prepare("UPDATE chuck_meeting_ops_followups SET "+
+    "reminder_status='QUEUED',updated_at_utc=? "+
+    "WHERE task_status='PLANNED' AND followup_stage='ATL_APPROVAL' "+
+    "AND reminder_status='NONE' AND due_at_utc<=? AND due_at_utc>=?")
+    .bind(at,new Date(now.getTime()+5*60000).toISOString(),
+      new Date(now.getTime()-5*60000).toISOString()).run();
+  return Number(result?.meta?.changes||0);
+}
 async function dispatchReminders(env,now){
   const db=database(env),windowStart=new Date(now.getTime()-6*3600000).toISOString();
   const old=new Date(now.getTime()-10*60000).toISOString();
@@ -419,7 +512,10 @@ export async function runSdrConfirmationCron(event,env){
   if(![ADVANCE_CRON,CHECK_CRON].includes(key))return {status:'not-scheduled'};
   let planned=0;
   if(key===ADVANCE_CRON)planned=await planAdvance(env,now);
-  if(key===CHECK_CRON)planned=await planHourly(env,now);
+  if(key===CHECK_CRON){
+    planned=await planHourly(env,now);
+    planned+=await activateDirectTasks(env,now);
+  }
   const sent=await dispatchReminders(env,new Date());
   await dispatchTeamUpdates(env);
   return {status:'ok',key,planned,sent};

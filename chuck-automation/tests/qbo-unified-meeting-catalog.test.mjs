@@ -39,7 +39,7 @@ function fixture(){
       const query={sql,params:[],
         bind(...params){this.params=params;return this;},
         async all(){queries.push(this);return {results:rows}},
-        async first(){queries.push(this);return sql.includes('FROM qbo_records q WHERE q.id=?')?qfr:null;},
+        async first(){queries.push(this);return (sql.includes('FROM qbo_records q WHERE q.id=?') || sql.includes('FROM qbo_activity a JOIN qbo_records q'))?qfr:null;},
         async run(){writes.push(this);throw Error('Read-only catalog attempted a database write')}
       };
       return query;
@@ -63,7 +63,9 @@ test('production Ops picker includes approved numeric QFR, old A and new YYMMDD 
   const f=fixture(),out=await listOpsMeetingsByDate(f.env,'2026-11-20','C_OPS');
   assert.deepEqual(out.map(r=>r.response_id),['A5','997','261120-1','1011']);
   const query=f.queries[0];
-  assert.match(query.sql,/FROM qbo_records q LEFT JOIN qbo_intake_submissions i/);
+  assert.match(query.sql,/FROM qbo_activity a JOIN qbo_records q ON q\.id=a\.response_id/);
+  assert.match(query.sql,/a\.qbo_type='Meeting'/);
+  assert.match(query.sql,/a\.approval_status='APPROVED'/);
   assert.match(query.sql,/q.record_type='Meeting'/);
   assert.match(query.sql,/q.qbo='Meeting'/);
   assert.match(query.sql,/q.is_approved=1/);

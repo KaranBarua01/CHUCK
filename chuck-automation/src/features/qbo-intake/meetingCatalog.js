@@ -1,4 +1,5 @@
-// Unified, read-only selector for approved QBO Meetings in official D1.
+// Unified, read-only selector for approved QBO Meetings in qbo_activity.
+// qbo_records remains the authoritative meeting details/ownership source.
 // A-series and YYMMDD-n records are CHUCK-owned; plain numeric IDs are QFR-owned.
 // DO NOT write to workbook-owned qbo_records here: the scheduled QFR refresh
 // overwrites those rows. Operational edits need a source-aware writeback path.
@@ -52,7 +53,9 @@ export async function listApprovedProductionMeetings(env,date,{
   const sql="SELECT q.id AS response_id,q.account,q.company_name,q.prospect_name,"
     +"q.prospect_email,q.actual_date,q.meeting_datetime_ct,q.time_zone,"
     +"CASE WHEN q.refresh_run_id='CHUCK_SLACK' THEN 'CHUCK' ELSE 'QFR' END AS origin "
-    +"FROM qbo_records q LEFT JOIN qbo_intake_submissions i "
+    +"FROM qbo_activity a JOIN qbo_records q ON q.id=a.response_id " +
+     "AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' " +
+     "LEFT JOIN qbo_intake_submissions i "
     +"ON i.response_id=q.id AND q.refresh_run_id='CHUCK_SLACK' "
     +"WHERE "+approved+" AND "+source+" "
     +"AND SUBSTR(COALESCE(NULLIF(q.meeting_datetime_ct,''),q.actual_date),1,10)=? "
@@ -74,7 +77,8 @@ export async function loadApprovedLegacyMeeting(env,id){
     +"q.time_zone,q.meeting_datetime_ct,q.meeting_datetime_ist,"
     +"q.canonical_status,q.verdict,q.is_show,q.is_no_show,q.is_cancelled,"
     +"q.is_rescheduled,q.updated_at,q.achievement_date,q.booked_date,"
-    +"q.refresh_run_id FROM qbo_records q WHERE q.id=? AND "+approved
+    +"q.refresh_run_id FROM qbo_activity a JOIN qbo_records q ON q.id=a.response_id " +
+     "WHERE a.qbo_type='Meeting' AND a.approval_status='APPROVED' AND q.id=? AND "+approved
     +" AND COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' LIMIT 1";
   const row=await database(env).prepare(sql).bind(value(id)).first();
   return row?{...row,origin:'QFR',legacy:true}:null;
