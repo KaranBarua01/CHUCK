@@ -14,7 +14,7 @@ WHEN NEW.qbo='Meeting' AND NEW.refresh_run_id='CHUCK_SLACK'
 BEGIN
  UPDATE qbo_activity SET
   pm_outcome_history=CASE WHEN pm_latest_event_id IS NOT NULL
-   THEN json_insert(pm_outcome_history,'$[#]',json_object(
+   THEN json_insert(COALESCE(pm_outcome_history,'[]'),'$[#]',json_object(
     'event_id',pm_latest_event_id,'attempt_key',pm_attempt_key,
     'date',pm_update_date_utc,'prospect_showed',pm_prospect_showed,
     'client_showed',pm_client_showed,'rating',pm_rating,
