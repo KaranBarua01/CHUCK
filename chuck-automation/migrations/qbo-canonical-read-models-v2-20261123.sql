@@ -139,7 +139,17 @@ SELECT json_extract(body,'$.data.event_id') AS event_id,
 FROM events;
 
 CREATE VIEW IF NOT EXISTS meeting_outcome_current_canonical_v2 AS
-SELECT h.* FROM meeting_outcome_unified_history_canonical_v2 h
+SELECT h.event_id,h.response_id,h.source_system,h.attempt_key,
+ COALESCE(json_extract(j.value,'$.data.source_event_id'),h.event_id) AS source_event_id,
+ h.event_kind,h.prospect_showed,h.client_showed,h.verdict,h.ops_rating,h.notes,
+ h.recorded_by_member_id,h.recorded_at_utc,h.previous_event_id,
+ json_extract(j.value,'$.data.meeting_date_snapshot') AS meeting_date_snapshot,
+ json_extract(j.value,'$.data.meeting_time_snapshot') AS meeting_time_snapshot,
+ json_extract(j.value,'$.data.time_zone_snapshot') AS time_zone_snapshot
+FROM meeting_outcome_unified_history_canonical_v2 h
+JOIN qbo_activity a ON a.response_id=h.response_id
+JOIN json_each(a.journey_events_json) j
+ ON json_extract(j.value,'$.data.event_id')=h.event_id
 WHERE NOT EXISTS (
  SELECT 1 FROM meeting_outcome_unified_history_canonical_v2 newer
  WHERE newer.response_id=h.response_id AND newer.attempt_key=h.attempt_key
