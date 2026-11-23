@@ -245,6 +245,24 @@ async function selection(env,actor,pick,originChannel){
     return {error:'Original ATL/Ops cards are not yet available. Retry after QBO handoff.'};
   return {row};
 }
+// Invoked from a verified SDR follow-up modal; reuse the exact authorized
+// Meeting editor rather than asking for a second Response ID/search.
+export async function prepareSdrFollowupReschedule(env,{actor,channel,team,meetingId}){
+ if(!enabled(env))return {ok:false,message:'Meeting rescheduling is currently disabled.'};
+ if(!reschedulePilotAllowed(env,actor,channel))
+  return {ok:false,message:'This Slack location is not authorized for Meeting rescheduling.'};
+ if(!isChuckMeetingRid(meetingId))
+  return {ok:false,message:'Only CHUCK-owned Meetings can be rescheduled here. Use the official QFR workflow for workbook-owned IDs.'};
+ const selected=await selection(env,actor,{responseId:meetingId},channel);
+ if(!selected.row||selected.legacy)return {ok:false,message:selected.error||'The Meeting is unavailable for direct rescheduling.'};
+ const token=crypto.randomUUID();
+ const session={userId:actor,channelId:channel,teamId:team||'',
+   createdAt:Date.now(),stage:'edit',date:todayKeyInZone('America/Chicago'),
+   responseId:meetingId,directSdrFlow:true};
+ if(!await writeRuntimeValue(env,key(token),session,TTL))
+  return {ok:false,message:'Could not open rescheduling session.'};
+ return {ok:true,view:buildRescheduleEditor(token,selected.row)};
+}
 // Date and client changes are block_actions: acknowledge immediately, then
 // update the existing Slack modal with views.update and its optimistic hash.
 // The selected-meeting action_id changes across filters to clear stale choices.
@@ -346,8 +364,16 @@ export async function handleRescheduleInteraction(payload,env,ctx){
   const result=await applyReschedule(env,current,actor,{...form,converted},txt(payload?.view?.id))
     .catch(error=>({ok:false,message:txt(error?.message)}));
   if(!result.ok)return err('actual_date',result.message||'Reschedule could not be saved.');
-  if(result.schedule)later(ctx,notifyChanges(env,result.row,{id:result.requestId,
-    type:'schedule',old:result.schedule.old,new:result.schedule.new,actor}));
+  if(result.schedule){
+    later(ctx,notifyChanges(env,result.row,{id:result.requestId,
+      type:'schedule',old:result.schedule.old,new:result.schedule.new,actor}));
+    // Future reminders are derived anew from the revised Meeting instant.
+    // The reminder send guard also skips any old schedule-key tasks.
+    later(ctx,(async()=>{
+      const {planApprovedSdrFollowup}=await import('./sdrMeetingConfirmation.js');
+      return planApprovedSdrFollowup(env,result.row.response_id);
+    })());
+  }
   if(result.identity)later(ctx,requestIdentityApproval(env,result.row,result.requestId,result.identity,actor));
   return {handled:true,responseBody:{response_action:'clear'}};
 }
