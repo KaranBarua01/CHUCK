@@ -26,6 +26,9 @@
     "CHUCK_LYNX_READ_ENABLED": "false",
     "CHUCK_QBO_AUDIT_ENABLED": "false",
     "CHUCK_QBO_INSIGHTS_ENABLED": "true",
+    // Use the authoritative qbo_records/qbo_activity paths for source certification.
+    // Championship release and all scoring writes remain independently disabled.
+    "CHUCK_QBO_STRICT_TWO_TABLES_ENABLED": "true",
     "CHUCK_CHAMPIONSHIP_IDENTITY_ENABLED": "false",
     "CHUCK_CHAMPIONSHIP_SCORING_WRITES_ENABLED": "false",
     "CHUCK_CHAMPIONSHIP_SLACK_RELEASE_ENABLED": "false",
