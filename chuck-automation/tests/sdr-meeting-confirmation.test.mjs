@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {addCalendarDays,calendarDayGap,advanceStageForDay,nextAutomaticSdrFollowup,planApprovedSdrFollowup,validateSdrUpdate,validateSdrCallbackChoice,buildSdrFollowupEntry,FOLLOWUP_RESULTS} from '../src/features/qbo-intake/sdrMeetingConfirmation.js';
+import {addCalendarDays,calendarDayGap,advanceStageForDay,nextAutomaticSdrFollowup,planApprovedSdrFollowup,validateSdrUpdate,validateSdrCallbackChoice,buildSdrFollowupEntry,nextSdrCallbackSubmissionView,FOLLOWUP_RESULTS} from '../src/features/qbo-intake/sdrMeetingConfirmation.js';
 
 test('4+ day gap follows two-day and conditional one-day schedule',()=>{
   assert.equal(calendarDayGap('2026-11-15','2026-11-20'),5);
@@ -124,14 +124,14 @@ test('SDR Inform Team shows callback durations only after Callback Requested, re
   actual_date:'2026-11-25',meeting_time:'2:30 PM',time_zone:'America/New_York'};
  const base=buildSdrFollowupEntry('token',row);
  assert.equal(base.blocks.filter(x=>x.block_id?.startsWith('callback_')).length,0);
- assert.equal(base.blocks.find(x=>x.block_id==='call_result').dispatch_action,true,
-   'Selecting Callback Requested must send a Slack block_actions event before Submit');
+ assert.equal(base.blocks.find(x=>x.block_id==='call_result').dispatch_action,undefined,
+   'We intentionally use the submit action as the callback wizard step');
  assert.equal(base.blocks.find(x=>x.block_id==='notes').dispatch_action,undefined,
    'Text notes should not dispatch each keystroke');
  const callback=buildSdrFollowupEntry('token',row,'D1',{status:'CALLBACK_REQUESTED'});
  const quick=callback.blocks.find(x=>x.block_id==='callback_choice');
- assert.equal(quick.dispatch_action,true,
-   'Selecting Custom must emit a second block_actions event to show date/time fields');
+ assert.equal(quick.dispatch_action,undefined,
+   'Custom date/time is revealed by another submit, not a background request');
  assert.deepEqual(quick.element.options.map(x=>x.value),['30','60','120','CUSTOM']);
  assert.equal(callback.blocks.some(x=>x.block_id==='callback_date'),false);
  assert.equal(callback.blocks.some(x=>x.block_id==='callback_time'),false);
@@ -142,4 +142,42 @@ test('SDR Inform Team shows callback durations only after Callback Requested, re
  assert.equal(requested.submit.text,'Reschedule meeting');
  assert.equal(requested.blocks.some(x=>x.block_id==='callback_date'),false);
  assert.match(requested.blocks[0].text.text,/IST/);
+});
+
+test('Send update transitions to callback timing choices without creating a task',()=>{
+ const row={id:'261123-1',account:'ACME',prospect_name:'Example',company_name:'Demo',
+  actual_date:'2026-11-25',meeting_time:'2:30 PM',time_zone:'America/New_York'};
+ const token='test-session';
+ const first=nextSdrCallbackSubmissionView(token,row,'MANUAL',
+   {status:'CALLBACK_REQUESTED',notes:'Prospect asked to call later.'});
+ assert.equal(first.callback_id,'chuck_sdr_confirm_update_v1');
+ assert.equal(first.private_metadata,token,'same authorized session must be preserved');
+ assert.equal(first.submit.text,'Send update');
+ assert.equal(first.blocks.find(x=>x.block_id==='call_result').element.initial_option.value,
+   'CALLBACK_REQUESTED');
+ assert.equal(first.blocks.find(x=>x.block_id==='notes').element.initial_value,
+   'Prospect asked to call later.');
+ const choices=first.blocks.find(x=>x.block_id==='callback_choice');
+ assert.deepEqual(choices.element.options.map(x=>x.value),['30','60','120','CUSTOM']);
+ assert.equal(first.blocks.some(x=>x.block_id==='callback_date'),false);
+ assert.equal(first.blocks.some(x=>x.block_id==='callback_time'),false);
+ for(const offset of ['30','60','120']){
+   const result=nextSdrCallbackSubmissionView(token,row,'MANUAL',
+     {status:'CALLBACK_REQUESTED',callbackChoice:offset});
+   assert.equal(result,null,offset+' should proceed to callback validation and save');
+ }
+ const custom=nextSdrCallbackSubmissionView(token,row,'MANUAL',
+   {status:'CALLBACK_REQUESTED',callbackChoice:'CUSTOM',notes:'Client wants a time.'});
+ assert.equal(custom.submit.text,'Schedule callback');
+ assert.equal(custom.blocks.find(x=>x.block_id==='callback_choice').element.initial_option.value,'CUSTOM');
+ assert.ok(custom.blocks.some(x=>x.block_id==='callback_date'));
+ assert.ok(custom.blocks.some(x=>x.block_id==='callback_time'));
+ assert.equal(nextSdrCallbackSubmissionView(token,row,'MANUAL',
+   {status:'CALLBACK_REQUESTED',callbackChoice:'CUSTOM',
+    callbackDate:'2026-11-24',callbackTime:'12:30'}),null,
+   'Custom callback with complete time proceeds to validated save');
+ assert.equal(nextSdrCallbackSubmissionView(token,row,'MANUAL',
+   {status:'RESCHEDULE_REQUESTED'}),null,'Rescheduling flow is unaffected');
+ assert.equal(nextSdrCallbackSubmissionView(token,row,'MANUAL',
+   {status:'CONFIRMED'}),null,'Other results continue without an extra submit');
 });
