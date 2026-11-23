@@ -10,7 +10,9 @@ export const CHAMPIONSHIP_RULES_VERSION='CHAMPIONSHIP-QBO-1.0';
 export const POINTS_PER_QUALIFIED_QBO=10;
 const SOURCE=new Set(['QFR','CHUCK_SLACK']);
 const clean=x=>String(x??'').trim();
-const strictTwoTables=env=>env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED==='true';
+const strictTwoTables=env=>
+ (typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) ||
+ env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED==='true';
 const datedSlackRid=id=>/^\d{6}-[1-9]\d*$/.test(id);
 const fail=(status,reason)=>({ok:false,status,reason});
 const validDate=x=>{
