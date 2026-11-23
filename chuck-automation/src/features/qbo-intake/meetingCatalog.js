@@ -10,13 +10,6 @@ export const isDatedMeetingId=isDatedMeetingRid;
 export const isAnyMeetingId=value=>isLegacyQfrMeetingId(value)||isChuckMeetingRid(value);
 const value=x=>String(x??'').trim();
 const approved="q.record_type='Meeting' AND q.qbo='Meeting' AND q.is_approved=1";
-const source="((q.refresh_run_id='CHUCK_SLACK' AND (q.id GLOB 'A[1-9]*' " +
-  "OR (q.id GLOB '[0-9][0-9][0-9][0-9][0-9][0-9]-[1-9]*' " +
-  "AND SUBSTR(q.id,8) NOT GLOB '*[^0-9]*' AND LENGTH(q.id)<=22)) " +
-  "AND i.qbo_type='Meeting' AND i.approval_status='APPROVED' " +
-  "AND i.source_channel_id IS NOT NULL AND i.source_channel_id<>?) " +
-  "OR (COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND q.id GLOB '[1-9]*' " +
-  "AND q.id NOT GLOB '*[^0-9]*'))";
 function database(env){
   const d=env?.CHUCK_DATA_DB;
   if(!d?.prepare)throw Error('CHUCK_DATA_DB unavailable for meeting catalog');
@@ -42,8 +35,7 @@ export async function listApprovedProductionMeetings(env,date,{
   if(!manager&&!value(actorId))throw Error('Actor required for personal meeting selection');
   const personSource=env.CHUCK_CANONICAL_OPS_READS_ENABLED==='true'
     ?'v_canonical_org_people_current':'org_people';
-  const strict=(typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()==='true';
-  const ownership=manager?'':" AND ((q.refresh_run_id='CHUCK_SLACK' AND "+(strict?'q.workflow_sdr_member_id':'i.sdr_member_id')+"=?) "+
+  const ownership=manager?'':" AND ((q.refresh_run_id='CHUCK_SLACK' AND "+'q.workflow_sdr_member_id'+"=?) "+
     "OR (COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND EXISTS ("
     +"SELECT 1 FROM "+personSource+" me WHERE me.member_id=? AND me.active=1 "
     +"AND me.team='SDR' AND me.role='SDR' "
@@ -63,9 +55,8 @@ export async function listApprovedProductionMeetings(env,date,{
     +"CASE WHEN q.refresh_run_id='CHUCK_SLACK' THEN 'CHUCK' ELSE 'QFR' END AS origin "
     +"FROM qbo_activity a JOIN qbo_records q ON q.id=a.response_id " +
      "AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' " +
-     (strict?'':"LEFT JOIN qbo_intake_submissions i "+
-      "ON i.response_id=q.id AND q.refresh_run_id='CHUCK_SLACK' ")
-    +"WHERE "+approved+" AND "+(strict?strictSource:source)+" "
+     ""
+    +"WHERE "+approved+" AND "+strictSource+" "
     +"AND SUBSTR(COALESCE(NULLIF(q.meeting_datetime_ct,''),q.actual_date),1,10)=? "
     +noShow+ownership+(clientFilter?" AND LOWER(TRIM(q.account))=LOWER(TRIM(?)) ":"")+
     " ORDER BY q.meeting_datetime_ct ASC,q.id ASC LIMIT ?";

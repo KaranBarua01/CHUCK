@@ -70,8 +70,8 @@ test('production Ops picker includes approved numeric QFR, old A and new YYMMDD 
   assert.match(query.sql,/q.qbo='Meeting'/);
   assert.match(query.sql,/q.is_approved=1/);
   assert.match(query.sql,/q.id NOT GLOB '\*\[\^0-9\]\*'/);
-  assert.match(query.sql,/i.approval_status='APPROVED'/);
-  assert.match(query.sql,/i.source_channel_id<>\?/);
+  assert.match(query.sql,/q.workflow_submission_id IS NOT NULL/);
+  assert.match(query.sql,/q.workflow_source_channel_id<>\?/);
   assert.deepEqual(query.params,['C_TEST','2026-11-20',96]);
   assert.equal(f.writes.length,0);
   const view=buildOpsMeetingPicker('token','2026-11-20',out);
