@@ -99,6 +99,24 @@ export async function handleRequestPipelineMessage(body, env, ctx, hooks = {}, r
       return await handler(body.job||{},env);
     }
 
+    if (type === "QBO_INTAKE_REDELIVER") {
+      // Queue-only recovery for an already persisted QBO. Never create new
+      // records, bypass reviewer permissions, or include form PII in the job.
+      // The normal sendOnce outbox and deterministic Slack client_msg_id
+      // suppress duplicate card sends when the queue retries.
+      const id=String(body.responseId||"").trim();
+      if(!/^(?:[0-9]{6}-[1-9][0-9]*|A[1-9][0-9]*)$/.test(id))
+        throw new Error("Invalid existing QBO Response ID for redelivery.");
+      const handler=hooks.routeQboIntake ||
+        (await import("../features/qbo-intake/approvalWorkflow.js")).routeQboIntake;
+      const result=await handler(env,id);
+      const success=result?.ok && Array.isArray(result.results)&&result.results.length>0 &&
+        result.results.every(entry=>entry.status==='fulfilled'&&entry.value?.ok);
+      if(!success)
+        throw new Error("QBO redelivery incomplete: "+id);
+      return {ok:true,responseId:id,deliveredCards:result.results.length};
+    }
+
     if (type === "QBO_RECORDING_DISTRIBUTE" || type === "QBO_RECORDING_OPS") {
       // Only minimal QBO IDs enter the existing Queue; no raw recording bytes or PII.
       const task=hooks.distributeQboRecording ||
