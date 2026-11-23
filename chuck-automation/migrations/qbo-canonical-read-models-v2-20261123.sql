@@ -152,7 +152,8 @@ SELECT h.event_id,h.response_id,h.source_system,h.attempt_key,
  h.recorded_by_member_id,h.recorded_at_utc,h.previous_event_id,
  json_extract(j.value,'$.data.meeting_date_snapshot') AS meeting_date_snapshot,
  json_extract(j.value,'$.data.meeting_time_snapshot') AS meeting_time_snapshot,
- json_extract(j.value,'$.data.time_zone_snapshot') AS time_zone_snapshot
+ json_extract(j.value,'$.data.time_zone_snapshot') AS time_zone_snapshot,
+ json_extract(j.value,'$.data.evidence_ref') AS evidence_ref
 FROM meeting_outcome_unified_history_canonical_v2 h
 JOIN qbo_activity a ON a.response_id=h.response_id
 JOIN json_each(a.journey_events_json) j
