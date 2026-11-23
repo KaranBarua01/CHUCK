@@ -203,7 +203,7 @@ test('SDR sees verified personal production but no individual SAGI aggregates or
  assert.equal(result.intake.approvalRatePercent,50);
  assert.equal(result.intake.source,'CHUCK_MASTER_AND_JOURNEY');
  // Removing legacy intake completely must not break Performance's read model.
- f.sqlite.exec('DROP TABLE qbo_intake_submissions');
+ f.sql.exec('DROP TABLE qbo_intake_submissions');
  const canonicalOnly=await f.read(SDR1);
  assert.equal(canonicalOnly.ok,true);
  assert.equal(canonicalOnly.intake.approved,1);
