@@ -63,8 +63,8 @@ export async function listApprovedProductionMeetings(env,date,{
     +"CASE WHEN q.refresh_run_id='CHUCK_SLACK' THEN 'CHUCK' ELSE 'QFR' END AS origin "
     +"FROM qbo_activity a JOIN qbo_records q ON q.id=a.response_id " +
      "AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' " +
-     "LEFT JOIN qbo_intake_submissions i "
-    +"ON i.response_id=q.id AND q.refresh_run_id='CHUCK_SLACK' "
+     (strict?'':"LEFT JOIN qbo_intake_submissions i "+
+      "ON i.response_id=q.id AND q.refresh_run_id='CHUCK_SLACK' ")
     +"WHERE "+approved+" AND "+(strict?strictSource:source)+" "
     +"AND SUBSTR(COALESCE(NULLIF(q.meeting_datetime_ct,''),q.actual_date),1,10)=? "
     +noShow+ownership+(clientFilter?" AND LOWER(TRIM(q.account))=LOWER(TRIM(?)) ":"")+
