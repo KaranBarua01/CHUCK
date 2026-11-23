@@ -6,8 +6,8 @@
 -- Only QBO business state remains in qbo_records + qbo_activity.
 -- Shared identity, security, historical audit, and QFR tables remain.
 -- FK: drop child intake events before parent submissions.
-DROP TABLE IF EXISTS "qbo_intake_submissions";
 DROP TABLE IF EXISTS "qbo_intake_events";
+DROP TABLE IF EXISTS "qbo_intake_submissions";
 DROP TABLE IF EXISTS "qbo_tracker_test";
 DROP TABLE IF EXISTS "chuck_meeting_ops_followups";
 DROP TABLE IF EXISTS "chuck_meeting_ops_events";
