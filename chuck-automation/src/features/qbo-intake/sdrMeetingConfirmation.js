@@ -179,9 +179,9 @@ export function buildSdrFollowupEntry(token,row,stage='MANUAL',form={}){
       '\n*Scheduled:* '+escapeSlack(row.actual_date+' '+row.meeting_time+' '+row.time_zone)+
       '\n*Scheduled in IST:* '+escapeSlack(formatQboConvertedMeeting(schedule(row).ist,'IST'))+
       '\n*Follow-up:* '+escapeSlack(stage==='MANUAL'?'Manual SDR update':stage)),
-    // Slack input blocks are silent until submit unless dispatch_action is set.
-    // The follow-up choices depend on this live block_actions payload.
-    {...input('call_result','Result',resultInput),dispatch_action:true},
+    // Intentionally submit-driven: pressing Send update reveals the callback
+    // selector without writing any task. Slack need not dispatch live choices.
+    input('call_result','Result',resultInput),
     input('notes','SDR update',{type:'plain_text_input',multiline:true,max_length:2000,
       placeholder:pt('What happened on the call?'),
       ...(clean(form.notes)?{initial_value:clean(form.notes).slice(0,2000)}:{})},true)
@@ -192,7 +192,7 @@ export function buildSdrFollowupEntry(token,row,stage='MANUAL',form={}){
     const selected=timings.find(x=>x.value===choice);
     if(selected)select.initial_option=selected;
     blocks.push(section('_Choose a callback offset from now, or enter a custom IST time. The callback replaces the superseded pending task; it does not count as an attempted call._'),
-      {...input('callback_choice','Callback reminder',select),dispatch_action:true});
+      input('callback_choice','Callback reminder',select));
     if(choice==='CUSTOM'){
       blocks.push(input('callback_date','Callback date (IST)',{type:'datepicker',
         placeholder:pt('Choose callback date'),
@@ -204,11 +204,24 @@ export function buildSdrFollowupEntry(token,row,stage='MANUAL',form={}){
   }
   if(status==='RESCHEDULE_REQUESTED')
     blocks.push(section('_Submitting will open the existing Meeting reschedule editor with this QBO selected. No new QBO is created._'));
+  if(!status)blocks.push(section('_For Callback Requested, click Send update once to choose a callback time. Nothing is recorded until you confirm the callback._'));
+  const submit=status==='RESCHEDULE_REQUESTED'?'Reschedule meeting':
+    status==='CALLBACK_REQUESTED'&&choice?'Schedule callback':'Send update';
   return {type:'modal',callback_id:SDR_UPDATE_CALLBACK,private_metadata:token,
-    title:pt('Inform Team'),submit:pt(status==='RESCHEDULE_REQUESTED'?'Reschedule meeting':'Send update'),
+    title:pt('Inform Team'),submit:pt(submit),
     close:pt('Cancel'),blocks};
 }
 const entry=buildSdrFollowupEntry;
+// Slack view_submission can atomically replace a modal with response_action
+// 'update'. There is no database write until the final submission has a
+// valid callback choice (and, for Custom, an IST date and time).
+export function nextSdrCallbackSubmissionView(token,row,stage,form={}){
+  if(clean(form.status)!=='CALLBACK_REQUESTED')return null;
+  const choice=clean(form.callbackChoice);
+  if(!choice||(choice==='CUSTOM'&&(!clean(form.callbackDate)||!clean(form.callbackTime))))
+    return entry(token,row,stage,form);
+  return null;
+}
 async function updateSlackView(env,viewId,view){
   const r=await fetch('https://slack.com/api/views.update',{
     method:'POST',headers:{Authorization:'Bearer '+env.SLACK_BOT_TOKEN,'Content-Type':'application/json'},
@@ -431,10 +444,13 @@ export async function handleSdrConfirmationInteraction(payload,env,ctx){
   const {status,notes,callbackChoice,callbackDate,callbackTime}=parseUpdate(payload);
   let slot;
   try{slot=schedule(row)}catch{return errors('call_result','Meeting time is invalid.');}
-  const callbackPlan=validateSdrCallbackChoice(status,callbackChoice,callbackDate,callbackTime,slot.epoch);
   const issues=validateSdrUpdate(status,notes);
-  if(callbackPlan.error)issues[callbackChoice==='CUSTOM'?(callbackDate?'callback_time':'callback_date'):'call_result']=callbackPlan.error;
   if(Object.keys(issues).length)return {handled:true,responseBody:{response_action:'errors',errors:issues}};
+  const nextView=nextSdrCallbackSubmissionView(token,row,s.stage,
+    {status,notes,callbackChoice,callbackDate,callbackTime});
+  if(nextView)return update(nextView);
+  const callbackPlan=validateSdrCallbackChoice(status,callbackChoice,callbackDate,callbackTime,slot.epoch);
+  if(callbackPlan.error)return errors(callbackChoice==='CUSTOM'?(callbackDate?'callback_time':'callback_date'):'callback_choice',callbackPlan.error);
   const reschedule=status==='RESCHEDULE_REQUESTED'?
     await prepareSdrFollowupReschedule(env,{actor:s.actor,channel:s.channel,team:s.team,meetingId:row.id}):null;
   if(reschedule&&!reschedule.ok)return errors('call_result',reschedule.message||'Reschedule editor unavailable.');
