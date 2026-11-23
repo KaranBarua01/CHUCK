@@ -67,7 +67,9 @@ export function earliestDueUtc(entries) {
 export async function loadTwoTableJourney(env, responseId) {
   const row = await dbOf(env).prepare(
     "SELECT response_id,qbo_type,approval_status,version,journey_events_json,"+
-    "scheduled_actions_json,next_scheduled_action_due_at_utc "+
+    "scheduled_actions_json,next_scheduled_action_due_at_utc,"+
+    "pm_outcome_history,pm_prospect_showed,pm_client_showed,pm_rating,pm_notes,"+
+    "pm_update_date_utc,pm_attempt_key,pm_actor_member_id,pm_latest_event_id "+
     "FROM qbo_activity WHERE response_id=? AND qbo_type='Meeting' LIMIT 1"
   ).bind(clean(responseId)).first();
   if (!row) return null;
