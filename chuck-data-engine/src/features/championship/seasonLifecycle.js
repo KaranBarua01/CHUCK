@@ -18,6 +18,7 @@ const denied=(reason,status='BLOCKED')=>({ok:false,status,reason});
 const namespace=x=>x==='QFR'||x==='CHUCK_SLACK';
 const ID=/^[UW][A-Z0-9]{8,16}$/;
 const clean=x=>String(x??'').trim();
+const strictTwoTables=env=>env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED==='true';
 async function rows(db,sql,args=[]){
  if(!db?.prepare)throw Error('D1 binding unavailable');
  const result=await db.prepare(sql).bind(...args).all();
@@ -148,7 +149,10 @@ export async function championshipSeasonSourceCoverage(env,{seasonMonth}={}){
   const channels=clean(env?.CHUCK_CHAMPIONSHIP_ALLOWED_SLACK_CHANNEL_IDS)
    .split(',').map(clean).filter(Boolean).slice(0,25);
   let stageOnly=0;
-  if(channels.length){
+  if(channels.length&&!strictTwoTables(env)){
+   // Only the old intake writer can create approved stage-only records.
+   // Strict mode does not create these rows; historical pilot exceptions
+   // remain outside official QBO source inventory by explicit policy.
    const found=await one(db,
     'SELECT COUNT(*) AS total FROM qbo_intake_submissions s '+
     'WHERE s.booked_date>=? AND s.booked_date<? AND s.approval_status=\'APPROVED\' '+
@@ -192,7 +196,7 @@ export async function reviewChampionshipSourceExclusion(env,{
   const raw=await one(db,
    'SELECT id,refresh_run_id,achievement_date,booked_date '+
    'FROM qbo_records WHERE id=? LIMIT 1',[sourceResponseId]);
-  const stage=raw?null:sourceNamespace==='CHUCK_SLACK'?await one(db,
+  const stage=raw||strictTwoTables(env)||sourceNamespace!=='CHUCK_SLACK'?null:await one(db,
    'SELECT response_id,booked_date FROM qbo_intake_submissions WHERE response_id=? LIMIT 1',
    [sourceResponseId]):null;
   if(!raw&&!stage)return denied('SOURCE_EVIDENCE_NOT_FOUND');
