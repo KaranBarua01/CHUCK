@@ -295,7 +295,7 @@ test('source refresh must be successful and recent; previews do not alter existi
  f.close();
 });
 test('SLACK: unprojected, pilot/test, missing reviewer or mismatched team are pending',async()=>{
- const f=fixture();
+ const f=fixture();f.env.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED='true';
  assert.equal((await f.classify('261102-1')).reason,'SOURCE_ROW_MISSING');
  f.stage('261102-1');
  assert.equal((await f.classify('261102-1')).status,'ELIGIBLE');
@@ -315,7 +315,7 @@ test('SLACK: unprojected, pilot/test, missing reviewer or mismatched team are pe
  f.close();
 });
 test('SLACK approval event + source attribution can be awarded exactly once',async()=>{
- const f=fixture();
+ const f=fixture();f.env.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED='true';
  f.stage('261102-1');
  assert.equal((await f.award('261102-1')).status,'AWARDED');
  assert.equal((await f.award('261102-1')).status,'ALREADY_AWARDED');
@@ -324,7 +324,7 @@ test('SLACK approval event + source attribution can be awarded exactly once',asy
  f.close();
 });
 test('explicit cross-source reference requires review; audited equivalence blocks double-count',async()=>{
- const f=fixture();
+ const f=fixture();f.env.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED='true';
  f.stage('261102-1');
  // Strict source-certification consults only authoritative QBO and reviewed alias ledger.
  // Before a reviewed link, independent source rows are not silently equated.
@@ -339,7 +339,7 @@ test('explicit cross-source reference requires review; audited equivalence block
  f.close();
 });
 test('a source already holding live points cannot be aliased without reversal',async()=>{
- const f=fixture();
+ const f=fixture();f.env.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED='true';
  f.stage('261102-1');
  const initial=await f.award('261102-1');
  assert.equal(initial.status,'AWARDED');
