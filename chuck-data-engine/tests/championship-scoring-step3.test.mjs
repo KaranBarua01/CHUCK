@@ -24,7 +24,8 @@ function fixture({history=true,write=true}={}){
   'CREATE TABLE lynx_otp_identities(public_id TEXT PRIMARY KEY,slack_member_id TEXT,active INTEGER,verified_at_utc TEXT,verified_by TEXT)',
   'CREATE TABLE lynx_otp_access_grants(public_id TEXT,permission TEXT,revoked_at_utc TEXT,PRIMARY KEY(public_id,permission))',
   'CREATE TABLE lynx_admin_full_grants(public_id TEXT PRIMARY KEY,revoked_at_utc TEXT)',
-  'CREATE TABLE qbo_records(id TEXT PRIMARY KEY,record_type TEXT,qbo TEXT,email TEXT,booked_date TEXT,achievement_date TEXT,month_key TEXT,week_start TEXT,approved TEXT,is_approved INTEGER,refresh_run_id TEXT,verdict TEXT,actual_date TEXT)',
+  'CREATE TABLE qbo_records(id TEXT PRIMARY KEY,record_type TEXT,qbo TEXT,email TEXT,booked_date TEXT,achievement_date TEXT,month_key TEXT,week_start TEXT,approved TEXT,is_approved INTEGER,refresh_run_id TEXT,verdict TEXT,actual_date TEXT,workflow_submission_id TEXT,workflow_source_channel_id TEXT,workflow_sdr_member_id TEXT,workflow_atl_member_id TEXT,workflow_tl_member_id TEXT,workflow_last_decision_json TEXT,workflow_nonmeeting_events_json TEXT)',
+  'CREATE TABLE qbo_activity(response_id TEXT PRIMARY KEY,approval_status TEXT,approval_event_id TEXT)',
   'CREATE TABLE qfr_refresh_runs(status TEXT,started_at TEXT,completed_at TEXT)',
   'CREATE TABLE qbo_intake_submissions(submission_id TEXT PRIMARY KEY,response_id TEXT,qbo_type TEXT,approval_status TEXT,source_channel_id TEXT,sdr_member_id TEXT,atl_member_id TEXT,tl_member_id TEXT,external_qfr_rid TEXT)',
   'CREATE TABLE qbo_intake_events(event_id TEXT PRIMARY KEY,submission_id TEXT,event_type TEXT,actor_member_id TEXT,happened_at TEXT)'
@@ -61,7 +62,7 @@ function fixture({history=true,write=true}={}){
  const qbo=(id='4001',kind='Meeting',opts={})=>{
   const date=opts.date||sourceDate;
   const type=kind==='Meeting'?'Meeting':'NonMeeting';
-  sqlite.prepare('INSERT INTO qbo_records VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
+  sqlite.prepare('INSERT INTO qbo_records (id,record_type,qbo,email,booked_date,achievement_date,month_key,week_start,approved,is_approved,refresh_run_id,verdict,actual_date) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)').run(
    id,type,kind,opts.email||'sdr@sample.invalid',opts.bookedDate||date,
    date,date.slice(0,7),sundayWeekStart(date),
    opts.approved===undefined?'Yes':opts.approved,
@@ -81,6 +82,17 @@ function fixture({history=true,write=true}={}){
   sqlite.prepare('INSERT INTO qbo_intake_events VALUES(?,?,?,?,?)')
    .run('decision-'+id,'stage-'+id,kind==='Meeting'?'APPROVED':'AUTO_ACCEPTED',
     ATL1,'2026-11-17T13:00:00Z');
+  const canonicalDecision={event_id:'decision-'+id,event_type:'APPROVED',
+    actor_member_id:ATL1,happened_at_utc:'2026-11-17T13:00:00Z'};
+  const nonmeetingEvents=[{origin:'CHUCK_RUNTIME',data:{
+    event_id:'qbo-auto-accepted:stage-'+id,event_type:'AUTO_ACCEPTED',
+    actor_member_id:'CHUCK_SYSTEM'}}];
+  sqlite.prepare('UPDATE qbo_records SET workflow_submission_id=?,workflow_source_channel_id=?,workflow_sdr_member_id=?,workflow_atl_member_id=?,workflow_tl_member_id=?,workflow_last_decision_json=?,workflow_nonmeeting_events_json=? WHERE id=?')
+   .run('stage-'+id,opt.channel||'Dcompany-sdr',SDR,ATL1,TL,
+    kind==='Meeting'?JSON.stringify(canonicalDecision):null,
+    kind==='Meeting'?'[]':JSON.stringify(nonmeetingEvents),id);
+  if(kind==='Meeting')sqlite.prepare('INSERT INTO qbo_activity VALUES(?,?,?)')
+   .run(id,'APPROVED','decision-'+id);
  };
  const verify=(id,kind='NDA',action='VERIFY',supersedes=null,vid='proof-'+id+'-'+action)=>
   sqlite.prepare('INSERT INTO championship_qbo_verification_events '+
@@ -145,6 +157,39 @@ test('Step 03 schema is additive, re-runnable and starts with no scores',()=>{
  assert.equal(f.count('qbo_records'),1);
  f.close();
 });
+test('strict canonical Meeting and NDA proof survives removal of legacy intake tables',async()=>{
+ const f=fixture();
+ f.stage('261102-1');
+ f.stage('A105','NDA');
+ // No accidental scoring: this is a read-only eligibility check.
+ f.env.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED='true';
+ f.sqlite.exec('DROP TABLE qbo_intake_events;DROP TABLE qbo_intake_submissions');
+ assert.equal((await f.classify('261102-1')).status,'ELIGIBLE');
+ const pilot=f.stage; // A-series Meetings remain excluded in strict numeric mode.
+ // NDA requires its independently reviewed evidence before earning points.
+ assert.equal((await f.classify('A105')).reason,'QBO_VERIFICATION_MISSING');
+ assert.equal(f.count('championship_point_entries'),0);
+ f.close();
+});
+
+test('strict canonical source fails closed on mismatched approval actor or changed RID date',async()=>{
+ const f=fixture();
+ f.stage('261102-1');
+ f.env.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED='true';
+ f.sqlite.exec('DROP TABLE qbo_intake_events;DROP TABLE qbo_intake_submissions');
+ f.sqlite.prepare('UPDATE qbo_records SET workflow_last_decision_json=? WHERE id=?')
+  .run(JSON.stringify({event_id:'decision-261102-1',event_type:'APPROVED',
+    actor_member_id:OTHER}),'261102-1');
+ assert.equal((await f.classify('261102-1')).reason,'MEETING_REVIEWER_UNRECONCILED');
+ f.sqlite.prepare('UPDATE qbo_records SET workflow_last_decision_json=? WHERE id=?')
+  .run(JSON.stringify({event_id:'decision-261102-1',event_type:'APPROVED',
+    actor_member_id:ATL1}),'261102-1');
+ f.sqlite.prepare('UPDATE qbo_records SET booked_date=? WHERE id=?').run('2026-11-03','261102-1');
+ // Source mismatch check precedes historical attribution.
+ assert.equal((await f.classify('261102-1')).reason,'SLACK_ORIGINAL_BOOKED_DATE_MISMATCH');
+ f.close();
+});
+
 test('approved QFR meeting earns exactly 10 Driver and 10 Constructor points atomically',async()=>{
  const f=fixture();
  const c=await f.classify();
