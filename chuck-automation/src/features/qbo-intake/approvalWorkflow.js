@@ -346,6 +346,9 @@ const reviewSummary=(row,actor,decision,data={},sdrName='',mentionSdr=true)=>{
     lines.push('*TL Rating:* '+data.rating+'/5');
     if(data.client_invited)
       lines.push('*Client Invited:* '+escapeSlack(clientInvitationLabel(data.client_invited)));
+    if(data.sdr_followup_due_at_utc)
+      lines.push('*Next SDR follow-up (IST):* '+new Date(data.sdr_followup_due_at_utc)
+        .toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}));
   }else lines.push('*Reason:* '+escapeSlack(data.reason||'Not provided'));
   lines.push('*OS update:* Awaiting Vik confirmation');
   return lines.join('\n');
