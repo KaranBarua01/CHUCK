@@ -2,6 +2,8 @@
 // The existing A-series OPS_MEETING_OUTCOME log remains authoritative until its migration.
 import {isLegacyQfrMeetingId} from './meetingCatalog.js';
 import {validateOpsMeetingOutcome} from './opsMeetingUpdateViews.js';
+import {readTwoTableQfrOutcomeHistory,readTwoTableQfrOutcomeAttempt,saveTwoTableQfrMeetingOutcome} from './twoTableQfrOutcome.js';
+const twoTables=env=>String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()==='true';
 
 const clean=value=>String(value??'').trim();
 const isEnabled=env=>String(env?.CHUCK_QFR_MEETING_OUTCOME_LEDGER_ENABLED||'').toLowerCase()==='true';
@@ -17,6 +19,7 @@ const getDb=env=>{
   return db;
 };
 export async function readLegacyOutcomeHistory(env,row,{limit=20}={}){
+  if(twoTables(env))return readTwoTableQfrOutcomeHistory(env,row,{limit});
   if(!isLegacyQfrMeetingId(row?.response_id)||!isEnabled(env))return [];
   const attempt=legacyAttemptKey(row);
   const n=Math.max(1,Math.min(50,Number(limit)||20));
@@ -30,6 +33,7 @@ export async function readLegacyOutcomeHistory(env,row,{limit=20}={}){
   return result?.results||[];
 }
 export async function readLegacyOutcomeAttempt(env,row){
+  if(twoTables(env))return readTwoTableQfrOutcomeAttempt(env,row);
   const history=await readLegacyOutcomeHistory(env,row,{limit:20});
   const db=getDb(env);
   const latest=await db.prepare(
@@ -48,6 +52,7 @@ export async function readLegacyOutcomeAttempt(env,row){
     }:null};
 }
 export async function saveLegacyMeetingOutcome(env,{row,actor,viewId,attemptKey,form}){
+  if(twoTables(env))return saveTwoTableQfrMeetingOutcome(env,{row,actor,viewId,attemptKey,form});
   if(!isEnabled(env))return {ok:false,reason:'feature-disabled'};
   if(!isLegacyQfrMeetingId(row?.response_id)||!clean(actor)||!clean(viewId))
     return {ok:false,reason:'invalid-request'};
