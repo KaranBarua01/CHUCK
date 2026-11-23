@@ -108,10 +108,10 @@
     "CHUCK_QBO_VIKTOR_MEMBER_ID": "U0C0FJBDRGC",
     "CHUCK_QBO_OPS_CHANNEL_ID": "C0BHCU4DH4L",
     // Bridge destinations affect QBO notifications ONLY; do not redirect slash-command ACLs.
-    // OFF by default because the private bridge currently lacks most OPS / confirmation members.
+    // TEMPORARY TEST routing 23-24 Nov 2026 IST. Revert both flags to false after testing.\n    // Bridge currently lacks some original OPS/PM recipients; original command ACLs unchanged.
     "CHUCK_QBO_NOTIFICATION_BRIDGE_CHANNEL_ID": "C0BH0D13GQK",
-    "CHUCK_QBO_OPS_TO_BRIDGE_ENABLED": "false",
-    "CHUCK_QBO_CONFIRMATIONS_TO_BRIDGE_ENABLED": "false",
+    "CHUCK_QBO_OPS_TO_BRIDGE_ENABLED": "true",
+    "CHUCK_QBO_CONFIRMATIONS_TO_BRIDGE_ENABLED": "true",
     // Ops Meeting Outcome is test-only until a separate production cutover.
     "CHUCK_OPS_MEETING_UPDATE_ENABLED": "true",
     // Additive ledger migration verified in D1; release enabled for active PM/APM via Ops authorization.
