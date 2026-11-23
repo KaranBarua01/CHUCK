@@ -27,8 +27,8 @@ export async function readQboIntakeIdentityLink(env, submissionId) {
   `).bind(id).first()) ?? null;
 }
 
-/** Aggregated, non-PII reconciliation for new Stage 2 QBO submissions.
- *  Existing pre-migration intake records are counted separately.
+/** Aggregated, non-PII reconciliation for canonical QBO submissions.
+ *  Immutable pre-migration identities are preserved independently of intake tables.
  */
 export async function readQboIntakeIdentityCoverage(env) {
   const db = getMappingDb(env);
@@ -38,12 +38,13 @@ export async function readQboIntakeIdentityCoverage(env) {
            SUM(CASE WHEN sdr_user_id IS NULL THEN 1 ELSE 0 END) AS missing_sdr_user_id,
            SUM(CASE WHEN atl_user_id IS NULL THEN 1 ELSE 0 END) AS missing_atl_user_id,
            SUM(CASE WHEN tl_user_id IS NULL THEN 1 ELSE 0 END) AS missing_tl_user_id
-      FROM qbo_intake_identity_links
+      FROM v_identity_qbo_intake_persisted
   `).first();
   const unlinked = await db.prepare(`
     SELECT COUNT(*) AS records
-      FROM qbo_intake_submissions AS q
-      LEFT JOIN qbo_intake_identity_links AS l ON l.submission_id=q.submission_id
+      FROM qbo_legacy_identity_evidence_v1 AS e
+      LEFT JOIN v_identity_qbo_intake_persisted AS l
+        ON l.submission_id=e.submission_id
      WHERE l.submission_id IS NULL
   `).first();
   return {
