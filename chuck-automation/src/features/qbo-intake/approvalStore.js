@@ -163,10 +163,10 @@ async function legacyCompleteDelivery(env,id,{ok,channelId='',ts='',error='',ext
 
 // Compatibility router for the cutover flag. The new path uses exclusively
 // qbo_records and qbo_activity; legacy path remains unmodified until proven.
-export const getQboIntake=(env,...rest)=>useTwoTables(env)?direct.getQboIntake(env,...rest):legacyGetQboIntake(env,...rest);
-export const getQboRating=(env,...rest)=>useTwoTables(env)?direct.getQboRating(env,...rest):legacyGetQboRating(env,...rest);
-export const rateQboMeeting=(env,...rest)=>useTwoTables(env)?direct.rateQboMeeting(env,...rest):legacyRateQboMeeting(env,...rest);
-export const decideQboMeeting=(env,...rest)=>useTwoTables(env)?direct.decideQboMeeting(env,...rest):legacyDecideQboMeeting(env,...rest);
-export const getDelivery=(env,...rest)=>useTwoTables(env)?direct.getDelivery(env,...rest):legacyGetDelivery(env,...rest);
-export const claimDelivery=(env,...rest)=>useTwoTables(env)?direct.claimDelivery(env,...rest):legacyClaimDelivery(env,...rest);
-export const completeDelivery=(env,...rest)=>useTwoTables(env)?direct.completeDelivery(env,...rest):legacyCompleteDelivery(env,...rest);
+export const getQboIntake=(env,...rest)=>((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useTwoTables(env))?direct.getQboIntake(env,...rest):legacyGetQboIntake(env,...rest);
+export const getQboRating=(env,...rest)=>((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useTwoTables(env))?direct.getQboRating(env,...rest):legacyGetQboRating(env,...rest);
+export const rateQboMeeting=(env,...rest)=>((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useTwoTables(env))?direct.rateQboMeeting(env,...rest):legacyRateQboMeeting(env,...rest);
+export const decideQboMeeting=(env,...rest)=>((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useTwoTables(env))?direct.decideQboMeeting(env,...rest):legacyDecideQboMeeting(env,...rest);
+export const getDelivery=(env,...rest)=>((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useTwoTables(env))?direct.getDelivery(env,...rest):legacyGetDelivery(env,...rest);
+export const claimDelivery=(env,...rest)=>((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useTwoTables(env))?direct.claimDelivery(env,...rest):legacyClaimDelivery(env,...rest);
+export const completeDelivery=(env,...rest)=>((typeof CHUCK_QBO_CANONICAL_BUILD !== 'undefined' && CHUCK_QBO_CANONICAL_BUILD) || useTwoTables(env))?direct.completeDelivery(env,...rest):legacyCompleteDelivery(env,...rest);
