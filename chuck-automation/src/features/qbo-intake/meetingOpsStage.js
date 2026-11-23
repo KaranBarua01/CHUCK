@@ -3,7 +3,7 @@
 import {listTwoTableUpcomingOps,listTwoTableOverdueFollowups,readTwoTableOpsTimeline,recordTwoTableOpsEvent,updateTwoTableOpsStage,planTwoTableOpsFollowup,completeTwoTableOpsFollowup} from './twoTableOpsStage.js';
 const compat=env=>typeof CHUCK_QBO_CANONICAL_BUILD==='undefined' && String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()!=='true';
 const validDate=x=>{
- if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(x))throw new Error('Expected YYYY-MM-DD CT date');
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(x))throw new Error('Expected YYYY-MM-DD CT date');
  const d=new Date(x+'T12:00:00.000Z');
  if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==x)throw new Error('Invalid CT date');
  return d;
