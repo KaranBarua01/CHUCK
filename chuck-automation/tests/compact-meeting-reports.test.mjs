@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {formatCompactMeetingReport,classifyMeetingDay,loadCompactMeetingRows} from '../src/scheduling/compactMeetingReports.js';
+import {runScheduledPilotReport} from '../src/scheduling/parallelReports.js';
+
+const day='2026-11-25',cutoff=Date.parse(day+'T22:30:00Z');
+const slot=(d,t='10:00')=>({date:d,time:t,timezone:'America/Chicago',ct:d+'T'+t+':00'});
+const at=t=>day+'T'+t+'Z';
+const wrap=data=>({origin:'CHUCK_RUNTIME',data});
+const move=(id,old,next,t='18:00:00')=>wrap({event_id:id,event_type:'RESCHEDULED',happened_at_utc:at(t),old,new:next});
+const outcome=(id,attempt,meeting,ps,cs,t='17:00:00',rating=8)=>wrap({event_id:id,event_type:'OPS_MEETING_OUTCOME',happened_at_utc:at(t),attempt_key:attempt,meeting,prospect_showed:ps,client_showed:cs,rating});
+const row=(id,dt=day,events=[],fields={})=>({id,account:'Client '+id,company_name:'Prospect '+id,actual_date:dt,meeting_datetime_ct:dt+'T10:00:00',is_approved:1,sod_id:id,journey_events_json:JSON.stringify(events),...fields});
+const report=(data,mode='outcomes')=>formatCompactMeetingReport(data,day,mode,cutoff,{sodPosted:true});
+
+test('SOD is compact and distinguishes confirmed reschedule evidence from missing prior date',()=>{
+ const r=[row('A1'),row('A2',day,[move('r1',slot('2026-11-24'),slot(day),'10:00:00')]),row('A3',day,[],{is_rescheduled:1})];
+ const msg=report(r,'meetings');
+ assert.match(msg,/Total: 3 \| Regular: 1 \| Rescheduled: 2/);
+ assert.match(msg,/A2.*Rescheduled from 24 Nov 2026/);
+ assert.match(msg,/A3.*previous date unavailable/);
+ assert.match(msg,/Static SOD snapshot/);
+ assert.equal(msg.split('\n').filter(x=>/^\d+\./.test(x)).length,3);
+});
+test('No Show survives rescheduling to a later date, even when master verdict reset',()=>{
+ const r=row('A1','2026-11-30',[outcome('o1','original',slot(day),1,0),move('r1',slot(day),slot('2026-11-30'))],{verdict:null,is_rescheduled:1});
+ const result=classifyMeetingDay(r,day,cutoff);
+ assert.equal(result.status,'No Show');
+ assert.match(report([r]),/No Show: 1.*Rescheduled: 0/);
+ assert.match(report([r]),/A1.*No Show.*Rescheduled for 30 Nov 2026/);
+});
+test('newly added then moved out is retained from same-day journey, repeated moves count once',()=>{
+ const r=row('A2','2026-11-30',[move('r1',slot('2026-11-26'),slot(day),'16:00:00'),move('r2',slot(day),slot('2026-11-27'),'17:00:00'),move('r3',slot('2026-11-27'),slot('2026-11-30'),'18:00:00')],{sod_id:null});
+ assert.match(report([r]),/SOD: 0 \| Added: 1 \| Total: 1/);
+ assert.match(report([r]),/A2.*Rescheduled for 30 Nov 2026.*Added Today/);
+});
+test('same-attempt correction wins, prior-day update not counted today, later attempt never erases earlier one',()=>{
+ const a=row('A1',day,[outcome('o1','original',slot(day),1,0,'16:00:00'),outcome('o2','original',slot(day),1,1,'17:00:00',9)]);
+ const b=row('A2','2026-11-24',[outcome('o3','original',slot('2026-11-24'),1,1)],{sod_id:null});
+ const c=row('A3',day,[outcome('o4','original',slot(day),1,0,'16:00:00'),move('r1',slot(day),slot(day,'15:00'),'17:00:00'),outcome('o5','r1',slot(day,'15:00'),1,1,'21:00:00')],{meeting_datetime_ct:slot(day,'15:00').ct});
+ const msg=report([a,b,c]);
+ assert.match(msg,/SOD: 2 \| Added: 0 \| Total: 2/);
+ assert.match(msg,/Show: 2 \|.*No Show: 0/);
+ assert.match(msg,/A1.*Show.*9\/10/);
+ assert.match(msg,/A3.*Earlier attempt.*No Show/);
+ assert.match(msg,/Prior-day outcome updates.*1/);
+});
+test('QFR PM outcome wins against conflicting master verdict and wrong-day evidence is excluded',()=>{
+ const qfr={origin:'CHUCK_RUNTIME',data:{event_id:'q1',event_type:'OPS_QFR_OUTCOME',attempt_key:'qfr|'+day+'|10:00|America/Chicago',recorded_at_utc:at('17:00:00'),meeting_date_snapshot:day,meeting_time_snapshot:'10:00',time_zone_snapshot:'America/Chicago',prospect_showed:1,client_showed:1,ops_rating:9}};
+ const a=row('100',day,[qfr],{verdict:'No Show',is_no_show:1});
+ const b=row('101',day,[outcome('old','original',slot('2026-11-24'),1,1)],{is_rescheduled:1});
+ const c=row('102',day,[],{meeting_datetime_ct:day+'T19:00:00'});
+ assert.equal(classifyMeetingDay(a,day,cutoff).status,'Show');
+ assert.equal(classifyMeetingDay(b,day,cutoff).status,'Pending');
+ assert.equal(classifyMeetingDay(c,day,cutoff).status,'Upcoming');
+});
+test('observed QFR schedule change is appended atomically only when changed; repeat refresh is not an event',()=>{
+ const db=new DatabaseSync(':memory:');
+ db.exec("CREATE TABLE qbo_records (id TEXT PRIMARY KEY,qbo TEXT,refresh_run_id TEXT,updated_at TEXT,actual_date TEXT,meeting_time TEXT,time_zone TEXT,meeting_datetime_ct TEXT,meeting_datetime_ist TEXT,verdict TEXT,event TEXT,canonical_status TEXT,is_show INTEGER,is_no_show INTEGER,is_cancelled INTEGER); CREATE TABLE qbo_activity(response_id TEXT PRIMARY KEY,qbo_type TEXT,journey_events_json TEXT,updated_at_utc TEXT,version INTEGER);");
+ db.exec(readFileSync(new URL('../scripts/qfr-schedule-observations.sql',import.meta.url),'utf8'));
+ db.prepare("INSERT INTO qbo_records VALUES ('100','Meeting','QFR','2026-11-24T12:00:00Z','2026-11-25','10:00','America/Chicago','2026-11-25T10:00:00','2026-11-25T21:30:00','No Show',NULL,NULL,0,1,0)").run();
+ db.exec("INSERT INTO qbo_activity VALUES ('100','Meeting','[]','2026-11-24T12:00:00Z',1)");
+ db.exec("UPDATE qbo_records SET actual_date='2026-11-27',meeting_datetime_ct='2026-11-27T10:00:00',meeting_datetime_ist='2026-11-27T21:30:00',updated_at='2026-11-25T18:00:00Z',verdict=NULL,is_no_show=0 WHERE id='100'");
+ db.exec("UPDATE qbo_records SET actual_date='2026-11-27',meeting_datetime_ct='2026-11-27T10:00:00',updated_at='2026-11-25T19:00:00Z' WHERE id='100'");
+ const saved=db.prepare("SELECT * FROM qbo_activity").get(),ev=JSON.parse(saved.journey_events_json);
+ assert.equal(saved.version,2);
+ assert.equal(ev.length,1);
+ assert.equal(ev[0].data.old.date,day);
+ assert.equal(ev[0].data.new.date,'2026-11-27');
+ const r=row('100','2026-11-27',ev,{sod_id:null});
+ assert.equal(classifyMeetingDay(r,day,cutoff).status,'No Show');
+ db.close();
+});
+test('scheduled SOD and EOD route to separate correct roots, not a fourth parent',async()=>{
+ const sent=[],requested=[],snapshots=[];
+ const channel='C0BHCU4DH4L';
+ const env={CHUCK_REPORT_PILOT_ENABLED:'true',CHUCK_REPORT_PILOT_CHANNEL_ID:'C0BH0D13GQK',CHUCK_QBO_OPS_CHANNEL_ID:channel,CHUCK_OPS_DAILY_THREADS_ENABLED:'true',CHUCK_OPS_DAILY_THREADS_START_CT:day,SLACK_BOT_TOKEN:'fake',
+  CHUCK_DATA_DB:{prepare(sql){return {bind(...args){return {async run(){return {meta:{changes:1}}},async all(){return {results:sql.startsWith('SELECT report_key')?[{report_key:'meetings:'+day}]:[]}}}}}},async batch(x){snapshots.push(...x);}},
+  CONVERSATION_STATE:{getByName(name){requested.push(name);return {fetch:async()=>new Response(JSON.stringify({roots:{sod:'1.000001',approved:'1.000002',outcomes:'1.000003'}}))}}}};
+ const deps={post:async(token,ch,message,opts)=>{sent.push({ch,message,opts});return {ts:'2.000001'}}};
+ for(const [cron,t] of [['30 10 * * *','10:30:00'],['30 22 * * *','22:30:00']])
+  assert.equal((await runScheduledPilotReport({cron,scheduledTime:Date.parse(at(t))},env,deps)).status,'posted');
+ assert.equal(sent[0].opts.threadTs,'1.000001');
+ assert.equal(sent[1].opts.threadTs,'1.000003');
+ assert.ok(sent.every(x=>x.ch===channel));
+ assert.match(sent[0].message,/SOD MEETING REPORT/);
+ assert.match(sent[1].message,/EOD MEETING REPORT/);
+ assert.equal(requested.length,2);
+});
