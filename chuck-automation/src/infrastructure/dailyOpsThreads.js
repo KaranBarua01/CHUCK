@@ -1,8 +1,9 @@
 // Slack presentation only. One durable, serialized set of roots per CT day/channel.
 import {postSlackMessage} from '../integrations/slack/client.js';
 const titles=Object.freeze({sod:'🌅 SOD MEETING REPORT',approved:'📌 APPROVED MEETINGS',outcomes:'📋 MEETING OUTCOMES',eod:'📊 EOD MEETING REPORT'});
-export const dailyOpsThreadsEnabled=(env,channel)=>String(env?.CHUCK_OPS_DAILY_THREADS_ENABLED||'').toLowerCase()==='true'&&
-  /^C[A-Z0-9]{8,}$/.test(String(channel||''))&&channel===String(env?.CHUCK_QBO_OPS_CHANNEL_ID||'');
+export const dailyOpsThreadsEnabled=(env,channel,date=opsBusinessDate())=>String(env?.CHUCK_OPS_DAILY_THREADS_ENABLED||'').toLowerCase()==='true'&&
+  /^C[A-Z0-9]{8,}$/.test(String(channel||''))&&channel===String(env?.CHUCK_QBO_OPS_CHANNEL_ID||'')&&
+  (!env?.CHUCK_OPS_DAILY_THREADS_START_CT||date>=env.CHUCK_OPS_DAILY_THREADS_START_CT);
 export function opsBusinessDate(at=new Date()){
   const d=new Date(at);
   const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d);
@@ -25,7 +26,7 @@ async function stableId(key){
 // root before sending the next. An ambiguous network failure is not blindly
 // replayed: preserve original message delivery via the caller's fallback.
 export async function ensureDailyOpsRoots(storage,env,channel,date,post=postSlackMessage,pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
-  if(!dailyOpsThreadsEnabled(env,channel))throw Error('Daily OPS threads not enabled for destination');
+  if(!dailyOpsThreadsEnabled(env,channel,date))throw Error('Daily OPS threads not enabled for destination');
   const roots={};
   let posted=false;
   for(const kind of Object.keys(titles)){
@@ -52,7 +53,7 @@ export async function ensureDailyOpsRoots(storage,env,channel,date,post=postSlac
   return roots;
 }
 export async function getDailyOpsRoot(env,channel,kind,date=opsBusinessDate()){
-  if(!dailyOpsThreadsEnabled(env,channel))return '';
+  if(!dailyOpsThreadsEnabled(env,channel,date))return '';
   dailyOpsTitle(kind,date);
   const ns=env.CONVERSATION_STATE;
   if(!ns)throw Error('Daily OPS state binding missing');
