@@ -130,7 +130,7 @@ async function postOpsOutcomeReply(env,row,result){
   const ops=await getDelivery(env,row,'OPS_HANDOFF');
   const isTest=qboIsTestOrigin(env,row?.source_channel_id);
   const dailyChannel=qboNotificationTarget(env,'ops');
-  const useDaily=!isTest&&dailyOpsThreadsEnabled(env,dailyChannel);
+  const useDaily=!isTest&&dailyOpsThreadsEnabled(env,dailyChannel,outcomeDate(result.audit));
   const hasOld=ops?.record?.status==='SENT'&&ops.record.channel_id&&ops.record.ts;
   if(!useDaily&&!hasOld)return;
   const channel=useDaily?dailyChannel:ops.record.channel_id;
