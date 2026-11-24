@@ -1,0 +1,170 @@
+// OPS reporting only. One row per Response ID, with time-scoped attendance evidence.
+import {calculateQboMeetingTime} from '../features/qbo-intake/meetingTime.js';
+import {opsBusinessDate} from '../infrastructure/dailyOpsThreads.js';
+
+const clean=x=>String(x??'').trim();
+const dateOf=x=>/^\d{4}-\d{2}-\d{2}/.test(clean(x))?clean(x).slice(0,10):'';
+const ctDay=x=>Number.isFinite(Date.parse(x||''))?opsBusinessDate(x):'';
+const safe=x=>(clean(x)||'Not provided').replace(/[\r\n\t|]+/g,' ').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/[*_~]/g,'');
+const json=(x,fallback)=>{try{return typeof x==='string'?JSON.parse(x):x??fallback;}catch{return fallback;}};
+const currentDay=r=>dateOf(r.meeting_datetime_ct)||dateOf(r.actual_date);
+const norm=x=>clean(x).toLowerCase().replace(/[-_]+/g,' ').replace(/\s+/g,' ');
+const yes=x=>x===true||x===1||x==='1'||norm(x)==='yes';
+const no=x=>x===false||x===0||x==='0'||norm(x)==='no';
+const label=d=>d?new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'}).format(new Date(d+'T12:00:00Z')):'date unavailable';
+const time=x=>{const m=clean(x).match(/(?:T|\s)(\d{2}):(\d{2})/);return m?(Number(m[1])%12||12)+':'+m[2]+' '+(Number(m[1])<12?'AM':'PM')+' CT':'Time unavailable';};
+const rating=x=>Number.isInteger(Number(x))&&Number(x)>=1&&Number(x)<=10?Number(x):null;
+function snapshotDay(s){
+ if(!s)return '';
+ if(dateOf(s.ct))return dateOf(s.ct);
+ if(s.date&&s.time&&s.timezone)try{return dateOf(calculateQboMeetingTime(s.date,s.time,s.timezone).meeting_datetime_ct);}catch{}
+ // Legacy QFR dates are the stored report date where no verified CT time exists.
+ return dateOf(s.date);
+}
+function masterStatus(r){
+ const verdict=norm(r.verdict),event=norm(r.event),status=norm(r.canonical_status);
+ if(Number(r.is_cancelled)===1||[verdict,event,status].some(x=>['cancelled','canceled'].includes(x)))return 'Cancelled';
+ if(Number(r.is_show)===1||['show','showed','attended','completed'].includes(verdict))return 'Show';
+ if(Number(r.is_no_show)===1||['no show','no showed'].includes(verdict))return 'No Show';
+ return '';
+}
+function eventStatus(e){
+ if((yes(e.prospect_showed)||no(e.prospect_showed))&&(yes(e.client_showed)||no(e.client_showed)))
+   return yes(e.prospect_showed)&&yes(e.client_showed)?'Show':'No Show';
+ const v=norm(e.verdict);
+ return v==='show'?'Show':v==='no show'?'No Show':'';
+}
+// Old migrated intake events nest the original payload in details_json;
+// QFR outcomes have explicit schedule snapshots, not the mutable master date.
+export function meetingEvidence(row,cutoff){
+ const entries=json(row.journey_events_json,[]);
+ const seen=new Set(),moves=[],outcomes=[];
+ for(const entry of Array.isArray(entries)?entries:[]){
+  const original=entry?.data;
+  if(!original)continue;
+  const e=entry.origin==='qbo_intake_events'?{...json(original.details_json,{}),...original}:original;
+  const stamp=e.happened_at_utc||e.recorded_at_utc||e.happened_at||e.observed_at_utc;
+  const at=Date.parse(stamp||'');
+  if(!Number.isFinite(at)||at>cutoff)continue;
+  const id=clean(e.event_id);
+  if(id&&seen.has(id))continue;
+  if(id)seen.add(id);
+  if(['RESCHEDULED','QFR_SCHEDULE_OBSERVED'].includes(e.event_type)&&e.old&&e.new){
+    const oldDay=snapshotDay(e.old),newDay=snapshotDay(e.new);
+    if(oldDay&&newDay)moves.push({id,at,day:ctDay(stamp),oldDay,newDay,
+      old:e.old,new:e.new,observed:e.event_type==='QFR_SCHEDULE_OBSERVED'});
+  }
+  if(['OPS_MEETING_OUTCOME','OPS_QFR_OUTCOME'].includes(e.event_type)||entry.origin==='meeting_outcome_ledger'){
+    const day=snapshotDay(e.meeting||{date:e.meeting_date_snapshot,time:e.meeting_time_snapshot,timezone:e.time_zone_snapshot});
+    const status=eventStatus(e);
+    if(day&&status)outcomes.push({id,attempt:clean(e.attempt_key)||id,day,at,recordedDay:ctDay(stamp),
+      status,rating:rating(e.rating??e.ops_rating)});
+  }
+ }
+ moves.sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
+ outcomes.sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
+ // Corrections supersede only the same attempt, never another scheduled attempt.
+ const byAttempt=new Map();
+ for(const o of outcomes)byAttempt.set(o.day+'|'+o.attempt,o);
+ return {moves,outcomes:[...byAttempt.values()].sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id))};
+}
+const currentScheduleMatches=(r,m)=>m.newDay===currentDay(r)&&
+ (!m.new.ct||!r.meeting_datetime_ct||clean(m.new.ct).slice(0,16)===clean(r.meeting_datetime_ct).slice(0,16));
+function scheduleAnnotation(row,evidence,day){
+ const m=evidence.moves.filter(m=>m.newDay===day&&currentScheduleMatches(row,m)).at(-1);
+ if(m){
+   if(m.oldDay===day)return {kind:'changed',text:'Time changed today'};
+   return {kind:'rescheduled',text:'Rescheduled from '+label(m.oldDay)+(m.observed?' (QFR observed)':'')};
+ }
+ if(Number(row.is_rescheduled)===1||norm(row.event)==='rescheduled'||norm(row.verdict)==='rescheduled')
+   return {kind:'rescheduled',text:'Rescheduled for today (previous date unavailable)'};
+ return {kind:'regular',text:''};
+}
+const base=r=>'\x60'+safe(r.id)+'\x60 | '+safe(r.account)+' | '+safe(r.company_name);
+const approval=r=>Number(r.is_approved)===1?'':' | Not approved';
+const icons={Show:'🟢','No Show':'🔴',Rescheduled:'🔄',Cancelled:'⚫',Pending:'🟡',Upcoming:'🕒'};
+export function classifyMeetingDay(row,day,cutoff,evidence=meetingEvidence(row,cutoff)){
+ const current=currentDay(row),sod=Boolean(row.sod_id);
+ const moves=evidence.moves.filter(m=>m.day===day);
+ const touched=moves.some(m=>m.oldDay===day||m.newDay===day);
+ const attempts=evidence.outcomes.filter(o=>o.day===day);
+ if(!sod&&current!==day&&!touched&&!attempts.length)return null;
+ const attendance=attempts.at(-1);
+ // A saved PM outcome for this business date beats a later schedule or a stale QFR verdict.
+ let status=attendance?.status;
+ let pmRating=attendance?.rating;
+ const departed=current&&current!==day;
+ const exitMove=moves.filter(m=>m.oldDay===day&&m.newDay!==day).at(-1);
+ // The QFR refresh records an old schedule snapshot. Only a dated old verdict
+ // actually associated with today's schedule can serve as fallback evidence.
+ if(!status&&departed&&exitMove?.observed){
+   const old=masterStatus(exitMove.old);
+   if(old==='Show'||old==='No Show'||old==='Cancelled')status=old;
+ }
+ if(!status&&current===day)status=masterStatus(row);
+ if(!status&&departed)status='Rescheduled';
+ if(!status&&current===day&&row.meeting_datetime_ist){
+   // CT local timestamps are converted in their own timezone, not as UTC.
+   const m=clean(row.meeting_datetime_ct).match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/);
+   if(m)try{if(calculateQboMeetingTime(m[1],m[2]+':'+m[3],'America/Chicago').epoch_ms>cutoff)status='Upcoming';}catch{}
+ }
+ if(!status)status='Pending';
+ const details=[];
+ if(pmRating)details.push(pmRating+'/10');
+ if(departed)details.push((status==='Rescheduled'?'Rescheduled for ':'Next meeting: Rescheduled for ')+label(current));
+ else if(current===day){
+   const ann=scheduleAnnotation(row,evidence,day);
+   if(ann.text)details.push(ann.text);
+ }
+ if(attempts.length>1)details.push('Earlier attempt(s): '+attempts.slice(0,-1).map(o=>o.status+(o.rating?' '+o.rating+'/10':'')).join(', '));
+ if(!sod)details.push('Added Today');
+ // Never claim a missing master record was rescheduled.
+ return {row,status,details,sod,attempts};
+}
+export function formatCompactMeetingReport(data,day,mode,cutoff,{sodPosted=false}={}){
+ const evidence=new Map(data.map(r=>[String(r.id),meetingEvidence(r,cutoff)]));
+ const tag='#'+day.slice(2).replaceAll('-','');
+ const heading=(mode==='meetings'?'🌅 *SOD MEETING REPORT':'📊 *EOD MEETING REPORT')+' — '+label(day).toUpperCase()+'* '+tag;
+ if(mode==='meetings'){
+   const aligned=data.filter(r=>currentDay(r)===day);
+   const annotated=aligned.map(r=>({r,...scheduleAnnotation(r,evidence.get(String(r.id)),day)}));
+   const regular=annotated.filter(x=>x.kind==='regular').length;
+   const rescheduled=annotated.filter(x=>x.kind==='rescheduled').length;
+   const changed=annotated.length-regular-rescheduled;
+   return [heading,'*Total: '+aligned.length+' | Regular: '+regular+' | Rescheduled: '+rescheduled+
+      (changed?' | Time changed: '+changed:'')+'*','',
+      ...annotated.map((x,i)=>(i+1)+'. '+base(x.r)+' | '+time(x.r.meeting_datetime_ct)+(x.text?' | 🔄 '+x.text:'')+approval(x.r)),
+      ...(!aligned.length?['No meetings aligned for this CT date.']:[]),'','_Static SOD snapshot._'].join('\n');
+ }
+ if(mode!=='outcomes')throw Error('Unknown meeting report mode');
+ const results=data.map(r=>classifyMeetingDay(r,day,cutoff,evidence.get(String(r.id)))).filter(Boolean);
+ const totals={Show:0,'No Show':0,Rescheduled:0,Cancelled:0,Pending:0,Upcoming:0};
+ for(const r of results)totals[r.status]++;
+ const sod=results.filter(x=>x.sod).length;
+ const late=data.flatMap(r=>evidence.get(String(r.id)).outcomes
+   .filter(o=>o.recordedDay===day&&o.day<day).map(o=>({r,o})));
+ const lines=[heading,'*SOD: '+sod+' | Added: '+(results.length-sod)+' | Total: '+results.length+'*',
+  '🟢 Show: '+totals.Show+' | 🔴 No Show: '+totals['No Show']+' | 🔄 Rescheduled: '+totals.Rescheduled+
+  ' | ⚫ Cancelled: '+totals.Cancelled+' | 🟡 Pending: '+totals.Pending+(totals.Upcoming?' | 🕒 Upcoming: '+totals.Upcoming:''),''];
+ for(const x of results){
+  const desc=x.status==='Rescheduled'&&x.details[0]?.startsWith('Rescheduled for ')?x.details:
+    [x.status==='Pending'?'Pending PM Update':x.status,...x.details];
+  lines.push(icons[x.status]+' '+base(x.row)+' | '+desc.join(' | ')+approval(x.row));
+ }
+ if(!results.length)lines.push('No Meeting records for this CT date.');
+ if(late.length){
+   lines.push('','*Prior-day outcome updates (excluded from today’s attendance): '+late.length+'*');
+   for(const {r,o} of late)lines.push(icons[o.status]+' '+base(r)+' | '+label(o.day)+' | '+o.status+(o.rating?' | '+o.rating+'/10':''));
+ }
+ if(!sodPosted)lines.push('','_SOD snapshot delivery not confirmed; lineup may be incomplete._');
+ return lines.join('\n');
+}
+const SELECT='SELECT q.id,q.account,q.company_name,q.actual_date,q.meeting_datetime_ct,q.meeting_datetime_ist,q.meeting_time,q.time_zone,q.verdict,q.event,q.canonical_status,q.is_approved,q.is_show,q.is_no_show,q.is_cancelled,q.is_rescheduled,q.refresh_run_id,a.journey_events_json,snap.meeting_id AS sod_id,snap.sdr_name '+
+ 'FROM qbo_records q LEFT JOIN qbo_activity a ON a.response_id=q.id LEFT JOIN chuck_report_sod_meetings snap ON snap.meeting_id=q.id AND snap.business_date=? '+
+ "WHERE q.qbo='Meeting' AND (?='' OR COALESCE(q.workflow_source_channel_id,'')<>?) ";
+export async function loadCompactMeetingRows(db,day,mode,testChannel=''){
+ const where=mode==='meetings'?"AND substr(COALESCE(NULLIF(q.meeting_datetime_ct,''),q.actual_date),1,10)=? ":
+ "AND (substr(COALESCE(NULLIF(q.meeting_datetime_ct,''),q.actual_date),1,10)=? OR snap.meeting_id IS NOT NULL OR COALESCE(a.journey_events_json,'[]')<>'[]') ";
+ const r=await db.prepare(SELECT+where+"ORDER BY COALESCE(q.meeting_datetime_ct,''),q.id").bind(day,testChannel,testChannel,day).all();
+ return r.results||[];
+}
