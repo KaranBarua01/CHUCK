@@ -154,6 +154,7 @@
     // Stage 3: verified numeric directory in COE Cleaner and daily operations.
     // Human-facing menus, Slack and LYNX still display names, never ID numbers.
     "CHUCK_NUMERIC_ID_CLEANER_ENABLED": "true",
+    "BRIDGE_MASTER_PENDING_ONLY_ENABLED": "true",
     "CHUCK_NUMERIC_ID_REPORTS_ENABLED": "true",
     "CHUCK_REPORT_PILOT_CHANNEL_ID": "C0BH0D13GQK",
     "CHUCK_QFR_MIN_RETAINED_RATIO": "0.60",

@@ -6,6 +6,14 @@ import { deletePendingCoeDataAction } from '../data/authState.js';
 // Bound one approved job, never the number of jobs or source rows per day.
 export const MAX_SOURCE_ROWS_PER_JOB = 10000;
 const SYNC_STATE_KEY = 'bridge_to_coe_master';
+const BRIDGE_FIELDS=["bridge_id","workbook_name","company_name","industry","first_name","last_name","email_id","job_title","contact_phone","extension","company_phone","linkedin_url","company_domain_name","state","country","time_zone","client","tags","product","appearances"];
+export const bridgePendingOnly=env=>String(env?.BRIDGE_MASTER_PENDING_ONLY_ENABLED||'')==='true';
+const sourceSnapshot=row=>[Number(row.bridge_rowid),...BRIDGE_FIELDS.map(k=>row[k]??null)];
+async function sourceFingerprint(rows){
+  const bytes=new TextEncoder().encode(JSON.stringify(rows.map(sourceSnapshot)));
+  const hash=await crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
+}
 
 export function buildBridgeBatches(totalRows,batchSize=1000){
   const total=Math.max(0,Number(totalRows||0));
@@ -27,11 +35,12 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=MAX_SOURC
   // The next cursor window remains available even after previous jobs have processed 10,000+ rows.
   const rawLimit=Number(limit);
   const requested=Number.isFinite(rawLimit)&&rawLimit>0?Math.min(MAX_SOURCE_ROWS_PER_JOB,Math.max(1,Math.trunc(rawLimit))):MAX_SOURCE_ROWS_PER_JOB;
-  let startRowId=Number(state.last_bridge_rowid||0);
+  const pendingOnly=bridgePendingOnly(env);
+  let startRowId=pendingOnly?0:Number(state.last_bridge_rowid||0);
   let cycleRestarted=false;
-  let rows=await selectBridgeRows(bridge,{afterRowId:startRowId,limit:requested});
+  let rows=await selectBridgeRows(bridge,{afterRowId:startRowId,limit:requested,pendingOnly});
 
-  if(!rows.length&&startRowId>0){
+  if(!pendingOnly&&!rows.length&&startRowId>0){
     if(daily.used>0) return emptyPreview({dailyUsed:daily.used,checkpointRowId:startRowId});
     startRowId=0;
     cycleRestarted=true;
@@ -60,7 +69,7 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=MAX_SOURC
 
   const totalBatches=buildBridgeBatches(rows.length,batchSize(env)).length;
   const duplicateSourceRows=Math.max(0,rows.length-grouped.length);
-  const estimatedWrites=newMaster+appearanceUpdates+duplicateSourceRows+na.email+na.call+Math.max(2,totalBatches+2);
+  const estimatedWrites=newMaster+appearanceUpdates+duplicateSourceRows+na.email+na.call+Math.max(2,totalBatches+2)+(pendingOnly?2*rows.length+3*(na.email+na.call):0);
 
   return{
     totalRows:rows.length,
@@ -72,7 +81,9 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=MAX_SOURC
     naEmailMatches:na.email,
     naCallMatches:na.call,
     estimatedWrites,
-    estimatedReads:rows.length+emails.length+masters.size+na.email+na.call,
+    estimatedReads:rows.length+emails.length+masters.size+na.email+na.call+(pendingOnly?100*(na.email+na.call):0),
+    pendingOnly,
+    pendingFingerprint:pendingOnly?await sourceFingerprint(rows):null,
     startRowId,
     maxRowId:rows.length?Number(rows.at(-1).bridge_rowid):startRowId,
     checkpointRowId:Number(state.last_bridge_rowid||0),
@@ -97,7 +108,8 @@ export async function prepareBridgeMasterBatch(env,job={},options={}){
     return{rows:[],afterRowId,maxRowId,limit,estimatedWrites:0,estimatedReads:0};
   }
 
-  const rows=await selectBridgeRows(bridge,{afterRowId,maxRowId,limit});
+  const pendingOnly=bridgePendingOnly(env);
+  const rows=await selectBridgeRows(bridge,{afterRowId,maxRowId,limit,pendingOnly});
   if(!rows.length){
     return{rows:[],afterRowId,maxRowId,limit,estimatedWrites:0,estimatedReads:0};
   }
@@ -112,7 +124,7 @@ export async function prepareBridgeMasterBatch(env,job={},options={}){
 
   // Reserve estimated resources before applying changes. Actual D1 billing
   // also includes index maintenance, grid reads and retry overhead.
-  let writes=4,reads=rows.length+emails.length+masters.size;
+  let writes=4+(pendingOnly?2*rows.length:0),reads=rows.length+emails.length+masters.size+(pendingOnly?rows.length:0);
   for(const group of grouped){
     const master=masters.get(group.email),na=naMap.get(group.email)||emptyNa();
     const changed=!master||
@@ -124,13 +136,13 @@ export async function prepareBridgeMasterBatch(env,job={},options={}){
     const pending=na.emailIds.length+na.callIds.length;
     if(pending){writes+=pending+3;reads+=pending+100;}
   }
-  return {rows,grouped,masters,columns,naMap,afterRowId,maxRowId,limit,estimatedWrites:writes,estimatedReads:reads};
+  return {rows,grouped,masters,columns,naMap,afterRowId,maxRowId,limit,pendingOnly,estimatedWrites:writes,estimatedReads:reads};
 }
 
 export async function processBridgeMasterBatch(env,job={},options={}){
   const bridge=requireCleaner(env),masterDb=requireInj(env);
   const plan=options.prepared||await prepareBridgeMasterBatch(env,job,options);
-  const {rows,grouped,masters,columns,naMap,afterRowId,maxRowId,limit}=plan;
+  const {rows,grouped,masters,columns,naMap,afterRowId,maxRowId,limit,pendingOnly}=plan;
   if(!rows.length)return{processedRows:0,uniqueContacts:0,insertedRows:0,updatedRows:0,skippedRows:0,remaining:false,lastRowId:afterRowId};
   let insertedRows=0;
   let updatedRows=0;
@@ -196,10 +208,15 @@ export async function processBridgeMasterBatch(env,job={},options={}){
     if(na.callIds.length) await deleteIds(masterDb,'Contact_NA_DB',na.callIds);
   }
 
+  // Mark only valid rows with an unchanged source snapshot, after all Master
+  // writes, required removal-grid reconciliation and NA deletion succeed.
+  // Invalid addresses and concurrent modifications remain pending.
+  const markedRows=pendingOnly?await markBridgeRowsProcessed(bridge,rows.filter(row=>normalizeContactEmail(row.email_id))):0;
   const lastRowId=Number(rows.at(-1).bridge_rowid||afterRowId);
-  const remaining=options.fastRemaining?(rows.length>=limit&&lastRowId<maxRowId?1:0):await countRemaining(bridge,{afterRowId:lastRowId,maxRowId});
+  const remaining=options.fastRemaining?(rows.length>=limit&&lastRowId<maxRowId?1:0):await countRemaining(bridge,{afterRowId:lastRowId,maxRowId,pendingOnly});
   return{
     processedRows:rows.length,
+    markedRows,
     uniqueContacts:grouped.length,
     insertedRows,
     updatedRows,
@@ -208,6 +225,26 @@ export async function processBridgeMasterBatch(env,job={},options={}){
     remainingRows:remaining,
     lastRowId
   };
+}
+
+async function markBridgeRowsProcessed(db,rows){
+  let marked=0;
+  const comparisons=BRIDGE_FIELDS.map((name,i)=>'bc."'+name+'" IS json_extract(j.value,\'$['+(i+1)+']\')').join(' AND ');
+  const sql="UPDATE bridge_contacts SET processed=1 WHERE processed=0 AND rowid IN (SELECT bc.rowid FROM json_each(?) j JOIN bridge_contacts bc ON bc.rowid=CAST(json_extract(j.value,'$[0]') AS INTEGER) WHERE "+comparisons+")";
+  // Single JSON parameter per statement, bounded payload, indexed rowid joins.
+  let payload=[],bytes=0;
+  const flush=async()=>{
+    if(!payload.length)return;
+    const result=await db.prepare(sql).bind(JSON.stringify(payload)).run();
+    marked+=Number(result?.meta?.changes||0);payload=[];bytes=0;
+  };
+  for(const row of rows){
+    const snapshot=sourceSnapshot(row),size=JSON.stringify(snapshot).length*3+1;
+    if(payload.length>=100||bytes+size>80000)await flush();
+    payload.push(snapshot);bytes+=size;
+  }
+  await flush();
+  return marked;
 }
 
 async function executeWrites(db,statements){
@@ -230,7 +267,17 @@ export async function handleAuthorizedBridgeToMasterJob(message,env){
   if(!Number.isSafeInteger(total)||total<0||total>MAX_SOURCE_ROWS_PER_JOB){
     throw permanent('Bridge_To_COE_Master preview exceeds the safe per-job source window. Request a new preview.');
   }
-  if(total){
+  const pendingOnly=bridgePendingOnly(env);
+  if(pendingOnly){
+    const start=Number(preview.startRowId),end=Number(preview.maxRowId);
+    if(preview.pendingOnly!==true||start!==0||!Number.isSafeInteger(end)||end<0||!preview.pendingFingerprint){
+      throw permanent('Bridge pending-only mode changed. Request a fresh preview.');
+    }
+    const selected=total?await selectBridgeRows(requireCleaner(env),{afterRowId:0,maxRowId:end,limit:total+1,pendingOnly:true}):[];
+    if(selected.length!==total||await sourceFingerprint(selected)!==preview.pendingFingerprint){
+      throw permanent('Bridge preview is stale; pending source records changed. Request a fresh preview.');
+    }
+  }else if(total){
     const state=await getSyncState(env);
     const checkpoint=Number(state.last_bridge_rowid||0);
     const start=Number(preview.startRowId),end=Number(preview.maxRowId);
@@ -280,6 +327,8 @@ export async function handleAuthorizedBridgeToMasterJob(message,env){
   await env.COE_CLEANER_PIPELINE.send({
     type:'BRIDGE_MASTER_BATCH',
     jobId,
+    coeDataJobId:jobId,
+    pendingOnly,
     userId:message.userId,
     pendingId:message.pendingId,
     startRowId:Number(preview.startRowId||0),
@@ -296,6 +345,11 @@ export async function handleAuthorizedBridgeToMasterJob(message,env){
 
 export async function handleBridgeMasterBatchMessage(message,env){
   try{
+    if(bridgePendingOnly(env)){
+      const current=await getJob(env,message.jobId);
+      if(!current||!['AUTHORIZED','PROCESSING'].includes(current.status))return {ignored:true,status:current?.status||'MISSING'};
+      if(message.pendingOnly!==true)throw permanent('Old Bridge queue message; request a fresh preview.');
+    }
     const result=await processBridgeMasterBatch(env,message,{limit:batchSize(env)});
     const job=await getJob(env,message.jobId);
     const completedBatches=Number(job?.completed_batches||0)+(result.processedRows?1:0);
@@ -316,13 +370,15 @@ export async function handleBridgeMasterBatchMessage(message,env){
         afterRowId:result.lastRowId
       });
     }else{
-      await updateSyncState(env,{lastBridgeRowId:Number(message.maxRowId||result.lastRowId||0)});
+      await updateSyncState(env,{lastBridgeRowId:bridgePendingOnly(env)?Math.max(Number((await getSyncState(env)).last_bridge_rowid||0),Number(message.maxRowId||result.lastRowId||0)):Number(message.maxRowId||result.lastRowId||0)});
       await sendCoeDataJobAuditDm(env,await getJob(env,message.jobId)).catch(()=>{});
     }
 
     return result;
   }catch(error){
-    await failCoeDataJob(env,message.jobId,error).catch(()=>{});
+    if(!bridgePendingOnly(env))await failCoeDataJob(env,message.jobId,error).catch(()=>{});
+    // Pending-mode queue retains PROCESSING during transient retries; the
+    // existing queue's terminal failure handler uses coeDataJobId.
     throw error;
   }
 }
@@ -334,8 +390,8 @@ async function defaultReconcileUnusable(env,state){
   await mod.reconcileUnusableForMaster(env,state);
 }
 
-async function selectBridgeRows(db,{afterRowId=0,maxRowId=Number.MAX_SAFE_INTEGER,limit=1000}={}){
-  const sql="SELECT rowid AS bridge_rowid,* FROM bridge_contacts WHERE rowid>? AND rowid<=? AND email_id IS NOT NULL AND TRIM(email_id)<>'' AND LOWER(TRIM(email_id)) NOT IN ('not found','n/a','na','none','null','unknown','not available') AND email_id LIKE '%@%.%' ORDER BY rowid LIMIT ?";
+async function selectBridgeRows(db,{afterRowId=0,maxRowId=Number.MAX_SAFE_INTEGER,limit=1000,pendingOnly=false}={}){
+  const sql="SELECT rowid AS bridge_rowid,* FROM bridge_contacts WHERE "+(pendingOnly?"processed=0 AND ":"")+"rowid>? AND rowid<=? AND email_id IS NOT NULL AND TRIM(email_id)<>'' AND LOWER(TRIM(email_id)) NOT IN ('not found','n/a','na','none','null','unknown','not available') AND email_id LIKE '%@%.%' ORDER BY rowid LIMIT ?";
   const out=await db.prepare(sql)
     .bind(Number(afterRowId||0),Number(maxRowId||Number.MAX_SAFE_INTEGER),Math.max(1,Number(limit||1000))).all();
   return rowsOf(out);
@@ -375,11 +431,12 @@ function mergeListValues(current,incoming){
 async function loadMaster(env,emails){
   const db=requireInj(env);
   const map=new Map();
-  for(const chunk of chunks(emails,lookupChunk(env))){
+  for(const chunk of chunks(emails,bridgePendingOnly(env)?500:lookupChunk(env))){
     if(!chunk.length) continue;
-    const placeholders=chunk.map(()=>'?').join(',');
+    const placeholders=bridgePendingOnly(env)?'SELECT value FROM json_each(?)':chunk.map(()=>'?').join(',');
+    const params=bridgePendingOnly(env)?[JSON.stringify(chunk)]:chunk;
     const out=await db.prepare('SELECT * FROM COE_MASTER WHERE LOWER(TRIM(email_id)) IN ('+placeholders+')')
-      .bind(...chunk).all();
+      .bind(...params).all();
     for(const row of rowsOf(out)){
       const email=normalizeContactEmail(row.email_id);
       if(email&&!map.has(email)) map.set(email,row);
@@ -393,12 +450,13 @@ async function loadNaMap(env,emails){
   const map=new Map();
   for(const email of emails) map.set(email,emptyNa());
 
-  for(const chunk of chunks(emails,lookupChunk(env))){
+  for(const chunk of chunks(emails,bridgePendingOnly(env)?500:lookupChunk(env))){
     if(!chunk.length) continue;
-    const placeholders=chunk.map(()=>'?').join(',');
+    const placeholders=bridgePendingOnly(env)?'SELECT value FROM json_each(?)':chunk.map(()=>'?').join(',');
+    const params=bridgePendingOnly(env)?[JSON.stringify(chunk)]:chunk;
 
     const emailSql='SELECT id,LOWER(TRIM("Email Address")) AS email,"Email Delivery" AS status FROM Email_NA_DB WHERE LOWER(TRIM("Email Address")) IN ('+placeholders+') ORDER BY id';
-    const emailOut=await db.prepare(emailSql).bind(...chunk).all();
+    const emailOut=await db.prepare(emailSql).bind(...params).all();
     for(const row of rowsOf(emailOut)){
       const email=normalizeContactEmail(row.email);
       if(!email) continue;
@@ -409,7 +467,7 @@ async function loadNaMap(env,emails){
     }
 
     const callSql='SELECT id,LOWER(TRIM("Email Address")) AS email,"Call Outcome" AS status FROM Contact_NA_DB WHERE LOWER(TRIM("Email Address")) IN ('+placeholders+') ORDER BY id';
-    const callOut=await db.prepare(callSql).bind(...chunk).all();
+    const callOut=await db.prepare(callSql).bind(...params).all();
     for(const row of rowsOf(callOut)){
       const email=normalizeContactEmail(row.email);
       if(!email) continue;
@@ -476,8 +534,8 @@ async function deleteIds(db,table,ids){
   }
 }
 
-async function countRemaining(db,{afterRowId,maxRowId}){
-  const sql="SELECT COUNT(*) AS c FROM bridge_contacts WHERE rowid>? AND rowid<=? AND email_id IS NOT NULL AND TRIM(email_id)<>'' AND LOWER(TRIM(email_id)) NOT IN ('not found','n/a','na','none','null','unknown','not available') AND email_id LIKE '%@%.%'";
+async function countRemaining(db,{afterRowId,maxRowId,pendingOnly=false}){
+  const sql="SELECT COUNT(*) AS c FROM bridge_contacts WHERE "+(pendingOnly?"processed=0 AND ":"")+"rowid>? AND rowid<=? AND email_id IS NOT NULL AND TRIM(email_id)<>'' AND LOWER(TRIM(email_id)) NOT IN ('not found','n/a','na','none','null','unknown','not available') AND email_id LIKE '%@%.%'";
   const row=await db.prepare(sql).bind(Number(afterRowId||0),Number(maxRowId||0)).first();
   return Number(row?.c||0);
 }

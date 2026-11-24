@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { register } from 'node:module';
+import {readFileSync} from 'node:fs';
 register('./support/xlsx-stub-loader.mjs', import.meta.url);
 function wrap(sql){function w(st,p=[]){return{bind(...n){return w(st,n)},async run(){const o=st.run(...p);return{meta:{changes:Number(o.changes||0),last_row_id:Number(o.lastInsertRowid||0)}}},async all(){return{results:st.all(...p)}},async first(){return st.get(...p)||null}}}return{prepare(q){return w(sql.prepare(q))},async batch(a){const o=[];for(const s of a)o.push(await s.run());return o},_sql:sql}}
 const engine=await import('../src/features/coe/bridge-to-master/engine.js');
@@ -95,3 +96,63 @@ const unsafe=b.prepare("SELECT rowid FROM bridge_contacts WHERE bridge_id='unsaf
 await assert.rejects(()=>engine.processBridgeMasterBatch(env,{afterRowId:unsafe-1,maxRowId:unsafe},{reconcileUnusable:async()=>{throw Error('grid unavailable')}}),/grid unavailable/);
 assert.equal(m.prepare('SELECT COUNT(*) c FROM Email_NA_DB WHERE "Email Address"=?').get('unsafe@example.invalid').c,1);
 console.log('PASS scheduled 04:00 IST daily sweep >10,000 rows, old-row update, unchanged skip, duplicate suppression, budget deferral and NA retention on grid failure');
+
+
+// Indexed pending-only cutover: use the same additive migration as production.
+b.exec(readFileSync(new URL('../migrations/coe-bridge-processed-20261124.sql',import.meta.url),'utf8'));
+b.exec("CREATE INDEX IF NOT EXISTS idx_bridge_email_normalized ON bridge_contacts(LOWER(TRIM(email_id))); DELETE FROM coe_data_jobs;");
+m.exec("DELETE FROM Email_NA_DB; DELETE FROM Contact_NA_DB;");
+
+// The previously completed bulk contacts are already verified.
+b.exec("UPDATE bridge_contacts SET processed=1 WHERE bridge_id<>'unsafe';");
+env.BRIDGE_MASTER_PENDING_ONLY_ENABLED='true';
+const pendingPreview=await engine.previewBridgeToMaster(env);
+assert.equal(pendingPreview.pendingOnly,true);
+assert.equal(pendingPreview.totalRows,1);
+assert.equal(pendingPreview.maxRowId,unsafe);
+assert.equal((await engine.processBridgeMasterBatch(env,{afterRowId:0,maxRowId:unsafe})).markedRows,1);
+assert.equal((await engine.previewBridgeToMaster(env)).totalRows,0);
+assert.equal(b.prepare('SELECT COUNT(*) n FROM bridge_contacts WHERE processed=1').get().n,10006);
+b.prepare("UPDATE bridge_contacts SET tags='NewTag, DailyTag, Fresh' WHERE bridge_id='B1'").run();
+assert.equal(b.prepare("SELECT processed FROM bridge_contacts WHERE bridge_id='B1'").get().processed,0);
+const pendingOld=await engine.previewBridgeToMaster(env);
+assert.equal(pendingOld.startRowId,0);
+assert.equal(pendingOld.totalRows,1);
+assert.equal(pendingOld.maxRowId,1);
+b.prepare("UPDATE bridge_contacts SET appearances='New appearance' WHERE bridge_id='B1'").run();
+await assert.rejects(()=>engine.handleAuthorizedBridgeToMasterJob({...msg,preview:pendingOld,metadata:{jobId:'pending-stale'}},env),/stale/);
+const currentPreview=await engine.previewBridgeToMaster(env);
+const applied=await engine.handleAuthorizedBridgeToMasterJob({...msg,preview:currentPreview,metadata:{jobId:'pending-approved'}},env);
+assert.equal(applied.queued,true);
+assert.equal(queued[0].pendingOnly,true);
+await engine.handleBridgeMasterBatchMessage(queued.shift(),env);
+assert.equal(b.prepare("SELECT processed FROM bridge_contacts WHERE bridge_id='B1'").get().processed,1);
+assert.equal((await engine.previewBridgeToMaster(env)).totalRows,0);
+assert.ok(m.prepare("SELECT tags FROM COE_MASTER WHERE email_id='john@example.com'").get().tags.includes('Fresh'));
+// Simulate source modification after plan creation but before completion.
+b.prepare("UPDATE bridge_contacts SET tags='NewTag, DailyTag, Fresh, Race1' WHERE bridge_id='B1'").run();
+const race=await engine.prepareBridgeMasterBatch(env,{afterRowId:0,maxRowId:1});
+b.prepare("UPDATE bridge_contacts SET tags='NewTag, DailyTag, Fresh, Race1, Race2' WHERE bridge_id='B1'").run();
+assert.equal((await engine.processBridgeMasterBatch(env,{afterRowId:0,maxRowId:1},{prepared:race})).markedRows,0);
+assert.equal(b.prepare("SELECT processed FROM bridge_contacts WHERE bridge_id='B1'").get().processed,0);
+// NA-only outcome on an already processed Bridge contact, plus unmatched NA.
+m.prepare('INSERT INTO Contact_NA_DB("Email Address","Call Outcome") VALUES(?,?)').run('jane@example.com','Connected');
+m.prepare('INSERT INTO Contact_NA_DB("Email Address","Call Outcome") VALUES(?,?)').run('unmatched@example.invalid','Connected');
+const thirdTime=secondTime+86400000;
+await daily.scheduleBridgeMasterDaily({cron:daily.BRIDGE_MASTER_DAILY_CRON,scheduledTime:thirdTime},env);
+let pendingSteps=0;
+while(queued.length){await daily.handleBridgeMasterDailyMessage(queued.shift(),env);assert.ok(++pendingSteps<15);}
+const pendingJob=b.prepare('SELECT * FROM coe_data_jobs WHERE job_id=?').get(daily.bridgeDailyJobId(thirdTime));
+assert.equal(pendingJob.status,'COMPLETED');
+assert.equal(pendingJob.total_rows,2,'Only changed old row and matched NA row; 10k clean rows skipped');
+assert.equal(m.prepare('SELECT COUNT(*) n FROM Contact_NA_DB WHERE "Email Address"=?').get('jane@example.com').n,0);
+assert.equal(m.prepare('SELECT COUNT(*) n FROM Contact_NA_DB WHERE "Email Address"=?').get('unmatched@example.invalid').n,1);
+assert.equal(b.prepare('SELECT COUNT(*) n FROM bridge_contacts WHERE processed=0').get().n,0);
+assert.ok(m.prepare("SELECT tags FROM COE_MASTER WHERE email_id='john@example.com'").get().tags.includes('Race2'));
+// Failed reconciliation must not mark the source processed or delete NA.
+b.prepare("UPDATE bridge_contacts SET tags='Needs grid' WHERE bridge_id='B2'").run();
+m.prepare('INSERT INTO Email_NA_DB("Email Address","Email Delivery") VALUES(?,?)').run('jane@example.com','Hard Bounce');
+await assert.rejects(()=>engine.processBridgeMasterBatch(env,{afterRowId:0,maxRowId:2},{reconcileUnusable:async()=>{throw Error('grid blocked')}}),/grid blocked/);
+assert.equal(b.prepare("SELECT processed FROM bridge_contacts WHERE bridge_id='B2'").get().processed,0);
+assert.equal(m.prepare('SELECT COUNT(*) n FROM Email_NA_DB WHERE "Email Address"=?').get('jane@example.com').n,1);
+console.log('PASS indexed pending-only Bridge: migration trigger, old-row updates, stale preview, conditional completion, 10k clean skip, independent NA reconciliation and safe failure');
