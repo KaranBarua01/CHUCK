@@ -20,11 +20,11 @@ test('CT business date and searchable tags',()=>{
  assert.throws(()=>dailyOpsTitle('invalid',date));
  assert.throws(()=>dailyOpsTitle('sod','2026-02-30'));
 });
-test('four ordered durable roots; repeat requests do not post duplicates',async()=>{
+test('three ordered durable roots; repeat requests do not post duplicates',async()=>{
  const f=fixture(),run=()=>ensureDailyOpsRoots(f.storage,env,channel,date,f.post,async()=>{});
- const roots=await run();assert.deepEqual(Object.keys(roots),['sod','approved','outcomes','eod']);
- assert.deepEqual(await run(),roots);assert.equal(f.posts.length,4);
- assert.equal(new Set(f.posts.map(x=>x.opts.clientMsgId)).size,4);
+ const roots=await run();assert.deepEqual(Object.keys(roots),['sod','approved','outcomes']);
+ assert.deepEqual(await run(),roots);assert.equal(f.posts.length,3);
+ assert.equal(new Set(f.posts.map(x=>x.opts.clientMsgId)).size,3);
  assert.ok(f.posts.every(x=>x.ch===channel&&x.text.endsWith('#261124')));
 });
 test('disabled and non-OPS destinations retain existing routing',async()=>{

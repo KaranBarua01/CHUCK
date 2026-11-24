@@ -2,6 +2,7 @@
 // Cron triggers use UTC. Every report uses America/Chicago as its business date.
 import { postSlackMessage } from '../integrations/slack/client.js';
 import {dailyOpsThreadsEnabled,dailyOpsRootOrFallback} from '../infrastructure/dailyOpsThreads.js';
+import {loadCompactMeetingRows,formatCompactMeetingReport} from './compactMeetingReports.js';
 import {qboNotificationTarget} from '../features/qbo-intake/notificationRouting.js';
 
 export const REPORT_CRONS = Object.freeze({
@@ -332,13 +333,24 @@ export async function runScheduledPilotReport(event, env, deps={}) {
     const numeric = String(env?.CHUCK_NUMERIC_ID_REPORTS_ENABLED || "").toLowerCase() === "true";
     const canonical = numeric &&
       String(env?.CHUCK_CANONICAL_OPS_READS_ENABLED || "").toLowerCase() === "true";
-    const message = type==='qbo' ? await buildQboPilotMessage(db,key,{numeric,canonical})
-      : await buildMeetingPilotMessage(db,key,type,{numeric,canonical});
+    // Only the new OPS path uses the journey-aware layout; the old bridge
+    // and management report remain unchanged until the configured cutover.
+    let message;
+    let threadTs='';
+    if(threaded){
+      // Initialize all three roots before querying the report, including a zero-meeting day.
+      threadTs=await dailyOpsRootOrFallback(env,destination,type==='meetings'?'sod':'outcomes',key);
+      const data=await loadCompactMeetingRows(db,key,type,String(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID||''));
+      if(type==='meetings')await saveSodSnapshot(db,key,data);
+      const sodPosted=type==='meetings'||(await rows(db,"SELECT report_key FROM chuck_report_pilot_runs WHERE report_key=? AND status='posted'",'meetings:'+key)).length>0;
+      message=formatCompactMeetingReport(data,key,type,+date,{sodPosted});
+    }else{
+      message=type==='qbo'?await buildQboPilotMessage(db,key,{numeric,canonical}):
+        await buildMeetingPilotMessage(db,key,type,{numeric,canonical});
+    }
     // A durable 'posting' state protects against ambiguous Slack success/retry duplication.
     await db.prepare("UPDATE chuck_report_pilot_runs SET status='posting' WHERE report_key=? AND status='claim'").bind(unique).run();
     const post=deps.post || postSlackMessage;
-    const threadTs=threaded?await dailyOpsRootOrFallback(env,destination,
-      type==='meetings'?'sod':'eod',key):'';
     const slack=threaded?await post(env.SLACK_BOT_TOKEN,destination,message,{threadTs}):
       await post(env.SLACK_BOT_TOKEN,destination,message);
     await db.prepare(

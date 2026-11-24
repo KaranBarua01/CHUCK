@@ -1,6 +1,6 @@
 // Slack presentation only. One durable, serialized set of roots per CT day/channel.
 import {postSlackMessage} from '../integrations/slack/client.js';
-const titles=Object.freeze({sod:'🌅 SOD MEETING REPORT',approved:'📌 APPROVED MEETINGS',outcomes:'📋 MEETING OUTCOMES',eod:'📊 EOD MEETING REPORT'});
+const titles=Object.freeze({sod:'🌅 SOD MEETING REPORT',approved:'📌 APPROVED MEETINGS',outcomes:'📋 MEETING OUTCOMES'});
 export const dailyOpsThreadsEnabled=(env,channel,date=opsBusinessDate())=>String(env?.CHUCK_OPS_DAILY_THREADS_ENABLED||'').toLowerCase()==='true'&&
   /^C[A-Z0-9]{8,}$/.test(String(channel||''))&&channel===String(env?.CHUCK_QBO_OPS_CHANNEL_ID||'')&&
   (!env?.CHUCK_OPS_DAILY_THREADS_START_CT||date>=env.CHUCK_OPS_DAILY_THREADS_START_CT);
@@ -35,7 +35,7 @@ export async function ensureDailyOpsRoots(storage,env,channel,date,post=postSlac
     const prior=await storage.get(key);
     if(prior?.ts){roots[kind]=prior.ts;continue;}
     if(prior?.pending)throw Error('Daily OPS root requires reconciliation: '+kind);
-    if(posted)await pause(1100); // Slack channel posting rate: avoid a burst of four roots.
+    if(posted)await pause(1100); // Slack channel posting rate: avoid a burst of three roots.
     await storage.put(key,{pending:true});
     try{
       const result=await post(env.SLACK_BOT_TOKEN,channel,title,{clientMsgId:await stableId(key)});
