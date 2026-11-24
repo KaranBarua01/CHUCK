@@ -3,6 +3,7 @@
 // ======================================================
 
 import { DurableObject } from "cloudflare:workers";
+import {ensureDailyOpsRoots} from "../../infrastructure/dailyOpsThreads.js";
 import { sanitizeLearningText } from "../../learning/textSanitizer.js";
 import { decideRuntimeClaim, completeRuntimeClaim } from "../../infrastructure/runtimeClaimLifecycle.js";
 
@@ -18,6 +19,17 @@ export class ConversationStateDO extends DurableObject {
 
   async fetch(request) {
     const url = new URL(request.url);
+
+    if (url.pathname === "/infra/ops-daily-threads") {
+      if(request.method!=="POST")return json({error:"Method not allowed"},405);
+      const {channel,date}=await request.json();
+      // Serialize outbound requests without blocking other conversation DOs.
+      const work=(this.opsDailyWork||Promise.resolve()).catch(()=>{}).then(()=>
+        ensureDailyOpsRoots(this.ctx.storage,this.env,channel,date));
+      this.opsDailyWork=work;
+      try{return json({roots:await work});}
+      catch(error){return json({error:String(error?.message||error)},503);}
+    }
 
     if (url.pathname === "/infra/claim") {
       return this.handleClaim(request);
