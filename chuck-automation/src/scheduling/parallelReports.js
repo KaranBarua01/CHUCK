@@ -1,6 +1,8 @@
 // Parallel read-only reporting pilot. Never changes QBO/QFR source records.
 // Cron triggers use UTC. Every report uses America/Chicago as its business date.
 import { postSlackMessage } from '../integrations/slack/client.js';
+import {dailyOpsThreadsEnabled,dailyOpsRootOrFallback} from '../infrastructure/dailyOpsThreads.js';
+import {qboNotificationTarget} from '../features/qbo-intake/notificationRouting.js';
 
 export const REPORT_CRONS = Object.freeze({
   '30 20 * * *': 'qbo',      // 02:00 IST
@@ -315,6 +317,11 @@ export async function runScheduledPilotReport(event, env, deps={}) {
   const date = new Date(Number(event?.scheduledTime));
   if (!Number.isFinite(date.getTime())) throw new Error('Invalid scheduled time');
   const key = reportDateCt(date);
+  // Management QBO reporting remains on the approved bridge. Only the
+  // two existing meeting report slots join the OPS daily thread release.
+  const ops=qboNotificationTarget(env,'ops');
+  const threaded=type!=='qbo'&&dailyOpsThreadsEnabled(env,ops);
+  const destination=threaded?ops:DESTINATION;
   const unique = type + ':' + key;
   const db=getDb(env);
   const claim=await db.prepare(
@@ -330,11 +337,14 @@ export async function runScheduledPilotReport(event, env, deps={}) {
     // A durable 'posting' state protects against ambiguous Slack success/retry duplication.
     await db.prepare("UPDATE chuck_report_pilot_runs SET status='posting' WHERE report_key=? AND status='claim'").bind(unique).run();
     const post=deps.post || postSlackMessage;
-    const slack=await post(env.SLACK_BOT_TOKEN,DESTINATION,message);
+    const threadTs=threaded?await dailyOpsRootOrFallback(env,destination,
+      type==='meetings'?'sod':'eod',key):'';
+    const slack=threaded?await post(env.SLACK_BOT_TOKEN,destination,message,{threadTs}):
+      await post(env.SLACK_BOT_TOKEN,destination,message);
     await db.prepare(
       "UPDATE chuck_report_pilot_runs SET status='posted', slack_ts=?, posted_at_utc=? WHERE report_key=?"
     ).bind(String(slack.ts||''),new Date().toISOString(),unique).run();
-    console.log(JSON.stringify({event:'chuck_report_pilot',type,business_date:key,channel:DESTINATION,status:'posted'}));
+    console.log(JSON.stringify({event:'chuck_report_pilot',type,business_date:key,channel:destination,status:'posted'}));
     return {status:'posted',type,date:key,slackTs:slack.ts};
   } catch(error) {
     await db.prepare("UPDATE chuck_report_pilot_runs SET status='failed', error_message=? WHERE report_key=? AND status IN ('claim','posting')")
