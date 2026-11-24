@@ -8,6 +8,12 @@ const fixture=()=>{
  return {posts,storage:{get:async k=>m.get(k),put:async(k,v)=>m.set(k,v),delete:async k=>m.delete(k)},
  post:async(token,ch,text,opts)=>{posts.push({ch,text,opts});return {ts:'1795510000.'+String(posts.length).padStart(6,'0')};}};
 };
+test('date cutover preserves all earlier routing',async()=>{
+ const gated={...env,CHUCK_OPS_DAILY_THREADS_START_CT:'2026-11-25'};
+ assert.equal(dailyOpsThreadsEnabled(gated,channel,date),false);
+ assert.equal(dailyOpsThreadsEnabled(gated,channel,'2026-11-25'),true);
+ assert.equal(await getDailyOpsRoot(gated,channel,'approved',date),'');
+});
 test('CT business date and searchable tags',()=>{
  assert.equal(opsBusinessDate('2026-11-25T02:00:00Z'),date);
  assert.match(dailyOpsTitle('approved',date),/APPROVED MEETINGS — 24 NOV 2026\* #261124$/);
