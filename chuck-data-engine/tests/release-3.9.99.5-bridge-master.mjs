@@ -53,3 +53,45 @@ assert.equal(queued.length,0);
 assert.equal(b.prepare("SELECT last_bridge_rowid FROM coe_bridge_master_sync_state").get().last_bridge_rowid,2);
 assert.equal(b.prepare("SELECT COUNT(*) c FROM bridge_contacts").get().c,3);
 console.log('PASS Bridge Master same-day continuation beyond 10,000, cursor freshness, end-of-cycle guard and independent cost budgets');
+
+
+// Scheduled run: existing source records may receive new tags at an old rowid.
+// Drain more than 10,000 source rows, skip unchanged Master records, retain
+// source, use stable daily job identity and resume persisted progress.
+const daily=await import('../src/features/coe/bridge-to-master/daily.js');
+assert.equal(daily.BRIDGE_MASTER_DAILY_CRON,'30 22 * * *');
+const scheduledTime=Date.parse('2026-11-24T22:30:00Z');
+assert.equal(daily.bridgeDailyJobId(scheduledTime),'#COE_Bridge_Daily_2026-11-25');
+b.exec('DELETE FROM coe_data_jobs;');
+b.prepare("UPDATE bridge_contacts SET tags='NewTag, DailyTag' WHERE bridge_id='B1'").run();
+b.exec('BEGIN');m.exec('BEGIN');
+const addBridge=b.prepare("INSERT INTO bridge_contacts(bridge_id,email_id,tags) VALUES(?,?,?)");
+const addMaster=m.prepare("INSERT INTO COE_MASTER(email_id,tags) VALUES(?,?)");
+for(let i=0;i<10002;i++){const email='bulk'+i+'@example.invalid';addBridge.run('bulk'+i,email,'Stable');addMaster.run(email,'Stable');}
+b.exec('COMMIT');m.exec('COMMIT');
+env.BRIDGE_MASTER_DAILY_ENABLED='true';
+assert.equal((await daily.scheduleBridgeMasterDaily({cron:'0 4 * * *',scheduledTime},env)).status,'disabled');
+assert.equal((await daily.scheduleBridgeMasterDaily({cron:daily.BRIDGE_MASTER_DAILY_CRON,scheduledTime},env)).status,'queued');
+let last,steps=0;const firstMessage=queued[0];
+while(queued.length){last=await daily.handleBridgeMasterDailyMessage(queued.shift(),env);assert.ok(++steps<30);}
+assert.equal(last.status,'COMPLETED');
+const dayJob=b.prepare('SELECT * FROM coe_data_jobs WHERE job_id=?').get(daily.bridgeDailyJobId(scheduledTime));
+assert.equal(dayJob.total_rows,10005);assert.ok(dayJob.skipped_rows>=10002);
+assert.equal(dayJob.requester_slack_id,'SYSTEM:BRIDGE_MASTER_DAILY');
+assert.equal(m.prepare("SELECT tags FROM COE_MASTER WHERE email_id='john@example.com'").get().tags,'OldTag, NewTag, DailyTag');
+assert.equal(b.prepare('SELECT COUNT(*) c FROM bridge_contacts').get().c,10005);
+assert.equal((await daily.handleBridgeMasterDailyMessage(firstMessage,env)).duplicate,true);
+assert.equal(queued.length,0);
+// On a new sweep, a low budget defers rather than modifying business records.
+const secondTime=scheduledTime+86400000;
+await daily.scheduleBridgeMasterDaily({cron:daily.BRIDGE_MASTER_DAILY_CRON,scheduledTime:secondTime},env);
+const secondMessage=queued.shift(),low={...env,COE_DATA_WRITE_HARD_LIMIT:'1'};
+assert.equal((await daily.handleBridgeMasterDailyMessage(secondMessage,low)).status,'DEFERRED');
+assert.equal(b.prepare("SELECT last_bridge_rowid FROM coe_bridge_master_sync_state WHERE state_key='bridge_to_coe_master:daily_cursor'").get().last_bridge_rowid,0);
+// Grid failure must leave matched pending status available for retry.
+b.prepare("INSERT INTO bridge_contacts(bridge_id,email_id) VALUES('unsafe','unsafe@example.invalid')").run();
+m.prepare('INSERT INTO Email_NA_DB("Email Address","Email Delivery") VALUES(?,?)').run('unsafe@example.invalid','Hard Bounce');
+const unsafe=b.prepare("SELECT rowid FROM bridge_contacts WHERE bridge_id='unsafe'").get().rowid;
+await assert.rejects(()=>engine.processBridgeMasterBatch(env,{afterRowId:unsafe-1,maxRowId:unsafe},{reconcileUnusable:async()=>{throw Error('grid unavailable')}}),/grid unavailable/);
+assert.equal(m.prepare('SELECT COUNT(*) c FROM Email_NA_DB WHERE "Email Address"=?').get('unsafe@example.invalid').c,1);
+console.log('PASS scheduled 04:00 IST daily sweep >10,000 rows, old-row update, unchanged skip, duplicate suppression, budget deferral and NA retention on grid failure');

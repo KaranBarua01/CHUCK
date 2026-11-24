@@ -85,7 +85,7 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=MAX_SOURC
   };
 }
 
-export async function processBridgeMasterBatch(env,job={},options={}){
+export async function prepareBridgeMasterBatch(env,job={},options={}){
   const bridge=requireCleaner(env);
   const masterDb=requireInj(env);
   const limit=Math.max(1,Math.min(1000,Number(options.limit||batchSize(env))));
@@ -93,12 +93,12 @@ export async function processBridgeMasterBatch(env,job={},options={}){
   const afterRowId=Number(job.afterRowId??job.startRowId??options.afterRowId??0);
 
   if(!maxRowId||maxRowId<=afterRowId){
-    return{processedRows:0,uniqueContacts:0,insertedRows:0,updatedRows:0,skippedRows:0,remaining:false,lastRowId:afterRowId};
+    return{rows:[],afterRowId,maxRowId,limit,estimatedWrites:0,estimatedReads:0};
   }
 
   const rows=await selectBridgeRows(bridge,{afterRowId,maxRowId,limit});
   if(!rows.length){
-    return{processedRows:0,uniqueContacts:0,insertedRows:0,updatedRows:0,skippedRows:0,remaining:false,lastRowId:afterRowId};
+    return{rows:[],afterRowId,maxRowId,limit,estimatedWrites:0,estimatedReads:0};
   }
 
   const grouped=consolidateBridgeRows(rows);
@@ -109,10 +109,33 @@ export async function processBridgeMasterBatch(env,job={},options={}){
     loadNaMap(env,emails)
   ]);
 
+  // Reserve estimated resources before applying changes. Actual D1 billing
+  // also includes index maintenance, grid reads and retry overhead.
+  let writes=4,reads=rows.length+emails.length+masters.size;
+  for(const group of grouped){
+    const master=masters.get(group.email),na=naMap.get(group.email)||emptyNa();
+    const changed=!master||
+      (columns.has('tags')&&mergeListValues(master.tags,group.row.tags).changed)||
+      (columns.has('appearances')&&mergeListValues(master.appearances,group.row.appearances).changed)||
+      (na.emailDelivery&&columns.has('email_delivery')&&clean(master.email_delivery)!==na.emailDelivery)||
+      (na.callOutcome&&columns.has('call_outcome')&&clean(master.call_outcome)!==na.callOutcome);
+    if(changed)writes++;
+    const pending=na.emailIds.length+na.callIds.length;
+    if(pending){writes+=pending+3;reads+=pending+100;}
+  }
+  return {rows,grouped,masters,columns,naMap,afterRowId,maxRowId,limit,estimatedWrites:writes,estimatedReads:reads};
+}
+
+export async function processBridgeMasterBatch(env,job={},options={}){
+  const bridge=requireCleaner(env),masterDb=requireInj(env);
+  const plan=options.prepared||await prepareBridgeMasterBatch(env,job,options);
+  const {rows,grouped,masters,columns,naMap,afterRowId,maxRowId,limit}=plan;
+  if(!rows.length)return{processedRows:0,uniqueContacts:0,insertedRows:0,updatedRows:0,skippedRows:0,remaining:false,lastRowId:afterRowId};
   let insertedRows=0;
   let updatedRows=0;
   let skippedRows=0;
   const reconcileUnusable=options.reconcileUnusable||defaultReconcileUnusable;
+  const writes=[],pending=[];
 
   for(const group of grouped){
     const email=group.email;
@@ -140,8 +163,8 @@ export async function processBridgeMasterBatch(env,job={},options={}){
       const keys=Object.keys(patch);
       if(keys.length){
         const setClause=keys.map(key=>key+'=?').join(',');
-        await masterDb.prepare('UPDATE COE_MASTER SET '+setClause+' WHERE LOWER(TRIM(email_id))=?')
-          .bind(...keys.map(key=>patch[key]),email).run();
+        writes.push(masterDb.prepare('UPDATE COE_MASTER SET '+setClause+' WHERE LOWER(TRIM(email_id))=?')
+          .bind(...keys.map(key=>patch[key]),email));
         master={...master,...patch};
         masters.set(email,master);
         updatedRows++;
@@ -153,27 +176,27 @@ export async function processBridgeMasterBatch(env,job={},options={}){
       const selected=Object.keys(record).filter(key=>columns.has(key));
       if(!selected.includes('email_id')) throw new Error('COE_MASTER schema does not expose email_id.');
       const placeholders=selected.map(()=>'?').join(',');
-      await masterDb.prepare('INSERT INTO COE_MASTER('+selected.join(',')+') VALUES('+placeholders+')')
-        .bind(...selected.map(key=>record[key])).run();
+      writes.push(masterDb.prepare('INSERT INTO COE_MASTER('+selected.join(',')+') VALUES('+placeholders+')')
+        .bind(...selected.map(key=>record[key])));
       master={...record};
       masters.set(email,master);
       insertedRows++;
     }
 
-    await reconcileUnusable(env,{
-      email,
-      emailDelivery:na.emailDelivery,
-      callOutcome:na.callOutcome,
-      bridgeRow:row,
-      masterRow:master
-    });
-
+    if(na.emailIds.length||na.callIds.length||options.reconcileUnusable)pending.push({email,row,master,na});
+  }
+  // D1 batches execute sequential SQL within one remote database request.
+  // No blanket parallel writes; preserve existing single-consumer ordering.
+  await executeWrites(masterDb,writes);
+  for(const {email,row,master,na} of pending){
+    await reconcileUnusable(env,{email,emailDelivery:na.emailDelivery,callOutcome:na.callOutcome,bridgeRow:row,masterRow:master});
+    // Do not delete pending source outcomes when grid reconciliation fails.
     if(na.emailIds.length) await deleteIds(masterDb,'Email_NA_DB',na.emailIds);
     if(na.callIds.length) await deleteIds(masterDb,'Contact_NA_DB',na.callIds);
   }
 
   const lastRowId=Number(rows.at(-1).bridge_rowid||afterRowId);
-  const remaining=await countRemaining(bridge,{afterRowId:lastRowId,maxRowId});
+  const remaining=options.fastRemaining?(rows.length>=limit&&lastRowId<maxRowId?1:0):await countRemaining(bridge,{afterRowId:lastRowId,maxRowId});
   return{
     processedRows:rows.length,
     uniqueContacts:grouped.length,
@@ -184,6 +207,13 @@ export async function processBridgeMasterBatch(env,job={},options={}){
     remainingRows:remaining,
     lastRowId
   };
+}
+
+async function executeWrites(db,statements){
+  for(const group of chunks(statements,50)){
+    if(typeof db.batch==='function')await db.batch(group);
+    else for(const statement of group)await statement.run();
+  }
 }
 
 export async function handleAuthorizedBridgeToMasterJob(message,env){
@@ -296,13 +326,10 @@ export async function handleBridgeMasterBatchMessage(message,env){
 }
 
 async function defaultReconcileUnusable(env,state){
-  if(!state.emailDelivery&&!state.callOutcome) return;
-  try{
-    const mod=await import('../../../data/db/cleaner/outreachStore.js');
-    if(typeof mod.reconcileUnusableForMaster==='function') await mod.reconcileUnusableForMaster(env,state);
-  }catch(error){
-    console.warn('Bridge->Master unusable reconciliation warning:',error);
-  }
+  if(!state.emailDelivery&&!state.callOutcome)return;
+  const mod=await import('../../../data/db/cleaner/outreachStore.js');
+  if(typeof mod.reconcileUnusableForMaster!=='function')throw new Error('Bridge Master removal reconciliation unavailable.');
+  await mod.reconcileUnusableForMaster(env,state);
 }
 
 async function selectBridgeRows(db,{afterRowId=0,maxRowId=Number.MAX_SAFE_INTEGER,limit=1000}={}){

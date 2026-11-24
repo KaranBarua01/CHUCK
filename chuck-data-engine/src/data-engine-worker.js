@@ -3,6 +3,7 @@ import { loadEligibilitySnapshot } from './features/coe/data/eligibility.js';
 import { previewDbUpsert, dispatchAuthorizedCoeDataAction } from './data/db/cleaner/coeDataQueue.js';
 import { previewOutreachUpdate } from './data/db/cleaner/outreachStore.js';
 import { previewBridgeToMaster } from './features/coe/bridge-to-master/engine.js';
+import { BRIDGE_MASTER_DAILY_CRON,scheduleBridgeMasterDaily } from './features/coe/bridge-to-master/daily.js';
 import { downloadSlackFile } from './integrations/slack/client.js';
 import {archiveClientVerification,attachVerificationToThread,recordVerificationSent} from './features/coe/clientVerification.js';
 import { readCleanedCallData } from './features/coe/cleaner/workbook.js';
@@ -414,6 +415,11 @@ export default {
   },
 
   async scheduled(event, env) {
+    if(event?.cron===BRIDGE_MASTER_DAILY_CRON){
+      const report=await scheduleBridgeMasterDaily(event,env);
+      console.log('BRIDGE_MASTER_DAILY_TRIGGER',JSON.stringify(report));
+      return;
+    }
     if(event?.cron===SAGI_FAST_BACKFILL_CRON){
       const result=await runFastSagiBackfill(env);
       // Safe counters only; no provider call metadata, keys or contacts.
