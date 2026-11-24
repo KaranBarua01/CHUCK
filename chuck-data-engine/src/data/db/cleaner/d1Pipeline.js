@@ -264,7 +264,8 @@ export async function handleCleanerDatabaseQueueMessage(message, env) {
     "AUTHORIZED_BRIDGE_TO_MASTER",
     "AUTHORIZED_COE_REUSE",
     "OUTREACH_BATCH",
-    "BRIDGE_MASTER_BATCH"
+    "BRIDGE_MASTER_BATCH",
+    "BRIDGE_MASTER_DAILY"
   ].includes(type)) {
     const { handleAuthorizedCoeDataQueueMessage } = await import("./coeDataQueue.js");
     const result = await handleAuthorizedCoeDataQueueMessage(message, env);

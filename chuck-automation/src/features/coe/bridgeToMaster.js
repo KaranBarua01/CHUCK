@@ -11,7 +11,7 @@ export default{id:'bridge-to-coe-master',label:'Bridge to COE Master',priority:2
     'Bridge_To_COE_Master preview — nothing has been written.',
     `Job: *${jobId}*`,
     'Scope: *next eligible Bridge rows from the global cursor*',
-    `Daily allowance: *${preview.dailyUsed||0}/${preview.dailyLimit||10000} already used* | *${preview.dailyRemainingBefore??10000} available before this run*`,
+    preview.sourceRowsPerJobLimit?`Today: *${preview.dailyUsed||0} source rows in recorded jobs* | No daily source-row quota | Max *${preview.sourceRowsPerJobLimit}* per approved job`:`Daily allowance: *${preview.dailyUsed||0}/${preview.dailyLimit||10000} already used* | *${preview.dailyRemainingBefore??10000} available before this run*`,
     `Source rows selected: *${preview.totalRows||0}*`,
     `Unique normalized emails: *${preview.uniqueContacts??preview.totalRows??0}*`,
     `Duplicate source rows consolidated: *${preview.duplicateSourceRows||0}*`,
@@ -22,7 +22,7 @@ export default{id:'bridge-to-coe-master',label:'Bridge to COE Master',priority:2
     `Processing batches: *${preview.totalBatches||0}* (max 1,000 source rows each)`,
     `Estimated writes: *${preview.estimatedWrites||0}*`,
     '',
-    'Bridge rows are retained. Authenticate to commit, or cancel.'
+    'Bridge rows are retained. Authenticate to commit, or cancel. After completion, request another preview to continue from the saved cursor. Existing daily read/write budgets still apply.'
   ].join('\n'),{blocks:buildCoeDataApprovalBlocks(pending.id)});
 }};
 

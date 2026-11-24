@@ -2,35 +2,36 @@ import { normalizeContactEmail, splitAppearances } from '../data/contactIdentity
 import { createCoeDataJob, reserveCoeWriteBudget, reserveCoeReadBudget, updateCoeDataJob, failCoeDataJob } from '../data/jobStore.js';
 import { sendCoeDataJobAuditDm } from '../data/auditDm.js';
 
-const DAILY_SOURCE_LIMIT = 10000;
+// Bound one approved job, never the number of jobs or source rows per day.
+export const MAX_SOURCE_ROWS_PER_JOB = 10000;
 const SYNC_STATE_KEY = 'bridge_to_coe_master';
 
 export function buildBridgeBatches(totalRows,batchSize=1000){
   const total=Math.max(0,Number(totalRows||0));
   const size=Math.max(1,Math.min(1000,Number(batchSize||1000)));
-  if(total>DAILY_SOURCE_LIMIT) throw new Error('Bridge_To_COE_Master accepts at most 10,000 source rows per daily run.');
+  if(total>MAX_SOURCE_ROWS_PER_JOB) throw new Error('Bridge_To_COE_Master accepts at most 10,000 source rows per approved job.');
   const out=[];
   for(let left=total;left>0;left-=size) out.push(Math.min(size,left));
   return out;
 }
 
-export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOURCE_LIMIT,now=new Date()}={}){
+export async function previewBridgeToMaster(env,{workbookName='',limit=MAX_SOURCE_ROWS_PER_JOB,now=new Date()}={}){
   if(clean(workbookName)) throw new Error('Bridge_To_COE_Master uses one global Bridge cursor. Workbook-scoped runs are disabled.');
   await assertNoActiveBridgeMasterJob(env);
 
   const bridge=requireCleaner(env);
   const state=await getSyncState(env);
   const daily=await getDailyBridgeUsage(env,now);
-  const dailyRemaining=Math.max(0,DAILY_SOURCE_LIMIT-daily.used);
-  if(dailyRemaining<=0) return emptyPreview({dailyUsed:daily.used,dailyRemaining:0,checkpointRowId:state.last_bridge_rowid});
-
-  const requested=Math.min(DAILY_SOURCE_LIMIT,Math.max(1,Number(limit||DAILY_SOURCE_LIMIT)),dailyRemaining);
+  // Daily usage is informational and prevents repeated full Bridge cycles on the same UTC day.
+  // The next cursor window remains available even after previous jobs have processed 10,000+ rows.
+  const rawLimit=Number(limit);
+  const requested=Number.isFinite(rawLimit)&&rawLimit>0?Math.min(MAX_SOURCE_ROWS_PER_JOB,Math.max(1,Math.trunc(rawLimit))):MAX_SOURCE_ROWS_PER_JOB;
   let startRowId=Number(state.last_bridge_rowid||0);
   let cycleRestarted=false;
   let rows=await selectBridgeRows(bridge,{afterRowId:startRowId,limit:requested});
 
   if(!rows.length&&startRowId>0){
-    if(daily.used>0) return emptyPreview({dailyUsed:daily.used,dailyRemaining,checkpointRowId:startRowId});
+    if(daily.used>0) return emptyPreview({dailyUsed:daily.used,checkpointRowId:startRowId});
     startRowId=0;
     cycleRestarted=true;
     rows=await selectBridgeRows(bridge,{afterRowId:0,limit:requested});
@@ -75,15 +76,16 @@ export async function previewBridgeToMaster(env,{workbookName='',limit=DAILY_SOU
     maxRowId:rows.length?Number(rows.at(-1).bridge_rowid):startRowId,
     checkpointRowId:Number(state.last_bridge_rowid||0),
     cycleRestarted,
-    dailyLimit:DAILY_SOURCE_LIMIT,
+    sourceRowsPerJobLimit:MAX_SOURCE_ROWS_PER_JOB,
+    dailyLimit:null,
     dailyUsed:daily.used,
-    dailyRemainingBefore:dailyRemaining,
-    dailyRemainingAfter:Math.max(0,dailyRemaining-rows.length),
+    dailyRemainingBefore:null,
+    dailyRemainingAfter:null,
     totalBatches
   };
 }
 
-export async function processBridgeMasterBatch(env,job={},options={}){
+export async function prepareBridgeMasterBatch(env,job={},options={}){
   const bridge=requireCleaner(env);
   const masterDb=requireInj(env);
   const limit=Math.max(1,Math.min(1000,Number(options.limit||batchSize(env))));
@@ -91,12 +93,12 @@ export async function processBridgeMasterBatch(env,job={},options={}){
   const afterRowId=Number(job.afterRowId??job.startRowId??options.afterRowId??0);
 
   if(!maxRowId||maxRowId<=afterRowId){
-    return{processedRows:0,uniqueContacts:0,insertedRows:0,updatedRows:0,skippedRows:0,remaining:false,lastRowId:afterRowId};
+    return{rows:[],afterRowId,maxRowId,limit,estimatedWrites:0,estimatedReads:0};
   }
 
   const rows=await selectBridgeRows(bridge,{afterRowId,maxRowId,limit});
   if(!rows.length){
-    return{processedRows:0,uniqueContacts:0,insertedRows:0,updatedRows:0,skippedRows:0,remaining:false,lastRowId:afterRowId};
+    return{rows:[],afterRowId,maxRowId,limit,estimatedWrites:0,estimatedReads:0};
   }
 
   const grouped=consolidateBridgeRows(rows);
@@ -107,10 +109,33 @@ export async function processBridgeMasterBatch(env,job={},options={}){
     loadNaMap(env,emails)
   ]);
 
+  // Reserve estimated resources before applying changes. Actual D1 billing
+  // also includes index maintenance, grid reads and retry overhead.
+  let writes=4,reads=rows.length+emails.length+masters.size;
+  for(const group of grouped){
+    const master=masters.get(group.email),na=naMap.get(group.email)||emptyNa();
+    const changed=!master||
+      (columns.has('tags')&&mergeListValues(master.tags,group.row.tags).changed)||
+      (columns.has('appearances')&&mergeListValues(master.appearances,group.row.appearances).changed)||
+      (na.emailDelivery&&columns.has('email_delivery')&&clean(master.email_delivery)!==na.emailDelivery)||
+      (na.callOutcome&&columns.has('call_outcome')&&clean(master.call_outcome)!==na.callOutcome);
+    if(changed)writes++;
+    const pending=na.emailIds.length+na.callIds.length;
+    if(pending){writes+=pending+3;reads+=pending+100;}
+  }
+  return {rows,grouped,masters,columns,naMap,afterRowId,maxRowId,limit,estimatedWrites:writes,estimatedReads:reads};
+}
+
+export async function processBridgeMasterBatch(env,job={},options={}){
+  const bridge=requireCleaner(env),masterDb=requireInj(env);
+  const plan=options.prepared||await prepareBridgeMasterBatch(env,job,options);
+  const {rows,grouped,masters,columns,naMap,afterRowId,maxRowId,limit}=plan;
+  if(!rows.length)return{processedRows:0,uniqueContacts:0,insertedRows:0,updatedRows:0,skippedRows:0,remaining:false,lastRowId:afterRowId};
   let insertedRows=0;
   let updatedRows=0;
   let skippedRows=0;
   const reconcileUnusable=options.reconcileUnusable||defaultReconcileUnusable;
+  const writes=[],pending=[];
 
   for(const group of grouped){
     const email=group.email;
@@ -138,8 +163,8 @@ export async function processBridgeMasterBatch(env,job={},options={}){
       const keys=Object.keys(patch);
       if(keys.length){
         const setClause=keys.map(key=>key+'=?').join(',');
-        await masterDb.prepare('UPDATE COE_MASTER SET '+setClause+' WHERE LOWER(TRIM(email_id))=?')
-          .bind(...keys.map(key=>patch[key]),email).run();
+        writes.push(masterDb.prepare('UPDATE COE_MASTER SET '+setClause+' WHERE LOWER(TRIM(email_id))=?')
+          .bind(...keys.map(key=>patch[key]),email));
         master={...master,...patch};
         masters.set(email,master);
         updatedRows++;
@@ -151,27 +176,27 @@ export async function processBridgeMasterBatch(env,job={},options={}){
       const selected=Object.keys(record).filter(key=>columns.has(key));
       if(!selected.includes('email_id')) throw new Error('COE_MASTER schema does not expose email_id.');
       const placeholders=selected.map(()=>'?').join(',');
-      await masterDb.prepare('INSERT INTO COE_MASTER('+selected.join(',')+') VALUES('+placeholders+')')
-        .bind(...selected.map(key=>record[key])).run();
+      writes.push(masterDb.prepare('INSERT INTO COE_MASTER('+selected.join(',')+') VALUES('+placeholders+')')
+        .bind(...selected.map(key=>record[key])));
       master={...record};
       masters.set(email,master);
       insertedRows++;
     }
 
-    await reconcileUnusable(env,{
-      email,
-      emailDelivery:na.emailDelivery,
-      callOutcome:na.callOutcome,
-      bridgeRow:row,
-      masterRow:master
-    });
-
+    if(na.emailIds.length||na.callIds.length||options.reconcileUnusable)pending.push({email,row,master,na});
+  }
+  // D1 batches execute sequential SQL within one remote database request.
+  // No blanket parallel writes; preserve existing single-consumer ordering.
+  await executeWrites(masterDb,writes);
+  for(const {email,row,master,na} of pending){
+    await reconcileUnusable(env,{email,emailDelivery:na.emailDelivery,callOutcome:na.callOutcome,bridgeRow:row,masterRow:master});
+    // Do not delete pending source outcomes when grid reconciliation fails.
     if(na.emailIds.length) await deleteIds(masterDb,'Email_NA_DB',na.emailIds);
     if(na.callIds.length) await deleteIds(masterDb,'Contact_NA_DB',na.callIds);
   }
 
   const lastRowId=Number(rows.at(-1).bridge_rowid||afterRowId);
-  const remaining=await countRemaining(bridge,{afterRowId:lastRowId,maxRowId});
+  const remaining=options.fastRemaining?(rows.length>=limit&&lastRowId<maxRowId?1:0):await countRemaining(bridge,{afterRowId:lastRowId,maxRowId});
   return{
     processedRows:rows.length,
     uniqueContacts:grouped.length,
@@ -184,6 +209,13 @@ export async function processBridgeMasterBatch(env,job={},options={}){
   };
 }
 
+async function executeWrites(db,statements){
+  for(const group of chunks(statements,50)){
+    if(typeof db.batch==='function')await db.batch(group);
+    else for(const statement of group)await statement.run();
+  }
+}
+
 export async function handleAuthorizedBridgeToMasterJob(message,env){
   const payload=message.payload||{};
   const preview=message.preview||{};
@@ -193,10 +225,23 @@ export async function handleAuthorizedBridgeToMasterJob(message,env){
   if(clean(payload.workbookName)) throw permanent('Workbook-scoped Bridge_To_COE_Master runs are disabled in checkpoint mode.');
   await assertNoActiveBridgeMasterJob(env,jobId);
 
-  const daily=await getDailyBridgeUsage(env,new Date(),jobId);
-  const available=Math.max(0,DAILY_SOURCE_LIMIT-daily.used);
-  if(Number(preview.totalRows||0)>available){
-    throw permanent('Bridge_To_COE_Master daily 10,000-row allowance would be exceeded.');
+  const total=Number(preview.totalRows||0);
+  if(!Number.isSafeInteger(total)||total<0||total>MAX_SOURCE_ROWS_PER_JOB){
+    throw permanent('Bridge_To_COE_Master preview exceeds the safe per-job source window. Request a new preview.');
+  }
+  if(total){
+    const state=await getSyncState(env);
+    const checkpoint=Number(state.last_bridge_rowid||0);
+    const start=Number(preview.startRowId),end=Number(preview.maxRowId);
+    if(Number(preview.checkpointRowId)!==checkpoint||
+       !Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end<=start||
+       (preview.cycleRestarted?start!==0:start!==checkpoint)){
+      throw permanent('Bridge_To_COE_Master preview is stale or invalid. Request a fresh preview from the current cursor.');
+    }
+    // Preserve the existing once-per-UTC-day full-cycle restart behavior.
+    if(preview.cycleRestarted&&(await getDailyBridgeUsage(env,new Date(),jobId)).used>0){
+      throw permanent('Bridge_To_COE_Master already used the daily full-cycle restart opportunity. Request a fresh preview.');
+    }
   }
 
   await createCoeDataJob(env,{
@@ -281,13 +326,10 @@ export async function handleBridgeMasterBatchMessage(message,env){
 }
 
 async function defaultReconcileUnusable(env,state){
-  if(!state.emailDelivery&&!state.callOutcome) return;
-  try{
-    const mod=await import('../../../data/db/cleaner/outreachStore.js');
-    if(typeof mod.reconcileUnusableForMaster==='function') await mod.reconcileUnusableForMaster(env,state);
-  }catch(error){
-    console.warn('Bridge->Master unusable reconciliation warning:',error);
-  }
+  if(!state.emailDelivery&&!state.callOutcome)return;
+  const mod=await import('../../../data/db/cleaner/outreachStore.js');
+  if(typeof mod.reconcileUnusableForMaster!=='function')throw new Error('Bridge Master removal reconciliation unavailable.');
+  await mod.reconcileUnusableForMaster(env,state);
 }
 
 async function selectBridgeRows(db,{afterRowId=0,maxRowId=Number.MAX_SAFE_INTEGER,limit=1000}={}){
@@ -489,7 +531,7 @@ async function assertNoActiveBridgeMasterJob(env,excludeJobId=''){
   if(row?.job_id) throw new Error('Bridge_To_COE_Master job '+row.job_id+' is already running. Wait for it to finish before starting another.');
 }
 
-function emptyPreview({dailyUsed=0,dailyRemaining=0,checkpointRowId=0}={}){
+function emptyPreview({dailyUsed=0,checkpointRowId=0}={}){
   const cursor=Number(checkpointRowId||0);
   return{
     totalRows:0,
@@ -506,10 +548,11 @@ function emptyPreview({dailyUsed=0,dailyRemaining=0,checkpointRowId=0}={}){
     maxRowId:cursor,
     checkpointRowId:cursor,
     cycleRestarted:false,
-    dailyLimit:DAILY_SOURCE_LIMIT,
+    sourceRowsPerJobLimit:MAX_SOURCE_ROWS_PER_JOB,
+    dailyLimit:null,
     dailyUsed,
-    dailyRemainingBefore:dailyRemaining,
-    dailyRemainingAfter:dailyRemaining,
+    dailyRemainingBefore:null,
+    dailyRemainingAfter:null,
     totalBatches:0
   };
 }

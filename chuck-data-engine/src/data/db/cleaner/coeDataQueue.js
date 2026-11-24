@@ -57,6 +57,7 @@ export async function handleAuthorizedCoeDataQueueMessage(message, env) {
   if(type==='AUTHORIZED_BRIDGE_TO_MASTER') return (await import('../../../features/coe/bridge-to-master/engine.js')).handleAuthorizedBridgeToMasterJob(message,env);
   if(type==='AUTHORIZED_COE_REUSE') return (await import('../../../features/coe/reuse/workbook.js')).handleAuthorizedReuseJob(message,env);
   if(type==='OUTREACH_BATCH') return (await import('./outreachStore.js')).handleOutreachBatchMessage(message,env);
+  if(type==='BRIDGE_MASTER_DAILY') return (await import('../../../features/coe/bridge-to-master/daily.js')).handleBridgeMasterDailyMessage(message,env);
   if(type==='BRIDGE_MASTER_BATCH') return (await import('../../../features/coe/bridge-to-master/engine.js')).handleBridgeMasterBatchMessage(message,env);
   return null;
 }
