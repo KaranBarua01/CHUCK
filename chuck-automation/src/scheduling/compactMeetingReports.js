@@ -5,7 +5,7 @@ import {opsBusinessDate} from '../infrastructure/dailyOpsThreads.js';
 const clean=x=>String(x??'').trim();
 const dateOf=x=>/^\d{4}-\d{2}-\d{2}/.test(clean(x))?clean(x).slice(0,10):'';
 const ctDay=x=>Number.isFinite(Date.parse(x||''))?opsBusinessDate(x):'';
-const safe=x=>(clean(x)||'Not provided').replace(/[\r\n\t|]+/g,' ').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/[*_~]/g,'');
+const safe=x=>(clean(x)||'Not provided').replace(/[\r\n\t|]+/g,' ').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/[*_~\x60]/g,'');
 const json=(x,fallback)=>{try{return typeof x==='string'?JSON.parse(x):x??fallback;}catch{return fallback;}};
 const currentDay=r=>dateOf(r.meeting_datetime_ct)||dateOf(r.actual_date);
 const norm=x=>clean(x).toLowerCase().replace(/[-_]+/g,' ').replace(/\s+/g,' ');
@@ -73,7 +73,11 @@ const currentScheduleMatches=(r,m)=>m.newDay===currentDay(r)&&
 function scheduleAnnotation(row,evidence,day){
  const m=evidence.moves.filter(m=>m.newDay===day&&currentScheduleMatches(row,m)).at(-1);
  if(m){
-   if(m.oldDay===day)return {kind:'changed',text:'Time changed today'};
+   if(m.oldDay===day){
+     const incoming=evidence.moves.filter(x=>x.at<=m.at&&x.newDay===day&&x.oldDay!==day).at(-1);
+     if(incoming)return {kind:'rescheduled',text:'Rescheduled from '+label(incoming.oldDay)+(incoming.observed?' (QFR observed)':'')+'; time changed'};
+     return {kind:'changed',text:'Time changed (same date)'};
+   }
    return {kind:'rescheduled',text:'Rescheduled from '+label(m.oldDay)+(m.observed?' (QFR observed)':'')};
  }
  if(Number(row.is_rescheduled)===1||norm(row.event)==='rescheduled'||norm(row.verdict)==='rescheduled')
@@ -102,8 +106,9 @@ export function classifyMeetingDay(row,day,cutoff,evidence=meetingEvidence(row,c
    if(old==='Show'||old==='No Show'||old==='Cancelled')status=old;
  }
  if(!status&&current===day)status=masterStatus(row);
+ if(!status&&!current&&sod&&masterStatus(row)==='Cancelled')status='Cancelled';
  if(!status&&departed)status='Rescheduled';
- if(!status&&current===day&&row.meeting_datetime_ist){
+ if(!status&&current===day&&row.meeting_datetime_ct){
    // CT local timestamps are converted in their own timezone, not as UTC.
    const m=clean(row.meeting_datetime_ct).match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/);
    if(m)try{if(calculateQboMeetingTime(m[1],m[2]+':'+m[3],'America/Chicago').epoch_ms>cutoff)status='Upcoming';}catch{}
@@ -117,8 +122,8 @@ export function classifyMeetingDay(row,day,cutoff,evidence=meetingEvidence(row,c
    if(ann.text)details.push(ann.text);
  }
  if(attempts.length>1)details.push('Earlier attempt(s): '+attempts.slice(0,-1).map(o=>o.status+(o.rating?' '+o.rating+'/10':'')).join(', '));
+ if(!current&&status==='Pending')details.push('Schedule unavailable');
  if(!sod)details.push('Added Today');
- // Never claim a missing master record was rescheduled.
  return {row,status,details,sod,attempts};
 }
 export function formatCompactMeetingReport(data,day,mode,cutoff,{sodPosted=false}={}){
@@ -159,7 +164,7 @@ export function formatCompactMeetingReport(data,day,mode,cutoff,{sodPosted=false
  if(!sodPosted)lines.push('','_SOD snapshot delivery not confirmed; lineup may be incomplete._');
  return lines.join('\n');
 }
-const SELECT='SELECT q.id,q.account,q.company_name,q.actual_date,q.meeting_datetime_ct,q.meeting_datetime_ist,q.meeting_time,q.time_zone,q.verdict,q.event,q.canonical_status,q.is_approved,q.is_show,q.is_no_show,q.is_cancelled,q.is_rescheduled,q.refresh_run_id,a.journey_events_json,snap.meeting_id AS sod_id,snap.sdr_name '+
+const SELECT='SELECT q.id,q.account,q.company_name,q.actual_date,q.meeting_datetime_ct,q.meeting_datetime_ist,q.meeting_time,q.time_zone,q.verdict,q.event,q.canonical_status,q.is_approved,q.is_show,q.is_no_show,q.is_cancelled,q.is_rescheduled,q.refresh_run_id,q.updated_at,a.journey_events_json,snap.meeting_id AS sod_id,snap.sdr_name '+
  'FROM qbo_records q LEFT JOIN qbo_activity a ON a.response_id=q.id LEFT JOIN chuck_report_sod_meetings snap ON snap.meeting_id=q.id AND snap.business_date=? '+
  "WHERE q.qbo='Meeting' AND (?='' OR COALESCE(q.workflow_source_channel_id,'')<>?) ";
 export async function loadCompactMeetingRows(db,day,mode,testChannel=''){
