@@ -101,7 +101,7 @@ export async function saveTwoTableQfrMeetingOutcome(env,{row,actor,viewId,attemp
   if(Number(result?.meta?.changes||0)===1)
     return {ok:true,already:false,eventId,verdict,
      audit:{prospect_showed:Boolean(ps),client_showed:Boolean(cs),rating,notes,
-      recorded_by:actor,previous:prior?{event_id:prior.event_id}:null}};
+      recorded_by:actor,recorded_at_utc:now,previous:prior?{event_id:prior.event_id}:null}};
   const still=await database.prepare(
    "SELECT id FROM qbo_records WHERE id=? AND updated_at=? AND actual_date=? "+
    "AND meeting_time=? AND time_zone=? AND is_approved=1"
