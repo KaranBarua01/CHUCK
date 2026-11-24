@@ -320,7 +320,7 @@ export async function runScheduledPilotReport(event, env, deps={}) {
   // Management QBO reporting remains on the approved bridge. Only the
   // two existing meeting report slots join the OPS daily thread release.
   const ops=qboNotificationTarget(env,'ops');
-  const threaded=type!=='qbo'&&dailyOpsThreadsEnabled(env,ops);
+  const threaded=type!=='qbo'&&dailyOpsThreadsEnabled(env,ops,key);
   const destination=threaded?ops:DESTINATION;
   const unique = type + ':' + key;
   const db=getDb(env);
