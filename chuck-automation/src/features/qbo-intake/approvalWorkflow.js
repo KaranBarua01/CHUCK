@@ -18,7 +18,8 @@ import {
   getDelivery,claimDelivery,completeDelivery
 } from './approvalStore.js';
 
-import {qboIntakeOriginAllowed} from './commandAccess.js';
+import {qboIntakeOriginAllowed,qboIsTestOrigin} from './commandAccess.js';
+import {dailyOpsRootOrFallback,opsBusinessDate} from '../../infrastructure/dailyOpsThreads.js';
 import {qboNotificationTarget} from './notificationRouting.js';
 import {planApprovedSdrFollowup} from './sdrMeetingConfirmation.js';
 import {isChuckSuperAdmin,CHUCK_ADMIN_ROLE} from '../../admin/permissions.js';
@@ -115,7 +116,7 @@ async function cardOnce(env,row,key,destination,approval=false){
 const getCard=async(env,row,key)=>{
   const item=await getDelivery(env,row,key);
   return item.record?.status==='SENT'&&item.record?.channel_id&&item.record?.ts
-    ?{channelId:item.record.channel_id,ts:item.record.ts}:null;
+    ?{channelId:item.record.channel_id,ts:item.record.ts,threadTs:item.record.thread_ts||''}:null;
 };
 // QBO recording work executes on the existing Queue, not inside Slack's
 // short modal-response lifetime. The Queue payload contains only the QBO ID.
@@ -186,7 +187,7 @@ async function recordingReply(env,row,card,key,shared=null,source=null,opts={}){
   }
   return sendOnce(env,row,key,card.channelId,({clientMsgId})=>
     postSlackMessage(env.SLACK_BOT_TOKEN,card.channelId,text,
-      {threadTs:card.ts,clientMsgId}).then(out=>({
+      {threadTs:card.threadTs||card.ts,clientMsgId}).then(out=>({
         ...out,extra:{recording_file_id:shared?.file_id||''}
       })));
 }
@@ -217,7 +218,7 @@ async function deliverRecordingToCard(env,row,card,fileKey,fallbackKey,{ops=fals
         const result=await sendOnce(env,row,fileKey,card.channelId,async()=>{
           const upload=await streamRecordingToSlack(env.SLACK_BOT_TOKEN,source,{
             filename:qboRecordingFilename(row.response_id,source.name||''),
-            channels:[card.channelId],threadTs:card.ts,
+            channels:[card.channelId],threadTs:card.threadTs||card.ts,
             initialComment:recordingUploadComment(row,source,{pmNote})
           });
           return {extra:upload};
@@ -401,8 +402,14 @@ async function postApprovedOps(env,row,audit){
   const text='*Approved Meeting — Ops Handoff*\n'+card.text+
     '\n*TL Rating:* '+audit.rating+'/5'+
     '\n*OS and official QFR ID:* Awaiting Vik confirmation';
-  const result=await sendOnce(env,row,'OPS_HANDOFF',dest,({clientMsgId})=>
-    postSlackMessage(env.SLACK_BOT_TOKEN,dest,text,{clientMsgId}));
+  const result=await sendOnce(env,row,'OPS_HANDOFF',dest,async({clientMsgId})=>{
+    const approvedAt=audit.happened_at_utc||audit.recorded_at_utc;
+    const date=opsBusinessDate(approvedAt&&Number.isFinite(Date.parse(approvedAt))?approvedAt:new Date());
+    const threadTs=qboIsTestOrigin(env,row.source_channel_id)?'':
+      await dailyOpsRootOrFallback(env,dest,'approved',date);
+    const posted=await postSlackMessage(env.SLACK_BOT_TOKEN,dest,text,{clientMsgId,threadTs});
+    return {...posted,extra:threadTs?{thread_ts:threadTs}:{}};
+  });
   if(result.ok){
     const queued=await enqueueRecording(env,row,'QBO_RECORDING_OPS');
     if(queued?.status==='retryable')logError('Ops recording distribution',queued.reason);

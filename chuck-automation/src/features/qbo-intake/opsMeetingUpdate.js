@@ -9,6 +9,7 @@ import {todayKeyInZone,parseDateKey} from '../../core/dateTime.js';
 import {getDelivery,claimDelivery,completeDelivery} from './approvalStore.js';
 import {escapeSlack} from './approvalViews.js';
 import {qboNotificationTarget} from './notificationRouting.js';
+import {dailyOpsThreadsEnabled,dailyOpsRootOrFallback,opsBusinessDate} from '../../infrastructure/dailyOpsThreads.js';
 import {isChuckMeetingRid} from './rid.js';
 import {isAnyMeetingId,isLegacyQfrMeetingId} from './meetingCatalog.js';
 import {
@@ -120,19 +121,30 @@ export function formatOpsOutcomeReply(row,audit,verdict,isTest=false){
   if(audit.notes)lines.push('*Notes:*\n'+escapeSlack(audit.notes).slice(0,1900));
   return lines.join('\n');
 }
+const outcomeDate=audit=>{
+  const at=audit?.happened_at_utc||audit?.recorded_at_utc;
+  return opsBusinessDate(at&&Number.isFinite(Date.parse(at))?at:new Date());
+};
 async function postOpsOutcomeReply(env,row,result){
   if(!result.ok||result.already||!result.audit)return;
   const ops=await getDelivery(env,row,'OPS_HANDOFF');
-  if(ops?.record?.status!=='SENT'||!ops.record.channel_id||!ops.record.ts)return;
+  const isTest=qboIsTestOrigin(env,row?.source_channel_id);
+  const dailyChannel=qboNotificationTarget(env,'ops');
+  const useDaily=!isTest&&dailyOpsThreadsEnabled(env,dailyChannel,outcomeDate(result.audit));
+  const hasOld=ops?.record?.status==='SENT'&&ops.record.channel_id&&ops.record.ts;
+  if(!useDaily&&!hasOld)return;
+  const channel=useDaily?dailyChannel:ops.record.channel_id;
   const key='OPS_OUTCOME_'+result.eventId;
   const claim=await claimDelivery(env,row,key);
   if(!claim.claimed)return;
   try{
+    const threadTs=useDaily?await dailyOpsRootOrFallback(env,channel,'outcomes',outcomeDate(result.audit)):
+      (ops.record.thread_ts||ops.record.ts);
     const response=await postSlackMessage(env.SLACK_BOT_TOKEN,
-      ops.record.channel_id,formatOpsOutcomeReply(row,result.audit,result.verdict,qboIsTestOrigin(env,row?.source_channel_id)),
-      {threadTs:ops.record.ts});
-    await completeDelivery(env,claim.id,{ok:true,channelId:ops.record.channel_id,
-      ts:response.ts||''});
+      channel,formatOpsOutcomeReply(row,result.audit,result.verdict,isTest),
+      {threadTs,clientMsgId:await outcomeMessageId(result.eventId)});
+    await completeDelivery(env,claim.id,{ok:true,channelId:channel,
+      ts:response.ts||'',extra:threadTs?{thread_ts:threadTs}:{}});
   }catch(error){
     await completeDelivery(env,claim.id,{ok:false,error:clean(error?.message)}).catch(()=>{});
     throw error;
@@ -156,7 +168,8 @@ export async function postLegacyOutcomeNotification(env,row,result){
   if(!channel)throw Error('Missing configured CHUCK_QBO_OPS_CHANNEL_ID');
   const message=await postSlackMessage(env.SLACK_BOT_TOKEN,channel,
     formatOpsOutcomeReply(row,result.audit,result.verdict),
-    {clientMsgId:await outcomeMessageId(result.eventId)});
+    {clientMsgId:await outcomeMessageId(result.eventId),
+      threadTs:await dailyOpsRootOrFallback(env,channel,'outcomes',outcomeDate(result.audit))});
   return {sent:true,channel,ts:clean(message?.ts)};
 }
 async function outcomeConfirmation(env,user,channel,id,verdict){
