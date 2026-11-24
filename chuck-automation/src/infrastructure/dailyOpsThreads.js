@@ -24,21 +24,24 @@ async function stableId(key){
 // Called inside one per-day DO; callers serialize access. Persist each successful
 // root before sending the next. An ambiguous network failure is not blindly
 // replayed: preserve original message delivery via the caller's fallback.
-export async function ensureDailyOpsRoots(storage,env,channel,date,post=postSlackMessage){
+export async function ensureDailyOpsRoots(storage,env,channel,date,post=postSlackMessage,pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))){
   if(!dailyOpsThreadsEnabled(env,channel))throw Error('Daily OPS threads not enabled for destination');
   const roots={};
+  let posted=false;
   for(const kind of Object.keys(titles)){
     const title=dailyOpsTitle(kind,date);
     const key='ops-root:'+channel+':'+date+':'+kind;
     const prior=await storage.get(key);
     if(prior?.ts){roots[kind]=prior.ts;continue;}
     if(prior?.pending)throw Error('Daily OPS root requires reconciliation: '+kind);
+    if(posted)await pause(1100); // Slack channel posting rate: avoid a burst of four roots.
     await storage.put(key,{pending:true});
     try{
       const result=await post(env.SLACK_BOT_TOKEN,channel,title,{clientMsgId:await stableId(key)});
       if(!/^\d+\.\d+$/.test(String(result?.ts||'')))throw Error('Missing Slack root timestamp');
       await storage.put(key,{ts:result.ts});
       roots[kind]=result.ts;
+      posted=true;
     }catch(error){
       // Slack explicitly rejected these requests; retry is safe on next event.
       if(error?.status===429||error?.slackError==='ratelimited'||(error?.slackError&&error.slackError!=='unknown_error'&&error.slackError!=='internal_error'&&error.slackError!=='fatal_error'))
