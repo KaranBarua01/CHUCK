@@ -118,6 +118,7 @@
     "CHUCK_QBO_NOTIFICATION_BRIDGE_CHANNEL_ID": "C0BH0D13GQK",
     "CHUCK_QBO_OPS_TO_BRIDGE_ENABLED": "false",
     "CHUCK_OPS_DAILY_THREADS_ENABLED": "true",
+    "CHUCK_OPS_DAILY_THREADS_START_CT": "2026-11-25",
     "CHUCK_QBO_CONFIRMATIONS_TO_BRIDGE_ENABLED": "false",
     // Ops Meeting Outcome is test-only until a separate production cutover.
     "CHUCK_OPS_MEETING_UPDATE_ENABLED": "true",
