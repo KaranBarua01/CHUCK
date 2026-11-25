@@ -28,6 +28,7 @@ test('three ordered durable roots; repeat requests do not post duplicates',async
  assert.ok(f.posts.every(x=>x.ch===channel&&x.text.endsWith('#261124')));
 });
 test('disabled and non-OPS destinations retain existing routing',async()=>{
+ assert.equal(dailyOpsThreadsEnabled({...env,CHUCK_OPS_DAILY_THREADS_ENABLED:'false'},channel,date),false);
  assert.equal(dailyOpsThreadsEnabled(env,'C0BH0D13GQK'),false);
  assert.equal(await getDailyOpsRoot({},channel,'approved',date),'');
  assert.equal(await getDailyOpsRoot(env,'C0BH0D13GQK','approved',date),'');
