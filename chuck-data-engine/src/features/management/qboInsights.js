@@ -1,11 +1,16 @@
 /** CHUCK-only D1 reader. Source-owned ATL is never inferred from current mappings. */
+import {resolveInsightsIdentityScope} from './qboInsightsAccess.js';
 const HEADERS={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}
 const response=(x,status=200)=>Response.json(x,{status,headers:HEADERS})
 const text=x=>String(x??'').trim()
 function validDate(x){if(typeof x!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x))return false;const d=new Date(x+'T00:00:00Z');return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===x}
-function scopeOk(s){return s&&typeof s==='object'&&!Array.isArray(s)&&Object.keys(s).every(k=>['role','atl'].includes(k))&&
- (['admin','tl'].includes(s.role)?!s.atl:s.role==='atl'&&typeof s.atl==='string'&&s.atl.trim().length>=2&&s.atl.length<=90)}
-function allowed(s,r){return s.role!=='atl'||text(s.atl).toLowerCase()===text(r.atl).toLowerCase()}
+const labelOk=s=>typeof s==='string'&&s.trim().length>=2&&s.length<=90
+function scopeOk(s){return s&&typeof s==='object'&&!Array.isArray(s)&&(
+ s.role==='admin'&&Object.keys(s).length===1||
+ s.role==='atl'&&Object.keys(s).length===2&&labelOk(s.atl)||
+ s.role==='tl'&&Object.keys(s).length===2&&Array.isArray(s.atls)&&s.atls.length>0&&s.atls.length<=50&&s.atls.every(labelOk))}
+function allowed(s,r){const atl=text(r.atl).toLowerCase();return s.role==='admin'||s.role==='atl'&&text(s.atl).toLowerCase()===atl||s.role==='tl'&&s.atls.some(a=>text(a).toLowerCase()===atl)}
+const privacy=s=>({scope:s.role,ownAtl:s.role==='atl'?s.atl:null,ownAtls:s.role==='tl'?s.atls:s.role==='atl'?[s.atl]:[],crossClusterAggregatesOnly:true})
 function rangeOk(p){return validDate(p.start)&&validDate(p.end)&&validDate(p.asOf)&&p.start<=p.end&&p.end<=p.asOf&&
  (Date.parse(p.end)-Date.parse(p.start))/86400000<=731}
 async function query(env,sql,params=[]){
@@ -56,7 +61,7 @@ export async function readInsightsSnapshot(env,{start,end,asOf,scope},{nowMs=Dat
  const unique=[...new Map(all.map(r=>[r.id,r])).values()]
  const filtered=unique.filter(r=>allowed(scope,r))
  const list=await query(env,'SELECT sdr_member_id,sdr_name,sdr_email,atl_name,tl_name FROM sdr_reporting_mapping WHERE active=1 ORDER BY sdr_name LIMIT 500')
- const people=list.filter(r=>scope.role!=='atl'||text(r.atl_name).toLowerCase()===text(scope.atl).toLowerCase())
+ const people=list.filter(r=>allowed(scope,{atl:r.atl_name}))
   .map(r=>({id:r.sdr_member_id,name:r.sdr_name,email:r.sdr_email,atl:r.atl_name,teamLead:r.tl_name,active:true}))
  const qualified=filtered.filter(eligible)
  const freshness=await refreshReadiness(env,nowMs)
@@ -90,7 +95,7 @@ export async function readInsightsSnapshot(env,{start,end,asOf,scope},{nowMs=Dat
   mapping:{unattributedAtlQbos:unique.filter(r=>eligible(r)&&!text(r.atl)).length,
    knownUnmappedSdrs:filtered.filter(r=>!text(r.email)).length},
   dataQuality:{recordLimitReached:all.length>=15000,legacyBookedDateFallback:filtered.some(r=>preview(r).dateRecovered),...freshness},
-  privacy:{scope:scope.role,ownAtl:scope.role==='atl'?scope.atl:null,crossClusterAggregatesOnly:true}}
+  privacy:privacy(scope)}
 }
 export async function readInsightsRecord(env,{scope,id}){
  if(!scopeOk(scope)||typeof id!=='string'||!id||id.length>120)return null
@@ -114,19 +119,26 @@ export async function servePrivateInsights(request,env){
   const raw=await request.text()
   if(raw.length>1024)throw Error('Too large')
   input=JSON.parse(raw)
-  if(input&&input.scope&&input.scope.role==='guest')return response({ok:false,error:'Access denied'},403)
-  if(!input||typeof input!=='object'||Array.isArray(input)||!scopeOk(input.scope)||
-    !['snapshot','record'].includes(input.mode)||
-    Object.keys(input).some(k=>!['mode','scope','id','start','end','asOf'].includes(k)))throw Error('Invalid shape')
+  // Old password-issued roles are no longer accepted, even via a stale
+  // LYNX Worker version. A current OTP session must be verified for each read.
+  if(input&&Object.hasOwn(input,'scope'))return response({ok:false,error:'Identity session required'},403)
+  if(!input||typeof input!=='object'||Array.isArray(input)||
+    typeof input.sessionHash!=='string'||!/^[a-f0-9]{64}$/.test(input.sessionHash)||
+    !['access','snapshot','record'].includes(input.mode)||
+    Object.keys(input).some(k=>!['mode','sessionHash','id','start','end','asOf'].includes(k)))throw Error('Invalid shape')
+  if(input.mode==='access'&&Object.keys(input).length!==2)throw Error('Invalid access request')
   if(input.mode==='snapshot'&&(!rangeOk(input)||'id' in input))throw Error('Invalid dates')
   if(input.mode==='record'&&(typeof input.id!=='string'||!input.id||input.id.length>120||
     ['start','end','asOf'].some(k=>k in input)))throw Error('Invalid ID')
  }catch{return response({ok:false,error:'Invalid request'},400)}
  try{
+  const scope=await resolveInsightsIdentityScope(env,input.sessionHash)
+  if(!scope)return response({ok:false,error:'Your LYNX identity has no private Insights permission'},403)
+  if(input.mode==='access')return response({ok:true,role:scope.role,ownAtl:scope.role==='atl'?scope.atl:null,ownAtls:privacy(scope).ownAtls})
   if(input.mode==='record'){
-   const record=await readInsightsRecord(env,input)
+   const record=await readInsightsRecord(env,{scope,id:input.id})
    return record?response({ok:true,record}):response({ok:false,error:'Not found'},404)
   }
-  return response(await readInsightsSnapshot(env,input))
+  return response(await readInsightsSnapshot(env,{scope,start:input.start,end:input.end,asOf:input.asOf}))
  }catch{return response({ok:false,error:'CHUCK Insights unavailable'},503)}
 }
