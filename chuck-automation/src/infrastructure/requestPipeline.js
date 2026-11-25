@@ -99,6 +99,17 @@ export async function handleRequestPipelineMessage(body, env, ctx, hooks = {}, r
       return await handler(body.job||{},env);
     }
 
+    if (type === "MANAGEMENT_EOD_PREVIEW") {
+      // Only trusted private queue producers can request a preview. There is
+      // no HTTP route or chat/AI tool which accepts this job type.
+      if(body.schema!==SCHEMA||Object.keys(body).length!==4||
+         !['schema','type','requestId','requestedAt'].every(k=>Object.hasOwn(body,k)))
+        return {status:'invalid-preview-job'};
+      const handler=hooks.runManagementEodPreview||
+        (await import("../scheduling/parallelReports.js")).runManagementEodPreview;
+      return await handler(env,{requestId:body.requestId,requestedAt:body.requestedAt});
+    }
+
     if (type === "QBO_INTAKE_REDELIVER") {
       // Queue-only recovery for an already persisted QBO. Never create new
       // records, bypass reviewer permissions, or include form PII in the job.
