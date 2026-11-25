@@ -39,7 +39,7 @@ async function replaceReceipt(db,row,oldValue,value){
 // The legacy card is not a Meeting and never needs TL approval.
 // Only the first successful post writes SENT. Ambiguous failures remain
 // CLAIMED (manual reconciliation) rather than risking a duplicate.
-export async function deliverVerifiedLegacyQfrOps(env,runId,{post=postSlackMessage,limit=40}={}){
+export async function deliverVerifiedLegacyQfrOps(env,runId,{post=postSlackMessage,limit=12,pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
   const db=env?.CHUCK_DATA_DB,dest=clean(env?.CHUCK_QBO_OPS_CHANNEL_ID);
   if(!db?.prepare||!/^C[A-Z0-9]{8,}$/.test(dest))
     return {status:'disabled',reason:'D1 or Ops destination unavailable'};
@@ -55,7 +55,7 @@ export async function deliverVerifiedLegacyQfrOps(env,runId,{post=postSlackMessa
     "OR json_extract(q.workflow_delivery_json,'$.QFR_OPS_HANDOFF.status')='FAILED') "+
     "ORDER BY q.booked_date,q.id LIMIT ?"
   ).bind(runId,START,Math.min(40,Math.max(1,Math.trunc(limit)||40))).all();
-  let sent=0,failed=0,skipped=0;
+  let sent=0,failed=0,skipped=0,attempts=0;
   for(const row of resultsOf(q)){
     const card=legacyOpsCard(row);
     if(!card){skipped++;continue;}
@@ -63,6 +63,7 @@ export async function deliverVerifiedLegacyQfrOps(env,runId,{post=postSlackMessa
     const claim={status:'CLAIMED',at:stamp(),destination:dest};
     if(!await replaceReceipt(db,row,before,claim)){skipped++;continue;}
     try{
+      if(attempts++)await pause(1150); // Slack channel posting rate limit
       const posted=await post(env.SLACK_BOT_TOKEN,dest,card,{clientMsgId:await stableId(row.id)});
       if(!/^\d+\.\d+$/.test(clean(posted?.ts)))throw Error('Missing Slack delivery timestamp');
       const after=JSON.stringify({...JSON.parse(before),[key]:claim});
@@ -70,8 +71,15 @@ export async function deliverVerifiedLegacyQfrOps(env,runId,{post=postSlackMessa
         throw Error('Ops receipt persistence failed; manual reconciliation needed');
       sent++;
     }catch(error){
+      // Explicit Slack rejection means no post was delivered; permit a later
+      // retry. Network ambiguity remains CLAIMED until manual reconciliation.
+      const safeRetry=error?.status===429||['ratelimited','channel_not_found','not_in_channel'].includes(error?.slackError);
+      if(safeRetry){
+        const claimed=JSON.stringify({...JSON.parse(before),[key]:claim});
+        await replaceReceipt(db,row,claimed,{status:'FAILED',at:stamp(),reason:clean(error?.slackError||error?.message).slice(0,100)});
+      }
       console.error('QFR Ops handoff requires reconciliation',{id:row.id,reason:clean(error?.message||error).slice(0,120)});
-      failed++; // An uncertain Slack outcome must not be blindly retried.
+      failed++; // Uncertain Slack outcomes must not be blindly retried.
     }
   }
   return {status:'processed',sent,failed,skipped};
