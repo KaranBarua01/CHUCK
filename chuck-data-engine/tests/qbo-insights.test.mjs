@@ -92,6 +92,7 @@ test('live OTP session resolves owner, management, TL, ATL, ordinary employee, a
  const h=setup(),db=h.db
  db.exec("CREATE TABLE org_people(member_id TEXT PRIMARY KEY,name TEXT,role TEXT,team TEXT,active INTEGER,manager_member_id TEXT); CREATE TABLE user_registry(user_id INTEGER PRIMARY KEY,slack_member_id TEXT,operational_active INTEGER,primary_role_code TEXT,operational_team TEXT); CREATE TABLE lynx_otp_identities(public_id TEXT PRIMARY KEY,slack_member_id TEXT,role TEXT,active INTEGER,verified_at_utc TEXT,verified_by TEXT); CREATE TABLE lynx_otp_sessions(token_hash TEXT PRIMARY KEY,public_id TEXT,created_ms INTEGER,idle_expires_ms INTEGER,absolute_expires_ms INTEGER,revoked_ms INTEGER); CREATE TABLE lynx_otp_access_grants(public_id TEXT,permission TEXT,revoked_at_utc TEXT); CREATE TABLE lynx_admin_full_grants(public_id TEXT,revoked_at_utc TEXT); CREATE TABLE lynx_management_read_grants(public_id TEXT,permission TEXT,revoked_at_utc TEXT);")
  db.exec(readFileSync(new URL('../../chuck-automation/migrations/lynx-insights-identity-access-20261125.sql',import.meta.url),'utf8'))
+ db.exec("ALTER TABLE sdr_reporting_mapping ADD COLUMN atl_member_id TEXT; UPDATE sdr_reporting_mapping SET sdr_member_id='USDR1111111',atl_member_id='UNORTH11111' WHERE sdr_member_id='U1'; UPDATE sdr_reporting_mapping SET atl_member_id='USOUTH11111' WHERE sdr_member_id='U2'")
  const now=Date.now(),owner='U0AVDCE4CNB'
  const identities=[
   [owner,'Owner','PM','APM',null,'management','a'],
@@ -117,7 +118,28 @@ test('live OTP session resolves owner, management, TL, ATL, ordinary employee, a
  assert.deepEqual((await snap('b')).records.map(x=>x.id).sort(),['five','one'])
  assert.deepEqual((await snap('d')).records.map(x=>x.id).sort(),['five','one'])
  assert.deepEqual((await snap('e')).records.map(x=>x.id).sort(),['four','two'])
+ // SDR has the same snapshot and permitted record details as the ATL,
+ // while the actual authenticated employee and operational role remain SDR.
+ assert.deepEqual(await snap('f'),await snap('b'))
+ assert.equal((await post('f','record',{id:'one'})).status,200)
+ assert.equal((await post('f','record',{id:'four'})).status,404)
+ assert.deepEqual(await (await post('f','access')).json(),await (await post('b','access')).json())
+ // Changing one side of an assignment cannot leak either cluster.
+ db.exec("UPDATE org_people SET manager_member_id='USOUTH11111' WHERE member_id='USDR1111111'")
  assert.equal((await post('f')).status,403)
+ db.exec("UPDATE sdr_reporting_mapping SET atl_member_id='USOUTH11111',atl_name='ATL South' WHERE sdr_member_id='USDR1111111'")
+ assert.deepEqual(await snap('f'),await snap('c'))
+ assert.equal((await post('f','record',{id:'one'})).status,404)
+ db.exec("UPDATE sdr_reporting_mapping SET active=0 WHERE sdr_member_id='USDR1111111'")
+ assert.equal((await post('f')).status,403)
+ db.exec("UPDATE org_people SET manager_member_id='UNORTH11111' WHERE member_id='USDR1111111'; UPDATE sdr_reporting_mapping SET active=1,atl_member_id='UNORTH11111',atl_name='ATL North' WHERE sdr_member_id='USDR1111111'")
+ assert.deepEqual(await snap('f'),await snap('b'))
+ // An ATL's individually granted company-wide permission is not
+ // a grant to the entire team. The SDR keeps ordinary cluster scope.
+ db.prepare('INSERT INTO lynx_insights_access_overrides VALUES(?,?,?,?,?,?,?)').run('b','UNORTH11111','ALL',null,'2026-11-25T12:00:00Z',owner,'atl-special-grant')
+ assert.equal((await snap('b')).records.length,5)
+ assert.deepEqual((await snap('f')).records.map(x=>x.id).sort(),['five','one'])
+ db.exec("DELETE FROM lynx_insights_access_overrides WHERE public_id='b'")
  assert.equal((await post('1')).status,403) // storage management marker is NOT a grant
  assert.equal((await post('0')).status,403)
  assert.equal((await post('b','record',{id:'four'})).status,404)
@@ -131,7 +153,12 @@ test('live OTP session resolves owner, management, TL, ATL, ordinary employee, a
  db.exec("UPDATE lynx_insights_access_overrides SET scope='ALL' WHERE public_id='f'")
  assert.equal((await snap('f')).records.length,5)
  db.exec("UPDATE lynx_insights_access_overrides SET scope='DEFAULT' WHERE public_id='f'")
+ assert.deepEqual(await snap('f'),await snap('b'))
+ db.exec("UPDATE org_people SET active=0 WHERE member_id='UNORTH11111'")
  assert.equal((await post('f')).status,403)
+ assert.equal((await post('b')).status,403)
+ db.exec("UPDATE org_people SET active=1 WHERE member_id='UNORTH11111'")
+ assert.deepEqual(await snap('f'),await snap('b'))
  db.exec("UPDATE lynx_otp_sessions SET revoked_ms=1 WHERE public_id='b'")
  assert.equal((await post('b')).status,403)
  db.exec("UPDATE org_people SET active=0 WHERE member_id='USOUTH11111'")
