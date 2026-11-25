@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {managementPeriods,formatManagementEod,buildManagementEod} from '../src/scheduling/managementEod.js';
-import {runScheduledPilotReport} from '../src/scheduling/parallelReports.js';
+import {runScheduledPilotReport,runManagementEodPreview} from '../src/scheduling/parallelReports.js';
+import {handleRequestPipelineMessage} from '../src/infrastructure/requestPipeline.js';
 const row=(id,day,qbo='Meeting',extra={})=>({id,booked_date:day,qbo,account:'Client '+id,company_name:'Prospect '+id,source:'Call',sdr_user_id:1,sdr_name:'SDR A',coe_user_id:2,coe_name:'COE A',...extra});
 test('Sunday week and month overlap; no future dates',()=>{
   assert.deepEqual(managementPeriods('2026-11-01'),{first:'2026-11-01',monthStart:'2026-11-01',weekStart:'2026-11-01',weekEnd:'2026-11-07',weekLabel:'1–7 Nov'});
@@ -75,4 +76,33 @@ test('reply failure records failed with parent receipt, not posted',async()=>{
   assert.ok(f.calls.some(x=>x.sql?.includes('SET slack_ts=')&&x.args[0]==='1.1'));
   assert.ok(f.calls.some(x=>x.sql?.includes("SET status='failed'")));
   assert.ok(!f.calls.some(x=>x.sql?.includes("SET status='posted'")));
+});
+
+const previewAt=Date.parse('2026-11-25T17:00:00Z');
+const previewJob={requestId:'management-eod-preview:2026-11-25:a1b2c3d4e5f6',requestedAt:previewAt};
+test('operator preview refreshes and posts as bot without claiming scheduled EOD',async()=>{
+  const f=fixture();const result=await runManagementEodPreview(f.env,previewJob,{...f.deps,now:()=>previewAt});
+  assert.equal(result.status,'posted');
+  assert.ok(f.calls.some(x=>x.sql?.includes('INSERT OR IGNORE')&&x.args[0]==='qbo:preview:2026-11-25:a1b2c3d4e5f6'));
+  assert.ok(!f.calls.some(x=>x.args?.includes('qbo:2026-11-25')));
+  assert.deepEqual(f.calls.find(x=>x.refresh).refresh,{mode:'manual',runId:'EOD_PREVIEW_20261125_a1b2c3d4e5f6'});
+  assert.match(f.calls.find(x=>x.channel&&!x.opts?.threadTs).text,/Manual preview/);
+  assert.ok(f.calls.some(x=>x.opts?.threadTs==='1.1'));
+});
+test('preview rejects expired or malformed requests and duplicate deliveries',async()=>{
+  const f=fixture();
+  assert.equal((await runManagementEodPreview(f.env,previewJob,{...f.deps,now:()=>previewAt+16*60000})).status,'invalid-or-expired-preview');
+  assert.equal((await runManagementEodPreview(f.env,{...previewJob,requestId:'bad'},{...f.deps,now:()=>previewAt})).status,'invalid-or-expired-preview');
+  assert.equal(f.calls.length,0);
+  const d=fixture({duplicate:true});
+  assert.equal((await runManagementEodPreview(d.env,previewJob,{...d.deps,now:()=>previewAt})).status,'duplicate');
+  assert.ok(!d.calls.some(x=>x.channel||x.refresh));
+});
+test('queue preview accepts only narrow private job envelope',async()=>{
+  const f=fixture();let called=0;
+  const hook={runManagementEodPreview:async(env,job)=>{called++;assert.equal(env,f.env);assert.deepEqual(job,previewJob);return {status:'posted'};}};
+  const body={schema:'chuck-request-pipeline-v1',type:'MANAGEMENT_EOD_PREVIEW',...previewJob};
+  assert.equal((await handleRequestPipelineMessage({...body,destination:'wrong'},f.env,null,hook)).status,'invalid-preview-job');
+  assert.equal((await handleRequestPipelineMessage(body,f.env,null,hook)).status,'posted');
+  assert.equal(called,1);
 });

@@ -312,9 +312,9 @@ export async function buildMeetingPilotMessage(db, ctDate, mode, { numeric = fal
 // Reuse the existing QFR lease and import pipeline, immediately before EOD.
 // A concurrent manual refresh may satisfy the freshness requirement only if
 // it started close to this scheduled slot and completed successfully.
-async function refreshBeforeManagementEod(event,env,key,deps){
+async function refreshBeforeManagementEod(event,env,key,deps,previewId=''){
   const refresh=deps.refreshQfr||refreshQfrToD1;
-  const result=await refresh(env,{mode:'scheduled',runId:'EOD_'+key.replace(/-/g,'')});
+  const result=await refresh(env,{mode:previewId?'manual':'scheduled',runId:(previewId?'EOD_PREVIEW_':'EOD_')+key.replace(/-/g,'')+(previewId?'_'+previewId:'')});
   if(result?.status==='Success'&&result?.d1Sync?.status==='Success'&&Number(result.d1Sync.failedRows)===0)return;
   if(result?.status==='Skipped'){
     const threshold=new Date(Number(event.scheduledTime)-5*60*1000).toISOString();
@@ -332,6 +332,24 @@ async function refreshBeforeManagementEod(event,env,key,deps){
 export async function runScheduledPilotReport(event, env, deps={}) {
   const type=pilotReportSlot(event?.cron);
   if (!type) return {status:'outside-report-window'};
+  return runPilotReport(type,event,env,deps);
+}
+
+// Private queue-only operator preview. No public endpoint, no arbitrary
+// destination, no Slack user impersonation, no synthetic scheduled event.
+// Each request has its own journal key and refresh lease; regular cron intact.
+export async function runManagementEodPreview(env,job,deps={}){
+  const now=deps.now?.()??Date.now();
+  const id=String(job?.requestId||'');
+  const stamp=job?.requestedAt;
+  const match=id.match(/^management-eod-preview:(\d{4}-\d{2}-\d{2}):([a-f0-9]{12})$/);
+  if(!match||!Number.isSafeInteger(stamp)||stamp>now+60000||now-stamp>15*60000||
+     reportDateCt(new Date(stamp))!==match[1]||reportDateCt(new Date(now))!==match[1])
+    return {status:'invalid-or-expired-preview'};
+  return runPilotReport('qbo',{scheduledTime:stamp},env,deps,match[2]);
+}
+
+async function runPilotReport(type,event,env,deps,previewId=''){
   if (String(env?.CHUCK_REPORT_PILOT_ENABLED||'').toLowerCase() !== 'true') {
     return {status:'disabled',type};
   }
@@ -346,7 +364,7 @@ export async function runScheduledPilotReport(event, env, deps={}) {
   const ops=qboNotificationTarget(env,'ops');
   const threaded=type!=='qbo'&&dailyOpsThreadsEnabled(env,ops,key);
   const destination=threaded?ops:DESTINATION;
-  const unique = type + ':' + key;
+  const unique = previewId ? 'qbo:preview:'+key+':'+previewId : type + ':' + key;
   const db=getDb(env);
   const claim=await db.prepare(
     "INSERT OR IGNORE INTO chuck_report_pilot_runs (report_key, report_type, business_date, status, created_at_utc) VALUES (?,?,?,'claim',?)"
@@ -361,9 +379,9 @@ export async function runScheduledPilotReport(event, env, deps={}) {
     let detailReplies=[];
     let threadTs='';
     if(type==='qbo'){
-      await refreshBeforeManagementEod(event,env,key,deps);
+      await refreshBeforeManagementEod(event,env,key,deps,previewId);
       const report=await buildManagementEod(db,key);
-      message=report.message;
+      message=previewId?report.message.replace(' (CT)\n',' (CT)\n_Manual preview — fresh QFR publication; scheduled EOD remains separate._\n'):report.message;
       detailReplies=report.replies;
     }else if(threaded){
       // Initialize all three roots before querying the report, including a zero-meeting day.
