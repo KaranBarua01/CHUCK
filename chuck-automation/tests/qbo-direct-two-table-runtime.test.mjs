@@ -226,8 +226,8 @@ test('strict two-table intake preserves link AND original Slack audio; actual di
  assert.equal(later.response_id,'261123-2');
  await assert.rejects(()=>savePendingQboTwoTables(env,{...input,viewId:'archived-nda',values:{...input.values,qbo_type:'NDA'}}),/was archived/);
  const nda=await savePendingQboTwoTables(env,{...input,viewId:'new-nda-modal',values:{...input.values,qbo_type:'NDA'}});
- assert.equal(nda.response_id,'261125-4');
- assert.equal((await savePendingQboTwoTables(env,{...input,viewId:'new-rfq-modal',values:{...input.values,qbo_type:'RFQ'}})).response_id,'261125-5');
+ assert.equal(nda.response_id,'261125-5');
+ assert.equal((await savePendingQboTwoTables(env,{...input,viewId:'new-rfq-modal',values:{...input.values,qbo_type:'RFQ'}})).response_id,'261125-6');
  assert.equal(sql.prepare("SELECT COUNT(*) n FROM sqlite_schema WHERE type='table' AND name LIKE 'qbo_%' AND name<>'qbo_admin_archives'").get().n,2);
  sql.close();
 });
