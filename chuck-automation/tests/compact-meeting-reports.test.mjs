@@ -72,19 +72,27 @@ test('observed QFR schedule change is appended atomically only when changed; rep
  assert.equal(classifyMeetingDay(r,day,cutoff).status,'No Show');
  db.close();
 });
-test('scheduled SOD and EOD route to separate correct roots, not a fourth parent',async()=>{
+test('scheduled morning lineup is silent; EOD posts directly to Ops without parent roots',async()=>{
  const sent=[],requested=[],snapshots=[];
  const channel='C0BHCU4DH4L';
- const env={CHUCK_REPORT_PILOT_ENABLED:'true',CHUCK_REPORT_PILOT_CHANNEL_ID:'C0BH0D13GQK',CHUCK_QBO_OPS_CHANNEL_ID:channel,CHUCK_OPS_DAILY_THREADS_ENABLED:'true',CHUCK_OPS_DAILY_THREADS_START_CT:day,SLACK_BOT_TOKEN:'fake',
-  CHUCK_DATA_DB:{prepare(sql){return {bind(...args){return {async run(){return {meta:{changes:1}}},async all(){return {results:sql.startsWith('SELECT report_key')?[{report_key:'meetings:'+day}]:[]}}}}}},async batch(x){snapshots.push(...x);}},
-  CONVERSATION_STATE:{getByName(name){requested.push(name);return {fetch:async()=>new Response(JSON.stringify({roots:{sod:'1.000001',approved:'1.000002',outcomes:'1.000003'}}))}}}};
+ const env={CHUCK_REPORT_PILOT_ENABLED:'true',CHUCK_REPORT_PILOT_CHANNEL_ID:'C0BH0D13GQK',
+  CHUCK_QBO_OPS_CHANNEL_ID:channel,CHUCK_OPS_DAILY_THREADS_ENABLED:'false',
+  CHUCK_OPS_DAILY_THREADS_START_CT:day,SLACK_BOT_TOKEN:'fake',
+  CHUCK_DATA_DB:{prepare(sql){return {bind(...args){return {
+   async run(){return {meta:{changes:1}}},
+   async all(){return {results:sql.startsWith('SELECT report_key')?[{report_key:'meetings:'+day}]:[]}}
+  }}}},async batch(x){snapshots.push(...x);}},
+  CONVERSATION_STATE:{getByName(name){requested.push(name);throw Error('Daily roots must not be accessed')}}
+ };
  const deps={post:async(token,ch,message,opts)=>{sent.push({ch,message,opts});return {ts:'2.000001'}}};
- for(const [cron,t] of [['30 10 * * *','10:30:00'],['30 22 * * *','22:30:00']])
-  assert.equal((await runScheduledPilotReport({cron,scheduledTime:Date.parse(at(t))},env,deps)).status,'posted');
- assert.equal(sent[0].opts.threadTs,'1.000001');
- assert.equal(sent[1].opts.threadTs,'1.000003');
- assert.ok(sent.every(x=>x.ch===channel));
- assert.match(sent[0].message,/SOD MEETING REPORT/);
- assert.match(sent[1].message,/EOD MEETING REPORT/);
- assert.equal(requested.length,2);
+ const morning=await runScheduledPilotReport({cron:'30 10 * * *',scheduledTime:Date.parse(at('10:30:00'))},env,deps);
+ assert.equal(morning.status,'captured');
+ assert.equal(sent.length,0,'morning snapshot must not publish SOD to any channel');
+ const evening=await runScheduledPilotReport({cron:'30 22 * * *',scheduledTime:Date.parse(at('22:30:00'))},env,deps);
+ assert.equal(evening.status,'posted');
+ assert.equal(sent.length,1);
+ assert.equal(sent[0].ch,channel);
+ assert.ok(!sent[0].opts?.threadTs,'EOD must be a channel-level message');
+ assert.match(sent[0].message,/EOD MEETING REPORT/);
+ assert.equal(requested.length,0,'daily parent roots must not be created');
 });
