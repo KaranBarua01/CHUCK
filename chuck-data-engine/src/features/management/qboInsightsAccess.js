@@ -12,7 +12,7 @@ export async function resolveInsightsIdentityScope(env,sessionHash,now=Date.now(
  if(typeof sessionHash!=='string'||!/^[a-f0-9]{64}$/.test(sessionHash)||!env?.CHUCK_DATA_DB?.prepare)return null;
  const db=env.CHUCK_DATA_DB;
  const identity=await first(db,
-  "SELECT i.public_id,i.slack_member_id,i.role AS otp_role,p.member_id AS org_member,p.role,p.team,p.active AS org_active,"+
+  "SELECT i.public_id,i.slack_member_id,i.role AS otp_role,p.member_id AS org_member,p.role,p.team,p.active AS org_active,p.manager_member_id,"+
   "u.user_id,u.operational_active,u.primary_role_code,u.operational_team,"+
   "g.scope AS override_scope,g.atl_member_id AS override_atl,"+
   "CASE WHEN EXISTS(SELECT 1 FROM lynx_otp_access_grants a JOIN lynx_admin_full_grants f ON f.public_id=a.public_id AND f.revoked_at_utc IS NULL WHERE a.public_id=i.public_id AND a.permission='lynx.admin' AND a.revoked_at_utc IS NULL) THEN 1 ELSE 0 END AS owner_grant,"+
@@ -36,15 +36,25 @@ export async function resolveInsightsIdentityScope(env,sessionHash,now=Date.now(
  if(mode==='NONE')return null;
  if(mode==='ALL')return {role:'admin'};
  if(!['DEFAULT','CLUSTER'].includes(mode))return null;
+ // SDRs and their ATL share the same ordinary cluster READ scope.
+ // Resolve each current reporting assignment by Member ID, never from
+ // the OTP role/name or historical QBO owner. Personal overrides remain
+ // personal: a manager's special grants do not cascade to reports.
+ const ownSdrCluster=mode==='DEFAULT'&&identity.team==='SDR'&&identity.role==='SDR';
  const atlId=mode==='CLUSTER'?identity.override_atl:
-  identity.team==='SDR'&&identity.role==='ATL'?identity.slack_member_id:null;
+  identity.team==='SDR'&&identity.role==='ATL'?identity.slack_member_id:
+  ownSdrCluster?identity.manager_member_id:null;
  const base=
   "SELECT a.member_id,a.name FROM org_people a JOIN user_registry u ON u.slack_member_id=a.member_id "+
   "WHERE a.active=1 AND a.team='SDR' AND a.role='ATL' AND u.operational_active=1 AND u.primary_role_code='ATL' AND u.operational_team='SDR' "+
   "AND length(trim(a.name)) BETWEEN 2 AND 90 "+
   "AND NOT EXISTS(SELECT 1 FROM org_people x WHERE x.member_id<>a.member_id AND lower(trim(x.name))=lower(trim(a.name))) ";
  if(atlId){
-  const atl=await first(db,base+'AND a.member_id=? LIMIT 1',atlId);
+  // A missing, inactive or inconsistent SDR reporting mapping fails
+  // closed rather than granting data from a stale assignment.
+  const atl=ownSdrCluster?
+   await first(db,base+'AND a.member_id=? AND EXISTS(SELECT 1 FROM sdr_reporting_mapping r WHERE r.sdr_member_id=? AND r.active=1 AND r.atl_member_id=a.member_id) LIMIT 1',atlId,identity.slack_member_id):
+   await first(db,base+'AND a.member_id=? LIMIT 1',atlId);
   return atl?{role:'atl',atl:clean(atl.name)}:null;
  }
  if(mode==='CLUSTER')return null;
@@ -53,5 +63,5 @@ export async function resolveInsightsIdentityScope(env,sessionHash,now=Date.now(
   if(!atls.length||atls.length>50||new Set(atls.map(a=>norm(a.name))).size!==atls.length)return null;
   return {role:'tl',atls:atls.map(a=>clean(a.name))};
  }
- return null; // ordinary SDR/COE/APM/PM: aggregate leaderboard only by default
+ return null; // unassigned SDR and other ordinary employees: no private details by default
 }
