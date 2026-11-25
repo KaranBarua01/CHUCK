@@ -304,7 +304,7 @@ test('CAN final: Admin preview uses canonical display and retains unresolved own
 });
 
 
-test('authorized Add SDR commits organization, audit, reporting and verified employee login in one batch',async t=>{
+test('authorized Add SDR requires enrollment confirmation and commits it with organization, audit and ordinary login',async t=>{
  const m=fakePerson('SDR','SDR')
  delete m.records[m.subject]
  m.records[m.manager].role='ATL'
@@ -313,18 +313,38 @@ test('authorized Add SDR commits organization, audit, reporting and verified emp
  m.env.CHUCK_CANONICAL_OPS_WRITES_ENABLED='true'
  m.env.SLACK_BOT_TOKEN='synthetic-only'
  const prepare=m.db.prepare.bind(m.db)
+ const enrollments=new Map()
  m.db.prepare=sql=>{
   if(sql.includes('SELECT 1 AS existing FROM user_registry')||sql.includes('SELECT 1 AS existing FROM org_people WHERE lower(email)')){
    return {bind(){return {async first(){return null}}}}
   }
+  if(sql.startsWith('INSERT INTO lynx_sdr_enrollment_challenges'))return {bind(...a){return {async run(){
+   const [request_id,actor_member_id,member_id,payload_hash,code_mac,issued_ms,expires_ms]=a
+   enrollments.set(request_id,{request_id,actor_member_id,member_id,payload_hash,code_mac,issued_ms,expires_ms,attempts_left:5,delivered:0})
+   return {meta:{changes:1}}
+  }}}}
+  if(sql.startsWith('UPDATE lynx_sdr_enrollment_challenges SET delivered=1'))return {bind(id){return {async run(){enrollments.get(id).delivered=1;return {meta:{changes:1}}}}}}
+  if(sql.startsWith('SELECT code_mac,attempts_left FROM lynx_sdr_enrollment_challenges'))return {bind(id,actor,member,hash,now){return {async first(){
+   const row=enrollments.get(id)
+   return row?.actor_member_id===actor&&row.member_id===member&&row.payload_hash===hash&&row.delivered===1&&row.expires_ms>now&&row.attempts_left>0?row:null
+  }}}}
+  if(sql.startsWith('DELETE FROM lynx_sdr_enrollment_challenges'))return {bind(){return {async run(){return {meta:{changes:0}}}}}}
   return prepare(sql)
  }
  const workEmail='new-sdr@example.test',team='T0123456789'
- let verified=false
- t.mock.method(globalThis,'fetch',async url=>{
+ let verified=false,syntheticCode=''
+ t.mock.method(globalThis,'fetch',async (url,opts)=>{
   if(String(url).includes('/users.info')){
    verified=true
    return Response.json({ok:true,user:{id:m.subject,team_id:team,deleted:false,profile:{email:workEmail}}})
+  }
+  if(String(url).endsWith('/conversations.open')){
+   assert.equal(JSON.parse(opts.body).users,m.subject)
+   return Response.json({ok:true,channel:{id:'DTEST123456',user:m.subject}})
+  }
+  if(String(url).endsWith('/chat.postMessage')){
+   syntheticCode=JSON.parse(opts.body).text.match(/ENR-[A-HJ-NP-Z2-9]{8}/)[0]
+   return Response.json({ok:true})
   }
   assert.match(String(url),/auth.test/)
   return Response.json({ok:true,team_id:team})
@@ -332,18 +352,27 @@ test('authorized Add SDR commits organization, audit, reporting and verified emp
  const change={kind:'person.create',key:m.subject,expectedUpdatedAt:null,
   patch:{name:'New Verified SDR',email:workEmail,manager_member_id:m.manager,joining_date:'2026-11-25'},
   reason:'Owner approved new SDR onboarding'}
- const res=await handleLynxAdminBridge(req('apply',{...actor,input:change,requestId:'abc123abc123abc123abc123abc123ab'}),m.env,{now:NOW})
+ const requestId='abc123abc123abc123abc123abc123ab'
+ const missing=await handleLynxAdminBridge(req('apply',{...actor,input:change,requestId}),m.env,{now:NOW})
+ assert.equal(missing.status,400);assert.equal(m.batches.length,0)
+ const sent=await handleLynxAdminBridge(req('enrollment-start',{...actor,input:change,requestId}),m.env,{now:NOW})
+ const result=await sent.json()
+ assert.equal(sent.status,200,JSON.stringify(result));assert.equal(result.enrollmentCodeSent,true)
+ assert.ok(!JSON.stringify(result).includes(syntheticCode));assert.equal(m.batches.length,0)
+ const res=await handleLynxAdminBridge(req('apply',{...actor,input:change,requestId,enrollmentCode:syntheticCode}),m.env,{now:NOW+1000})
  const body=await res.json()
- assert.equal(res.status,200,JSON.stringify(body));assert.equal(body.loginProvisioned,true);assert.equal(verified,true)
+ assert.equal(res.status,200,JSON.stringify(body));assert.equal(body.loginProvisioned,true);assert.equal(body.employeeEnrollmentConfirmed,true);assert.equal(verified,true)
  assert.equal(m.batches.length,1)
  const statements=m.batches[0],login=statements.findIndex(x=>x.sql.startsWith('INSERT INTO lynx_otp_identities'))
+ assert.match(statements[0].sql,/UPDATE lynx_sdr_enrollment_challenges SET consumed_ms=/)
+ assert.match(statements[1].sql,/changes\(\)/)
  assert.ok(login>statements.findIndex(x=>x.sql.startsWith('INSERT INTO org_people')))
  assert.ok(statements[login+1].sql.includes('changes()'))
- assert.ok(statements.some(x=>x.sql.includes('admin_event_log_v1')&&x.args.some(a=>typeof a==='string'&&a.includes('"loginProvisioned":true'))))
+ assert.ok(statements.some(x=>x.sql.includes('admin_event_log_v1')&&x.args.some(a=>typeof a==='string'&&a.includes('"employeeEnrollmentConfirmed":true'))))
+ assert.ok(!JSON.stringify(statements).includes(syntheticCode))
  assert.ok(!statements.some(x=>/INSERT INTO lynx_(?:otp_access_grants|admin_full_grants|otp_sessions)/.test(x.sql)))
- // Same authorized operation with a mismatched Slack profile fails before a batch.
  t.mock.restoreAll()
  t.mock.method(globalThis,'fetch',async url=>String(url).includes('/users.info')?Response.json({ok:true,user:{id:m.subject,team_id:team,deleted:false,profile:{email:'wrong@example.test'}}}):Response.json({ok:true,team_id:team}))
- const bad=await handleLynxAdminBridge(req('apply',{...actor,input:change,requestId:'def123def123def123def123def123de'}),m.env,{now:NOW})
+ const bad=await handleLynxAdminBridge(req('enrollment-start',{...actor,input:change,requestId:'def123def123def123def123def123de'}),m.env,{now:NOW})
  assert.equal(bad.status,409);assert.equal(m.batches.length,1)
 })
