@@ -4,6 +4,7 @@ import { getTruthSnapshot } from '../brains/truth/reader.js';
 import { syncQfrSnapshotToD1 } from '../data/qfr/sync/d1Sync.js';
 import { acquireQfrRefreshLease, markQfrRefreshFailed, readQfrRefreshHealth } from '../data/qfr/sync/refreshLease.js';
 import { postSlackMessage } from '../integrations/slack/client.js';
+import {deliverVerifiedLegacyQfrOps} from './legacyQfrOps.js';
 
 // Four bounded QFR refreshes per day, at 15:00, 19:00, 23:00 and
 // 03:00 IST (UTC 09:30, 13:30, 17:30 and 21:30).
@@ -62,11 +63,17 @@ export async function refreshQfrToD1(env, options = {}, dependencies = {}) {
     if (d1Sync?.status !== 'Success') {
       throw new Error(`QFR D1 publication returned ${String(d1Sync?.status || 'unknown')}.`);
     }
+    // Publish only source-verified NDA/RFQ records after the QFR lease and
+    // complete snapshot have succeeded. Slack delivery errors must never
+    // retroactively invalidate a successful D1 publication.
+    const legacyOps=await (dependencies.deliverLegacyQfrOps||deliverVerifiedLegacyQfrOps)(env,runId)
+      .catch(error=>({status:'error',reason:String(error?.message||error).slice(0,150)}));
+    if(legacyOps?.status==='error')console.warn('QFR Ops delivery warning',legacyOps.reason);
     console.log(JSON.stringify({
       event:'chuck_qfr_reconciliation',run_id:runId,mode,status:'Success',
       synced_rows:Number(d1Sync.syncedRows || 0)
     }));
-    return {runId,status:'Success',snapshot,d1Sync};
+    return {runId,status:'Success',snapshot,d1Sync,legacyOps};
   } catch(error) {
     await markQfrRefreshFailed(env,runId,error);
     console.error(JSON.stringify({
