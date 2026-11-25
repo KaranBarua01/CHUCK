@@ -18,15 +18,20 @@ const getDb=env=>{
  if(!db?.batch||!db?.prepare)throw Error('Transactional CHUCK D1 required');
  return db;
 };
+// Archived IDs remain permanently reserved, including an archived high-water
+// mark for a date with no surviving live bookings. No new counter/table.
+// Both reads occur inside the serialized INSERT transaction.
+const reservedRids="(SELECT id FROM qbo_records UNION ALL SELECT record_id AS id FROM qbo_admin_archives)";
+const archivedSubmissionPredicate="restored_at IS NULL AND json_extract(snapshot_json,'$.workflow_submission_key')=?";
 const newRidExpression=bookedDate=>{
  if(bookedDate){
   const prefix=datedMeetingPrefix(bookedDate);
   return "(SELECT '"+prefix+"-'||CAST(1+COALESCE(MAX(CAST(SUBSTR(id,8) AS INTEGER)),0) AS TEXT) "+
-    "FROM qbo_records WHERE id GLOB '"+prefix+"-[1-9]*' "+
+    "FROM "+reservedRids+" WHERE id GLOB '"+prefix+"-[1-9]*' "+
     "AND SUBSTR(id,8) NOT GLOB '*[^0-9]*' AND LENGTH(SUBSTR(id,8))<=15)";
  }
  return "(SELECT 'A'||CAST(1+COALESCE(MAX(CAST(SUBSTR(id,2) AS INTEGER)),0) AS TEXT) "+
-  "FROM qbo_records WHERE id GLOB 'A[1-9]*' "+
+  "FROM "+reservedRids+" WHERE id GLOB 'A[1-9]*' "+
   "AND SUBSTR(id,2) NOT GLOB '*[^0-9]*' AND LENGTH(SUBSTR(id,2))<=15)";
 };
 function sourceState(now,values,meta,meeting,converted) {
@@ -114,8 +119,9 @@ export async function savePendingQboTwoTables(env,{userId,teamId,channelId,viewI
  const params=allCols.filter(k=>k!=='id').map(k=>Object.hasOwn(meta,k)?meta[k]:
   k==='workflow_nonmeeting_events_json'?JSON.stringify(nonmeetingEvents):data[k]??null);
  const statements=[
-  db.prepare('INSERT INTO qbo_records ('+allCols.join(',')+') SELECT '+placeholders)
-    .bind(...params)
+  db.prepare('INSERT INTO qbo_records ('+allCols.join(',')+') SELECT '+placeholders+
+   ' WHERE NOT EXISTS (SELECT 1 FROM qbo_admin_archives WHERE '+archivedSubmissionPredicate+')')
+    .bind(...params,viewId)
  ];
  if(meeting){
   const booking=JSON.stringify({date:now,outcome:'SUBMITTED',
@@ -143,6 +149,10 @@ export async function savePendingQboTwoTables(env,{userId,teamId,channelId,viewI
  }
  const row=await db.prepare('SELECT workflow_submission_id AS submission_id,id AS response_id '+
   'FROM qbo_records WHERE workflow_submission_key=? LIMIT 1').bind(viewId).first();
+ if(!row){
+  const archived=await db.prepare('SELECT record_id FROM qbo_admin_archives WHERE '+archivedSubmissionPredicate+' LIMIT 1').bind(viewId).first();
+  if(archived)throw Error('This QBO submission was archived; use a new form for a new QBO.');
+ }
  if(!row || (meeting?!isDatedMeetingRid(row.response_id):!isASeriesRid(row.response_id)))
    throw Error('Direct QBO Response ID not persisted');
  return {...row,duplicate:false,approval_status:meeting?'PENDING':'APPROVED',

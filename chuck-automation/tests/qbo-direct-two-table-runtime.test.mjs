@@ -113,6 +113,8 @@ test('strict two-table intake preserves link AND original Slack audio; actual di
  const sql=new DatabaseSync(':memory:');
  sql.exec("CREATE TABLE qbo_records("+QBO_COLUMNS.map(c=>c+(c==='id'?' TEXT PRIMARY KEY':' TEXT')).join(',')+",workflow_submission_id TEXT UNIQUE,workflow_submission_key TEXT UNIQUE,workflow_source_channel_id TEXT,workflow_slack_team_id TEXT,workflow_sdr_member_id TEXT,workflow_atl_member_id TEXT,workflow_tl_member_id TEXT,workflow_nonmeeting_events_json TEXT,workflow_delivery_json TEXT NOT NULL DEFAULT '{}',workflow_last_decision_json TEXT); CREATE TABLE qbo_activity(response_id TEXT PRIMARY KEY,qbo_type TEXT,approval_status TEXT,created_at_utc TEXT,stage1_sdr_booking TEXT,stage1_sdr_scheduling TEXT,stage1_reporting TEXT,journey_events_json TEXT DEFAULT '[]',updated_at_utc TEXT,version INTEGER DEFAULT 1); CREATE TRIGGER test_journey AFTER INSERT ON qbo_records WHEN NEW.qbo='Meeting' BEGIN INSERT INTO qbo_activity(response_id,qbo_type,approval_status,created_at_utc) VALUES(NEW.id,'Meeting','PENDING',NEW.updated_at); END;");
  sql.exec(readFileSync(new URL('../migrations/qbo-recording-file-reference-20261125.sql',import.meta.url),'utf8'));
+ // Existing production admin archive, not a new operational QBO table.
+ sql.exec("CREATE TABLE qbo_admin_archives(record_id TEXT PRIMARY KEY,snapshot_json TEXT NOT NULL,restored_at TEXT)");
  const db={
   prepare(q){return {bind(...args){
    return {
@@ -216,7 +218,16 @@ test('strict two-table intake preserves link AND original Slack audio; actual di
  const empty=await savePendingQboTwoTables(env,{...input,viewId:'test-empty',values:{...input.values,call_recording_file_id:'',call_recording_url:''}});
  assert.equal((await getQboIntake(env,empty.response_id)).call_recording_file_id,null);
  await assert.rejects(()=>savePendingQboTwoTables(env,{...input,viewId:'invalid-file',values:{...input.values,call_recording_file_id:'https://example.invalid/audio'}}),/Invalid Slack recording file reference/);
- assert.equal(sql.prepare("SELECT COUNT(*) n FROM sqlite_schema WHERE type='table' AND name LIKE 'qbo_%'").get().n,2);
+ // Reserve an archived date's last ID and block a replay of its old modal.
+ sql.prepare('INSERT INTO qbo_admin_archives(record_id,snapshot_json) VALUES(?,?)').run('261123-1',JSON.stringify({workflow_submission_key:'archived-modal'}));
+ sql.prepare('INSERT INTO qbo_admin_archives(record_id,snapshot_json) VALUES(?,?)').run('A9',JSON.stringify({workflow_submission_key:'archived-nda'}));
+ await assert.rejects(()=>savePendingQboTwoTables(env,{...input,viewId:'archived-modal',values:{...input.values,booked_date:'2026-11-23'}}),/was archived/);
+ const later=await savePendingQboTwoTables(env,{...input,viewId:'new-backdated-modal',values:{...input.values,booked_date:'2026-11-23'}});
+ assert.equal(later.response_id,'261123-2');
+ await assert.rejects(()=>savePendingQboTwoTables(env,{...input,viewId:'archived-nda',values:{...input.values,qbo_type:'NDA'}}),/was archived/);
+ const nda=await savePendingQboTwoTables(env,{...input,viewId:'new-nda-modal',values:{...input.values,qbo_type:'NDA'}});
+ assert.equal(nda.response_id,'A10');
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM sqlite_schema WHERE type='table' AND name LIKE 'qbo_%' AND name<>'qbo_admin_archives'").get().n,2);
  sql.close();
 });
 
@@ -225,6 +236,8 @@ test('accepted NDA/RFQ duplicate the exact ATL card as a standalone Ops post wit
  const sql=new DatabaseSync(':memory:');
  sql.exec("CREATE TABLE qbo_records("+QBO_COLUMNS.map(c=>c+(c==='id'?' TEXT PRIMARY KEY':' TEXT')).join(',')+",workflow_submission_id TEXT UNIQUE,workflow_submission_key TEXT UNIQUE,workflow_source_channel_id TEXT,workflow_slack_team_id TEXT,workflow_sdr_member_id TEXT,workflow_atl_member_id TEXT,workflow_tl_member_id TEXT,workflow_nonmeeting_events_json TEXT,workflow_delivery_json TEXT NOT NULL DEFAULT '{}',workflow_last_decision_json TEXT); CREATE TABLE qbo_activity(response_id TEXT PRIMARY KEY,qbo_type TEXT,approval_status TEXT,created_at_utc TEXT,stage1_sdr_booking TEXT,stage1_sdr_scheduling TEXT,stage1_reporting TEXT,journey_events_json TEXT DEFAULT '[]',updated_at_utc TEXT,version INTEGER DEFAULT 1); CREATE TRIGGER test_journey AFTER INSERT ON qbo_records WHEN NEW.qbo='Meeting' BEGIN INSERT INTO qbo_activity(response_id,qbo_type,approval_status,created_at_utc) VALUES(NEW.id,'Meeting','PENDING',NEW.updated_at); END;");
  sql.exec(readFileSync(new URL('../migrations/qbo-recording-file-reference-20261125.sql',import.meta.url),'utf8'));
+ // Existing production admin archive, not a new operational QBO table.
+ sql.exec("CREATE TABLE qbo_admin_archives(record_id TEXT PRIMARY KEY,snapshot_json TEXT NOT NULL,restored_at TEXT)");
  const db={
   prepare(q){return {bind(...args){
    return {
