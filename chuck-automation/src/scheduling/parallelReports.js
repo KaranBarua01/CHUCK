@@ -3,14 +3,13 @@
 import { postSlackMessage } from '../integrations/slack/client.js';
 import {buildManagementEod} from './managementEod.js';
 import {refreshQfrToD1} from './qfrReconciliation.js';
-import {dailyOpsThreadsEnabled,dailyOpsRootOrFallback} from '../infrastructure/dailyOpsThreads.js';
 import {loadCompactMeetingRows,formatCompactMeetingReport} from './compactMeetingReports.js';
 import {qboNotificationTarget} from '../features/qbo-intake/notificationRouting.js';
 
 export const REPORT_CRONS = Object.freeze({
   '30 20 * * *': 'qbo',      // 02:00 IST
   '30 22 * * *': 'outcomes', // 04:00 IST
-  '30 10 * * *': 'meetings'  // 16:00 IST
+  '30 10 * * *': 'meetings'  // Internal morning snapshot ONLY; no SOD Slack update
 });
 const DESTINATION = 'C0BH0D13GQK'; // private bridge / operator previews
 const MANAGEMENT_EOD_DESTINATION = 'C0AGVLF0RC2'; // #all-insidejob, approved scheduled EOD
@@ -360,12 +359,14 @@ async function runPilotReport(type,event,env,deps,previewId=''){
   const date = new Date(Number(event?.scheduledTime));
   if (!Number.isFinite(date.getTime())) throw new Error('Invalid scheduled time');
   const key = reportDateCt(date);
-  // Scheduled management EOD goes to the approved company channel.
-  // Operator previews remain private; other report routes are unchanged.
+  // Management EOD retains its separately approved company destination;
+  // operational meeting EOD is a standalone top-level message in Ops.
+  // Internal morning snapshots do not have a Slack destination.
   const ops=qboNotificationTarget(env,'ops');
-  const threaded=type!=='qbo'&&dailyOpsThreadsEnabled(env,ops,key);
   const destination=type==='qbo'&&!previewId?MANAGEMENT_EOD_DESTINATION:
-    threaded?ops:DESTINATION;
+    type==='outcomes'?ops:DESTINATION;
+  if(type==='outcomes'&&!/^C[A-Z0-9]{8,}$/.test(destination))
+    throw new Error('Ops EOD destination is not configured');
   const unique = previewId ? 'qbo:preview:'+key+':'+previewId : type + ':' + key;
   const db=getDb(env);
   const claim=await db.prepare(
@@ -379,27 +380,31 @@ async function runPilotReport(type,event,env,deps,previewId=''){
     // Management EOD and OPS reports remain independently routed.
     let message;
     let detailReplies=[];
-    let threadTs='';
+    if(type==='meetings'){
+      // Preserve the morning lineup for accurate EOD reschedule/outcome
+      // reconciliation, but stop ALL SOD Slack notifications.
+      const data=await loadCompactMeetingRows(db,key,'meetings',String(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID||''));
+      await saveSodSnapshot(db,key,data);
+      await db.prepare("UPDATE chuck_report_pilot_runs SET status='posted',posted_at_utc=? WHERE report_key=? AND status='claim'")
+        .bind(new Date().toISOString(),unique).run();
+      console.log(JSON.stringify({event:'chuck_report_snapshot',type:'morning-lineup',business_date:key,status:'captured',slack_posted:false}));
+      return {status:'captured',type,date:key};
+    }
     if(type==='qbo'){
       await refreshBeforeManagementEod(event,env,key,deps,previewId);
       const report=await buildManagementEod(db,key);
       message=previewId?report.message.replace(' (CT)\n',' (CT)\n_Manual preview — fresh QFR publication; scheduled EOD remains separate._\n'):report.message;
       detailReplies=report.replies;
-    }else if(threaded){
-      // Initialize all three roots before querying the report, including a zero-meeting day.
-      threadTs=await dailyOpsRootOrFallback(env,destination,type==='meetings'?'sod':'outcomes',key);
+    }else if(type==='outcomes'){
+      // No daily parent thread: one directly visible EOD message per CT day.
       const data=await loadCompactMeetingRows(db,key,type,String(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID||''));
-      if(type==='meetings')await saveSodSnapshot(db,key,data);
-      const sodPosted=type==='meetings'||(await rows(db,"SELECT report_key FROM chuck_report_pilot_runs WHERE report_key=? AND status='posted'",'meetings:'+key)).length>0;
-      message=formatCompactMeetingReport(data,key,type,+date,{sodPosted});
-    }else{
-      message=await buildMeetingPilotMessage(db,key,type,{numeric,canonical});
-    }
+      const snapshotCaptured=(await rows(db,"SELECT report_key FROM chuck_report_pilot_runs WHERE report_key=? AND status='posted'",'meetings:'+key)).length>0;
+      message=formatCompactMeetingReport(data,key,type,+date,{sodPosted:snapshotCaptured});
+    }else throw new Error('Unknown report type');
     // A durable 'posting' state protects against ambiguous Slack success/retry duplication.
     await db.prepare("UPDATE chuck_report_pilot_runs SET status='posting' WHERE report_key=? AND status='claim'").bind(unique).run();
     const post=deps.post || postSlackMessage;
-    const slack=threaded?await post(env.SLACK_BOT_TOKEN,destination,message,{threadTs}):
-      await post(env.SLACK_BOT_TOKEN,destination,message);
+    const slack=await post(env.SLACK_BOT_TOKEN,destination,message);
     if(type==='qbo'){
       const parentTs=String(slack?.ts||'');
       if(!parentTs)throw new Error('Management EOD parent receipt missing');
