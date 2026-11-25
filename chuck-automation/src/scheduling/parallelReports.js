@@ -374,9 +374,6 @@ async function runPilotReport(type,event,env,deps,previewId=''){
   ).bind(unique,type,key,new Date().toISOString()).run();
   if (!claim?.meta?.changes) return {status:'duplicate',type,date:key};
   try {
-    const numeric = String(env?.CHUCK_NUMERIC_ID_REPORTS_ENABLED || "").toLowerCase() === "true";
-    const canonical = numeric &&
-      String(env?.CHUCK_CANONICAL_OPS_READS_ENABLED || "").toLowerCase() === "true";
     // Management EOD and OPS reports remain independently routed.
     let message;
     let detailReplies=[];
