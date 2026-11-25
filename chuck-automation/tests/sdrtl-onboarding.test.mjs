@@ -172,7 +172,21 @@ test('owner-only missing SDR login repair preserves all employee records and req
  const sql=new DatabaseSync(':memory:')
  sql.exec(readFileSync(new URL('../migrations/lynx-sdr-enrollment-20261125.sql',import.meta.url),'utf8'))
  sql.exec("CREATE TABLE org_people(member_id TEXT PRIMARY KEY,name TEXT,email TEXT,role TEXT,team TEXT,active INTEGER,manager_member_id TEXT,updated_at TEXT); CREATE TABLE user_registry(user_id INTEGER PRIMARY KEY,slack_member_id TEXT UNIQUE,employee_email TEXT,primary_role_code TEXT,operational_team TEXT,operational_active INTEGER,joining_date TEXT); CREATE TABLE sdr_reporting_mapping(sdr_member_id TEXT PRIMARY KEY,atl_member_id TEXT,tl_member_id TEXT,atl_name TEXT,tl_name TEXT,active INTEGER,updated_at TEXT); CREATE TABLE lynx_otp_identities(public_id TEXT PRIMARY KEY,slack_member_id TEXT UNIQUE,display_name TEXT,role TEXT,sdr_email TEXT,atl_name TEXT,tl_name TEXT,active INTEGER,verified_by TEXT,verified_at_utc TEXT,updated_at_utc TEXT); CREATE TABLE lynx_admin_mapping_write_guard(request_id TEXT,step TEXT,guard INTEGER CHECK(guard=1),PRIMARY KEY(request_id,step)); CREATE TABLE lynx_otp_access_grants(public_id TEXT,permission TEXT,revoked_at_utc TEXT); CREATE TABLE lynx_admin_full_grants(public_id TEXT,revoked_at_utc TEXT); CREATE TABLE admin_event_log_v1(event_id TEXT PRIMARY KEY,request_id TEXT,event_sequence INTEGER,actor_user_id INTEGER,actor_member_id TEXT,entity_type TEXT,entity_key TEXT,action TEXT,source_system TEXT,before_json TEXT,after_json TEXT,context_json TEXT,reason TEXT,recorded_at_utc TEXT,schema_version INTEGER,guard INTEGER CHECK(guard=1)); CREATE TABLE lynx_otp_sessions(public_id TEXT)")
- const db={prepare(q){return {bind(...args){return {async first(){return sql.prepare(q).get(...args)||null},async run(){return {meta:{changes:Number(sql.prepare(q).run(...args).changes)}}}}}},async batch(stmts){sql.exec('BEGIN');try{for(const x of stmts)await x.run();sql.exec('COMMIT')}catch(e){sql.exec('ROLLBACK');throw e}}}
+ const db={
+  prepare(q){
+   return {bind(...args){
+    return {
+     async first(){return sql.prepare(q).get(...args)||null},
+     async run(){return {meta:{changes:Number(sql.prepare(q).run(...args).changes)}}}
+    }
+   }}
+  },
+  async batch(stmts){
+   sql.exec('BEGIN')
+   try{for(const x of stmts)await x.run();sql.exec('COMMIT')}
+   catch(e){sql.exec('ROLLBACK');throw e}
+  }
+ }
  const p=onboardingPerson,actor='U0AVDCE4CNB',atl='U0ATL123456',tl='U0TL1234567',publicId='synthetic-owner-id',version='2026-11-25T10:00:00.000Z',requestId='abc123abc123abc123abc123abc123ab',now=Date.parse(version)+1000
  const insertPerson=sql.prepare('INSERT INTO org_people VALUES(?,?,?,?,?,?,?,?)')
  insertPerson.run(p.member_id,p.name,p.email,'SDR','SDR',1,atl,version)
