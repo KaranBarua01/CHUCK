@@ -1,6 +1,6 @@
 // QBO identity rules: historical A1/A2/... and CHQ-* records NEVER change.
-// Future Slack Meeting submissions receive YYMMDD-1, YYMMDD-2, ... based on
-// the form's "Date Meeting Was Booked". NDA/RFQ still use the A-series counter.
+// Future Slack Meeting/NDA/RFQ submissions share a YYMMDD-n sequence based on
+// the form's QBO business date. Historical A-series identities remain valid.
 // Plain numeric IDs (e.g. 997) remain owned by the historical QFR source.
 export const isASeriesRid=value=>/^A[1-9][0-9]{0,14}$/.test(String(value||''));
 
@@ -32,7 +32,7 @@ export const QBO_RID_COUNTER_SQL="UPDATE qbo_rid_sequence "+
 export const qboRidExpression=()=>
  "(SELECT 'A'||CAST(next_number-1 AS TEXT) FROM qbo_rid_sequence WHERE series='A')";
 
-// The existing A-series row also serializes new daily Meeting allocations,
+// The existing A-series row also serializes new daily QBO allocations,
 // WITHOUT consuming an A number or creating another sequence table/row.
 export const QBO_DATED_RID_SERIAL_LOCK_SQL=
  "UPDATE qbo_rid_sequence SET updated_at=? WHERE series='A'";
