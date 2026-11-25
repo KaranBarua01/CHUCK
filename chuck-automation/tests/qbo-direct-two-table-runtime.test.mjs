@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {QBO_COLUMNS} from '../src/data/qfr/sync/d1Sync.js';
 import {savePendingQboTwoTables} from '../src/features/qbo-intake/twoTableIntakeStore.js';
 import {getQboIntake} from '../src/features/qbo-intake/twoTableApprovalStore.js';
-import {distributeQboRecording,distributeApprovedOpsRecording} from '../src/features/qbo-intake/approvalWorkflow.js';
+import {distributeQboRecording,distributeApprovedOpsRecording,routeQboIntake} from '../src/features/qbo-intake/approvalWorkflow.js';
 import {
  earliestDueUtc,loadTwoTableJourney,planTwoTableFollowup,
  recordTwoTableEvent,changeTwoTableFollowup,claimTwoTableReminder,
@@ -216,6 +216,105 @@ test('strict two-table intake preserves link AND original Slack audio; actual di
  const empty=await savePendingQboTwoTables(env,{...input,viewId:'test-empty',values:{...input.values,call_recording_file_id:'',call_recording_url:''}});
  assert.equal((await getQboIntake(env,empty.response_id)).call_recording_file_id,null);
  await assert.rejects(()=>savePendingQboTwoTables(env,{...input,viewId:'invalid-file',values:{...input.values,call_recording_file_id:'https://example.invalid/audio'}}),/Invalid Slack recording file reference/);
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM sqlite_schema WHERE type='table' AND name LIKE 'qbo_%'").get().n,2);
+ sql.close();
+});
+
+
+test('accepted NDA/RFQ duplicate the exact ATL card as a standalone Ops post with durable per-destination recovery',async t=>{
+ const sql=new DatabaseSync(':memory:');
+ sql.exec("CREATE TABLE qbo_records("+QBO_COLUMNS.map(c=>c+(c==='id'?' TEXT PRIMARY KEY':' TEXT')).join(',')+",workflow_submission_id TEXT UNIQUE,workflow_submission_key TEXT UNIQUE,workflow_source_channel_id TEXT,workflow_slack_team_id TEXT,workflow_sdr_member_id TEXT,workflow_atl_member_id TEXT,workflow_tl_member_id TEXT,workflow_nonmeeting_events_json TEXT,workflow_delivery_json TEXT NOT NULL DEFAULT '{}',workflow_last_decision_json TEXT); CREATE TABLE qbo_activity(response_id TEXT PRIMARY KEY,qbo_type TEXT,approval_status TEXT,created_at_utc TEXT,stage1_sdr_booking TEXT,stage1_sdr_scheduling TEXT,stage1_reporting TEXT,journey_events_json TEXT DEFAULT '[]',updated_at_utc TEXT,version INTEGER DEFAULT 1); CREATE TRIGGER test_journey AFTER INSERT ON qbo_records WHEN NEW.qbo='Meeting' BEGIN INSERT INTO qbo_activity(response_id,qbo_type,approval_status,created_at_utc) VALUES(NEW.id,'Meeting','PENDING',NEW.updated_at); END;");
+ sql.exec(readFileSync(new URL('../migrations/qbo-recording-file-reference-20261125.sql',import.meta.url),'utf8'));
+ const db={
+  prepare(q){return {bind(...args){
+   return {
+    async first(){return sql.prepare(q).get(...args)||null},
+    async all(){return {results:sql.prepare(q).all(...args)}},
+    async run(){return {meta:{changes:Number(sql.prepare(q).run(...args).changes)}}}
+   }
+  }}},
+  async batch(stmts){sql.exec('BEGIN');try{const result=[];for(const s of stmts)result.push(await s.run());sql.exec('COMMIT');return result}catch(e){sql.exec('ROLLBACK');throw e}}
+ };
+ const atl='C0ATL000001',ops='C0OPSHAND01',approval='C0APPROVAL1',kudos='C0KUDOS0001',bridge='C0BRIDGE001';
+ const posts=[],attempts=[],jobs=[];
+ let failOps=false;
+ const env={CHUCK_DATA_DB:db,CHUCK_QBO_STRICT_TWO_TABLES_ENABLED:'true',CHUCK_QBO_COMPANY_ROLLOUT_ENABLED:'true',
+  CHUCK_QBO_REVIEW_ENABLED:'true',SLACK_BOT_TOKEN:'synthetic-test-token',
+  CHUCK_QBO_APPROVAL_CHANNEL_ID:approval,CHUCK_QBO_OPS_CHANNEL_ID:ops,CHUCK_QBO_KUDOS_CHANNEL_ID:kudos,
+  CHUCK_QBO_ATL_CHANNELS_JSON:JSON.stringify({U123456789:atl}),
+  CHUCK_OPS_DAILY_THREADS_ENABLED:'true',CHUCK_OPS_DAILY_THREADS_START_CT:'2026-01-01',
+  CHUCK_REQUEST_PIPELINE:{async send(job){jobs.push(job)}}};
+ t.mock.method(globalThis,'fetch',async(url,init={})=>{
+  assert.ok(String(url).endsWith('/chat.postMessage'),'No recording or parent creation API should run');
+  const data=JSON.parse(init.body);
+  attempts.push(data);
+  if(failOps&&data.channel===ops)return Response.json({ok:false,error:'channel_not_found'});
+  posts.push(data);return Response.json({ok:true,ts:'1795443000.'+String(posts.length).padStart(6,'0')});
+ });
+ const input={userId:'U987654321',teamId:'T_SYNTHETIC',channelId:atl,
+  values:{booked_date:'2026-11-25',actual_date:'2026-12-02',meeting_time:'11:00 AM',time_zone:'America/New_York',account:'Example Client',
+   company_name:'Example Manufacturing',prospect_name:'Example Prospect',source:'Call',call_summary:'Test commercial details'},
+  mapping:{atl_member_id:'U123456789',tl_member_id:'U234567890',atl_name:'Example ATL',tl_name:'Example TL',sdr_email:'synthetic@example.invalid'}};
+ const make=async(type,viewId)=>savePendingQboTwoTables(env,{...input,viewId,values:{...input.values,qbo_type:type}});
+ const receipts=id=>JSON.parse(sql.prepare('SELECT workflow_delivery_json FROM qbo_records WHERE id=?').get(id).workflow_delivery_json);
+ const assertMirror=id=>{
+  const messages=posts.filter(x=>x.text.includes(id)&&[atl,ops].includes(x.channel));
+  assert.equal(messages.length,2);
+  const left=messages.find(x=>x.channel===atl),right=messages.find(x=>x.channel===ops);
+  assert.equal(left.text,right.text);assert.deepEqual(left.blocks,right.blocks);
+  assert.ok(right.text.includes('QBO — Recorded'));assert.ok(!right.thread_ts);
+  assert.ok(right.blocks.every(b=>b.type!=='actions'));
+  assert.notEqual(left.client_msg_id,right.client_msg_id);
+  assert.equal(receipts(id).ATL_CARD.status,'SENT');assert.equal(receipts(id).OPS_HANDOFF.status,'SENT');
+  assert.equal(receipts(id).OPS_HANDOFF.channel_id,ops);
+  assert.ok(!receipts(id).OPS_HANDOFF.thread_ts);
+ };
+ const nda=await make('NDA','new-nda');
+ assert.equal((await getQboIntake(env,nda.response_id)).approval_status,'APPROVED');
+ let result=await routeQboIntake(env,nda.response_id);
+ assert.equal(result.results.length,2);assert.ok(result.results.every(x=>x.value?.ok));
+ assertMirror(nda.response_id);
+ const count=posts.length;
+ await routeQboIntake(env,nda.response_id);
+ assert.equal(posts.length,count);
+ const rfq=await make('RFQ','new-rfq');
+ failOps=true;
+ result=await routeQboIntake(env,rfq.response_id);
+ assert.equal(result.results.length,2);assert.equal(result.results.filter(x=>x.value?.ok).length,1);
+ assert.equal(receipts(rfq.response_id).ATL_CARD.status,'SENT');
+ assert.equal(receipts(rfq.response_id).OPS_HANDOFF.status,'FAILED');
+ const failed=attempts.find(x=>x.channel===ops&&x.text.includes(rfq.response_id));
+ failOps=false;
+ await routeQboIntake(env,rfq.response_id);
+ assertMirror(rfq.response_id);
+ assert.equal(posts.find(x=>x.channel===ops&&x.text.includes(rfq.response_id)).client_msg_id,failed.client_msg_id);
+ const after=posts.length;
+ await routeQboIntake(env,rfq.response_id);assert.equal(posts.length,after);
+ // Pending/rejected non-Meeting records never gain an Ops delivery.
+ const rejected=await make('NDA','rejected-nda');
+ sql.prepare("UPDATE qbo_records SET approved='No' WHERE id=?").run(rejected.response_id);
+ await routeQboIntake(env,rejected.response_id);
+ assert.equal(receipts(rejected.response_id).OPS_HANDOFF,undefined);
+ // A redirect still obeys the existing authorized outbound route.
+ env.CHUCK_QBO_NOTIFICATION_BRIDGE_CHANNEL_ID=bridge;env.CHUCK_QBO_OPS_TO_BRIDGE_ENABLED='true';
+ const redirected=await make('RFQ','bridge-rfq');
+ await routeQboIntake(env,redirected.response_id);
+ assert.equal(receipts(redirected.response_id).OPS_HANDOFF.channel_id,bridge);
+ assert.equal(posts.filter(x=>x.channel===ops&&x.text.includes(redirected.response_id)).length,0);
+ // If both configured destinations coincide, do not post the same card twice.
+ env.CHUCK_QBO_NOTIFICATION_BRIDGE_CHANNEL_ID=atl;
+ const same=await make('NDA','same-channel');
+ await routeQboIntake(env,same.response_id);
+ assert.equal(posts.filter(x=>x.channel===atl&&x.text.includes(same.response_id)).length,1);
+ env.CHUCK_QBO_OPS_TO_BRIDGE_ENABLED='false';
+ const meeting=await make('Meeting','new-meeting');
+ result=await routeQboIntake(env,meeting.response_id);
+ assert.equal(result.results.length,2);
+ assert.equal(receipts(meeting.response_id).OPS_HANDOFF,undefined);
+ assert.equal(receipts(meeting.response_id).APPROVAL_CARD.status,'SENT');
+ assert.equal(posts.filter(x=>x.channel===ops&&x.text.includes(meeting.response_id)).length,0);
+ assert.equal(jobs.length,1);assert.equal(jobs[0].type,'QBO_RECORDING_DISTRIBUTE');
+ assert.equal(posts.filter(x=>x.thread_ts).length,0);
  assert.equal(sql.prepare("SELECT COUNT(*) n FROM sqlite_schema WHERE type='table' AND name LIKE 'qbo_%'").get().n,2);
  sql.close();
 });

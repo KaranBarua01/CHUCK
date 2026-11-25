@@ -321,9 +321,16 @@ export async function routeQboIntake(env,responseId){
   if(!permitRow(env,row))return {ok:false,reason:'not-eligible'};
   const atlChannel=resolveAtlChannel(env,row.atl_member_id);
   const approvalChannel=channel(env,'CHUCK_QBO_APPROVAL_CHANNEL_ID');
+  // NDA/RFQ are accepted atomically at intake, with no Meeting review.
+  // Mirror their exact ATL card into the configured private Ops destination.
+  // Use the existing per-QBO Ops outbox receipt; no daily parent or new card
+  // format, no approval controls, and no recording/invitation side effects.
+  const acceptedNonMeeting=['NDA','RFQ'].includes(row.qbo_type)&&row.approval_status==='APPROVED';
+  const opsChannel=acceptedNonMeeting?qboNotificationTarget(env,'ops'):'';
   const destinations=[
     {key:'ATL_CARD',where:atlChannel,approval:false},
-    ...(row.qbo_type==='Meeting'?[{key:'APPROVAL_CARD',where:approvalChannel,approval:true}]:[])
+    ...(row.qbo_type==='Meeting'?[{key:'APPROVAL_CARD',where:approvalChannel,approval:true}]:[]),
+    ...(acceptedNonMeeting&&opsChannel!==atlChannel?[{key:'OPS_HANDOFF',where:opsChannel,approval:false}]:[])
   ];
   const results=await Promise.allSettled(destinations.map(d=>
     cardOnce(env,row,d.key,d.where,d.approval)));

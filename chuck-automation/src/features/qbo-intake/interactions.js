@@ -228,13 +228,32 @@ export async function handleQboIntakeImmediateInteraction(payload,env,ctx) {
       : '*'+values.qbo_type+'* *'+saved.response_id+'* saved. No approval required; OS awaiting Vik confirmation.';
     const notify=postSlackEphemeral(env.SLACK_BOT_TOKEN,session.channelId,session.userId,
       receipt).catch(error=>console.warn('QBO intake receipt failed',clean(error?.message).slice(0,100)));
+    const nonMeeting=['NDA','RFQ'].includes(values.qbo_type);
+    // Reuse the existing recovery consumer when either non-Meeting card
+    // fails; the persisted per-destination receipt suppresses repeat sends.
+    const retryNonMeeting=async()=>{
+      if(!nonMeeting||!env?.CHUCK_REQUEST_PIPELINE?.send)return;
+      try{
+        await env.CHUCK_REQUEST_PIPELINE.send({schema:'chuck-request-pipeline-v1',
+          type:'QBO_INTAKE_REDELIVER',requestId:'qbo-intake-redeliver:'+saved.response_id,
+          responseId:saved.response_id});
+      }catch(error){console.warn('QBO routing recovery enqueue failed',clean(error?.message).slice(0,100));}
+    };
     const delivery=routeQboIntake(env,saved.response_id)
-      .then(result=>{
-        if(!result?.ok)console.warn('QBO initial routing incomplete',saved.response_id,
-          clean(result?.reason||'Slack destination failed').slice(0,100));
+      .then(async result=>{
+        const partial=nonMeeting&&(!Array.isArray(result?.results)||!result.results.length||
+          result.results.some(entry=>entry.status!=='fulfilled'||!entry.value?.ok));
+        if(!result?.ok||partial){
+          console.warn('QBO initial routing incomplete',saved.response_id,
+            clean(result?.reason||'Slack destination failed').slice(0,100));
+          await retryNonMeeting();
+        }
         return result;
       })
-      .catch(error=>console.warn('QBO initial routing failed',clean(error?.message).slice(0,150)));
+      .catch(async error=>{
+        console.warn('QBO initial routing failed',clean(error?.message).slice(0,150));
+        await retryNonMeeting();
+      });
     if(ctx?.waitUntil)ctx.waitUntil(Promise.allSettled([notify,delivery]));
     else await Promise.allSettled([notify,delivery]);
     return {handled:true,responseBody:{response_action:'clear'}};
