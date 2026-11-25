@@ -226,7 +226,8 @@ test('strict two-table intake preserves link AND original Slack audio; actual di
  assert.equal(later.response_id,'261123-2');
  await assert.rejects(()=>savePendingQboTwoTables(env,{...input,viewId:'archived-nda',values:{...input.values,qbo_type:'NDA'}}),/was archived/);
  const nda=await savePendingQboTwoTables(env,{...input,viewId:'new-nda-modal',values:{...input.values,qbo_type:'NDA'}});
- assert.equal(nda.response_id,'A10');
+ assert.equal(nda.response_id,'261125-4');
+ assert.equal((await savePendingQboTwoTables(env,{...input,viewId:'new-rfq-modal',values:{...input.values,qbo_type:'RFQ'}})).response_id,'261125-5');
  assert.equal(sql.prepare("SELECT COUNT(*) n FROM sqlite_schema WHERE type='table' AND name LIKE 'qbo_%' AND name<>'qbo_admin_archives'").get().n,2);
  sql.close();
 });
@@ -283,6 +284,7 @@ test('accepted NDA/RFQ duplicate the exact ATL card as a standalone Ops post wit
   assert.ok(!receipts(id).OPS_HANDOFF.thread_ts);
  };
  const nda=await make('NDA','new-nda');
+ assert.equal(nda.response_id,'261125-1');
  assert.equal((await getQboIntake(env,nda.response_id)).approval_status,'APPROVED');
  let result=await routeQboIntake(env,nda.response_id);
  assert.equal(result.results.length,2);assert.ok(result.results.every(x=>x.value?.ok));
@@ -291,6 +293,7 @@ test('accepted NDA/RFQ duplicate the exact ATL card as a standalone Ops post wit
  await routeQboIntake(env,nda.response_id);
  assert.equal(posts.length,count);
  const rfq=await make('RFQ','new-rfq');
+ assert.equal(rfq.response_id,'261125-2');
  failOps=true;
  result=await routeQboIntake(env,rfq.response_id);
  assert.equal(result.results.length,2);assert.equal(result.results.filter(x=>x.value?.ok).length,1);
