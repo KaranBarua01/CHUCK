@@ -18,7 +18,7 @@ import {
   getDelivery,claimDelivery,completeDelivery
 } from './approvalStore.js';
 
-import {qboIntakeOriginAllowed,qboIsTestOrigin} from './commandAccess.js';
+import {qboIntakeOriginAllowed} from './commandAccess.js';
 
 import {qboNotificationTarget} from './notificationRouting.js';
 import {planApprovedSdrFollowup} from './sdrMeetingConfirmation.js';
