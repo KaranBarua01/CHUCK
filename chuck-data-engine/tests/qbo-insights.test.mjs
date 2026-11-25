@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readInsightsSnapshot,readInsightsRecord,servePrivateInsights} from '../src/features/management/qboInsights.js'
+import {resolveInsightsIdentityScope} from '../src/features/management/qboInsightsAccess.js'
+import {readFileSync} from 'node:fs'
 const SECRET='S'.repeat(48)
 function setup(){
  const db=new DatabaseSync(':memory:')
@@ -75,22 +77,69 @@ test('anonymous visitor cannot retrieve records or summaries from CHUCK private 
  assert.equal(h.selects.length,0)
  h.db.close()
 })
-test('deny invalid date, long range, unrecognized fields and unauthenticated record access before D1',async()=>{
+test('legacy password scopes and arbitrary inputs cannot retrieve private rows',async()=>{
  const h=setup()
- async function post(body){
-  return servePrivateInsights(new Request('https://chuck.internal/v1/private/qbo-insights',{method:'POST',headers:{'x-chuck-insights-token':SECRET},body:JSON.stringify(body)}),h.env)
+ const post=body=>servePrivateInsights(new Request('https://chuck.internal/v1/private/qbo-insights',{method:'POST',headers:{'x-chuck-insights-token':SECRET},body:JSON.stringify(body)}),h.env)
+ for(const scope of [{role:'admin'},{role:'atl',atl:'ATL North'},{role:'tl'}])
+  assert.equal((await post({mode:'snapshot',...input,scope})).status,403)
+ for(const body of [{mode:'snapshot',start:'2026-11-10',end:'2026-11-01',sessionHash:'a'.repeat(64)},
+  {mode:'record',id:'one',sessionHash:'a'.repeat(64),sql:'SELECT * FROM qbo_records'},
+  {mode:'access',sessionHash:'forged'}])
+  assert.equal((await post(body)).status,400)
+ assert.equal(h.selects.length,0);h.db.close()
+})
+test('live OTP session resolves owner, management, TL, ATL, ordinary employee, and explicit scopes without leaking other rows',async()=>{
+ const h=setup(),db=h.db
+ db.exec("CREATE TABLE org_people(member_id TEXT PRIMARY KEY,name TEXT,role TEXT,team TEXT,active INTEGER,manager_member_id TEXT); CREATE TABLE user_registry(user_id INTEGER PRIMARY KEY,slack_member_id TEXT,operational_active INTEGER,primary_role_code TEXT,operational_team TEXT); CREATE TABLE lynx_otp_identities(public_id TEXT PRIMARY KEY,slack_member_id TEXT,role TEXT,active INTEGER,verified_at_utc TEXT,verified_by TEXT); CREATE TABLE lynx_otp_sessions(token_hash TEXT PRIMARY KEY,public_id TEXT,created_ms INTEGER,idle_expires_ms INTEGER,absolute_expires_ms INTEGER,revoked_ms INTEGER); CREATE TABLE lynx_otp_access_grants(public_id TEXT,permission TEXT,revoked_at_utc TEXT); CREATE TABLE lynx_admin_full_grants(public_id TEXT,revoked_at_utc TEXT); CREATE TABLE lynx_management_read_grants(public_id TEXT,permission TEXT,revoked_at_utc TEXT);")
+ db.exec(readFileSync(new URL('../../chuck-automation/migrations/lynx-insights-identity-access-20261125.sql',import.meta.url),'utf8'))
+ const now=Date.now(),owner='U0AVDCE4CNB'
+ const identities=[
+  [owner,'Owner','PM','APM',null,'management','a'],
+  ['UNORTH11111','ATL North','ATL','SDR','UTL11111111','atl','b'],
+  ['USOUTH11111','ATL South','ATL','SDR','UTL22222222','atl','c'],
+  ['UTL11111111','TL One','TL','SDR',null,'tl','d'],
+  ['UTL22222222','TL Two','TL','SDR',null,'tl','e'],
+  ['USDR1111111','Ava Example','SDR','SDR','UNORTH11111','sdr','f'],
+  ['UCOE1111111','COE Example','COE','COE',null,'management','1']
+ ]
+ for(const [member,name,role,team,manager,otp,code] of identities){
+  db.prepare('INSERT INTO org_people VALUES(?,?,?,?,?,?)').run(member,name,role,team,1,manager)
+  db.prepare('INSERT INTO user_registry VALUES(?,?,?,?,?)').run(identities.findIndex(x=>x[0]===member)+1,member,1,role,team)
+  db.prepare('INSERT INTO lynx_otp_identities VALUES(?,?,?,?,?,?)').run(code,member,otp,1,'verified','test')
+  db.prepare('INSERT INTO lynx_otp_sessions VALUES(?,?,?,?,?,NULL)').run(code.repeat(64),code,now-1000,now+600000,now+600000)
  }
- for(const body of [
-  {mode:'snapshot',start:'2026-11-10',end:'2026-11-01',scope:{role:'admin'}},
-  {mode:'snapshot',start:'2023-01-01',end:'2026-11-01',scope:{role:'admin'}},
-  {mode:'snapshot',start:'2026-11-01',end:'2026-11-10',scope:{role:'atl'}},
-  {mode:'record',id:'one',scope:{role:'atl',atl:'ATL North'},sql:'SELECT * FROM qbo_records'}
- ])assert.equal((await post(body)).status,400)
- assert.equal(h.selects.length,0)
- const r=await post({mode:'record',id:'two',scope:{role:'atl',atl:'ATL North'}})
- assert.equal(r.status,404)
- const good=await post({mode:'snapshot',...input,scope:{role:'admin'}})
- assert.equal(good.status,200)
- assert.equal((await good.json()).eligible.total,3)
+ db.exec("INSERT INTO lynx_otp_access_grants VALUES('a','lynx.admin',NULL); INSERT INTO lynx_admin_full_grants VALUES('a',NULL); INSERT INTO lynx_otp_identities VALUES('m','UMANAGER111','management',1,'verified','test'); INSERT INTO lynx_management_read_grants VALUES('m','lynx.read_all',NULL)")
+ db.prepare('INSERT INTO lynx_otp_sessions VALUES(?,?,?,?,?,NULL)').run('2'.repeat(64),'m',now-1000,now+600000,now+600000)
+ const post=(code,mode='snapshot',extra={})=>servePrivateInsights(new Request('https://chuck.internal/v1/private/qbo-insights',{method:'POST',headers:{'x-chuck-insights-token':SECRET},body:JSON.stringify({mode,sessionHash:code.repeat(64),...(mode==='snapshot'?input:{}),...extra})}),h.env)
+ const snap=async code=>{const r=await post(code);assert.equal(r.status,200,await r.clone().text());return r.json()}
+ assert.equal((await snap('a')).records.length,5)
+ assert.equal((await snap('2')).records.length,5)
+ assert.deepEqual((await snap('b')).records.map(x=>x.id).sort(),['five','one'])
+ assert.deepEqual((await snap('d')).records.map(x=>x.id).sort(),['five','one'])
+ assert.deepEqual((await snap('e')).records.map(x=>x.id).sort(),['four','two'])
+ assert.equal((await post('f')).status,403)
+ assert.equal((await post('1')).status,403) // storage management marker is NOT a grant
+ assert.equal((await post('0')).status,403)
+ assert.equal((await post('b','record',{id:'four'})).status,404)
+ assert.equal((await post('b','record',{id:'one'})).status,200)
+ assert.equal((await post('b','access')).status,200)
+ db.prepare("INSERT INTO lynx_insights_access_overrides VALUES(?,?,?,?,?,?,?)").run('f','USDR1111111','CLUSTER','UNORTH11111','2026-11-25T12:00:00Z',owner,'testgrant')
+ assert.deepEqual((await snap('f')).records.map(x=>x.id).sort(),['five','one'])
+ assert.equal((await post('f','record',{id:'four'})).status,404)
+ db.exec("UPDATE lynx_insights_access_overrides SET scope='NONE',atl_member_id=NULL WHERE public_id='f'")
+ assert.equal((await post('f')).status,403)
+ db.exec("UPDATE lynx_insights_access_overrides SET scope='ALL' WHERE public_id='f'")
+ assert.equal((await snap('f')).records.length,5)
+ db.exec("UPDATE lynx_insights_access_overrides SET scope='DEFAULT' WHERE public_id='f'")
+ assert.equal((await post('f')).status,403)
+ db.exec("UPDATE lynx_otp_sessions SET revoked_ms=1 WHERE public_id='b'")
+ assert.equal((await post('b')).status,403)
+ db.exec("UPDATE org_people SET active=0 WHERE member_id='USOUTH11111'")
+ assert.equal((await post('c')).status,403)
+ assert.equal((await post('e')).status,403)
+ db.exec("UPDATE lynx_management_read_grants SET revoked_at_utc='now' WHERE public_id='m'")
+ assert.equal((await post('2')).status,403)
+ db.exec("UPDATE lynx_admin_full_grants SET revoked_at_utc='now' WHERE public_id='a'")
+ assert.equal((await post('a')).status,403)
  h.db.close()
 })

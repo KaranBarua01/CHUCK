@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {handleLynxAdminBridge} from '../src/features/admin/lynxBridge.js'
+import {handleInsightsAccess,parseInsightsAccess} from '../src/features/admin/insightsAccess.js'
+import {DatabaseSync} from 'node:sqlite'
+import {readFileSync} from 'node:fs'
 const token='signed-bridge-secret-not-for-production-'.repeat(2)
 const origin='https://chuck-automation.internal'
 const NOW=Date.parse('2026-11-14T00:00:00Z')
@@ -388,4 +391,52 @@ test('missing login repair is unavailable to ordinary Admin and delegated SDR TL
   const response=await handleLynxAdminBridge(req(endpoint,{...other,input,requestId:'abc123abc123abc123abc123abc123ab'}),m.env,{now:NOW})
   assert.equal(response.status,403)
  }
+})
+
+test('owner-only Insights override is versioned, scoped and atomically audited without changing employee records',async()=>{
+ const sql=new DatabaseSync(':memory:')
+ sql.exec("CREATE TABLE org_people(member_id TEXT PRIMARY KEY,name TEXT,role TEXT,team TEXT,manager_member_id TEXT,active INTEGER,updated_at TEXT); CREATE TABLE user_registry(user_id INTEGER PRIMARY KEY,slack_member_id TEXT,operational_active INTEGER,primary_role_code TEXT,operational_team TEXT); CREATE TABLE lynx_otp_identities(public_id TEXT PRIMARY KEY,slack_member_id TEXT,active INTEGER,verified_at_utc TEXT,verified_by TEXT); CREATE TABLE lynx_otp_access_grants(public_id TEXT,permission TEXT,revoked_at_utc TEXT); CREATE TABLE lynx_admin_full_grants(public_id TEXT,revoked_at_utc TEXT); CREATE TABLE lynx_admin_mapping_write_guard(request_id TEXT,step TEXT,guard INTEGER CHECK(guard=1),PRIMARY KEY(request_id,step)); CREATE TABLE admin_event_log_v1(event_id TEXT PRIMARY KEY,request_id TEXT,event_sequence INTEGER,actor_user_id INTEGER,actor_member_id TEXT,entity_type TEXT,entity_key TEXT,action TEXT,source_system TEXT,before_json TEXT,after_json TEXT,context_json TEXT,reason TEXT,recorded_at_utc TEXT,schema_version INTEGER,guard INTEGER CHECK(guard=1))")
+ sql.exec(readFileSync(new URL('../migrations/lynx-insights-identity-access-20261125.sql',import.meta.url),'utf8'))
+ const owner=employee,subject='U0ABCDEFGHI',atl='U0ATL123456',tl='U0TL1234567',stamp='2026-11-25T10:00:00.000Z'
+ const directory=[[owner,'Owner','PM','APM',null],[subject,'Employee','SDR','SDR',atl],[atl,'Cluster North','ATL','SDR',tl]]
+ for(let j=0;j<directory.length;j++){
+  const [id,name,role,team,manager]=directory[j]
+  sql.prepare('INSERT INTO org_people VALUES(?,?,?,?,?,1,?)').run(id,name,role,team,manager,stamp)
+  sql.prepare('INSERT INTO user_registry VALUES(?,?,1,?,?)').run(j+1,id,role,team)
+  sql.prepare('INSERT INTO lynx_otp_identities VALUES(?,?,1,?,?)').run('public-'+j,id,stamp,'synthetic')
+ }
+ sql.exec("INSERT INTO lynx_otp_access_grants VALUES('public-0','lynx.admin',NULL); INSERT INTO lynx_admin_full_grants VALUES('public-0',NULL)")
+ const d1={
+  prepare(q){return {bind(...args){
+   return {
+    async first(){return sql.prepare(q).get(...args)||null},
+    async run(){return {meta:{changes:Number(sql.prepare(q).run(...args).changes)}}}
+   }
+  }}},
+  async batch(stmts){sql.exec('BEGIN');try{for(const s of stmts)await s.run();sql.exec('COMMIT')}catch(e){sql.exec('ROLLBACK');throw e}}
+ }
+ const env={CHUCK_DATA_DB:d1,CHUCK_SUPERADMIN_USER_IDS:owner,CHUCK_LYNX_ADMIN_WRITES_ENABLED:'true',CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED:'true'}
+ const change={kind:'person.insights.access',key:subject,patch:{scope:'CLUSTER',atl_member_id:atl},expectedUpdatedAt:null,reason:'Owner approved cluster Insights visibility'}
+ const op={input:change,actor:owner,publicId:'public-0',requestId:'abc123abc123abc123abc123abc123ab',now:Date.parse(stamp)+1}
+ const original=JSON.stringify(sql.prepare('SELECT * FROM org_people ORDER BY member_id').all())
+ assert.equal(parseInsightsAccess({...change,patch:{scope:'ALL',atl_member_id:atl}}),null)
+ assert.equal((await handleInsightsAccess(env,{...op,actor:subject,operation:'preview'})).status,403)
+ assert.equal((await handleInsightsAccess(env,{...op,operation:'preview'})).status,200)
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM lynx_insights_access_overrides').get().n,0)
+ sql.exec("CREATE TRIGGER fail_audit BEFORE INSERT ON admin_event_log_v1 BEGIN SELECT RAISE(ABORT,'test'); END")
+ assert.equal((await handleInsightsAccess(env,{...op,operation:'apply'})).status,409)
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM lynx_insights_access_overrides').get().n,0)
+ sql.exec('DROP TRIGGER fail_audit')
+ const applied=await handleInsightsAccess(env,{...op,operation:'apply'})
+ assert.equal(applied.status,200,JSON.stringify(applied))
+ assert.equal(sql.prepare('SELECT atl_member_id FROM lynx_insights_access_overrides').get().atl_member_id,atl)
+ assert.equal(sql.prepare('SELECT action FROM admin_event_log_v1').get().action,change.kind)
+ assert.equal((await handleInsightsAccess(env,{...op,operation:'apply'})).status,409)
+ const revoke={...change,expectedUpdatedAt:applied.body.newVersion,patch:{scope:'NONE',atl_member_id:null},reason:'Owner revoked private Insights access'}
+ const revoked=await handleInsightsAccess(env,{...op,input:revoke,operation:'apply',requestId:'def123def123def123def123def123de',now:op.now+1})
+ assert.equal(revoked.status,200,JSON.stringify(revoked))
+ assert.equal(sql.prepare('SELECT scope FROM lynx_insights_access_overrides').get().scope,'NONE')
+ assert.equal(JSON.stringify(sql.prepare('SELECT * FROM org_people ORDER BY member_id').all()),original)
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM lynx_otp_access_grants').get().n,1)
+ sql.close()
 })
