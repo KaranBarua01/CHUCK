@@ -161,7 +161,7 @@ export function formatCompactMeetingReport(data,day,mode,cutoff,{sodPosted=false
    lines.push('','*Prior-day outcome updates (excluded from today’s attendance): '+late.length+'*');
    for(const {r,o} of late)lines.push(icons[o.status]+' '+base(r)+' | '+label(o.day)+' | '+o.status+(o.rating?' | '+o.rating+'/10':''));
  }
- if(!sodPosted)lines.push('','_SOD snapshot delivery not confirmed; lineup may be incomplete._');
+ if(!sodPosted)lines.push('','_Morning lineup snapshot unavailable; previously rescheduled meetings may be missing._');
  return lines.join('\n');
 }
 const SELECT='SELECT q.id,q.account,q.company_name,q.actual_date,q.meeting_datetime_ct,q.meeting_datetime_ist,q.meeting_time,q.time_zone,q.verdict,q.event,q.canonical_status,q.is_approved,q.is_show,q.is_no_show,q.is_cancelled,q.is_rescheduled,q.refresh_run_id,q.updated_at,a.journey_events_json,snap.meeting_id AS sod_id,snap.sdr_name '+
