@@ -12,7 +12,8 @@ export const REPORT_CRONS = Object.freeze({
   '30 22 * * *': 'outcomes', // 04:00 IST
   '30 10 * * *': 'meetings'  // 16:00 IST
 });
-const DESTINATION = 'C0BH0D13GQK';
+const DESTINATION = 'C0BH0D13GQK'; // private bridge / operator previews
+const MANAGEMENT_EOD_DESTINATION = 'C0AGVLF0RC2'; // #all-insidejob, approved scheduled EOD
 const TZ_CT = 'America/Chicago';
 
 export function pilotReportSlot(cron) { return REPORT_CRONS[String(cron || '').trim()] || ''; }
@@ -359,11 +360,12 @@ async function runPilotReport(type,event,env,deps,previewId=''){
   const date = new Date(Number(event?.scheduledTime));
   if (!Number.isFinite(date.getTime())) throw new Error('Invalid scheduled time');
   const key = reportDateCt(date);
-  // Management QBO reporting remains on the approved bridge. Only the
-  // two existing meeting report slots join the OPS daily thread release.
+  // Scheduled management EOD goes to the approved company channel.
+  // Operator previews remain private; other report routes are unchanged.
   const ops=qboNotificationTarget(env,'ops');
   const threaded=type!=='qbo'&&dailyOpsThreadsEnabled(env,ops,key);
-  const destination=threaded?ops:DESTINATION;
+  const destination=type==='qbo'&&!previewId?MANAGEMENT_EOD_DESTINATION:
+    threaded?ops:DESTINATION;
   const unique = previewId ? 'qbo:preview:'+key+':'+previewId : type + ':' + key;
   const db=getDb(env);
   const claim=await db.prepare(
