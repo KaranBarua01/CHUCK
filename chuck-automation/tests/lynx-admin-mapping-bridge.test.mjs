@@ -302,3 +302,48 @@ test('CAN final: Admin preview uses canonical display and retains unresolved own
  assert(!m.sql.some(sql=>sql.includes('JOIN account_team_mapping')))
  assert.equal(m.batches.length,0)
 });
+
+
+test('authorized Add SDR commits organization, audit, reporting and verified employee login in one batch',async t=>{
+ const m=fakePerson('SDR','SDR')
+ delete m.records[m.subject]
+ m.records[m.manager].role='ATL'
+ m.env.CHUCK_LYNX_ADMIN_WRITES_ENABLED='true'
+ m.env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED='true'
+ m.env.CHUCK_CANONICAL_OPS_WRITES_ENABLED='true'
+ m.env.SLACK_BOT_TOKEN='synthetic-only'
+ const prepare=m.db.prepare.bind(m.db)
+ m.db.prepare=sql=>{
+  if(sql.includes('SELECT 1 AS existing FROM user_registry')||sql.includes('SELECT 1 AS existing FROM org_people WHERE lower(email)')){
+   return {bind(){return {async first(){return null}}}}
+  }
+  return prepare(sql)
+ }
+ const workEmail='new-sdr@example.test',team='T0123456789'
+ let verified=false
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(String(url).includes('/users.info')){
+   verified=true
+   return Response.json({ok:true,user:{id:m.subject,team_id:team,deleted:false,profile:{email:workEmail}}})
+  }
+  assert.match(String(url),/auth.test/)
+  return Response.json({ok:true,team_id:team})
+ })
+ const change={kind:'person.create',key:m.subject,expectedUpdatedAt:null,
+  patch:{name:'New Verified SDR',email:workEmail,manager_member_id:m.manager,joining_date:'2026-11-25'},
+  reason:'Owner approved new SDR onboarding'}
+ const res=await handleLynxAdminBridge(req('apply',{...actor,input:change,requestId:'abc123abc123abc123abc123abc123ab'}),m.env,{now:NOW})
+ const body=await res.json()
+ assert.equal(res.status,200,JSON.stringify(body));assert.equal(body.loginProvisioned,true);assert.equal(verified,true)
+ assert.equal(m.batches.length,1)
+ const statements=m.batches[0],login=statements.findIndex(x=>x.sql.startsWith('INSERT INTO lynx_otp_identities'))
+ assert.ok(login>statements.findIndex(x=>x.sql.startsWith('INSERT INTO org_people')))
+ assert.ok(statements[login+1].sql.includes('changes()'))
+ assert.ok(statements.some(x=>x.sql.includes('admin_event_log_v1')&&x.args.some(a=>typeof a==='string'&&a.includes('"loginProvisioned":true'))))
+ assert.ok(!statements.some(x=>/INSERT INTO lynx_(?:otp_access_grants|admin_full_grants|otp_sessions)/.test(x.sql)))
+ // Same authorized operation with a mismatched Slack profile fails before a batch.
+ t.mock.restoreAll()
+ t.mock.method(globalThis,'fetch',async url=>String(url).includes('/users.info')?Response.json({ok:true,user:{id:m.subject,team_id:team,deleted:false,profile:{email:'wrong@example.test'}}}):Response.json({ok:true,team_id:team}))
+ const bad=await handleLynxAdminBridge(req('apply',{...actor,input:change,requestId:'def123def123def123def123def123de'}),m.env,{now:NOW})
+ assert.equal(bad.status,409);assert.equal(m.batches.length,1)
+})

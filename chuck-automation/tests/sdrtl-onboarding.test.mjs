@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {DatabaseSync} from 'node:sqlite'
+import {verifySdrSlackIdentity,prepareSdrLoginStatements} from '../src/features/admin/sdrLoginProvisioning.js'
 import {parseLynxBusinessInput} from '../src/features/admin/lynxBridge.js'
 import {validateSdrtlChange} from '../src/features/admin/sdrtlDelegation.js'
 
@@ -48,4 +50,59 @@ test('Pranil can add only SDR under an authorized ATL; no TL or COE elevation',a
   ...change,patch:{...change.patch,active:1}},preview)).ok,false)
  assert.equal((await validateSdrtlChange({CHUCK_DATA_DB:db()},actor,change,{
   ...preview,after:{...preview.after,team:'COE'}})).ok,false)
+})
+
+
+const onboardingPerson={member_id:'U0ABCDEFGHI',name:'New SDR Employee',email:'New.SDR@insidejobsales.com',role:'SDR',team:'SDR',active:1}
+const workspace='T0123456789'
+const slackUser={id:onboardingPerson.member_id,team_id:workspace,deleted:false,is_bot:false,profile:{email:'new.sdr@insidejobsales.com'}}
+const verifiedEnv={SLACK_BOT_TOKEN:'synthetic-test-only'}
+const fetchSlack=(user=slackUser,auth={ok:true,team_id:workspace})=>async url=>{
+ if(url.startsWith('https://slack.com/api/users.info?')){
+  assert.equal(new URL(url).searchParams.get('user'),onboardingPerson.member_id)
+  return Response.json({ok:true,user})
+ }
+ assert.equal(url,'https://slack.com/api/auth.test')
+ return Response.json(auth)
+}
+test('onboarding verifies exact internal Slack member and work email before provisioning',async()=>{
+ const result=await verifySdrSlackIdentity(verifiedEnv,onboardingPerson,fetchSlack())
+ assert.equal(result.ok,true);assert.match(result.publicId,/^[a-f0-9-]{36}$/)
+ assert.equal(result.verification,'SLACK_USERS_INFO_EXACT_WORKSPACE_EMAIL')
+ for(const user of [
+  {...slackUser,id:'U0ZZZZZZZZZ'},
+  {...slackUser,deleted:true},
+  {...slackUser,is_bot:true},
+  {...slackUser,is_stranger:true},
+  {...slackUser,is_restricted:true},
+  {...slackUser,team_id:'T9999999999'},
+  {...slackUser,profile:{email:'different@insidejobsales.com'}},
+  {...slackUser,profile:{}}
+ ])assert.equal((await verifySdrSlackIdentity(verifiedEnv,onboardingPerson,fetchSlack(user))).ok,false)
+ assert.equal((await verifySdrSlackIdentity({},onboardingPerson,fetchSlack())).status,503)
+ assert.equal((await verifySdrSlackIdentity(verifiedEnv,onboardingPerson,async()=>{throw Error('outage')})).status,503)
+ assert.equal((await verifySdrSlackIdentity(verifiedEnv,{...onboardingPerson,role:'ATL'},fetchSlack())).ok,false)
+})
+test('SDR login insert, guard, and employee creation are atomic; no grant, no session, no duplicate overwrite',async()=>{
+ const sql=new DatabaseSync(':memory:')
+ sql.exec("CREATE TABLE org_people(member_id TEXT PRIMARY KEY,name TEXT,email TEXT,role TEXT,team TEXT,active INTEGER,manager_member_id TEXT); CREATE TABLE sdr_reporting_mapping(sdr_member_id TEXT PRIMARY KEY,atl_member_id TEXT,atl_name TEXT,tl_name TEXT,active INTEGER); CREATE TABLE lynx_otp_identities(public_id TEXT PRIMARY KEY,slack_member_id TEXT UNIQUE,display_name TEXT,role TEXT CHECK(role='sdr'),sdr_email TEXT,atl_name TEXT,tl_name TEXT,active INTEGER,verified_by TEXT,verified_at_utc TEXT,updated_at_utc TEXT); CREATE TABLE lynx_admin_mapping_write_guard(request_id TEXT,step TEXT,guard INTEGER CHECK(guard=1),PRIMARY KEY(request_id,step)); CREATE TABLE lynx_otp_access_grants(public_id TEXT); CREATE TABLE lynx_admin_full_grants(public_id TEXT); CREATE TABLE lynx_otp_sessions(public_id TEXT)")
+ const db={prepare(query){return {bind(...params){return {run(){return sql.prepare(query).run(...params)}}}}}}
+ const login=await verifySdrSlackIdentity(verifiedEnv,onboardingPerson,fetchSlack())
+ const actor='U0AVDCE4CNB',at='2026-11-25T12:00:00Z',requestId='synthetic-onboarding-1'
+ const p=onboardingPerson
+ const create=()=>sql.prepare('INSERT INTO org_people VALUES(?,?,?,?,?,?,?)').run(p.member_id,p.name,p.email,p.role,p.team,p.active,'U0AVCMSH4G7')
+ const reporting=()=>sql.prepare('INSERT INTO sdr_reporting_mapping VALUES(?,?,?,?,?)').run(p.member_id,'U0AVCMSH4G7','Test ATL','Test TL',1)
+ const provision=()=>{for(const stmt of prepareSdrLoginStatements(db,{person:p,login,actor,requestId,at}))stmt.run()}
+ const transaction=fn=>{sql.exec('BEGIN');try{fn();sql.exec('COMMIT')}catch(e){sql.exec('ROLLBACK');throw e}}
+ assert.throws(()=>transaction(()=>{create();provision()}),/CHECK/)
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM org_people').get().n,0)
+ transaction(()=>{create();reporting();provision()})
+ const row=sql.prepare('SELECT * FROM lynx_otp_identities').get()
+ assert.equal(row.public_id,login.publicId);assert.equal(row.role,'sdr');assert.equal(row.active,1)
+ assert.equal(row.display_name,p.name);assert.equal(row.sdr_email,p.email);assert.equal(row.atl_name,'Test ATL')
+ assert.equal(row.verified_by,login.verification+':'+actor)
+ assert.throws(()=>transaction(provision),/UNIQUE/)
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM lynx_otp_identities').get().n,1)
+ for(const table of ['lynx_otp_access_grants','lynx_admin_full_grants','lynx_otp_sessions'])assert.equal(sql.prepare('SELECT COUNT(*) n FROM '+table).get().n,0)
+ sql.close()
 })
