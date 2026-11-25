@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
+import {handleSdrLoginRepair,parseSdrLoginRepair} from '../src/features/admin/sdrLoginRepair.js'
 import {startSdrEnrollment,checkSdrEnrollment,consumeSdrEnrollmentStatements} from '../src/features/admin/sdrEnrollment.js'
 import {verifySdrSlackIdentity,prepareSdrLoginStatements} from '../src/features/admin/sdrLoginProvisioning.js'
 import {parseLynxBusinessInput} from '../src/features/admin/lynxBridge.js'
@@ -163,5 +164,76 @@ test('separate enrollment confirmation is scoped, expiring, rate limited, hashed
  sql.exec('COMMIT')
  assert.equal((await checkSdrEnrollment(env,proof)).status,409)
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM business_registration').get().n,1)
+ sql.close()
+})
+
+
+test('owner-only missing SDR login repair preserves all employee records and requires a distinct employee confirmation',async t=>{
+ const sql=new DatabaseSync(':memory:')
+ sql.exec(readFileSync(new URL('../migrations/lynx-sdr-enrollment-20261125.sql',import.meta.url),'utf8'))
+ sql.exec("CREATE TABLE org_people(member_id TEXT PRIMARY KEY,name TEXT,email TEXT,role TEXT,team TEXT,active INTEGER,manager_member_id TEXT,updated_at TEXT); CREATE TABLE user_registry(user_id INTEGER PRIMARY KEY,slack_member_id TEXT UNIQUE,employee_email TEXT,primary_role_code TEXT,operational_team TEXT,operational_active INTEGER,joining_date TEXT); CREATE TABLE sdr_reporting_mapping(sdr_member_id TEXT PRIMARY KEY,atl_member_id TEXT,tl_member_id TEXT,atl_name TEXT,tl_name TEXT,active INTEGER,updated_at TEXT); CREATE TABLE lynx_otp_identities(public_id TEXT PRIMARY KEY,slack_member_id TEXT UNIQUE,display_name TEXT,role TEXT,sdr_email TEXT,atl_name TEXT,tl_name TEXT,active INTEGER,verified_by TEXT,verified_at_utc TEXT,updated_at_utc TEXT); CREATE TABLE lynx_admin_mapping_write_guard(request_id TEXT,step TEXT,guard INTEGER CHECK(guard=1),PRIMARY KEY(request_id,step)); CREATE TABLE lynx_otp_access_grants(public_id TEXT,permission TEXT,revoked_at_utc TEXT); CREATE TABLE lynx_admin_full_grants(public_id TEXT,revoked_at_utc TEXT); CREATE TABLE admin_event_log_v1(event_id TEXT PRIMARY KEY,request_id TEXT,event_sequence INTEGER,actor_user_id INTEGER,actor_member_id TEXT,entity_type TEXT,entity_key TEXT,action TEXT,source_system TEXT,before_json TEXT,after_json TEXT,context_json TEXT,reason TEXT,recorded_at_utc TEXT,schema_version INTEGER,guard INTEGER CHECK(guard=1)); CREATE TABLE lynx_otp_sessions(public_id TEXT)")
+ const db={prepare(q){return {bind(...args){return {async first(){return sql.prepare(q).get(...args)||null},async run(){return {meta:{changes:Number(sql.prepare(q).run(...args).changes)}}}}}},async batch(stmts){sql.exec('BEGIN');try{for(const x of stmts)await x.run();sql.exec('COMMIT')}catch(e){sql.exec('ROLLBACK');throw e}}}
+ const p=onboardingPerson,actor='U0AVDCE4CNB',atl='U0ATL123456',tl='U0TL1234567',publicId='synthetic-owner-id',version='2026-11-25T10:00:00.000Z',requestId='abc123abc123abc123abc123abc123ab',now=Date.parse(version)+1000
+ const insertPerson=sql.prepare('INSERT INTO org_people VALUES(?,?,?,?,?,?,?,?)')
+ insertPerson.run(p.member_id,p.name,p.email,'SDR','SDR',1,atl,version)
+ insertPerson.run(actor,'Synthetic Owner','owner@example.test','PM','APM',1,null,version)
+ insertPerson.run(atl,'Synthetic ATL','atl@example.test','ATL','SDR',1,tl,version)
+ insertPerson.run(tl,'Synthetic TL','tl@example.test','TL','SDR',1,null,version)
+ sql.prepare('INSERT INTO user_registry VALUES(?,?,?,?,?,?,?)').run(42,p.member_id,p.email,'SDR','SDR',1,'2026-09-21')
+ sql.prepare('INSERT INTO user_registry VALUES(?,?,?,?,?,?,?)').run(1,actor,'owner@example.test','PM','APM',1,null)
+ sql.prepare('INSERT INTO sdr_reporting_mapping VALUES(?,?,?,?,?,?,?)').run(p.member_id,atl,tl,'Synthetic ATL','Synthetic TL',1,version)
+ sql.prepare('INSERT INTO lynx_otp_identities VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(publicId,actor,'Synthetic Owner','management','owner@example.test',null,null,1,'synthetic',version,version)
+ sql.prepare('INSERT INTO lynx_otp_access_grants VALUES(?,?,NULL)').run(publicId,'lynx.admin')
+ sql.prepare('INSERT INTO lynx_admin_full_grants VALUES(?,NULL)').run(publicId)
+ const env={...verifiedEnv,CHUCK_DATA_DB:db,CHUCK_SUPERADMIN_USER_IDS:actor,CHUCK_LYNX_ADMIN_WRITES_ENABLED:'true',CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED:'true',LYNX_ADMIN_BRIDGE_TOKEN:'synthetic-repair-bridge-only'.repeat(3)}
+ const input={kind:'person.login.repair',key:p.member_id,patch:{},expectedUpdatedAt:version,reason:'Repair missing SDR login after employee approval'}
+ const op={input,actor,publicId,requestId,now}
+ const business=()=>JSON.stringify(['org_people','user_registry','sdr_reporting_mapping','lynx_otp_access_grants','lynx_admin_full_grants','lynx_otp_sessions'].map(name=>sql.prepare('SELECT * FROM '+name+' ORDER BY 1').all()))
+ const original=business()
+ let code='',delivery=0
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  if(url.endsWith('/conversations.open')){
+   assert.equal(JSON.parse(opts.body).users,p.member_id)
+   return Response.json({ok:true,channel:{id:'DTEST123456',user:p.member_id}})
+  }
+  if(url.endsWith('/chat.postMessage')){
+   const message=JSON.parse(opts.body)
+   assert.match(message.text,/repair-only confirmation code/)
+   assert.match(message.text,/cannot sign in/)
+   code=message.text.match(/RPR-[A-HJ-NP-Z2-9]{8}/)[0];delivery++
+   return Response.json({ok:true})
+  }
+  return fetchSlack()(url)
+ })
+ assert.equal(parseSdrLoginRepair({...input,patch:{active:1}}),null)
+ assert.equal((await handleSdrLoginRepair(env,{...op,actor:tl,operation:'preview'})).status,403)
+ assert.equal((await handleSdrLoginRepair(env,{...op,operation:'preview'})).status,200)
+ assert.equal(delivery,0)
+ const started=await handleSdrLoginRepair(env,{...op,operation:'start'})
+ assert.equal(started.status,200);assert.equal(started.body.repairCodeSent,true)
+ assert.equal(delivery,1);assert.ok(!JSON.stringify(started).includes(code))
+ assert.equal(business(),original)
+ assert.equal((await handleSdrLoginRepair(env,{...op,operation:'apply',code:'ENR-ABCDEFGH'})).status,400)
+ assert.equal((await handleSdrLoginRepair(env,{...op,operation:'apply',code:'12345678'})).status,400)
+ assert.equal((await handleSdrLoginRepair(env,{...op,operation:'apply',code,now:now+180001})).status,409)
+ assert.equal((await handleSdrLoginRepair(env,{...op,operation:'apply',code,input:{...input,reason:'Altered purpose after code was issued'}})).status,409)
+ // Disabled login identities are never revived.
+ sql.prepare('INSERT INTO lynx_otp_identities VALUES(?,?,?,?,?,?,?,?,?,?,?)').run('disabled-id',p.member_id,p.name,'sdr',p.email,'ATL','TL',0,'synthetic',version,version)
+ assert.equal((await handleSdrLoginRepair(env,{...op,operation:'apply',code})).status,409)
+ sql.prepare('DELETE FROM lynx_otp_identities WHERE public_id=?').run('disabled-id')
+ // Failure of an immutable audit insert rolls back both identity and code.
+ sql.exec("CREATE TRIGGER synthetic_audit_failure BEFORE INSERT ON admin_event_log_v1 BEGIN SELECT RAISE(ABORT,'test'); END")
+ assert.equal((await handleSdrLoginRepair(env,{...op,operation:'apply',code,now:now+1000})).status,409)
+ assert.equal(sql.prepare('SELECT consumed_ms FROM lynx_sdr_enrollment_challenges').get().consumed_ms,null)
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM lynx_otp_identities WHERE slack_member_id=?').get(p.member_id).n,0)
+ sql.exec('DROP TRIGGER synthetic_audit_failure')
+ const applied=await handleSdrLoginRepair(env,{...op,operation:'apply',code,now:now+1001})
+ assert.equal(applied.status,200,JSON.stringify(applied));assert.equal(applied.body.loginRepaired,true)
+ assert.equal(business(),original)
+ const identity=sql.prepare('SELECT * FROM lynx_otp_identities WHERE slack_member_id=?').get(p.member_id)
+ assert.equal(identity.role,'sdr');assert.equal(identity.active,1);assert.equal(identity.sdr_email,p.email)
+ assert.equal(sql.prepare('SELECT action FROM admin_event_log_v1').get().action,'person.login.repair')
+ assert.ok(!JSON.stringify(sql.prepare('SELECT * FROM admin_event_log_v1').get()).includes(code))
+ assert.equal((await handleSdrLoginRepair(env,{...op,operation:'apply',code})).status,409)
  sql.close()
 })

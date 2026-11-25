@@ -14,6 +14,7 @@ import {parseAccessRoleChange,previewAccessRole,applyAccessRole} from './accessR
 import {sdrtlActor,validateSdrtlChange} from './sdrtlDelegation.js';
 import {verifySdrSlackIdentity,prepareSdrLoginStatements} from './sdrLoginProvisioning.js';
 import {startSdrEnrollment,checkSdrEnrollment,consumeSdrEnrollmentStatements} from './sdrEnrollment.js';
+import {handleSdrLoginRepair} from './sdrLoginRepair.js';
 import {prepareCanonicalPersonStatements,prepareCanonicalClientStatements} from "../../data/db/organization/canonicalWriteStatements.js";
 
 import {prepareAdminEventStatement,recordedAdminRequest} from '../../../../shared/data-access/adminEventRepository.mjs';
@@ -449,10 +450,11 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
      !isChuckSuperAdmin(env,value.actorMemberId))
     return output({ok:false,error:'Super Admin identity changes require Super Admin authority'},403);
   const accessKind=value.input?.kind==='person.access';
+  const repairKind=value.input?.kind==='person.login.repair';
   // Owner-only release: every mutation, not just administrative grants,
   // requires the verified owner and an independent live Super Admin grant.
   // Non-owner base Admins may inspect and preview but may never apply.
-  if(accessKind||path.endsWith('/apply')||path.endsWith('/enrollment-start')){
+  if(accessKind||repairKind||path.endsWith('/apply')||path.endsWith('/enrollment-start')){
    if(!isChuckSuperAdmin(env,value.actorMemberId))
     return output({ok:false,error:'Super Admin permission required for administrative grants'},403);
    const full=await fetchOne(db,
@@ -470,6 +472,12 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
     writesEnabled:env.CHUCK_LYNX_ADMIN_WRITES_ENABLED==='true'&&env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED==='true'});
   }
   if(!migration)return output({ok:false,error:'Admin audit migration unavailable'},503);
+  if(repairKind){
+   const operation=path.endsWith('/preview')?'preview':path.endsWith('/enrollment-start')?'start':path.endsWith('/apply')?'apply':'invalid';
+   const repaired=await handleSdrLoginRepair(env,{input:value.input,actor:value.actorMemberId,publicId:value.publicId,
+    requestId:value.requestId,code:value.enrollmentCode,operation,now});
+   return output(repaired.body,repaired.status);
+  }
   const input=accessKind?parseAccessRoleChange(value.input):parse(value.input);
   if(!input)return output({ok:false,error:'Invalid admin change'},400);
   if(path.endsWith('/enrollment-start')){

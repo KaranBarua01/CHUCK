@@ -376,3 +376,16 @@ test('authorized Add SDR requires enrollment confirmation and commits it with or
  const bad=await handleLynxAdminBridge(req('enrollment-start',{...actor,input:change,requestId:'def123def123def123def123def123de'}),m.env,{now:NOW})
  assert.equal(bad.status,409);assert.equal(m.batches.length,1)
 })
+
+
+test('missing login repair is unavailable to ordinary Admin and delegated SDR TL',async()=>{
+ const m=fake()
+ m.env.CHUCK_LYNX_ADMIN_WRITES_ENABLED='true'
+ m.env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED='true'
+ const input={kind:'person.login.repair',key:'U0ABCDEFGHI',patch:{},expectedUpdatedAt:'2026-11-25T10:00:00Z',reason:'Repair missing SDR login access'}
+ const other={...actor,actorMemberId:'U0ZZZZZZZZZ'}
+ for(const endpoint of ['preview','enrollment-start','apply']){
+  const response=await handleLynxAdminBridge(req(endpoint,{...other,input,requestId:'abc123abc123abc123abc123abc123ab'}),m.env,{now:NOW})
+  assert.equal(response.status,403)
+ }
+})
