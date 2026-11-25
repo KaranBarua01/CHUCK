@@ -12,6 +12,7 @@ import {teamForRole,normalizeOrgRole,incompatibleAccountOwnerships} from '../../
 import {CHUCK_APPROVED_SUPERADMINS,isChuckSuperAdmin} from '../../admin/permissions.js';
 import {parseAccessRoleChange,previewAccessRole,applyAccessRole} from './accessRoles.js';
 import {sdrtlActor,validateSdrtlChange} from './sdrtlDelegation.js';
+import {verifySdrSlackIdentity,prepareSdrLoginStatements} from './sdrLoginProvisioning.js';
 import {prepareCanonicalPersonStatements,prepareCanonicalClientStatements} from "../../data/db/organization/canonicalWriteStatements.js";
 
 import {prepareAdminEventStatement,recordedAdminRequest} from '../../../../shared/data-access/adminEventRepository.mjs';
@@ -242,6 +243,10 @@ async function commit(env,input,actor,requestId,now,sourceSystem='LYNX_ADMIN_CON
  const preview=await view(env,input);
  if(preview.status!==200)return preview;
  const {before,after,kind,key,reason}=preview.body;
+ // This common commit path serves both owner Admin Control and delegated SDRTL.
+ // Verify the actual Slack account before constructing any mutation batch.
+ const login=kind==='person.create'?await verifySdrSlackIdentity(env,after):null;
+ if(login&&!login.ok)return error(login.status,login.message);
  const at=isoNow(before?.updated_at,now);
  const entity=kind.startsWith('account')?'account':'person';
  const event='admin:v1:'+requestId+':0';
@@ -286,7 +291,7 @@ async function commit(env,input,actor,requestId,now,sourceSystem='LYNX_ADMIN_CON
  statements.push(prepareAdminEventStatement(db,{
   requestId,actorMemberId:actor,entityType:entity,entityKey:key,action:kind,
   before,after,reason,sourceSystem,recordedAt:at,
-  context:{payloadHash:hash,changedFields:Object.keys(input.patch)},
+  context:{payloadHash:hash,changedFields:Object.keys(input.patch),...(login?{loginProvisioned:true,loginVerification:login.verification,loginPublicId:login.publicId}:{})},
   requirePreviousChange:true
  }));
  if(kind==='person.update'||kind==='person.create'){
@@ -305,6 +310,7 @@ async function commit(env,input,actor,requestId,now,sourceSystem='LYNX_ADMIN_CON
    ).bind(at,key));
    statements.push(db.prepare('INSERT INTO lynx_admin_mapping_write_guard(request_id,step,guard) VALUES(?,?,changes())')
     .bind(requestId,'sdr_projection'));
+   if(kind==='person.create')statements.push(...prepareSdrLoginStatements(db,{person:after,login,actor,requestId,at}));
   }else{
    statements.push(db.prepare('UPDATE sdr_reporting_mapping SET active=0,updated_at=? WHERE sdr_member_id=?').bind(at,key));
   }
@@ -356,7 +362,7 @@ async function commit(env,input,actor,requestId,now,sourceSystem='LYNX_ADMIN_CON
  try{
   await db.batch(statements);
   return {status:200,body:{ok:true,applied:true,eventId:event,
-   kind,key,newVersion:at,fields:Object.keys(input.patch)}};
+   kind,key,newVersion:at,fields:Object.keys(input.patch),...(login?{loginProvisioned:true}:{})}};
  }catch{
   return error(409,'Change was not committed; check record version, manager hierarchy or audit constraints.');
  }
