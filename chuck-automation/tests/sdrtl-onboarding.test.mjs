@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
+import {readFileSync} from 'node:fs'
+import {startSdrEnrollment,checkSdrEnrollment,consumeSdrEnrollmentStatements} from '../src/features/admin/sdrEnrollment.js'
 import {verifySdrSlackIdentity,prepareSdrLoginStatements} from '../src/features/admin/sdrLoginProvisioning.js'
 import {parseLynxBusinessInput} from '../src/features/admin/lynxBridge.js'
 import {validateSdrtlChange} from '../src/features/admin/sdrtlDelegation.js'
@@ -104,5 +106,62 @@ test('SDR login insert, guard, and employee creation are atomic; no grant, no se
  assert.throws(()=>transaction(provision),/UNIQUE/)
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM lynx_otp_identities').get().n,1)
  for(const table of ['lynx_otp_access_grants','lynx_admin_full_grants','lynx_otp_sessions'])assert.equal(sql.prepare('SELECT COUNT(*) n FROM '+table).get().n,0)
+ sql.close()
+})
+
+
+test('separate enrollment confirmation is scoped, expiring, rate limited, hashed, and consumed atomically',async()=>{
+ const sql=new DatabaseSync(':memory:')
+ sql.exec(readFileSync(new URL('../migrations/lynx-sdr-enrollment-20261125.sql',import.meta.url),'utf8'))
+ sql.exec('CREATE TABLE lynx_admin_mapping_write_guard(request_id TEXT,step TEXT,guard INTEGER CHECK(guard=1),PRIMARY KEY(request_id,step)); CREATE TABLE business_registration(member_id TEXT PRIMARY KEY)')
+ const db={prepare(q){return {bind(...args){return {
+  async first(){return sql.prepare(q).get(...args)||null},
+  async run(){return {meta:{changes:Number(sql.prepare(q).run(...args).changes)}}}
+ }}}}}
+ const env={...verifiedEnv,CHUCK_DATA_DB:db,LYNX_ADMIN_BRIDGE_TOKEN:'synthetic-only-bridge-secret'.repeat(3)}
+ const person=onboardingPerson,actor='U0AVDCE4CNB',requestId='synthetic-enrollment-1',hash='a'.repeat(64),now=Date.parse('2026-11-25T12:00:00Z')
+ let delivered='',recipient=''
+ const fetcher=async(url,opts)=>{
+  if(url.endsWith('/conversations.open')){
+   recipient=JSON.parse(opts.body).users
+   return Response.json({ok:true,channel:{id:'DTEST123456',user:person.member_id}})
+  }
+  if(url.endsWith('/chat.postMessage')){
+   const message=JSON.parse(opts.body)
+   assert.equal(message.channel,'DTEST123456')
+   assert.match(message.text,/cannot sign in/)
+   delivered=message.text.match(/ENR-[A-HJ-NP-Z2-9]{8}/)[0]
+   return Response.json({ok:true})
+  }
+  return fetchSlack()(url)
+ }
+ const issue={person,actor,requestId,hash,now}
+ const issued=await startSdrEnrollment(env,issue,fetcher)
+ assert.equal(issued.status,200)
+ assert.equal(recipient,person.member_id)
+ assert.ok(!JSON.stringify(issued).includes(delivered))
+ const row=sql.prepare('SELECT * FROM lynx_sdr_enrollment_challenges').get()
+ assert.ok(!JSON.stringify(row).includes(delivered))
+ assert.equal(row.delivered,1)
+ assert.equal((await startSdrEnrollment(env,{...issue,requestId:'synthetic-enrollment-2',now:now+1000},fetcher)).status,429)
+ const proof={requestId,actor,member:person.member_id,hash,code:delivered,now:now+1000}
+ assert.equal((await checkSdrEnrollment(env,{...proof,code:'12345678'})).status,400)
+ assert.equal((await checkSdrEnrollment(env,{...proof,actor:'U0123456789'})).status,409)
+ assert.equal((await checkSdrEnrollment(env,{...proof,hash:'b'.repeat(64)})).status,409)
+ assert.equal((await checkSdrEnrollment(env,{...proof,now:now+180001})).status,409)
+ const wrong=delivered.slice(0,-1)+(delivered.endsWith('A')?'B':'A')
+ assert.equal((await checkSdrEnrollment(env,{...proof,code:wrong})).status,409)
+ assert.equal(sql.prepare('SELECT attempts_left FROM lynx_sdr_enrollment_challenges').get().attempts_left,4)
+ const checked=await checkSdrEnrollment(env,proof);assert.equal(checked.status,200)
+ sql.exec('BEGIN')
+ for(const statement of consumeSdrEnrollmentStatements(db,{...proof,mac:checked.mac}))await statement.run()
+ sql.exec('ROLLBACK')
+ assert.equal(sql.prepare('SELECT consumed_ms FROM lynx_sdr_enrollment_challenges').get().consumed_ms,null)
+ sql.exec('BEGIN')
+ for(const statement of consumeSdrEnrollmentStatements(db,{...proof,mac:checked.mac}))await statement.run()
+ sql.prepare('INSERT INTO business_registration VALUES(?)').run(person.member_id)
+ sql.exec('COMMIT')
+ assert.equal((await checkSdrEnrollment(env,proof)).status,409)
+ assert.equal(sql.prepare('SELECT COUNT(*) n FROM business_registration').get().n,1)
  sql.close()
 })

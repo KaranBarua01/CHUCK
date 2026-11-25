@@ -13,6 +13,7 @@ import {CHUCK_APPROVED_SUPERADMINS,isChuckSuperAdmin} from '../../admin/permissi
 import {parseAccessRoleChange,previewAccessRole,applyAccessRole} from './accessRoles.js';
 import {sdrtlActor,validateSdrtlChange} from './sdrtlDelegation.js';
 import {verifySdrSlackIdentity,prepareSdrLoginStatements} from './sdrLoginProvisioning.js';
+import {startSdrEnrollment,checkSdrEnrollment,consumeSdrEnrollmentStatements} from './sdrEnrollment.js';
 import {prepareCanonicalPersonStatements,prepareCanonicalClientStatements} from "../../data/db/organization/canonicalWriteStatements.js";
 
 import {prepareAdminEventStatement,recordedAdminRequest} from '../../../../shared/data-access/adminEventRepository.mjs';
@@ -231,7 +232,7 @@ function canonical(input){
   expectedUpdatedAt:input.expectedUpdatedAt,
   patch:Object.fromEntries(Object.entries(input.patch).sort(([x],[y])=>x.localeCompare(y)))});
 }
-async function commit(env,input,actor,requestId,now,sourceSystem='LYNX_ADMIN_CONTROL'){
+async function commit(env,input,actor,requestId,now,sourceSystem='LYNX_ADMIN_CONTROL',enrollmentCode){
  if(env.CHUCK_LYNX_ADMIN_WRITES_ENABLED!=='true'||env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED!=='true')
   return error(503,'Full-admin writes require the unified audit gate and are disabled.');
  if(!REQUEST.test(requestId)||!MEMBER.test(actor))return error(400,'Invalid audit request.');
@@ -243,6 +244,8 @@ async function commit(env,input,actor,requestId,now,sourceSystem='LYNX_ADMIN_CON
  const preview=await view(env,input);
  if(preview.status!==200)return preview;
  const {before,after,kind,key,reason}=preview.body;
+ const enrollment=kind==='person.create'?await checkSdrEnrollment(env,{requestId,actor,member:key,hash,code:enrollmentCode,now}):null;
+ if(enrollment&&enrollment.status!==200)return enrollment;
  // This common commit path serves both owner Admin Control and delegated SDRTL.
  // Verify the actual Slack account before constructing any mutation batch.
  const login=kind==='person.create'?await verifySdrSlackIdentity(env,after):null;
@@ -257,6 +260,7 @@ async function commit(env,input,actor,requestId,now,sourceSystem='LYNX_ADMIN_CON
     ?prepareCanonicalPersonStatements(db,{after:{...after,member_id:key},actor,at})
     :prepareCanonicalClientStatements(db,{account:key,after,actor,at}))
   :[];
+ if(enrollment)statements.unshift(...consumeSdrEnrollmentStatements(db,{requestId,actor,member:key,hash,mac:enrollment.mac,now}));
  if(kind==='person.update'){
   statements.push(db.prepare('UPDATE org_people SET name=?,email=?,team=?,role=?,manager_member_id=?,active=?,updated_at=?,updated_by_member_id=? '+
    'WHERE member_id=? AND updated_at IS ?').bind(
@@ -291,7 +295,7 @@ async function commit(env,input,actor,requestId,now,sourceSystem='LYNX_ADMIN_CON
  statements.push(prepareAdminEventStatement(db,{
   requestId,actorMemberId:actor,entityType:entity,entityKey:key,action:kind,
   before,after,reason,sourceSystem,recordedAt:at,
-  context:{payloadHash:hash,changedFields:Object.keys(input.patch),...(login?{loginProvisioned:true,loginVerification:login.verification,loginPublicId:login.publicId}:{})},
+  context:{payloadHash:hash,changedFields:Object.keys(input.patch),...(login?{loginProvisioned:true,employeeEnrollmentConfirmed:true,loginVerification:login.verification,loginPublicId:login.publicId}:{})},
   requirePreviousChange:true
  }));
  if(kind==='person.update'||kind==='person.create'){
@@ -362,7 +366,7 @@ async function commit(env,input,actor,requestId,now,sourceSystem='LYNX_ADMIN_CON
  try{
   await db.batch(statements);
   return {status:200,body:{ok:true,applied:true,eventId:event,
-   kind,key,newVersion:at,fields:Object.keys(input.patch),...(login?{loginProvisioned:true}:{})}};
+   kind,key,newVersion:at,fields:Object.keys(input.patch),...(login?{loginProvisioned:true,employeeEnrollmentConfirmed:true}:{})}};
  }catch{
   return error(409,'Change was not committed; check record version, manager hierarchy or audit constraints.');
  }
@@ -371,7 +375,8 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
  const path=new URL(request.url).pathname;
  if(!['/internal/lynx-admin/preview','/internal/lynx-admin/apply',
   '/internal/lynx-admin/status','/internal/lynx-admin/sdrtl-status',
-  '/internal/lynx-admin/sdrtl-preview','/internal/lynx-admin/sdrtl-apply'].includes(path))return output({ok:false},404);
+  '/internal/lynx-admin/sdrtl-preview','/internal/lynx-admin/sdrtl-apply',
+  '/internal/lynx-admin/enrollment-start','/internal/lynx-admin/sdrtl-enrollment-start'].includes(path))return output({ok:false},404);
  if(env.CHUCK_LYNX_ADMIN_BRIDGE_ENABLED!=='true'||!timingSafe(
   request.headers.get('x-lynx-admin-internal'),env.LYNX_ADMIN_BRIDGE_TOKEN))
   return output({ok:false},404);
@@ -380,7 +385,7 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
   const raw=await request.text();
   if(raw.length>12000)return output({ok:false,error:'Request too large'},413);
   const value=JSON.parse(raw);
-  if(!safeObject(value)||!exact(value,['publicId','actorMemberId','input','requestId'],
+  if(!safeObject(value)||!exact(value,['publicId','actorMemberId','input','requestId','enrollmentCode'],
     ['publicId','actorMemberId'])||typeof value.publicId!=='string'||
     value.publicId.length>100||!MEMBER.test(value.actorMemberId))return output({ok:false},400);
   // Business administration is granted to verified, active LYNX Admin or
@@ -417,9 +422,14 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
     return output({ok:false,error:'SDR TL operation is not enabled'},503);
    if(!REQUEST.test(value.requestId))
     return output({ok:false,error:'Signed change request required'},400);
+   if(path.endsWith('enrollment-start')){
+    if(input.kind!=='person.create')return output({ok:false,error:'Only Add SDR requires an enrollment code'},400);
+    const issued=await startSdrEnrollment(env,{person:verified.body.after,actor:value.actorMemberId,requestId:value.requestId,hash:await sha256(canonical(input)),now});
+    return output(issued.body,issued.status);
+   }
    // commit() revalidates the record version and all canonical hierarchy
    // dependencies before the audit+business statements execute atomically.
-   const applied=await commit(env,input,value.actorMemberId,value.requestId,now,'LYNX_SDRTL');
+   const applied=await commit(env,input,value.actorMemberId,value.requestId,now,'LYNX_SDRTL',value.enrollmentCode);
    return output(applied.body,applied.status);
   }
 
@@ -442,7 +452,7 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
   // Owner-only release: every mutation, not just administrative grants,
   // requires the verified owner and an independent live Super Admin grant.
   // Non-owner base Admins may inspect and preview but may never apply.
-  if(accessKind||path.endsWith('/apply')){
+  if(accessKind||path.endsWith('/apply')||path.endsWith('/enrollment-start')){
    if(!isChuckSuperAdmin(env,value.actorMemberId))
     return output({ok:false,error:'Super Admin permission required for administrative grants'},403);
    const full=await fetchOne(db,
@@ -462,9 +472,17 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
   if(!migration)return output({ok:false,error:'Admin audit migration unavailable'},503);
   const input=accessKind?parseAccessRoleChange(value.input):parse(value.input);
   if(!input)return output({ok:false,error:'Invalid admin change'},400);
+  if(path.endsWith('/enrollment-start')){
+   if(input.kind!=='person.create'||!REQUEST.test(value.requestId))return output({ok:false,error:'Signed Add SDR request required'},400);
+   if(env.CHUCK_LYNX_ADMIN_WRITES_ENABLED!=='true'||env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED!=='true'||env.CHUCK_CANONICAL_OPS_WRITES_ENABLED!=='true')return output({ok:false,error:'SDR enrollment is disabled'},503);
+   const verified=await view(env,input);
+   if(verified.status!==200)return output(verified.body,verified.status);
+   const issued=await startSdrEnrollment(env,{person:verified.body.after,actor:value.actorMemberId,requestId:value.requestId,hash:await sha256(canonical(input)),now});
+   return output(issued.body,issued.status);
+  }
   const result=path.endsWith('/apply')
    ?(accessKind?await applyAccessRole(env,input,value.actorMemberId,value.requestId,now)
-     :await commit(env,input,value.actorMemberId,value.requestId,now))
+     :await commit(env,input,value.actorMemberId,value.requestId,now,'LYNX_ADMIN_CONTROL',value.enrollmentCode))
    :(accessKind?await previewAccessRole(env,input):await view(env,input));
   return output(result.body,result.status);
  }catch{return output({ok:false,error:'Administrator mapping operation unavailable'},503);}
