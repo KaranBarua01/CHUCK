@@ -9,16 +9,16 @@ const key='QFR_OPS_HANDOFF';
 const path='$.'+key;
 
 export function legacyOpsCard(row){
-  if(!/^\\d{1,15}$/.test(clean(row?.id))||!['NDA','RFQ'].includes(row?.qbo)||
-     !/^20\\d{2}-\\d{2}-\\d{2}$/.test(row?.booked_date||'')||
+  if(!/^\d{1,15}$/.test(clean(row?.id))||!['NDA','RFQ'].includes(row?.qbo)||
+     !/^20\d{2}-\d{2}-\d{2}$/.test(row?.booked_date||'')||
      !clean(row?.account)||!clean(row?.company_name))return '';
-  return '*'+row.qbo+' — QFR Ops Handoff*\\n'+
-    '*Response ID:* '+safe(row.id)+'\\n'+
-    '*Client:* '+safe(row.account)+'\\n'+
-    '*Company:* '+safe(row.company_name)+'\\n'+
-    '*Prospect:* '+safe(row.prospect_name||'Not provided')+'\\n'+
-    '*Received Date:* '+safe(row.booked_date)+'\\n'+
-    '*Source:* Legacy QFR (verified refresh)\\n'+
+  return '*'+row.qbo+' — QFR Ops Handoff*\n'+
+    '*Response ID:* '+safe(row.id)+'\n'+
+    '*Client:* '+safe(row.account)+'\n'+
+    '*Company:* '+safe(row.company_name)+'\n'+
+    '*Prospect:* '+safe(row.prospect_name||'Not provided')+'\n'+
+    '*Received Date:* '+safe(row.booked_date)+'\n'+
+    '*Source:* Legacy QFR (verified refresh)\n'+
     '*OS update:* Not confirmed by this handoff';
 }
 async function stableId(id){
@@ -64,7 +64,7 @@ export async function deliverVerifiedLegacyQfrOps(env,runId,{post=postSlackMessa
     if(!await replaceReceipt(db,row,before,claim)){skipped++;continue;}
     try{
       const posted=await post(env.SLACK_BOT_TOKEN,dest,card,{clientMsgId:await stableId(row.id)});
-      if(!/^\\d+\\.\\d+$/.test(clean(posted?.ts)))throw Error('Missing Slack delivery timestamp');
+      if(!/^\d+\.\d+$/.test(clean(posted?.ts)))throw Error('Missing Slack delivery timestamp');
       const after=JSON.stringify({...JSON.parse(before),[key]:claim});
       if(!await replaceReceipt(db,row,after,{status:'SENT',at:stamp(),channel_id:dest,ts:posted.ts}))
         throw Error('Ops receipt persistence failed; manual reconciliation needed');
