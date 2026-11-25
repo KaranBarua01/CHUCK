@@ -1,14 +1,15 @@
 // Provision ordinary SDR login only from the existing authorized onboarding
 // transaction. Never create administrator grants or sessions here.
 const memberPattern=/^[UW][A-Z0-9]{8,16}$/;
-const email=v=>String(v??'').trim().toLowerCase();
+const validDirectoryEmail=v=>typeof v==='string'&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+const SLACK_MEMBER_VERIFICATION='SLACK_USERS_INFO_EXACT_ACTIVE_WORKSPACE_MEMBER';
 const invalid=(status,message)=>({ok:false,status,message});
 export async function verifySdrSlackIdentity(env,person,fetcher=fetch){
  const token=env?.SLACK_BOT_TOKEN;
  if(!token)return invalid(503,'Slack identity verification unavailable; no employee was created.');
  if(person?.role!=='SDR'||person?.team!=='SDR'||Number(person?.active)!==1||
-    !memberPattern.test(person?.member_id||'')||!email(person?.email))
-  return invalid(400,'Only a new active SDR can receive this login identity.');
+    !memberPattern.test(person?.member_id||'')||!validDirectoryEmail(person?.email))
+  return invalid(400,'An active SDR with a registered Member ID and valid directory email is required.');
  try{
   const url=new URL('https://slack.com/api/users.info');
   url.searchParams.set('user',person.member_id);
@@ -30,17 +31,17 @@ export async function verifySdrSlackIdentity(env,person,fetcher=fetch){
      user.is_app_user===true||user.is_stranger===true||user.is_restricted===true||
      user.is_ultra_restricted===true||!workspace.team_id||user.team_id!==workspace.team_id)
    return invalid(409,'Slack member must be an active internal employee in the company workspace.');
-  if(!user.profile?.email)
-   return invalid(503,'Slack work email is unavailable for verification; contact the administrator.');
-  if(email(user.profile.email)!==email(person.email))
-   return invalid(409,'Work email does not match the selected Slack member. Correct the onboarding details.');
-  return {ok:true,publicId:crypto.randomUUID(),verification:'SLACK_USERS_INFO_EXACT_WORKSPACE_EMAIL'};
+  // Slack Member ID is the canonical authentication identity. The company
+  // directory owns employee email; Slack profile email is neither required
+  // nor authoritative. Caller must still require a separate employee consent
+  // challenge and the existing directory uniqueness and snapshot guards.
+  return {ok:true,publicId:crypto.randomUUID(),verification:SLACK_MEMBER_VERIFICATION};
  }catch{
   return invalid(503,'Slack identity verification unavailable; retry onboarding.');
  }
 }
 export function prepareSdrLoginStatements(db,{person,login,actor,requestId,at}){
- if(!login?.ok||login.verification!=='SLACK_USERS_INFO_EXACT_WORKSPACE_EMAIL'||
+ if(!login?.ok||login.verification!==SLACK_MEMBER_VERIFICATION||
     !/^[0-9a-f-]{36}$/i.test(login.publicId||'')||
     !memberPattern.test(person?.member_id||'')||!memberPattern.test(actor||'')||
     person?.role!=='SDR'||person?.team!=='SDR'||Number(person?.active)!==1)

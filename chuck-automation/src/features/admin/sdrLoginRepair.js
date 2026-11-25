@@ -71,7 +71,8 @@ export async function handleSdrLoginRepair(env,{input:raw,actor,publicId,request
  if(operation==='start')return startSdrEnrollment(env,{person,actor,requestId,hash,now,purpose:'repair'});
  const verified=await checkSdrEnrollment(env,{requestId,actor,member:input.key,hash,code,now,purpose:'repair'});
  if(verified.status!==200)return verified;
- // Live Slack status/email are checked again, after employee consent, before
+ // Exact live Slack Member ID, internal workspace and active status are checked
+ // again after employee consent, before
  // the transactional compare-and-swap. The code itself has no login authority.
  const login=await verifySdrSlackIdentity(env,person);
  if(!login.ok)return reject(login.status,login.message);

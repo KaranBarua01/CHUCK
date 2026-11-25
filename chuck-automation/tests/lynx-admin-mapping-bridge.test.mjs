@@ -336,7 +336,7 @@ test('authorized Add SDR requires enrollment confirmation and commits it with or
  t.mock.method(globalThis,'fetch',async (url,opts)=>{
   if(String(url).includes('/users.info')){
    verified=true
-   return Response.json({ok:true,user:{id:m.subject,team_id:team,deleted:false,profile:{email:workEmail}}})
+   return Response.json({ok:true,user:{id:m.subject,team_id:team,deleted:false,profile:{}}})
   }
   if(String(url).endsWith('/conversations.open')){
    assert.equal(JSON.parse(opts.body).users,m.subject)
@@ -372,7 +372,7 @@ test('authorized Add SDR requires enrollment confirmation and commits it with or
  assert.ok(!JSON.stringify(statements).includes(syntheticCode))
  assert.ok(!statements.some(x=>/INSERT INTO lynx_(?:otp_access_grants|admin_full_grants|otp_sessions)/.test(x.sql)))
  t.mock.restoreAll()
- t.mock.method(globalThis,'fetch',async url=>String(url).includes('/users.info')?Response.json({ok:true,user:{id:m.subject,team_id:team,deleted:false,profile:{email:'wrong@example.test'}}}):Response.json({ok:true,team_id:team}))
+ t.mock.method(globalThis,'fetch',async url=>String(url).includes('/users.info')?Response.json({ok:true,user:{id:'U0ZZZZZZZZZ',team_id:team,deleted:false,profile:{}}}):Response.json({ok:true,team_id:team}))
  const bad=await handleLynxAdminBridge(req('enrollment-start',{...actor,input:change,requestId:'def123def123def123def123def123de'}),m.env,{now:NOW})
  assert.equal(bad.status,409);assert.equal(m.batches.length,1)
 })

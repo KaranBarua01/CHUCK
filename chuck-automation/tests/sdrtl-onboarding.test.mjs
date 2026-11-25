@@ -58,7 +58,7 @@ test('Pranil can add only SDR under an authorized ATL; no TL or COE elevation',a
 
 const onboardingPerson={member_id:'U0ABCDEFGHI',name:'New SDR Employee',email:'New.SDR@insidejobsales.com',role:'SDR',team:'SDR',active:1}
 const workspace='T0123456789'
-const slackUser={id:onboardingPerson.member_id,team_id:workspace,deleted:false,is_bot:false,profile:{email:'new.sdr@insidejobsales.com'}}
+const slackUser={id:onboardingPerson.member_id,team_id:workspace,deleted:false,is_bot:false,profile:{}}
 const verifiedEnv={SLACK_BOT_TOKEN:'synthetic-test-only'}
 const fetchSlack=(user=slackUser,auth={ok:true,team_id:workspace})=>async url=>{
  if(url.startsWith('https://slack.com/api/users.info?')){
@@ -68,10 +68,16 @@ const fetchSlack=(user=slackUser,auth={ok:true,team_id:workspace})=>async url=>{
  assert.equal(url,'https://slack.com/api/auth.test')
  return Response.json(auth)
 }
-test('onboarding verifies exact internal Slack member and work email before provisioning',async()=>{
+test('onboarding verifies exact active internal Slack Member ID without requiring Slack profile email',async()=>{
  const result=await verifySdrSlackIdentity(verifiedEnv,onboardingPerson,fetchSlack())
  assert.equal(result.ok,true);assert.match(result.publicId,/^[a-f0-9-]{36}$/)
- assert.equal(result.verification,'SLACK_USERS_INFO_EXACT_WORKSPACE_EMAIL')
+ assert.equal(result.verification,'SLACK_USERS_INFO_EXACT_ACTIVE_WORKSPACE_MEMBER')
+ // Slack profile email is not our internal employee directory attribute.
+ for(const user of [{...slackUser,profile:undefined},{...slackUser,profile:{email:'different@slack.example.test'}}]){
+  assert.equal((await verifySdrSlackIdentity(verifiedEnv,onboardingPerson,fetchSlack(user))).ok,true)
+ }
+ assert.equal((await verifySdrSlackIdentity(verifiedEnv,{...onboardingPerson,email:''},fetchSlack())).status,400)
+ assert.equal((await verifySdrSlackIdentity(verifiedEnv,{...onboardingPerson,email:'invalid'},fetchSlack())).status,400)
  for(const user of [
   {...slackUser,id:'U0ZZZZZZZZZ'},
   {...slackUser,deleted:true},
@@ -79,8 +85,8 @@ test('onboarding verifies exact internal Slack member and work email before prov
   {...slackUser,is_stranger:true},
   {...slackUser,is_restricted:true},
   {...slackUser,team_id:'T9999999999'},
-  {...slackUser,profile:{email:'different@insidejobsales.com'}},
-  {...slackUser,profile:{}}
+  {...slackUser,is_app_user:true},
+  {...slackUser,is_ultra_restricted:true}
  ])assert.equal((await verifySdrSlackIdentity(verifiedEnv,onboardingPerson,fetchSlack(user))).ok,false)
  assert.equal((await verifySdrSlackIdentity({},onboardingPerson,fetchSlack())).status,503)
  assert.equal((await verifySdrSlackIdentity(verifiedEnv,onboardingPerson,async()=>{throw Error('outage')})).status,503)
