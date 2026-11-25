@@ -62,8 +62,10 @@ test('QFR fresh publication precedes snapshot; parent receipt precedes reply',as
   const reply=f.calls.findIndex(x=>x.opts?.threadTs==='1.1');
   const posted=f.calls.findIndex(x=>x.sql?.includes("SET status='posted'"));
   assert.ok(refresh<snapshot&&snapshot<parent&&parent<receipt&&receipt<reply&&reply<posted);
-  assert.equal(f.calls[parent].channel,'C0BH0D13GQK');
-  assert.equal(f.calls[reply].channel,'C0BH0D13GQK');
+  assert.equal(f.calls[parent].channel,'C0AGVLF0RC2');
+  assert.equal(f.calls[reply].channel,'C0AGVLF0RC2');
+  assert.ok(f.calls.filter(x=>x.channel).every(x=>x.channel==='C0AGVLF0RC2'));
+  assert.ok(f.calls.some(x=>x.sql?.includes('INSERT OR IGNORE')&&x.args[0]==='qbo:2026-11-25'));
 });
 test('failed refresh sends no misleading report; duplicate does not refresh or post',async()=>{
   const f=fixture({refreshFailed:true});await assert.rejects(runScheduledPilotReport(event,f.env,f.deps),/withheld/);
@@ -88,6 +90,7 @@ test('operator preview refreshes and posts as bot without claiming scheduled EOD
   assert.deepEqual(f.calls.find(x=>x.refresh).refresh,{mode:'manual',runId:'EOD_PREVIEW_20261125_a1b2c3d4e5f6'});
   assert.match(f.calls.find(x=>x.channel&&!x.opts?.threadTs).text,/Manual preview/);
   assert.ok(f.calls.some(x=>x.opts?.threadTs==='1.1'));
+  assert.ok(f.calls.filter(x=>x.channel).every(x=>x.channel==='C0BH0D13GQK'));
 });
 test('preview rejects expired or malformed requests and duplicate deliveries',async()=>{
   const f=fixture();
@@ -105,4 +108,11 @@ test('queue preview accepts only narrow private job envelope',async()=>{
   assert.equal((await handleRequestPipelineMessage({...body,destination:'wrong'},f.env,null,hook)).status,'invalid-preview-job');
   assert.equal((await handleRequestPipelineMessage(body,f.env,null,hook)).status,'posted');
   assert.equal(called,1);
+});
+
+test('unapproved configuration fails closed before refreshing or posting',async()=>{
+  const f=fixture();
+  f.env.CHUCK_REPORT_PILOT_CHANNEL_ID='C_OTHER';
+  await assert.rejects(runScheduledPilotReport(event,f.env,f.deps),/destination/);
+  assert.equal(f.calls.length,0);
 });
