@@ -18,8 +18,8 @@ import {
   getDelivery,claimDelivery,completeDelivery
 } from './approvalStore.js';
 
-import {qboIntakeOriginAllowed,qboIsTestOrigin} from './commandAccess.js';
-import {dailyOpsRootOrFallback,opsBusinessDate} from '../../infrastructure/dailyOpsThreads.js';
+import {qboIntakeOriginAllowed} from './commandAccess.js';
+
 import {qboNotificationTarget} from './notificationRouting.js';
 import {planApprovedSdrFollowup} from './sdrMeetingConfirmation.js';
 import {isChuckSuperAdmin,CHUCK_ADMIN_ROLE} from '../../admin/permissions.js';
@@ -410,12 +410,9 @@ async function postApprovedOps(env,row,audit){
     '\n*TL Rating:* '+audit.rating+'/5'+
     '\n*OS and official QFR ID:* Awaiting Vik confirmation';
   const result=await sendOnce(env,row,'OPS_HANDOFF',dest,async({clientMsgId})=>{
-    const approvedAt=audit.happened_at_utc||audit.recorded_at_utc;
-    const date=opsBusinessDate(approvedAt&&Number.isFinite(Date.parse(approvedAt))?approvedAt:new Date());
-    const threadTs=qboIsTestOrigin(env,row.source_channel_id)?'':
-      await dailyOpsRootOrFallback(env,dest,'approved',date);
-    const posted=await postSlackMessage(env.SLACK_BOT_TOKEN,dest,text,{clientMsgId,threadTs});
-    return {...posted,extra:threadTs?{thread_ts:threadTs}:{}};
+    // Every approved meeting is a standalone Ops card. Recording replies
+    // use this card's own timestamp; daily SOD/EOD report threads are untouched.
+    return postSlackMessage(env.SLACK_BOT_TOKEN,dest,text,{clientMsgId});
   });
   if(result.ok){
     const queued=await enqueueRecording(env,row,'QBO_RECORDING_OPS');

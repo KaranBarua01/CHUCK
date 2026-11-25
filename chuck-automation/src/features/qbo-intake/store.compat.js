@@ -25,7 +25,7 @@ export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,
     .bind(viewId).first();
   if(duplicate)return { ...duplicate,duplicate:true };
   const submissionId=crypto.randomUUID();
-  // A IDs remain for NDA/RFQ; future Meetings get YYMMDD-n using booked_date.
+  // Compatibility path follows the same daily QBO ID format for all three types.
   // Allocation runs under the SAME existing D1 sequence-row lock + transaction.
   const now=new Date().toISOString();
   const converted=values.qbo_type==='Meeting'
@@ -46,13 +46,13 @@ export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,
   };
   const meeting=values.qbo_type==='Meeting';
   const placeholders=columns.map(key=>key==='response_id'
-    ?(meeting?qboDatedRidExpression(values.booked_date):qboRidExpression()):'?').join(',');
+    ?qboDatedRidExpression(values.booked_date):'?').join(',');
   const statements=[
-    db.prepare(meeting?QBO_DATED_RID_SERIAL_LOCK_SQL:QBO_RID_COUNTER_SQL).bind(now),
+    db.prepare(QBO_DATED_RID_SERIAL_LOCK_SQL).bind(now),
     db.prepare('INSERT INTO qbo_intake_submissions ('+columns.join(',')+') VALUES ('+placeholders+')')
       .bind(...columns.filter(key=>key!=='response_id').map(key=>record[key]??null)),
     db.prepare('INSERT INTO qbo_intake_events (event_id,submission_id,event_type,actor_member_id,happened_at,details_json) VALUES (?,?,?,?,?,?)')
-      .bind(crypto.randomUUID(),submissionId,'SUBMITTED',userId,now,JSON.stringify({version:2,identity:meeting?'YYMMDD_DAILY_MEETING':'A_SERIES',approval_status:'PENDING'}))
+      .bind(crypto.randomUUID(),submissionId,'SUBMITTED',userId,now,JSON.stringify({version:2,identity:'YYMMDD_DAILY_QBO',approval_status:'PENDING'}))
   ];
   // Test mirror trigger fires on INSERT. Fill existing CT/IST columns in
   // this same D1 transaction before seeding the official pending QBO row.
@@ -98,10 +98,8 @@ export async function savePendingQboIntake(env, {userId,teamId,channelId,viewId,
   const saved=await db.prepare(
     'SELECT response_id FROM qbo_intake_submissions WHERE submission_id=? LIMIT 1'
   ).bind(submissionId).first();
-  if(meeting
-      ?(!isDatedMeetingRid(saved?.response_id)||
-        !String(saved.response_id).startsWith(datedMeetingPrefix(values.booked_date)+'-'))
-      :!isASeriesRid(saved?.response_id))
+  if(!isDatedMeetingRid(saved?.response_id)||
+     !String(saved.response_id).startsWith(datedMeetingPrefix(values.booked_date)+'-'))
     throw Error('QBO Response ID was not persisted in its required format');
   return {submission_id:submissionId,response_id:saved.response_id,duplicate:false,
     approval_status:autoAccepted?'APPROVED':'PENDING',approval_required:!autoAccepted};

@@ -101,7 +101,7 @@ WHERE i.approval_status IN ('PENDING','APPROVED','REJECTED')
       AND SUBSTR(i.response_id,2) NOT GLOB '*[^0-9]*'
       AND LENGTH(i.response_id)<=16)
     OR
-    (i.qbo_type='Meeting'
+    (i.qbo_type IN ('Meeting','NDA','RFQ')
       AND i.response_id GLOB '[0-9][0-9][0-9][0-9][0-9][0-9]-[1-9]*'
       AND SUBSTR(i.response_id,8) NOT GLOB '*[^0-9]*'
       AND LENGTH(i.response_id) BETWEEN 8 AND 22)
