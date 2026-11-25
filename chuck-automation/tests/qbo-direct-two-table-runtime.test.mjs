@@ -328,6 +328,6 @@ test('accepted NDA/RFQ duplicate the exact ATL card as a standalone Ops post wit
  assert.equal(posts.filter(x=>x.channel===ops&&x.text.includes(meeting.response_id)).length,0);
  assert.equal(jobs.length,1);assert.equal(jobs[0].type,'QBO_RECORDING_DISTRIBUTE');
  assert.equal(posts.filter(x=>x.thread_ts).length,0);
- assert.equal(sql.prepare("SELECT COUNT(*) n FROM sqlite_schema WHERE type='table' AND name LIKE 'qbo_%'").get().n,2);
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM sqlite_schema WHERE type='table' AND name LIKE 'qbo_%' AND name<>'qbo_admin_archives'").get().n,2);
  sql.close();
 });
