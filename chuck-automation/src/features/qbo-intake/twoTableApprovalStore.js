@@ -5,6 +5,7 @@
 import {getMappingDb} from '../../data/db/organization/store.js';
 import {isChuckSuperAdmin,CHUCK_ADMIN_ROLE} from '../../admin/permissions.js';
 import {isQboIntakeRid} from './rid.js';
+import {readRecordingReferences} from './recordingReferences.js';
 import {loadTwoTableJourney,mutateTwoTableJourney} from './twoTableJourneyStore.js';
 
 const now=()=>new Date().toISOString();
@@ -18,7 +19,7 @@ const db=env=>{
 };
 export async function getQboIntake(env,responseId){
   if(!isQboIntakeRid(responseId))return null;
-  return db(env).prepare(
+  const row=await db(env).prepare(
     "SELECT q.id AS response_id,q.workflow_submission_id AS submission_id,"+
     "q.workflow_submission_key AS submission_key,"+
     "q.workflow_slack_team_id AS slack_team_id,"+
@@ -30,7 +31,7 @@ export async function getQboIntake(env,responseId){
     "q.prospect_email,q.job_title,q.phone_number,q.booked_date,"+
     "q.actual_date,q.meeting_time,q.time_zone,q.material,q.volume,"+
     "q.commodity_offered,q.specific_part,q.urgency,q.call_summary,"+
-    "q.call_recording AS call_recording_url,"+
+    "q.call_recording AS call_recording_url,q.call_recording_file_id,"+
     "q.sdr_rating,q.source,q.os_update,q.updated_at,"+
     "CASE WHEN q.approved='Yes' THEN 'APPROVED' "+
     "WHEN q.approved='No' THEN 'REJECTED' ELSE 'PENDING' END AS approval_status,"+
@@ -39,6 +40,7 @@ export async function getQboIntake(env,responseId){
     "WHERE q.id=? AND q.refresh_run_id='CHUCK_SLACK' "+
     "AND q.workflow_submission_id IS NOT NULL LIMIT 1"
   ).bind(clean(responseId)).first();
+  return row?readRecordingReferences(row):null;
 }
 export async function getQboRating(env,submissionId){
   const row=await db(env).prepare(
@@ -167,16 +169,24 @@ export async function completeDelivery(env,id,{ok,channelId='',ts='',error='',ex
   const index=tail.indexOf(':');
   if(index<=0)throw Error('Malformed delivery ID');
   const submissionId=tail.slice(0,index),key=tail.slice(index+1);
-  const source=await readOutbox(env,submissionId);
-  const old=source?.deliveries?.[key];
-  if(!source||old?.status!=='CLAIMED')
-    return {ok:false,reason:'not-claimed'};
-  const value={...old,status:ok?'SENT':'FAILED',at:now(),
-    ...(ok?{channel_id:channelId,ts,...extra}:{error:clean(error).slice(0,160)})};
-  const saved=await db(env).prepare(
-    "UPDATE qbo_records SET workflow_delivery_json=json_set(workflow_delivery_json,?,json(?)) "+
-    "WHERE id=? AND workflow_delivery_json=?"
-  ).bind(jsonPath(key),JSON.stringify(value),source.id,
-    JSON.stringify(source.deliveries)).run();
-  return {ok:affected(saved)===1};
+  let claimed=null;
+  for(let attempt=0;attempt<4;attempt++){
+    const source=await readOutbox(env,submissionId);
+    const old=source?.deliveries?.[key];
+    if(!source||old?.status!=='CLAIMED')return {ok:false,reason:'not-claimed'};
+    if(claimed&&(claimed.at!==old.at||claimed.attempt!==old.attempt))
+      return {ok:false,reason:'claim-changed'};
+    claimed=old;
+    const value={...old,status:ok?'SENT':'FAILED',at:now(),
+      ...(ok?{channel_id:channelId,ts,...extra}:{error:clean(error).slice(0,160)})};
+    const saved=await db(env).prepare(
+      "UPDATE qbo_records SET workflow_delivery_json=json_set(workflow_delivery_json,?,json(?)) "+
+      "WHERE id=? AND workflow_delivery_json=?"
+    ).bind(jsonPath(key),JSON.stringify(value),source.id,
+      JSON.stringify(source.deliveries)).run();
+    if(affected(saved)===1)return {ok:true};
+    // Another delivery (Slack or R2) updated its own key; reload and
+    // merge without losing that receipt or a newer claim for this key.
+  }
+  return {ok:false,reason:'concurrent-delivery-update'};
 }

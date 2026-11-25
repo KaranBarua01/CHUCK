@@ -7,6 +7,7 @@ import {calculateQboMeetingTime} from './meetingTime.js';
 import {datedMeetingPrefix,isASeriesRid,isDatedMeetingRid} from './rid.js';
 import {qboIntakeOriginAllowed} from './commandAccess.js';
 import {QBO_COLUMNS} from '../../data/qfr/sync/d1Sync.js';
+import {intakeRecordingReferences} from './recordingReferences.js';
 
 const clean=v=>String(v??'').trim();
 const validDate=v=>/^\d{4}-\d{2}-\d{2}$/.test(clean(v))&&
@@ -49,7 +50,7 @@ function sourceState(now,values,meta,meeting,converted) {
    commodity_offered:values.commodity_offered||null,
    specific_part:values.specific_part||null,urgency:values.urgency||null,
    call_summary:values.call_summary||'',
-   call_recording:values.call_recording_url||values.call_recording_file_id||null,
+   ...intakeRecordingReferences(values),
    sdr_rating:values.sdr_rating??null,
    atl:meta.atl_name||meta.atl_member_id||null,
    team_lead:meta.tl_name||meta.tl_member_id||null,
@@ -93,7 +94,9 @@ export async function savePendingQboTwoTables(env,{userId,teamId,channelId,viewI
   workflow_tl_member_id:mapping.tl_member_id
  };
  const data=sourceState(now,values,mapping,meeting,converted);
- const allCols=[...QBO_COLUMNS,...Object.keys(meta),'workflow_nonmeeting_events_json'];
+ // Do not alter the shared 51-column QFR write contract. This additional
+ // source reference belongs only to direct CHUCK intake and survives URL sync.
+ const allCols=[...QBO_COLUMNS,'call_recording_file_id',...Object.keys(meta),'workflow_nonmeeting_events_json'];
  const sourceEvent={origin:'CHUCK_RUNTIME',data:{
   event_id:'qbo-submitted:'+submissionId,
   event_type:'SUBMITTED',actor_member_id:userId,
