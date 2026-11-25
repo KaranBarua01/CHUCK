@@ -177,7 +177,7 @@ test('pending NDA and RFQ preserve source while leaving OS status unconfirmed an
   const sqls=[];
   const db={prepare(sql){
     return {sql,bind(...args){this.args=args;return this},async first(){
-      return sql.includes('WHERE submission_id=?')?{response_id:'A1'}:null;
+      return sql.includes('WHERE submission_id=?')?{response_id:'261111-2'}:null;
     }};
   },async batch(statements){sqls.push(...statements)}};
   const result=await savePendingQboIntake({CHUCK_DATA_DB:db},{
@@ -185,11 +185,12 @@ test('pending NDA and RFQ preserve source while leaving OS status unconfirmed an
     mapping:{atl_member_id:'U_ATL',tl_member_id:'U_TL'},
     values:makeShort('RFQ')
   });
-  assert.equal(result.response_id,'A1');
-  assert.equal(sqls.length,5); // counter + intake + submitted + auto-accept + audit
+  assert.equal(result.response_id,'261111-2');
+  assert.equal(sqls.length,5); // date lock + intake + submitted + auto-accept + audit
   assert.match(sqls[0].sql,/UPDATE qbo_rid_sequence/);
   assert.ok(sqls[1].sql.includes('source,os_update,call_recording_url'));
-  assert.ok(sqls[1].sql.includes("next_number-1"));
+  assert.ok(sqls[1].sql.includes('261111-'));
+  assert.ok(!sqls[0].sql.includes('next_number=next_number+1'));
   assert.ok(sqls[3].sql.includes("approval_status='APPROVED'"));
   assert.ok(sqls[4].args.includes('AUTO_ACCEPTED'));
   assert.ok(sqls[4].args.includes('CHUCK_SYSTEM'));
