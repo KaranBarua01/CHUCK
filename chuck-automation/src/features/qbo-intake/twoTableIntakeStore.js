@@ -4,7 +4,7 @@
 // This will replace the legacy handler only after acceptance tests pass.
 import {getMappingDb} from '../../data/db/organization/store.js';
 import {calculateQboMeetingTime} from './meetingTime.js';
-import {datedMeetingPrefix,isASeriesRid,isDatedMeetingRid} from './rid.js';
+import {datedMeetingPrefix,isDatedMeetingRid} from './rid.js';
 import {qboIntakeOriginAllowed} from './commandAccess.js';
 import {QBO_COLUMNS} from '../../data/qfr/sync/d1Sync.js';
 import {intakeRecordingReferences} from './recordingReferences.js';
@@ -115,7 +115,7 @@ export async function savePendingQboTwoTables(env,{userId,teamId,channelId,viewI
   details_json:{approval_required:false,policy:'NDA_RFQ_NO_REVIEW'}
  }};
  const nonmeetingEvents=meeting?[]:[sourceEvent,autoEvent];
- const placeholders=allCols.map(k=>k==='id'?newRidExpression(meeting?values.booked_date:null):'?').join(',');
+ const placeholders=allCols.map(k=>k==='id'?newRidExpression(values.booked_date):'?').join(',');
  const params=allCols.filter(k=>k!=='id').map(k=>Object.hasOwn(meta,k)?meta[k]:
   k==='workflow_nonmeeting_events_json'?JSON.stringify(nonmeetingEvents):data[k]??null);
  const statements=[
@@ -153,7 +153,8 @@ export async function savePendingQboTwoTables(env,{userId,teamId,channelId,viewI
   const archived=await db.prepare('SELECT record_id FROM qbo_admin_archives WHERE '+archivedSubmissionPredicate+' LIMIT 1').bind(viewId).first();
   if(archived)throw Error('This QBO submission was archived; use a new form for a new QBO.');
  }
- if(!row || (meeting?!isDatedMeetingRid(row.response_id):!isASeriesRid(row.response_id)))
+ if(!row || !isDatedMeetingRid(row.response_id) ||
+     !String(row.response_id).startsWith(datedMeetingPrefix(values.booked_date)+'-'))
    throw Error('Direct QBO Response ID not persisted');
  return {...row,duplicate:false,approval_status:meeting?'PENDING':'APPROVED',
   approval_required:meeting};
