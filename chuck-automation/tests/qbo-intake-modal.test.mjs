@@ -220,7 +220,8 @@ test('pending NDA and RFQ preserve source while leaving OS status unconfirmed an
     'https://recordings.example.invalid/abc');
   assert.equal(meetingSqls[1].args[meetingFields.indexOf('call_recording_file_id')],
     'F12345678');
-  assert.ok(!sqls[1].sql.includes('qbo_records'));
+  // The allocator READS existing production IDs but this INSERT still writes only intake.
+  assert.match(sqls[1].sql,/^INSERT INTO qbo_intake_submissions/);
 });
 
 function mockEnv(){
