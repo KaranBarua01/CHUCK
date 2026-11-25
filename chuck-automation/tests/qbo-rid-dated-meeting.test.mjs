@@ -100,18 +100,18 @@ test('new Slack Meeting save uses dated lock and does not consume A-series',asyn
  assert.match(statements[1].sql,/qbo_records/);
  assert.equal(statements.some(s=>s.sql.includes('UPDATE qbo_records')),false);
  const submitted=statements.find(s=>s.sql.includes('INSERT INTO qbo_intake_events'));
- assert.match(submitted.values.at(-1),/YYMMDD_DAILY_MEETING/);
+ assert.match(submitted.values.at(-1),/YYMMDD_DAILY_QBO/);
 });
 
-test('new NDA uses the legacy A allocator; existing A records are not migrated',async()=>{
- const f=fakeDatabase('A7');
+test('new NDA shares the daily allocator without consuming the historical A-series',async()=>{
+ const f=fakeDatabase('261120-2');
  const row=await savePendingQboIntake({CHUCK_DATA_DB:f.database},{
   userId:'U0SDRVALID',teamId:'T0VALID',channelId:'C0VALID',viewId:'V-NDA',
   values:formValues('NDA'),mapping
  });
- assert.equal(row.response_id,'A7');
- assert.equal(f.statements()[0].sql,QBO_RID_COUNTER_SQL);
- assert.doesNotMatch(f.statements()[1].sql,/261120-/);
+ assert.equal(row.response_id,'261120-2');
+ assert.equal(f.statements()[0].sql,QBO_DATED_RID_SERIAL_LOCK_SQL);
+ assert.match(f.statements()[1].sql,/261120-/);
 });
 
 test('QFR importer rejects dated CHUCK IDs but accepts historical numeric QFR IDs',()=>{
