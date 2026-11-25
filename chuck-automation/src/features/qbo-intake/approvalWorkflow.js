@@ -168,8 +168,8 @@ function replyText(row,shared=null,source=null,{ops=false,pmNote=''}={}){
     lines.push('_Uploaded file is being shared to authorized channels; access is not yet confirmed._');
   const url=safeExternalLink(String(row.call_recording_url||''));
   if(url)lines.push('*Provided recording URL:* <'+url+'|Open recording link>');
-  if(!row.call_recording_file_id&&!url)lines.push('_No recording was supplied._');
-  if(ops&&(row.call_recording_file_id||url))lines.push('_Accessible to authorized Ops channel members after approval._');
+  if(!row.call_recording_file_id)lines.push(url?'_Only an external recording link was supplied. No audio file was attached; the external service may require sign-in._':'_No recording was supplied._');
+  if(ops&&permalink)lines.push('_Shared to this authorized Ops thread after approval._');
   if(ops&&pmNote)lines.push(pmNote);
   return lines.join('\n');
 }

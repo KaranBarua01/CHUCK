@@ -1,0 +1,9 @@
+# QBO recording reference repair
+
+Direct two-table submission collapsed two independent inputs into the legacy call_recording column, and the direct reader exposed only the URL. Restore original signed Slack upload provenance with one nullable call_recording_file_id column in qbo_records. Keep call_recording as the existing link/legacy file-only display field so QFR's 51-column contract and admin overrides are unchanged. Direct intake writes both independently in its original transaction; the reader distinguishes actual URLs from exact old file IDs. No new table, Worker, secret, binding, or data rewrite.
+
+The existing private Slack approval-thread copy, post-approval Ops-thread copy, canonical filename and private R2 archive remain unchanged. URL-only submissions explicitly say no audio attachment was supplied; CHUCK never downloads arbitrary external/SuperAGI URLs. Optimistic outbox completion retries an unrelated competing JSON-key change so parallel Slack/R2 receipts are not lost.
+
+Existing file-only direct records can use the exact retained ID. A historical URL-only record cannot reveal an original upload ID, and the repair does not guess or replay existing deliveries. The four file-ID-only rows inspected before deployment already had SENT approval, Ops and R2 receipts. QBO 261125-2 contains a URL only, no archived original source reference. Recovering that audio requires the verified original upload; do not create a duplicate QBO. No historical content is changed by the migration.
+
+Deploy the additive nullable-column migration before activating the validated Automation Worker. Rollback the Worker without dropping the column if needed. Synthetic integration tests exercise actual strict two-table writer and reader, both inputs, private Slack/R2 distribution, pending approval denial, duplicate replay, link-only and file-only compatibility.

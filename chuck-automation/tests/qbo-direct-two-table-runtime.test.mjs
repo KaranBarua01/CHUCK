@@ -1,5 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {QBO_COLUMNS} from '../src/data/qfr/sync/d1Sync.js';
+import {savePendingQboTwoTables} from '../src/features/qbo-intake/twoTableIntakeStore.js';
+import {getQboIntake} from '../src/features/qbo-intake/twoTableApprovalStore.js';
+import {distributeQboRecording,distributeApprovedOpsRecording} from '../src/features/qbo-intake/approvalWorkflow.js';
 import {
  earliestDueUtc,loadTwoTableJourney,planTwoTableFollowup,
  recordTwoTableEvent,changeTwoTableFollowup,claimTwoTableReminder,
@@ -100,4 +106,116 @@ test('Multiple scheduled tasks retain independently addressable due times',async
  assert.equal(data.next_scheduled_action_due_at_utc,'2026-11-24T13:00:00.000Z');
  assert.equal(earliestDueUtc(JSON.parse(data.scheduled_actions_json)),
    '2026-11-24T13:00:00.000Z');
+});
+
+
+test('strict two-table intake preserves link AND original Slack audio; actual distribution archives and posts only to authorized threads',async t=>{
+ const sql=new DatabaseSync(':memory:');
+ sql.exec("CREATE TABLE qbo_records("+QBO_COLUMNS.map(c=>c+(c==='id'?' TEXT PRIMARY KEY':' TEXT')).join(',')+",workflow_submission_id TEXT UNIQUE,workflow_submission_key TEXT UNIQUE,workflow_source_channel_id TEXT,workflow_slack_team_id TEXT,workflow_sdr_member_id TEXT,workflow_atl_member_id TEXT,workflow_tl_member_id TEXT,workflow_nonmeeting_events_json TEXT,workflow_delivery_json TEXT NOT NULL DEFAULT '{}',workflow_last_decision_json TEXT); CREATE TABLE qbo_activity(response_id TEXT PRIMARY KEY,qbo_type TEXT,approval_status TEXT,created_at_utc TEXT,stage1_sdr_booking TEXT,stage1_sdr_scheduling TEXT,stage1_reporting TEXT,journey_events_json TEXT DEFAULT '[]',updated_at_utc TEXT,version INTEGER DEFAULT 1); CREATE TRIGGER test_journey AFTER INSERT ON qbo_records WHEN NEW.qbo='Meeting' BEGIN INSERT INTO qbo_activity(response_id,qbo_type,approval_status,created_at_utc) VALUES(NEW.id,'Meeting','PENDING',NEW.updated_at); END;");
+ sql.exec(readFileSync(new URL('../migrations/qbo-recording-file-reference-20261125.sql',import.meta.url),'utf8'));
+ const db={
+  prepare(q){return {bind(...args){
+   return {
+    async first(){return sql.prepare(q).get(...args)||null},
+    async all(){return {results:sql.prepare(q).all(...args)}},
+    async run(){return {meta:{changes:Number(sql.prepare(q).run(...args).changes)}}}
+   }
+  }}},
+  async batch(stmts){sql.exec('BEGIN');try{const result=[];for(const s of stmts)result.push(await s.run());sql.exec('COMMIT');return result}catch(e){sql.exec('ROLLBACK');throw e}}
+ };
+ const source='C0TEST00001',approval='C0APPROVAL1',ops='C0OPSHAND01',atl='C0ATL000001',fileId='F0TESTAUDIO123',link='https://recordings.example.invalid/meeting';
+ const objects=new Map(),completions=[],uploads=[],posts=[],fileLookups=[];
+ const env={CHUCK_DATA_DB:db,CHUCK_QBO_STRICT_TWO_TABLES_ENABLED:'true',CHUCK_QBO_INTAKE_TEST_CHANNEL_ID:source,
+  CHUCK_QBO_REVIEW_ENABLED:'true',CHUCK_QBO_R2_ARCHIVE_ENABLED:'true',SLACK_BOT_TOKEN:'synthetic-test-token',
+  CHUCK_QBO_APPROVAL_CHANNEL_ID:approval,CHUCK_QBO_OPS_CHANNEL_ID:ops,CHUCK_QBO_ATL_CHANNELS_JSON:JSON.stringify({U_TEST_ATL:atl}),
+  CHUCK_QBO_RECORDINGS:{
+   async head(key){return objects.get(key)||null},
+   async put(key,body,opts){
+    assert.deepEqual([...new Uint8Array(await new Response(body).arrayBuffer())],[1,2,3,4]);
+    assert.equal(opts.customMetadata.source_slack_file_id,fileId);
+    const obj={size:4,etag:'synthetic-etag',customMetadata:opts.customMetadata};objects.set(key,obj);return obj;
+   }
+  }
+ };
+ t.mock.method(globalThis,'fetch',async(url,init={})=>{
+  const endpoint=String(url);
+  if(endpoint.includes('/files.info?file=')){
+   const id=new URL(endpoint).searchParams.get('file');fileLookups.push(id);assert.equal(id,fileId);
+   return Response.json({ok:true,file:{id,size:4,name:'call.wav',mimetype:'audio/wav',url_private_download:'https://files.slack.com/private/test-recording'}});
+  }
+  if(endpoint==='https://files.slack.com/private/test-recording')return new Response(new Uint8Array([1,2,3,4]),{headers:{'content-length':'4'}});
+  if(endpoint.endsWith('/files.getUploadURLExternal')){
+   const filename=new URLSearchParams(init.body).get('filename');uploads.push(filename);
+   return Response.json({ok:true,file_id:'F0OUTPUT'+uploads.length,upload_url:'https://files.slack.com/upload/test-'+uploads.length});
+  }
+  if(endpoint.startsWith('https://files.slack.com/upload/')){
+   assert.deepEqual([...new Uint8Array(await new Response(init.body).arrayBuffer())],[1,2,3,4]);return new Response('ok');
+  }
+  if(endpoint.endsWith('/files.completeUploadExternal')){
+   const body=JSON.parse(init.body);completions.push(body);return Response.json({ok:true,files:[{id:body.files[0].id}]});
+  }
+  if(endpoint.endsWith('/chat.postMessage')){posts.push(JSON.parse(init.body));return Response.json({ok:true,ts:'1795443000.000003'})}
+  throw Error('Unexpected synthetic fetch '+endpoint);
+ });
+ const input={userId:'U_TEST_SDR',teamId:'T_SYNTHETIC',channelId:source,viewId:'test-both',
+  values:{qbo_type:'Meeting',booked_date:'2026-11-25',actual_date:'2026-12-02',meeting_time:'11:00 AM',time_zone:'America/New_York',account:'Example',
+   call_summary:'Synthetic test',call_recording_file_id:fileId,call_recording_url:link},
+  mapping:{atl_member_id:'U_TEST_ATL',tl_member_id:'U_TEST_TL',atl_name:'Example ATL',tl_name:'Example TL',sdr_email:'synthetic@example.invalid'}};
+ const created=await savePendingQboTwoTables(env,input);
+ const rid=created.response_id;
+ assert.equal(rid,'261125-1');
+ const stored=sql.prepare('SELECT call_recording,call_recording_file_id FROM qbo_records WHERE id=?').get(rid);
+ assert.equal(stored.call_recording,link);assert.equal(stored.call_recording_file_id,fileId);
+ let read=await getQboIntake(env,rid);
+ assert.equal(read.call_recording_url,link);assert.equal(read.call_recording_file_id,fileId);
+ assert.equal((await savePendingQboTwoTables(env,input)).duplicate,true);
+ // Existing authorized card receipts, no mock production destinations.
+ const seed=(id,approved=false)=>sql.prepare('UPDATE qbo_records SET approved=?,workflow_delivery_json=? WHERE id=?').run(approved?'Yes':null,JSON.stringify({
+  ATL_CARD:{status:'SENT',channel_id:atl,ts:'1795443000.000001'},
+  APPROVAL_CARD:{status:'SENT',channel_id:approval,ts:'1795443000.000002'},
+  OPS_HANDOFF:{status:'SENT',channel_id:ops,ts:'1795443000.000003'}
+ }),id);
+ seed(rid);
+ assert.equal((await distributeApprovedOpsRecording(env,rid)).status,'not-eligible');
+ const result=await distributeQboRecording(env,rid);
+ assert.equal(result.status,'delivered',JSON.stringify(result));
+ assert.equal(result.r2_status,'delivered');
+ const key='Recordings/QBO_'+rid+'.wav';
+ assert.ok(objects.has(key));
+ assert.deepEqual(completions.map(c=>[c.channel_id,c.thread_ts]),[[approval,'1795443000.000002']]);
+ assert.match(completions[0].initial_comment,/Provided recording URL:/);
+ assert.equal(completions[0].files[0].title,'QBO_'+rid+'.wav');
+ const receipts=()=>JSON.parse(sql.prepare('SELECT workflow_delivery_json FROM qbo_records WHERE id=?').get(rid).workflow_delivery_json);
+ assert.equal(receipts().APPROVAL_RECORDING_FILE.status,'SENT');
+ assert.equal(receipts().R2_RECORDING.status,'SENT');
+ sql.prepare("UPDATE qbo_records SET approved='Yes' WHERE id=?").run(rid);
+ const handoff=await distributeApprovedOpsRecording(env,rid);
+ assert.equal(handoff.status,'delivered',JSON.stringify(handoff));
+ assert.deepEqual(completions.map(c=>[c.channel_id,c.thread_ts]),[[approval,'1795443000.000002'],[ops,'1795443000.000003']]);
+ assert.equal(receipts().OPS_RECORDING_FILE.status,'SENT');
+ assert.equal(posts.length,0);
+ await distributeQboRecording(env,rid);await distributeApprovedOpsRecording(env,rid);
+ assert.equal(completions.length,2);assert.equal(objects.size,1);
+ // URL changes do not erase the independently stored original attachment.
+ sql.prepare('UPDATE qbo_records SET call_recording=? WHERE id=?').run('https://recordings.example.invalid/updated',rid);
+ assert.equal((await getQboIntake(env,rid)).call_recording_file_id,fileId);
+ // Existing file-only rows remain readable without guessing or migration
+ // writes to historical records. New URL-only and empty rows stay honest.
+ const fileOnly=await savePendingQboTwoTables(env,{...input,viewId:'test-file',values:{...input.values,call_recording_url:''}});
+ read=await getQboIntake(env,fileOnly.response_id);
+ assert.equal(read.call_recording_file_id,fileId);assert.equal(read.call_recording_url,null);
+ sql.prepare('UPDATE qbo_records SET call_recording_file_id=NULL WHERE id=?').run(fileOnly.response_id);
+ assert.equal((await getQboIntake(env,fileOnly.response_id)).call_recording_file_id,fileId);
+ const urlOnly=await savePendingQboTwoTables(env,{...input,viewId:'test-url',values:{...input.values,call_recording_file_id:''}});
+ seed(urlOnly.response_id,true);
+ const beforeUploads=uploads.length,beforeLookups=fileLookups.length;
+ assert.equal((await distributeQboRecording(env,urlOnly.response_id)).status,'delivered');
+ assert.equal((await distributeApprovedOpsRecording(env,urlOnly.response_id)).status,'delivered');
+ assert.equal(uploads.length,beforeUploads);assert.equal(fileLookups.length,beforeLookups);
+ assert.equal(posts.length,2);assert.ok(posts.every(p=>p.text.includes('No audio file was attached')&&p.text.includes('Provided recording URL')));
+ const empty=await savePendingQboTwoTables(env,{...input,viewId:'test-empty',values:{...input.values,call_recording_file_id:'',call_recording_url:''}});
+ assert.equal((await getQboIntake(env,empty.response_id)).call_recording_file_id,null);
+ await assert.rejects(()=>savePendingQboTwoTables(env,{...input,viewId:'invalid-file',values:{...input.values,call_recording_file_id:'https://example.invalid/audio'}}),/Invalid Slack recording file reference/);
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM sqlite_schema WHERE type='table' AND name LIKE 'qbo_%'").get().n,2);
+ sql.close();
 });
