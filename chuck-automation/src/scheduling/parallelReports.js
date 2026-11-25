@@ -1,6 +1,8 @@
 // Parallel read-only reporting pilot. Never changes QBO/QFR source records.
 // Cron triggers use UTC. Every report uses America/Chicago as its business date.
 import { postSlackMessage } from '../integrations/slack/client.js';
+import {buildManagementEod} from './managementEod.js';
+import {refreshQfrToD1} from './qfrReconciliation.js';
 import {dailyOpsThreadsEnabled,dailyOpsRootOrFallback} from '../infrastructure/dailyOpsThreads.js';
 import {loadCompactMeetingRows,formatCompactMeetingReport} from './compactMeetingReports.js';
 import {qboNotificationTarget} from '../features/qbo-intake/notificationRouting.js';
@@ -306,6 +308,27 @@ export async function buildMeetingPilotMessage(db, ctDate, mode, { numeric = fal
   return lines.join('\n');
 }
 
+
+// Reuse the existing QFR lease and import pipeline, immediately before EOD.
+// A concurrent manual refresh may satisfy the freshness requirement only if
+// it started close to this scheduled slot and completed successfully.
+async function refreshBeforeManagementEod(event,env,key,deps){
+  const refresh=deps.refreshQfr||refreshQfrToD1;
+  const result=await refresh(env,{mode:'scheduled',runId:'EOD_'+key.replace(/-/g,'')});
+  if(result?.status==='Success'&&result?.d1Sync?.status==='Success'&&Number(result.d1Sync.failedRows)===0)return;
+  if(result?.status==='Skipped'){
+    const threshold=new Date(Number(event.scheduledTime)-5*60*1000).toISOString();
+    const sleep=deps.sleep||((ms)=>new Promise(resolve=>setTimeout(resolve,ms)));
+    for(let attempt=0;attempt<=6;attempt++){
+      const latest=(await rows(getDb(env),"SELECT status,completed_at,rows_failed FROM qfr_refresh_runs WHERE started_at >= ? ORDER BY started_at DESC LIMIT 1",threshold))[0];
+      if(latest?.status==='Success'&&latest.completed_at&&Number(latest.rows_failed)===0)return;
+      if(latest?.status!=='Running'||attempt===6)break;
+      await sleep(10000);
+    }
+  }
+  throw new Error('Management EOD withheld: no successful fresh QFR publication');
+}
+
 export async function runScheduledPilotReport(event, env, deps={}) {
   const type=pilotReportSlot(event?.cron);
   if (!type) return {status:'outside-report-window'};
@@ -333,11 +356,16 @@ export async function runScheduledPilotReport(event, env, deps={}) {
     const numeric = String(env?.CHUCK_NUMERIC_ID_REPORTS_ENABLED || "").toLowerCase() === "true";
     const canonical = numeric &&
       String(env?.CHUCK_CANONICAL_OPS_READS_ENABLED || "").toLowerCase() === "true";
-    // Only the new OPS path uses the journey-aware layout; the old bridge
-    // and management report remain unchanged until the configured cutover.
+    // Management EOD and OPS reports remain independently routed.
     let message;
+    let detailReplies=[];
     let threadTs='';
-    if(threaded){
+    if(type==='qbo'){
+      await refreshBeforeManagementEod(event,env,key,deps);
+      const report=await buildManagementEod(db,key);
+      message=report.message;
+      detailReplies=report.replies;
+    }else if(threaded){
       // Initialize all three roots before querying the report, including a zero-meeting day.
       threadTs=await dailyOpsRootOrFallback(env,destination,type==='meetings'?'sod':'outcomes',key);
       const data=await loadCompactMeetingRows(db,key,type,String(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID||''));
@@ -345,14 +373,25 @@ export async function runScheduledPilotReport(event, env, deps={}) {
       const sodPosted=type==='meetings'||(await rows(db,"SELECT report_key FROM chuck_report_pilot_runs WHERE report_key=? AND status='posted'",'meetings:'+key)).length>0;
       message=formatCompactMeetingReport(data,key,type,+date,{sodPosted});
     }else{
-      message=type==='qbo'?await buildQboPilotMessage(db,key,{numeric,canonical}):
-        await buildMeetingPilotMessage(db,key,type,{numeric,canonical});
+      message=await buildMeetingPilotMessage(db,key,type,{numeric,canonical});
     }
     // A durable 'posting' state protects against ambiguous Slack success/retry duplication.
     await db.prepare("UPDATE chuck_report_pilot_runs SET status='posting' WHERE report_key=? AND status='claim'").bind(unique).run();
     const post=deps.post || postSlackMessage;
     const slack=threaded?await post(env.SLACK_BOT_TOKEN,destination,message,{threadTs}):
       await post(env.SLACK_BOT_TOKEN,destination,message);
+    if(type==='qbo'){
+      const parentTs=String(slack?.ts||'');
+      if(!parentTs)throw new Error('Management EOD parent receipt missing');
+      // Save the parent receipt before any reply. If a reply fails, the run
+      // stays failed with the existing parent timestamp for manual review;
+      // a repeated cron cannot create a duplicate top-level message.
+      await db.prepare("UPDATE chuck_report_pilot_runs SET slack_ts=? WHERE report_key=? AND status='posting'").bind(parentTs,unique).run();
+      for(const reply of detailReplies){
+        const receipt=await post(env.SLACK_BOT_TOKEN,destination,reply,{threadTs:parentTs});
+        if(!receipt?.ts)throw new Error('Management EOD detail reply receipt missing');
+      }
+    }
     await db.prepare(
       "UPDATE chuck_report_pilot_runs SET status='posted', slack_ts=?, posted_at_utc=? WHERE report_key=?"
     ).bind(String(slack.ts||''),new Date().toISOString(),unique).run();
