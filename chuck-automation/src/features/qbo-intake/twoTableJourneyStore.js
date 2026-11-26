@@ -108,6 +108,17 @@ export async function planTwoTableFollowup(env,value) {
   const t = task(value);
   return mutateTwoTableJourney(env,t.meeting_id,({tasks})=>{
     if (tasks.some(x=>itemId(x)===t.task_id)) return {changed:false,taskId:t.task_id};
+    // An earlier DNP/No Answer may require another attempt, but once a
+    // prospect confirms, no new reminder is allowed for the same schedule.
+    // The guard runs INSIDE the Journey version-CAS, so concurrent updates
+    // cannot queue a new reminder after a confirmation has committed.
+    // Rescheduling creates a different schedule_key and remains eligible.
+    if (t.schedule_key && tasks.some(x=>{
+      const completed=x?.data;
+      return completed?.task_status==='COMPLETED' &&
+        completed?.schedule_key===t.schedule_key &&
+        completed?.call_result==='CONFIRMED';
+    })) return {changed:false,taskId:t.task_id,terminal:true,reason:'MEETING_CONFIRMED'};
     tasks.push(wrapTask(t));
     return {taskId:t.task_id};
   });
