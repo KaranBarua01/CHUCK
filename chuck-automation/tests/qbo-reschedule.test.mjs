@@ -95,6 +95,7 @@ test('Direct SDR reschedule handoff fails closed for disabled workflows and unau
  assert.equal(unauthorized.ok,false);
  assert.match(unauthorized.message,/not authorized/i);
  const unknown=await prepareSdrFollowupReschedule({
+  CHUCK_QBO_STRICT_TWO_TABLES_ENABLED:'true',
   CHUCK_QBO_RESCHEDULE_ENABLED:'true',CHUCK_QBO_COMPANY_ROLLOUT_ENABLED:'true'
  },{actor,channel,team,meetingId:'invalid'});
  assert.equal(unknown.ok,false);
