@@ -125,7 +125,7 @@ const outcomeDate=audit=>{
   const at=audit?.happened_at_utc||audit?.recorded_at_utc;
   return opsBusinessDate(at&&Number.isFinite(Date.parse(at))?at:new Date());
 };
-async function postOpsOutcomeReply(env,row,result){
+export async function postOpsOutcomeReply(env,row,result){
   if(!result.ok||result.already||!result.audit)return;
   const ops=await getDelivery(env,row,'OPS_HANDOFF');
   const isTest=qboIsTestOrigin(env,row?.source_channel_id);
