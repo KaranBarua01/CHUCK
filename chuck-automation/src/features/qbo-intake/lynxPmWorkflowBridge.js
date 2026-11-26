@@ -4,6 +4,7 @@
  * No public Slack impersonation, no QFR workbook mutation, no alternate audit.
  */
 import {getOrgPerson} from '../../data/db/organization/store.js';
+import {assignPmMeeting,validatePmAssignment} from './pmMeetingAssignment.js';
 import {isAuthorizedOpsPerson} from './commandAccess.js';
 import {loadOpsMeeting,readOpsOutcomeAttempt,saveOpsMeetingOutcome} from './opsMeetingOutcomeStore.js';
 import {legacyOutcomeLedgerEnabled,readLegacyOutcomeAttempt,saveLegacyMeetingOutcome} from './meetingOutcomeLedger.js';
@@ -48,7 +49,7 @@ function notify(ctx,task){
 }
 export async function handleLynxPmWorkflow(request,env,ctx){
  const url=new URL(request.url),suffix=url.pathname.slice('/internal/lynx-pm/'.length);
- if(!['outcome','reschedule'].includes(suffix))return answer(404,{error:'Unknown PM action'});
+ if(!['outcome','reschedule','assign'].includes(suffix))return answer(404,{error:'Unknown PM action'});
  if(request.method!=='POST')return answer(405,{error:'Method not allowed'});
  if(env.CHUCK_LYNX_PM_WORKFLOWS_ENABLED!=='true')return answer(404,{error:'PM integration unavailable'});
  const provided=(request.headers.get('authorization')||'').replace(/^Bearer /,'');
@@ -64,6 +65,11 @@ export async function handleLynxPmWorkflow(request,env,ctx){
   if(body.length>4800)return answer(413,{error:'Request exceeds size limit'});
   input=JSON.parse(body);
  }catch{return answer(400,{error:'Invalid request JSON'});}
+ if(suffix==='assign'){
+  if(!validatePmAssignment(input))return answer(400,{error:'Unexpected or invalid PM assignment fields'});
+  const result=await assignPmMeeting(env,input);
+  return answer(result.status,result.body);
+ }
  if(!validPmBridgeInput(input,suffix))
   return answer(400,{error:'Unexpected or invalid PM action fields'});
  // The browser's role is not trusted. Resolve CHUCK's own organization directory.
