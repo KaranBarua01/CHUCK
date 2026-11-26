@@ -23,6 +23,9 @@ export async function applyQfrMeetingReschedule(env,row,actor,form,viewId,reques
  const journey=await loadTwoTableJourney(env,id);
  if(!journey||journey.approval_status!=='APPROVED')
   return {ok:false,message:'Approved Meeting Journey missing'};
+ if(requestIdOverride&&journey.events.some(x=>x?.data?.request_id===requestIdOverride&&
+    x?.data?.event_type==='RESCHEDULED'))
+  return {ok:true,already:true,requestId:requestIdOverride,row:latest,schedule:null,identity:null};
  if(expectedVersion!==null&&journey.version!==expectedVersion)
   return {ok:false,message:'Meeting changed. Reload before rescheduling'};
  let before;
