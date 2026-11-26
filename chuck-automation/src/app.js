@@ -13,6 +13,7 @@ import {
   verifySlackRequest
 } from "./integrations/slack/security.js";
 import {handleLynxOtpDispatch} from './features/lynxOtpDispatch.js';
+import {handleLynxPmWorkflow} from './features/qbo-intake/lynxPmWorkflowBridge.js';
 import {handleLynxAdminBridge} from './features/admin/lynxBridge.js';
 
 import {
@@ -76,6 +77,10 @@ export async function handleRequest(request, env, ctx) {
   // A service-only, grant-verified and separately gated administrator adapter.
   if(url.pathname.startsWith('/internal/lynx-admin/'))
     return handleLynxAdminBridge(request,env);
+
+  // Authenticated PM actions reuse original CHUCK workflows.
+  if(url.pathname.startsWith('/internal/lynx-pm/'))
+    return handleLynxPmWorkflow(request,env,ctx);
 
 
   if (request.method === "GET" && url.pathname === "/") {

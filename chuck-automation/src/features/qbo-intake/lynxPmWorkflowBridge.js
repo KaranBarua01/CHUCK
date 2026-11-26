@@ -1,0 +1,146 @@
+/**
+ * Private LYNX PM adapter. This routes authenticated LYNX PM actions into the
+ * SAME CHUCK workflow functions used by /ops-meeting-update and /qbo-reschedule.
+ * No public Slack impersonation, no QFR workbook mutation, no alternate audit.
+ */
+import {getOrgPerson} from '../../data/db/organization/store.js';
+import {isAuthorizedOpsPerson} from './commandAccess.js';
+import {loadOpsMeeting,readOpsOutcomeAttempt,saveOpsMeetingOutcome} from './opsMeetingOutcomeStore.js';
+import {legacyOutcomeLedgerEnabled,readLegacyOutcomeAttempt,saveLegacyMeetingOutcome} from './meetingOutcomeLedger.js';
+import {postLegacyOutcomeNotification,postOpsOutcomeReply} from './opsMeetingUpdate.js';
+import {loadTwoTableRescheduleMeeting,applyTwoTableReschedule} from './twoTableReschedule.js';
+import {calculateQboMeetingTime,normalizeQboClock} from './meetingTime.js';
+import {notifyChanges,requestIdentityApproval} from './reschedule.js';
+import {isLegacyQfrMeetingId} from './meetingCatalog.js';
+import {isChuckMeetingRid} from './rid.js';
+
+const clean=x=>String(x??'').trim();
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const member=/^[UW][A-Z0-9]{8,16}$/;
+const noStore={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
+const answer=(status,data)=>Response.json({ok:status===200,...data},{status,headers:noStore});
+function equalSecret(expected,provided){
+ if(typeof expected!=='string'||expected.length<32||typeof provided!=='string')return false;
+ const a=new TextEncoder().encode(expected),b=new TextEncoder().encode(provided);
+ let different=a.length^b.length;
+ for(let i=0;i<Math.max(a.length,b.length);i++)different|=(a[i]||0)^(b[i]||0);
+ return different===0;
+}
+const exactly=(object,keys)=>object&&typeof object==='object'&&!Array.isArray(object)&&
+ Object.keys(object).length===keys.length&&
+ Object.keys(object).every(k=>keys.includes(k));
+const common=['id','actor','requestId','expectedVersion','expectedUpdatedAt'];
+const outcomeKeys=[...common,'prospectShowed','clientShowed','rating','notes'];
+const rescheduleKeys=[...common,'newDate','newClock','newAmpm','newZone','prospectName','prospectEmail'];
+export const validPmBridgeInput=(x,mode)=>{
+ const keys=mode==='outcome'?outcomeKeys:rescheduleKeys;
+ return exactly(x,keys)&&(isLegacyQfrMeetingId(x.id)||isChuckMeetingRid(x.id))&&
+ member.test(x.actor)&&uuid.test(x.requestId)&&
+ Number.isSafeInteger(x.expectedVersion)&&x.expectedVersion>0&&
+ typeof x.expectedUpdatedAt==='string'&&x.expectedUpdatedAt.length>0&&x.expectedUpdatedAt.length<80;
+};
+function notify(ctx,task){
+ const result=Promise.resolve().then(task).catch(e=>
+  console.warn('LYNX PM postcommit notification failed',clean(e?.message||e).slice(0,170)));
+ if(typeof ctx?.waitUntil==='function')ctx.waitUntil(result);
+ else return result;
+}
+export async function handleLynxPmWorkflow(request,env,ctx){
+ const url=new URL(request.url),suffix=url.pathname.slice('/internal/lynx-pm/'.length);
+ if(!['outcome','reschedule'].includes(suffix))return answer(404,{error:'Unknown PM action'});
+ if(request.method!=='POST')return answer(405,{error:'Method not allowed'});
+ if(env.CHUCK_LYNX_PM_WORKFLOWS_ENABLED!=='true')return answer(404,{error:'PM integration unavailable'});
+ const provided=(request.headers.get('authorization')||'').replace(/^Bearer /,'');
+ if(!equalSecret(env.LYNX_ADMIN_BRIDGE_TOKEN,provided))
+  return answer(403,{error:'PM integration authentication required'});
+ if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type')||''))
+  return answer(415,{error:'JSON required'});
+ if(Number(request.headers.get('content-length')||0)>4800)
+  return answer(413,{error:'Request exceeds size limit'});
+ let input;
+ try{
+  const body=await request.text();
+  if(body.length>4800)return answer(413,{error:'Request exceeds size limit'});
+  input=JSON.parse(body);
+ }catch{return answer(400,{error:'Invalid request JSON'});}
+ if(!validPmBridgeInput(input,suffix))
+  return answer(400,{error:'Unexpected or invalid PM action fields'});
+ // The browser's role is not trusted. Resolve CHUCK's own organization directory.
+ const person=await getOrgPerson(env,input.actor).catch(()=>null);
+ if(!isAuthorizedOpsPerson(person))
+  return answer(403,{error:'An active PM/APM role is required'});
+ const legacy=isLegacyQfrMeetingId(input.id);
+ const row= suffix==='outcome'?
+  await loadOpsMeeting(env,input.id,'').catch(()=>null):
+  legacy?null:await loadTwoTableRescheduleMeeting(env,input.id).catch(()=>null);
+ if(!row)return answer(legacy&&suffix==='reschedule'?422:404,{
+  error:legacy&&suffix==='reschedule'?
+   'QFR numeric meetings must be rescheduled in the original source form; CHUCK currently has no verified QFR writeback.':'Approved production meeting not found'});
+ if(!legacy&&clean(row.source_channel_id)===clean(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID))
+  return answer(403,{error:'Pilot meetings cannot be edited from production LYNX'});
+ const activity=await env.CHUCK_DATA_DB.prepare(
+  "SELECT version FROM qbo_activity WHERE response_id=? AND qbo_type='Meeting' AND approval_status='APPROVED' LIMIT 1"
+ ).bind(input.id).first();
+ if(!activity||Number(activity.version)!==input.expectedVersion||
+   clean(row.updated_at)!==input.expectedUpdatedAt)
+  return answer(409,{error:'Meeting or outcome changed. Refresh and try again'});
+ if(suffix==='outcome'){
+  if(!legacy&&!isChuckMeetingRid(input.id))return answer(422,{error:'Unsupported meeting ID'});
+  if(legacy&&!legacyOutcomeLedgerEnabled(env))
+   return answer(422,{error:'QFR meeting outcome workflow is disabled'});
+  if(typeof input.prospectShowed!=='boolean'||typeof input.clientShowed!=='boolean'||
+    typeof input.notes!=='string'||input.notes.length>2000||
+    !(input.rating===null||Number.isInteger(input.rating)&&input.rating>=1&&input.rating<=10))
+   return answer(400,{error:'Invalid attendance, rating or notes'});
+  const form={prospectShowed:input.prospectShowed?'YES':'NO',
+   clientShowed:input.clientShowed?'YES':'NO',
+   rating:input.rating===null?'':String(input.rating),notes:input.notes.trim()};
+  if(input.prospectShowed&&input.rating===null)
+   return answer(400,{error:'Rating required when prospect attended'});
+  const attempt=legacy?
+   await readLegacyOutcomeAttempt(env,row):await readOpsOutcomeAttempt(env,row);
+  const write=legacy?saveLegacyMeetingOutcome:saveOpsMeetingOutcome;
+  const saved=await write(env,{row,actor:input.actor,viewId:'lynx-pm-'+input.requestId,
+   attemptKey:attempt.attemptKey,form,originChannel:''}).catch(e=>({ok:false,reason:clean(e?.message)}));
+  if(!saved.ok)return answer(409,{error:'CHUCK Ops outcome workflow rejected update: '+clean(saved.reason).slice(0,100)});
+  if(!saved.already){
+   notify(ctx,()=>legacy?postLegacyOutcomeNotification(env,row,saved):postOpsOutcomeReply(env,row,saved));
+  }
+  return answer(200,{saved:true,already:!!saved.already,verdict:saved.verdict||
+   (input.prospectShowed&&input.clientShowed?'Show':'No Show'),eventId:saved.eventId});
+ }
+ if(!isChuckMeetingRid(input.id))return answer(422,{error:'Original CHUCK reschedule workflow supports CHUCK Meetings only'});
+ if(typeof input.newDate!=='string'||typeof input.newClock!=='string'||
+   typeof input.newAmpm!=='string'||typeof input.newZone!=='string'||
+   typeof input.prospectName!=='string'||typeof input.prospectEmail!=='string')
+  return answer(400,{error:'Complete the original reschedule form'});
+ const name=input.prospectName.trim(),email=input.prospectEmail.trim();
+ if(name.length<1||name.length>250||email.length>254||
+  !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+  return answer(400,{error:'Valid prospect name and email are required'});
+ let converted;
+ try{
+  converted=calculateQboMeetingTime(input.newDate,
+   normalizeQboClock(input.newClock,input.newAmpm),input.newZone);
+ }catch(e){return answer(400,{error:clean(e?.message).slice(0,150)})}
+ const result=await applyTwoTableReschedule(env,{response_id:input.id},input.actor,
+  {converted,prospectName:name,prospectEmail:email},'lynx-pm-'+input.requestId,
+  input.requestId).catch(e=>({ok:false,message:clean(e?.message)}));
+ if(!result.ok)return answer(409,{error:'CHUCK rescheduling workflow rejected update: '+clean(result.message).slice(0,140)});
+ if(!result.already){
+  if(result.schedule){
+   notify(ctx,()=>notifyChanges(env,result.row,{id:result.requestId,type:'schedule',
+    old:result.schedule.old,new:result.schedule.new,actor:input.actor}));
+   notify(ctx,async()=>{
+    const {planApprovedSdrFollowup}=await import('./sdrMeetingConfirmation.js');
+    return planApprovedSdrFollowup(env,result.row.response_id);
+   });
+  }
+  if(result.identity)
+   notify(ctx,()=>requestIdentityApproval(env,result.row,result.requestId,result.identity,input.actor));
+ }
+ return answer(200,{saved:true,already:!!result.already,sourceConfirmed:true,
+  newDate:converted.source_date,meetingCt:converted.meeting_datetime_ct,
+  identityReviewRequired:!!result.identity,requestId:result.requestId,
+  warning:'Review the external calendar invitation; CHUCK does not edit calendar events.'});
+}
