@@ -77,6 +77,36 @@ test('Tasks and events live on one QBO Meeting journey row, no third table',asyn
  assert.equal(row.tasks[0].data.task_id,base.task_id);
 });
 
+test('DNP can be followed by a new reminder, but CONFIRMED stops planning for that schedule',async()=>{
+ const {env,data}=fakeEnv();
+ const key='2026-12-09T16:30:00.000Z';
+ const update=(id,outcome)=>({origin:'CHUCK_RUNTIME',data:{
+  task_id:id,meeting_id:'Q-TEST',task_status:'COMPLETED',call_result:outcome,
+  schedule_key:key,completed_at_utc:'2026-12-01T12:00:00.000Z',
+  due_at_utc:'2026-12-01T12:00:00.000Z'
+ }});
+ data.scheduled_actions_json=JSON.stringify([update('sdr-update:1','NO_ANSWER')]);
+ const first=await planTwoTableFollowup(env,{...base,task_id:'next-after-dnp',schedule_key:key});
+ assert.equal(first.ok,true);
+ assert.equal(first.already,false);
+ assert.equal(JSON.parse(data.scheduled_actions_json).length,2);
+ data.scheduled_actions_json=JSON.stringify([
+  ...JSON.parse(data.scheduled_actions_json),update('sdr-update:2','CONFIRMED')
+ ]);
+ const versionBefore=data.version;
+ const attempted=await planTwoTableFollowup(env,{...base,task_id:'blocked-after-confirmed',schedule_key:key});
+ assert.equal(attempted.ok,true);
+ assert.equal(attempted.already,true);
+ assert.equal(attempted.terminal,true);
+ assert.equal(attempted.reason,'MEETING_CONFIRMED');
+ assert.equal(data.version,versionBefore,'terminal planning does not mutate Journey');
+ assert.ok(!JSON.parse(data.scheduled_actions_json).some(x=>x.data.task_id==='blocked-after-confirmed'));
+ const newSchedule=await planTwoTableFollowup(env,{
+  ...base,task_id:'new-schedule',schedule_key:'2026-12-11T16:30:00.000Z'
+ });
+ assert.equal(newSchedule.already,false,'rescheduled meeting is independently eligible');
+});
+
 test('Claims, retry guards and sent receipt are optimistic on one journey row',async()=>{
  const {env,data}=fakeEnv();
  await planTwoTableFollowup(env,base);
