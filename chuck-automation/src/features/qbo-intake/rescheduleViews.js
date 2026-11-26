@@ -96,7 +96,7 @@ export function buildRescheduleEditor(token,row){
     section('*Response ID:* '+escapeSlack(row.response_id)+
       '\n*Company:* '+escapeSlack(row.company_name)+
       '\n*Current prospect:* '+escapeSlack(row.prospect_name)+
-      '\nSchedule changes apply immediately. Name/email changes require a separate ATL/TL approval.'),
+      (row.legacy?'\nCHUCK operational rescheduling applies immediately. The QFR workbook and calendar must be reconciled separately; keep the prospect name/email unchanged.':'\nSchedule changes apply immediately. Name/email changes require a separate ATL/TL approval.')),
     dateInput('actual_date','New meeting date (prospect local)',row.actual_date),
     input('meeting_time','Meeting time (h:mm)',{type:'plain_text_input',max_length:5,
       initial_value:part[1],placeholder:pt('2:30')}),
