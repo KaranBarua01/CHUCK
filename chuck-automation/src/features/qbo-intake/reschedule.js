@@ -391,7 +391,7 @@ async function sendOnce(env,row,deliveryKey,channel,text,options={}){
     return {ok:false};
   }
 }
-async function notifyChanges(env,row,change){
+export async function notifyChanges(env,row,change){
   if(!row)return;
   const [atl,ops]=await Promise.all([getDelivery(env,row,'ATL_CARD'),getDelivery(env,row,'OPS_HANDOFF')]);
   if(atl.record?.status!=='SENT'||ops.record?.status!=='SENT')return;
@@ -406,7 +406,7 @@ async function notifyChanges(env,row,change){
     sendOnce(env,row,'RS_OPS_'+change.type+'_'+change.id,ops.record.channel_id,opsText)
   ]);
 }
-async function requestIdentityApproval(env,row,requestId,change,actor){
+export async function requestIdentityApproval(env,row,requestId,change,actor){
   const channel=txt(env?.CHUCK_QBO_APPROVAL_CHANNEL_ID);
   if(!channel)throw Error('QBO approval channel missing');
   const text=['*Prospect Identity Change — Approval Required*',
