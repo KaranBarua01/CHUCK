@@ -122,9 +122,10 @@ export async function assignPmMeeting(env,input){
  const outbox=db.prepare("INSERT INTO pm_assignment_dm_outbox "+
   "(request_id,response_id,assigned_pm_member_id,actor_member_id,status,created_at_utc,updated_at_utc) "+
   "SELECT ?,?,?,?,'PENDING',?,? WHERE EXISTS(SELECT 1 FROM qbo_activity "+
-  "WHERE response_id=? AND qbo_type='Meeting' AND version=? AND assigned_pm_member_id=?)")
+  "WHERE response_id=? AND qbo_type='Meeting' AND version=? AND assigned_pm_member_id=? "+
+  "AND EXISTS(SELECT 1 FROM json_each(journey_events_json) e WHERE json_extract(e.value,'$.data.event_id')=?)")
   .bind(input.requestId,input.id,input.assignedPmMemberId,input.actor,now,now,
-   input.id,input.expectedVersion+1,input.assignedPmMemberId);
+   input.id,input.expectedVersion+1,input.assignedPmMemberId,'pm-assign:'+input.requestId);
  const results=await db.batch([update,outbox]);
  if(Number(results[0]?.meta?.changes)!==1)return fail(409,'Assignment changed concurrently. Refresh and retry.');
  if(Number(results[1]?.meta?.changes)!==1)return fail(503,'Assignment notification record not created; check the saved record.');
