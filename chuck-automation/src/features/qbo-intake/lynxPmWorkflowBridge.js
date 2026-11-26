@@ -11,7 +11,8 @@ import {postLegacyOutcomeNotification,postOpsOutcomeReply} from './opsMeetingUpd
 import {loadTwoTableRescheduleMeeting,applyTwoTableReschedule} from './twoTableReschedule.js';
 import {calculateQboMeetingTime,normalizeQboClock} from './meetingTime.js';
 import {notifyChanges,requestIdentityApproval} from './reschedule.js';
-import {isLegacyQfrMeetingId} from './meetingCatalog.js';
+import {isLegacyQfrMeetingId,loadApprovedLegacyMeeting} from './meetingCatalog.js';
+import {applyQfrMeetingReschedule} from './qfrMeetingReschedule.js';
 import {isChuckMeetingRid} from './rid.js';
 
 const clean=x=>String(x??'').trim();
@@ -72,10 +73,9 @@ export async function handleLynxPmWorkflow(request,env,ctx){
  const legacy=isLegacyQfrMeetingId(input.id);
  const row= suffix==='outcome'?
   await loadOpsMeeting(env,input.id,'').catch(()=>null):
-  legacy?null:await loadTwoTableRescheduleMeeting(env,input.id).catch(()=>null);
- if(!row)return answer(legacy&&suffix==='reschedule'?422:404,{
-  error:legacy&&suffix==='reschedule'?
-   'QFR numeric meetings must be rescheduled in the original source form; CHUCK currently has no verified QFR writeback.':'Approved production meeting not found'});
+  legacy?await loadApprovedLegacyMeeting(env,input.id).catch(()=>null):
+   await loadTwoTableRescheduleMeeting(env,input.id).catch(()=>null);
+ if(!row)return answer(404,{error:'Approved production meeting not found'});
  if(!legacy&&clean(row.source_channel_id)===clean(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID))
   return answer(403,{error:'Pilot meetings cannot be edited from production LYNX'});
  const activity=await env.CHUCK_DATA_DB.prepare(
@@ -109,7 +109,8 @@ export async function handleLynxPmWorkflow(request,env,ctx){
   return answer(200,{saved:true,already:!!saved.already,verdict:saved.verdict||
    (input.prospectShowed&&input.clientShowed?'Show':'No Show'),eventId:saved.eventId});
  }
- if(!isChuckMeetingRid(input.id))return answer(422,{error:'Original CHUCK reschedule workflow supports CHUCK Meetings only'});
+ if(!isChuckMeetingRid(input.id)&&!isLegacyQfrMeetingId(input.id))
+  return answer(422,{error:'Unsupported Meeting response ID'});
  if(typeof input.newDate!=='string'||typeof input.newClock!=='string'||
    typeof input.newAmpm!=='string'||typeof input.newZone!=='string'||
    typeof input.prospectName!=='string'||typeof input.prospectEmail!=='string')
@@ -123,15 +124,18 @@ export async function handleLynxPmWorkflow(request,env,ctx){
   converted=calculateQboMeetingTime(input.newDate,
    normalizeQboClock(input.newClock,input.newAmpm),input.newZone);
  }catch(e){return answer(400,{error:clean(e?.message).slice(0,150)})}
- const result=await applyTwoTableReschedule(env,{response_id:input.id},input.actor,
+ const write=legacy?applyQfrMeetingReschedule:applyTwoTableReschedule;
+ const result=await write(env,{response_id:input.id},input.actor,
   {converted,prospectName:name,prospectEmail:email},'lynx-pm-'+input.requestId,
-  input.requestId).catch(e=>({ok:false,message:clean(e?.message)}));
+  input.requestId,...(legacy?[input.expectedVersion]:[])).catch(e=>({ok:false,message:clean(e?.message)}));
  if(!result.ok)return answer(409,{error:'CHUCK rescheduling workflow rejected update: '+clean(result.message).slice(0,140)});
  if(!result.already){
   if(result.schedule){
    notify(ctx,()=>notifyChanges(env,result.row,{id:result.requestId,type:'schedule',
     old:result.schedule.old,new:result.schedule.new,actor:input.actor}));
-   notify(ctx,async()=>{
+   // The existing SDR reminder planner handles both sources in its next
+   // scheduled sweep. An immediate CHUCK-owned reminder can be planned now.
+   if(!legacy)notify(ctx,async()=>{
     const {planApprovedSdrFollowup}=await import('./sdrMeetingConfirmation.js');
     return planApprovedSdrFollowup(env,result.row.response_id);
    });
@@ -142,5 +146,7 @@ export async function handleLynxPmWorkflow(request,env,ctx){
  return answer(200,{saved:true,already:!!result.already,sourceConfirmed:true,
   newDate:converted.source_date,meetingCt:converted.meeting_datetime_ct,
   identityReviewRequired:!!result.identity,requestId:result.requestId,
-  warning:'Review the external calendar invitation; CHUCK does not edit calendar events.'});
+  workbookSyncRequired:legacy,
+  warning:legacy?'CHUCK operational date updated. The original QFR workbook and external calendar invitation must be reconciled.':
+   'Review the external calendar invitation; CHUCK does not edit calendar events.'});
 }
