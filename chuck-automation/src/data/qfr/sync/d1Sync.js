@@ -235,14 +235,43 @@ function normalizeRecord(record = {}, recordType, forcedQbo = "") {
   };
 }
 
+// Once CHUCK operationally reschedules an approved numeric QFR Meeting, the
+// workbook remains the historical source, but the operational date/time is
+// governed by CHUCK. Keep the latest workbook values separately for explicit
+// source-drift reporting; never let a refresh silently undo a valid reschedule.
+export const QFR_OPERATIONAL_SCHEDULE_FIELDS = Object.freeze(new Set([
+ "actual_date","meeting_time","time_zone","meeting_datetime_ct",
+ "meeting_datetime_ist","slot_ct","canonical_status","verdict","event",
+ "is_rescheduled","is_show","is_no_show","is_cancelled","is_confirmed",
+ "lead_days"
+]));
+export const QFR_OPERATIONAL_OVERRIDE_SQL =
+ "qbo_records.qbo='Meeting' AND excluded.qbo='Meeting' "+
+ "AND COALESCE(qbo_records.refresh_run_id,'')<>'CHUCK_SLACK' "+
+ "AND qbo_records.id GLOB '[1-9]*' AND qbo_records.id NOT GLOB '*[^0-9]*' "+
+ "AND LENGTH(qbo_records.id)<=15 "+
+ "AND json_extract(qbo_records.workflow_last_reschedule_json,'$.event_type')='RESCHEDULED'";
 function prepareUpsert(db, row) {
   const placeholders = QBO_COLUMNS.map(() => "?").join(", ");
   const updateColumns = QBO_COLUMNS.filter(column => column !== "id");
-  const updateClause = updateColumns.map(column => `${column}=excluded.${column}`).join(", ");
+  const updateClause = updateColumns.map(column =>
+    QFR_OPERATIONAL_SCHEDULE_FIELDS.has(column) ?
+      `${column}=CASE WHEN (${QFR_OPERATIONAL_OVERRIDE_SQL}) THEN qbo_records.${column} ELSE excluded.${column} END` :
+      `${column}=excluded.${column}`
+  ).join(", ");
+  // Schema migration adds this nullable JSON column. Preserving an operational
+  // date does not hide subsequent changes made in the original QFR workbook.
+  const workbookSnapshot =
+    "workflow_qfr_source_schedule_json=CASE WHEN (" + QFR_OPERATIONAL_OVERRIDE_SQL +
+    ") THEN json_object('refresh_run_id',excluded.refresh_run_id," +
+    "'observed_at_utc',excluded.updated_at," +
+    "'date',excluded.actual_date,'time',excluded.meeting_time," +
+    "'timezone',excluded.time_zone,'ct',excluded.meeting_datetime_ct," +
+    "'ist',excluded.meeting_datetime_ist) ELSE qbo_records.workflow_qfr_source_schedule_json END";
   const sql = `
     INSERT INTO qbo_records (${QBO_COLUMNS.join(", ")})
     VALUES (${placeholders})
-    ON CONFLICT(id) DO UPDATE SET ${updateClause}
+    ON CONFLICT(id) DO UPDATE SET ${updateClause}, ${workbookSnapshot}
   `;
   return db.prepare(sql).bind(...QBO_COLUMNS.map(column => row[column] ?? null));
 }
