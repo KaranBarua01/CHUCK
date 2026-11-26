@@ -59,6 +59,7 @@ const owned=async(env,actor,row,{reviewer=false}={})=>{
   getOrgPerson(env,actor).catch(()=>null),
   getSdrMapping(env,actor).catch(()=>null)
  ]);
+ const pm=Number(person?.active)===1&&person?.team==='APM'&&['PM','APM'].includes(person?.role);
  const manager=Number(person?.active)===1&&(
   isChuckSuperAdmin(env,actor)||
   person.team==='SDR'&&['ATL','TL'].includes(person.role));
@@ -66,9 +67,9 @@ const owned=async(env,actor,row,{reviewer=false}={})=>{
  const pilot=assigned&&clean(env?.CHUCK_QBO_RESCHEDULE_PILOT_TESTER_ID)===clean(actor)&&
   person?.active===1&&person?.role==='COE_ATL';
  const sdr=assigned&&(pilot||(isAuthorizedSdrPerson(person)&&map?.active===1));
- return reviewer?manager:manager||sdr;
+ return reviewer?manager:manager||sdr||pm;
 };
-export async function applyTwoTableReschedule(env,row,actor,form,viewId){
+export async function applyTwoTableReschedule(env,row,actor,form,viewId,requestIdOverride=''){
  if(!isChuckMeetingRid(row?.response_id)||!clean(actor)||!clean(viewId))
   return {ok:false,message:'Invalid Meeting or Slack request'};
  const latest=await loadTwoTableRescheduleMeeting(env,row.response_id);
@@ -80,6 +81,15 @@ export async function applyTwoTableReschedule(env,row,actor,form,viewId){
  const next=form?.converted;
  if(!next?.utc_iso||!next?.source_date||!next?.source_time||!next?.source_timezone)
   return {ok:false,message:'New verified Meeting schedule is required'};
+ // LYNX request IDs are stable across retries; Slack retains random request IDs.
+ if(requestIdOverride){
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestIdOverride))
+   return {ok:false,message:'Invalid request ID'};
+  const prior=await loadTwoTableJourney(env,row.response_id);
+  if(prior?.events.some(e=>e?.data?.request_id===requestIdOverride&&
+     ['RESCHEDULED','RESCHEDULE_IDENTITY_REQUEST'].includes(e?.data?.event_type)))
+   return {ok:true,already:true,requestId:requestIdOverride,row:latest,schedule:null,identity:null};
+ }
  const scheduleChanged=before.utc_iso!==next.utc_iso||
   latest.actual_date!==next.source_date||latest.time_zone!==next.source_timezone;
  const identityChanged=clean(latest.prospect_name)!==clean(form.prospectName)||
@@ -91,7 +101,7 @@ export async function applyTwoTableReschedule(env,row,actor,form,viewId){
  if(!journey)return {ok:false,message:'Meeting Journey missing'};
  if(identityChanged&&pendingRequest(journey.events))
   return {ok:false,message:'A previous prospect identity request is still awaiting review'};
- const requestId=crypto.randomUUID(),at=isoAfter(latest.updated_at);
+ const requestId=requestIdOverride||crypto.randomUUID(),at=isoAfter(latest.updated_at);
  const old={date:latest.actual_date,time:latest.meeting_time,timezone:latest.time_zone,
   ct:before.meeting_datetime_ct,ist:before.meeting_datetime_ist,status:latest.canonical_status,
   verdict:latest.verdict,is_no_show:latest.is_no_show,is_cancelled:latest.is_cancelled};
