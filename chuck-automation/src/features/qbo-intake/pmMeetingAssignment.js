@@ -36,10 +36,11 @@ const time=()=>new Date().toISOString();
 
 async function deliverPending(env,requestId){
  const db=dbOf(env);
- const job=await db.prepare('SELECT request_id,response_id,assigned_pm_member_id,status,updated_at_utc FROM pm_assignment_dm_outbox WHERE request_id=? LIMIT 1')
+ const job=await db.prepare('SELECT request_id,response_id,assigned_pm_member_id,status,updated_at_utc,attempts FROM pm_assignment_dm_outbox WHERE request_id=? LIMIT 1')
   .bind(requestId).first();
  if(!job)return {status:'UNKNOWN'};
  if(job.status==='SENT')return {status:'SENT'};
+ if(Number(job.attempts||0)>=5)return {status:'FAILED_FINAL'};
  // An interrupted send may be retried after 2 minutes, using the same
  // client_msg_id; never dispatch concurrently with another active sender.
  const now=time(),expired=new Date(Date.now()-120000).toISOString();
@@ -132,4 +133,21 @@ export async function assignPmMeeting(env,input){
  const notification=await deliverPending(env,input.requestId);
  return success({saved:true,already:false,assignedPmMemberId:input.assignedPmMemberId,
   assignedPmName:assignee.name,notification:notification.status});
+}
+
+/** Existing five-minute CHUCK cron safely drains bounded pending notices. */
+export async function recoverPmAssignmentNotices(env){
+ const db=dbOf(env);
+ if(!db?.prepare)return {checked:0};
+ const old=new Date(Date.now()-120000).toISOString();
+ const r=await db.prepare("SELECT request_id FROM pm_assignment_dm_outbox WHERE "+
+  "(status IN ('PENDING','FAILED') OR (status='SENDING' AND updated_at_utc<?)) "+
+  "AND attempts<5 ORDER BY created_at_utc ASC LIMIT 5").bind(old).all();
+ let sent=0,failed=0;
+ for(const row of r.results||[]){
+  const result=await deliverPending(env,row.request_id);
+  if(result.status==='SENT')sent++;
+  if(result.status==='FAILED')failed++;
+ }
+ return {checked:(r.results||[]).length,sent,failed};
 }
