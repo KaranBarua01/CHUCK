@@ -81,7 +81,7 @@ test('identity actions outside the real QBO approval channel are ignored',async(
  assert.deepEqual(result,{handled:true,responseBody:{}});
 });
 
-test('Direct SDR reschedule handoff fails closed for disabled workflows, unauthorized channel and QFR IDs',async()=>{
+test('Direct SDR reschedule handoff fails closed for disabled workflows and unauthorized locations',async()=>{
  const actor='U_SDR',channel='D0123456789',team='T_TEAM',meetingId='261123-1';
  const disabled=await prepareSdrFollowupReschedule({CHUCK_QBO_RESCHEDULE_ENABLED:'false'},
   {actor,channel,team,meetingId});
@@ -94,9 +94,10 @@ test('Direct SDR reschedule handoff fails closed for disabled workflows, unautho
  },{actor,channel,team,meetingId});
  assert.equal(unauthorized.ok,false);
  assert.match(unauthorized.message,/not authorized/i);
- const qfr=await prepareSdrFollowupReschedule({
+ const unknown=await prepareSdrFollowupReschedule({
+  CHUCK_QBO_STRICT_TWO_TABLES_ENABLED:'true',
   CHUCK_QBO_RESCHEDULE_ENABLED:'true',CHUCK_QBO_COMPANY_ROLLOUT_ENABLED:'true'
- },{actor,channel,team,meetingId:'1054'});
- assert.equal(qfr.ok,false);
- assert.match(qfr.message,/QFR/i);
+ },{actor,channel,team,meetingId:'invalid'});
+ assert.equal(unknown.ok,false);
+ assert.match(unknown.message,/Unsupported/i);
 });

@@ -1,0 +1,110 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {applyQfrMeetingReschedule} from '../src/features/qbo-intake/qfrMeetingReschedule.js';
+import {QFR_OPERATIONAL_OVERRIDE_SQL,QFR_OPERATIONAL_SCHEDULE_FIELDS} from '../src/data/qfr/sync/d1Sync.js';
+
+const form={
+ converted:{utc_iso:'2026-12-09T16:30:00.000Z',source_date:'2026-12-09',
+  source_time:'11:30 AM',source_timezone:'America/Chicago',
+  meeting_datetime_ct:'2026-12-09T10:30:00',
+  meeting_datetime_ist:'2026-12-09T22:00:00',slot_ct:'10:30 AM'},
+ prospectName:'Original prospect',prospectEmail:'person@example.test'
+};
+const actor='U0C0FJBDRGC',id='1038',requestId='12345678-1234-4123-8123-123456789abc';
+function fixture({approved=true,shown=false,revision=1,masterTime='11:30 AM'}={}){
+ const state={
+  master:{response_id:id,id,qbo:'Meeting',record_type:'Meeting',refresh_run_id:'SCHEDULE_202611260930',
+   account:'First Metals',company_name:'Lift Products Inc.',prospect_name:'Original prospect',
+   prospect_email:'person@example.test',sdr_email:'sdr@example.test',booked_date:'2026-11-20',
+   actual_date:'2026-12-02',meeting_time:masterTime,time_zone:'America/Chicago',
+   meeting_datetime_ct:'2026-12-02T11:30:00',
+   meeting_datetime_ist:'2026-12-02T23:00:00',canonical_status:'Approved',
+   is_show:0,is_no_show:0,is_cancelled:0,verdict:null,
+   updated_at:'2026-11-26T08:00:00Z',is_approved:approved?1:0,
+   approved:approved?'Yes':'No'},
+  activity:{response_id:id,qbo_type:'Meeting',version:revision,
+   approval_status:approved?'APPROVED':'PENDING',journey_events_json:'[]',scheduled_actions_json:'[]',
+   pm_outcome_history:'[]',pm_prospect_showed:shown?1:null,
+   pm_client_showed:shown?1:null,pm_attempt_key:shown?'qfr|2026-12-02|11:30 AM|America/Chicago':null},
+  writes:[],reads:[]
+ };
+ const db={prepare(sql){const stmt={sql,args:[],bind(...a){this.args=a;return this},
+  async first(){state.reads.push(this);
+   if(sql.includes('FROM qbo_activity a JOIN qbo_records q'))return approved?{...state.master,legacy:true,origin:'QFR'}:null;
+   if(sql.includes('FROM qbo_activity WHERE response_id='))return state.activity;
+   if(sql.includes('FROM org_people')||sql.includes('FROM v_canonical_org_people_current'))
+    return {member_id:actor,role:'PM',team:'APM',active:1,email:'pm@example.test'};
+   if(sql.includes('FROM sdr_reporting_mapping')||sql.includes('FROM v_canonical_sdr_reporting_current'))
+    return null;
+   throw Error('Unexpected read: '+sql);
+  },
+  async run(){state.writes.push(this);
+   if(!sql.startsWith('UPDATE qbo_records SET actual_date='))throw Error('Unexpected write: '+sql);
+   return {meta:{changes:1}};
+  }};
+  return stmt
+ }};
+ return {env:{CHUCK_DATA_DB:db},state};
+}
+test('numeric QFR PM reschedule performs a single guarded master write with audit payload',async()=>{
+ const {env,state}=fixture();
+ const out=await applyQfrMeetingReschedule(env,{response_id:id},actor,form,'LYNX-VIEW',requestId,1);
+ assert.equal(out.ok,true);
+ assert.equal(out.sourceConfirmed,true);
+ assert.equal(out.workbookSyncRequired,true);
+ assert.equal(out.schedule.old.date,'2026-12-02');
+ assert.equal(out.schedule.new.date,'2026-12-09');
+ assert.equal(state.writes.length,1);
+ const write=state.writes[0];
+ assert.match(write.sql,/workflow_last_reschedule_json/);
+ assert.match(write.sql,/a\.version=\?/);
+ assert.match(write.sql,/COALESCE\(refresh_run_id,''\)<>'CHUCK_SLACK'/);
+ const event=JSON.parse(write.args.find(a=>typeof a==='string'&&a.startsWith('{"event_id"')));
+ assert.equal(event.event_type,'RESCHEDULED');
+ assert.equal(event.source,'QFR_OPERATIONAL_RESCHEDULE');
+ assert.equal(event.request_id,requestId);
+ assert.equal(event.old.date,'2026-12-02');
+});
+test('numeric QFR rescheduling rejects completed Shows, pending approval, stale revisions and identity edits',async()=>{
+ const shown=fixture({shown:true});
+ const s=await applyQfrMeetingReschedule(shown.env,{response_id:id},actor,form,'LYNX-VIEW',requestId);
+ assert.equal(s.ok,false);
+ assert.equal(shown.state.writes.length,0);
+ const pending=fixture({approved:false});
+ const p=await applyQfrMeetingReschedule(pending.env,{response_id:id},actor,form,'LYNX-VIEW',requestId);
+ assert.equal(p.ok,false);
+ const stale=fixture();
+ const x=await applyQfrMeetingReschedule(stale.env,{response_id:id},actor,form,'LYNX-VIEW',requestId,99);
+ assert.equal(x.ok,false);
+ const identity=fixture();
+ const y=await applyQfrMeetingReschedule(identity.env,{response_id:id},actor,
+  {...form,prospectEmail:'changed@example.test'},'LYNX-VIEW',requestId,1);
+ assert.equal(y.ok,false);
+});
+test('both QFR importers preserve runtime schedules; workbook source remains independently visible',()=>{
+ const dataSource=readFileSync(new URL('../../chuck-data-engine/src/data/qfr/sync/d1Sync.js',import.meta.url),'utf8');
+ const workerSource=readFileSync(new URL('../src/data/qfr/sync/d1Sync.js',import.meta.url),'utf8');
+ for(const source of [dataSource,workerSource]){
+  assert.match(source,/workflow_qfr_source_schedule_json=CASE WHEN/);
+  assert.match(source,/QFR_OPERATIONAL_OVERRIDE_SQL/);
+  assert.match(source,/actual_date/);
+  assert.match(source,/meeting_datetime_ct/);
+  assert.match(source,/qbo_records\.workflow_last_reschedule_json/);
+  assert.match(source,/qbo_records\.id NOT GLOB/);
+ }
+ assert.match(QFR_OPERATIONAL_OVERRIDE_SQL,/event_type/);
+ assert.ok(QFR_OPERATIONAL_SCHEDULE_FIELDS.has('meeting_datetime_ct'));
+ assert.ok(QFR_OPERATIONAL_SCHEDULE_FIELDS.has('actual_date'));
+ assert.ok(QFR_OPERATIONAL_SCHEDULE_FIELDS.has('verdict'));
+ assert.ok(!QFR_OPERATIONAL_SCHEDULE_FIELDS.has('approved'));
+});
+test('migration projects QFR history and ignores operational updates in QFR observation trigger',()=>{
+ const migration=readFileSync(new URL('../migrations/qfr-operational-rescheduling-20261126.sql',import.meta.url),'utf8');
+ assert.match(migration,/CREATE TRIGGER trg_qbo_twotable_qfr_reschedule/);
+ assert.match(migration,/NEW\.workflow_last_reschedule_json IS NOT OLD\.workflow_last_reschedule_json/);
+ assert.match(migration,/NEW\.workflow_last_reschedule_json IS OLD\.workflow_last_reschedule_json/);
+ assert.match(migration,/pm_outcome_history/);
+ assert.match(migration,/scheduled_actions_json/);
+ assert.match(migration,/workflow_qfr_source_schedule_json/);
+});

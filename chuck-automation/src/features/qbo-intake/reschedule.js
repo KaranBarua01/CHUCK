@@ -7,7 +7,8 @@ import {openSlackModal,postSlackMessage,postSlackEphemeral} from '../../integrat
 import {readRuntimeValue,writeRuntimeValue} from '../../infrastructure/durableRuntimeState.js';
 import {getQboIntake,getDelivery,claimDelivery,completeDelivery} from './approvalStore.js';
 import {isChuckMeetingRid} from './rid.js';
-import {isLegacyQfrMeetingId,loadApprovedLegacyMeeting,listApprovedProductionMeetings} from './meetingCatalog.js';
+import {isLegacyQfrMeetingId,isAnyMeetingId,loadApprovedLegacyMeeting,listApprovedProductionMeetings} from './meetingCatalog.js';
+import {applyQfrMeetingReschedule} from './qfrMeetingReschedule.js';
 import {qboCompanyRolloutEnabled,qboIsTestOrigin,qboProductionSourceAllowed,isAuthorizedSdrPerson} from './commandAccess.js';
 import {readQboProductionMirror} from './qboMasterMirrorReader.js';
 import {loadTwoTableRescheduleMeeting,applyTwoTableReschedule,decideTwoTableIdentity} from './twoTableReschedule.js';
@@ -76,7 +77,8 @@ export async function permission(env,actorId,row=null){
     getSdrMapping(env,actorId).catch(()=>null)
   ]);
   const admin=Number(person?.active)===1&&isChuckSuperAdmin(env,actorId);
-  const manager=admin||(person?.active===1&&person.team==='SDR'&&['ATL','TL'].includes(person.role));
+  const manager=admin||(person?.active===1&&person.team==='SDR'&&['ATL','TL'].includes(person.role))||
+    (person?.active===1&&person?.team==='APM'&&['PM','APM'].includes(person?.role));
   const pilotOwner=Boolean(row&&txt(row.sdr_member_id)===actorId&&
     actorId===txt(env?.CHUCK_QBO_RESCHEDULE_PILOT_TESTER_ID)&&
     person?.active===1&&person.role==='COE_ATL');
@@ -114,6 +116,12 @@ async function eligible(env,userId,row,originChannel){
   if(!qboIsTestOrigin(env,originChannel)&&!row.legacy){
     const mirror=await readQboProductionMirror(env,row.response_id);
     if(mirror?.refresh_run_id!=='CHUCK_SLACK')return false;
+  }
+  if(row.legacy){
+    const mark=await db(env).prepare("SELECT pm_attempt_key,pm_prospect_showed,pm_client_showed FROM qbo_activity WHERE response_id=? AND qbo_type='Meeting'")
+      .bind(row.response_id).first();
+    const key=['qfr',txt(row.actual_date),txt(row.meeting_time),txt(row.time_zone)].join('|');
+    if(mark?.pm_attempt_key===key&&Number(mark.pm_prospect_showed)===1&&Number(mark.pm_client_showed)===1)return false;
   }
   return true;
 }
@@ -160,9 +168,10 @@ export async function openRescheduleSlashCommand(params,env,ctx){
     const person=await getOrgPerson(env,actor).catch(()=>null);
     const mapping=await getSdrMapping(env,actor).catch(()=>null);
     const manager=(Number(person?.active)===1&&isChuckSuperAdmin(env,actor))||
-      (person?.active===1&&person?.team==='SDR'&&['ATL','TL'].includes(person?.role));
+      (person?.active===1&&person?.team==='SDR'&&['ATL','TL'].includes(person?.role))||
+      (person?.active===1&&person?.team==='APM'&&['PM','APM'].includes(person?.role));
     if(!manager&&!(isAuthorizedSdrPerson(person)&&mapping?.active===1))
-      return {ok:false,error:'An active SDR, ATL, TL, or CHUCK admin role is required for rescheduling.'};
+      return {ok:false,error:'An active SDR, ATL, TL, PM, APM or CHUCK admin role is required for rescheduling.'};
   }
   const token=crypto.randomUUID();
   const date=todayKeyInZone('America/Chicago');
@@ -197,8 +206,9 @@ async function selection(env,actor,pick,originChannel){
   if(!await eligible(env,actor,row,originChannel))return {error:'Meeting unavailable, completed, or not authorized.'};
   if(pick.manualId&&normalized(pick.manualEmail)!==normalized(row.prospect_email))
     return {error:'Response ID and prospect email do not match.'};
-  // Legacy QFR meetings have no CHUCK-created ATL/Ops handoff cards.
-  if(row.legacy)return {row,legacy:true};
+  // Workbook-origin QFR Meetings have no CHUCK intake handoff cards.
+  // They use their own audited two-table reschedule trigger and direct Ops notice.
+  if(row.legacy)return {row};
   // Both original delivery cards must exist for thread + Ops reference.
   const [atl,ops]=await Promise.all([
     getDelivery(env,row,'ATL_CARD'),getDelivery(env,row,'OPS_HANDOFF')
@@ -214,10 +224,10 @@ export async function prepareSdrFollowupReschedule(env,{actor,channel,team,meeti
  if(!enabled(env))return {ok:false,message:'Meeting rescheduling is currently disabled.'};
  if(!reschedulePilotAllowed(env,actor,channel))
   return {ok:false,message:'This Slack location is not authorized for Meeting rescheduling.'};
- if(!isChuckMeetingRid(meetingId))
-  return {ok:false,message:'Only CHUCK-owned Meetings can be rescheduled here. Use the official QFR workflow for workbook-owned IDs.'};
+ if(!isAnyMeetingId(meetingId))
+  return {ok:false,message:'Unsupported Meeting Response ID.'};
  const selected=await selection(env,actor,{responseId:meetingId},channel);
- if(!selected.row||selected.legacy)return {ok:false,message:selected.error||'The Meeting is unavailable for direct rescheduling.'};
+ if(!selected.row)return {ok:false,message:selected.error||'The Meeting is unavailable for direct rescheduling.'};
  const token=crypto.randomUUID();
  const session={userId:actor,channelId:channel,teamId:team||'',
    createdAt:Date.now(),stage:'edit',date:todayKeyInZone('America/Chicago'),
@@ -310,10 +320,9 @@ export async function handleRescheduleInteraction(payload,env,ctx){
     if(!await writeRuntimeValue(env,key(token),next,TTL))
       return err(picked.manualId?'manual_response_id':'selected_meeting','Session could not advance.');
     return {handled:true,responseBody:{response_action:'update',
-      view:chosen.legacy?buildLegacyRescheduleInfoView(token,chosen.row):
-        buildRescheduleEditor(token,chosen.row)}};
+      view:buildRescheduleEditor(token,chosen.row)}};
   }
-  if(session.stage!=='edit'||!isChuckMeetingRid(session.responseId))
+  if(session.stage!=='edit'||!isAnyMeetingId(session.responseId))
     return err('actual_date','Session state invalid. Reopen /qbo-reschedule.');
   const form=parseRescheduleEditor(payload);
   if(!form.ampm)return err('meeting_ampm','Select AM or PM.');
@@ -344,7 +353,9 @@ export async function handleRescheduleInteraction(payload,env,ctx){
 // Canonical reschedule and separately reviewed identity decisions.
 export async function applyReschedule(env,row,actor,form,viewId){
  if((typeof CHUCK_QBO_CANONICAL_BUILD==='undefined' && String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()!=='true'))return (await import('./reschedule.compat.js')).applyReschedule(env,row,actor,form,viewId);
- return applyTwoTableReschedule(env,row,actor,form,viewId);
+ return isLegacyQfrMeetingId(row?.response_id)?
+   applyQfrMeetingReschedule(env,row,actor,form,viewId):
+   applyTwoTableReschedule(env,row,actor,form,viewId);
 }
 export async function decideIdentity(env,responseId,requestId,actor,approve){
  if((typeof CHUCK_QBO_CANONICAL_BUILD==='undefined' && String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()!=='true'))return (await import('./reschedule.compat.js')).decideIdentity(env,responseId,requestId,actor,approve);
@@ -393,6 +404,13 @@ async function sendOnce(env,row,deliveryKey,channel,text,options={}){
 }
 export async function notifyChanges(env,row,change){
   if(!row)return;
+  if(isLegacyQfrMeetingId(row.response_id)){
+    const channel=txt(env?.CHUCK_QBO_OPS_CHANNEL_ID);
+    if(!/^C[A-Z0-9]+$/.test(channel))throw Error('Ops channel not configured for legacy rescheduling');
+    const text=rescheduleNotificationText(row,change)+
+      '\n*Source:* Legacy QFR. CHUCK controls the operational date; the workbook is not automatically edited. Review calendar invitations and QFR source consistency.';
+    return postSlackMessage(env.SLACK_BOT_TOKEN,channel,text,{clientMsgId:change.id});
+  }
   const [atl,ops]=await Promise.all([getDelivery(env,row,'ATL_CARD'),getDelivery(env,row,'OPS_HANDOFF')]);
   if(atl.record?.status!=='SENT'||ops.record?.status!=='SENT')return;
   const opsUrl=linkTo(ops.record);
