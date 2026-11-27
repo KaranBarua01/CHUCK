@@ -106,6 +106,12 @@ export async function recordCoeWorkbookIdentity(env, {
   if (!coeNumericDirectoryEnabled(env)) return {status:"disabled"};
   const id=clean(workbookId),member=clean(requesterSlackMemberId);
   if(!id||!member) throw new Error("COE workbook identity requires source workbook and owner.");
+  // Existing snapshots are immutable. Never reinterpret an older workbook using
+  // today's client ownership, including retries of pre-cutover Cleaner jobs.
+  const prior=await coeDb(env).prepare(
+    "SELECT client_id,client_resolution,requester_user_id FROM coe_workbook_identity_links WHERE workbook_id=?"
+  ).bind(id).first();
+  if(prior)return {status:prior.client_resolution,requesterUserId:prior.requester_user_id,clientId:prior.client_id};
   const userId=await resolveKnownUserId(env,member);
   const clients=uniqueClientValues(headers,rows);
   let clientId=null,clientResolution="",key=null;
@@ -127,5 +133,21 @@ export async function recordCoeWorkbookIdentity(env, {
     VALUES (?,?,?,?,?,?,?) ON CONFLICT(workbook_id) DO NOTHING
   `).bind(id,member,userId,key,clientId,
     userId?"MATCHED_USER_ID":"UNRESOLVED_USER_ID",clientResolution).run();
+  // Store the assigned COE at first verification, separately from the actual
+  // workbook creator. The current owner may change later; this record cannot.
+  // No owner is inferred from names or from the current owner of an old file.
+  let assignedUserId=null;
+  if(clientId&&clientResolution==="MATCHED_ACCOUNT_KEY"){
+    const owner=await dataDb(env).prepare(
+      "SELECT user_id FROM client_team_assignments WHERE client_id=? AND responsibility='COE' AND effective_to_utc IS NULL LIMIT 2"
+    ).bind(clientId).all();
+    if(owner.results?.length===1)assignedUserId=positive(owner.results[0].user_id);
+  }
+  await coeDb(env).prepare(`
+    INSERT INTO coe_workbook_assignment_snapshots
+      (workbook_id,client_id,assigned_coe_user_id,assignment_resolution)
+    VALUES (?,?,?,?) ON CONFLICT(workbook_id) DO NOTHING
+  `).bind(id,clientId,assignedUserId,
+    assignedUserId?"VERIFIED_AT_CREATION":"UNVERIFIED_AT_CREATION").run();
   return {status:clientResolution,requesterUserId:userId,clientId};
 }
