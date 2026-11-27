@@ -126,13 +126,6 @@ export async function recordCoeWorkbookIdentity(env, {
     clientId=positive(found?.client_id);
     clientResolution=clientId?"MATCHED_ACCOUNT_KEY":"UNRESOLVED_CLIENT";
   }
-  await coeDb(env).prepare(`
-    INSERT INTO coe_workbook_identity_links
-      (workbook_id,requester_slack_member_id,requester_user_id,
-       client_account_key,client_id,owner_resolution,client_resolution)
-    VALUES (?,?,?,?,?,?,?) ON CONFLICT(workbook_id) DO NOTHING
-  `).bind(id,member,userId,key,clientId,
-    userId?"MATCHED_USER_ID":"UNRESOLVED_USER_ID",clientResolution).run();
   // Store the assigned COE at first verification, separately from the actual
   // workbook creator. The current owner may change later; this record cannot.
   // No owner is inferred from names or from the current owner of an old file.
@@ -143,11 +136,23 @@ export async function recordCoeWorkbookIdentity(env, {
     ).bind(clientId).all();
     if(owner.results?.length===1)assignedUserId=positive(owner.results[0].user_id);
   }
-  await coeDb(env).prepare(`
-    INSERT INTO coe_workbook_assignment_snapshots
-      (workbook_id,client_id,assigned_coe_user_id,assignment_resolution)
-    VALUES (?,?,?,?) ON CONFLICT(workbook_id) DO NOTHING
-  `).bind(id,clientId,assignedUserId,
-    assignedUserId?"VERIFIED_AT_CREATION":"UNVERIFIED_AT_CREATION").run();
+  const statements=[
+    coeDb(env).prepare(`
+      INSERT INTO coe_workbook_identity_links
+        (workbook_id,requester_slack_member_id,requester_user_id,
+         client_account_key,client_id,owner_resolution,client_resolution)
+      VALUES (?,?,?,?,?,?,?) ON CONFLICT(workbook_id) DO NOTHING
+    `).bind(id,member,userId,key,clientId,
+      userId?"MATCHED_USER_ID":"UNRESOLVED_USER_ID",clientResolution),
+    coeDb(env).prepare(`
+      INSERT INTO coe_workbook_assignment_snapshots
+        (workbook_id,client_id,assigned_coe_user_id,assignment_resolution)
+      VALUES (?,?,?,?) ON CONFLICT(workbook_id) DO NOTHING
+    `).bind(id,clientId,assignedUserId,
+      assignedUserId?"VERIFIED_AT_CREATION":"UNVERIFIED_AT_CREATION")
+  ];
+  // D1 batch is transactional: never leave the identity link without its
+  // first-observation owner snapshot if the second write fails.
+  await coeDb(env).batch(statements);
   return {status:clientResolution,requesterUserId:userId,clientId};
 }
