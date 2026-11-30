@@ -370,14 +370,38 @@ export async function planApprovedSdrFollowup(env,responseId,now=new Date()){
  if(!automate(env))return {planned:false,reason:'SDR_SOP_DISABLED'};
  const id=clean(responseId);
  if(!id)return {planned:false,reason:'MISSING_MEETING_ID'};
- const row=await database(env).prepare("SELECT q.*,q.workflow_sdr_member_id AS sdr_member_id FROM qbo_records q JOIN qbo_activity a ON a.response_id=q.id AND a.approval_status='APPROVED' WHERE q.id=? AND q.refresh_run_id='CHUCK_SLACK' AND "+activeMeeting+"LIMIT 1").bind(id).first();
+ // Reconcile Cloudflare production hotfix 2026-11-30. CHUCK-origin
+ // meetings retain their verified booking SDR; legacy QFR meetings use
+ // a unique active SDR email match. Never guess from ambiguous mappings.
+ const people=String(env?.CHUCK_CANONICAL_OPS_READS_ENABLED||'').toLowerCase()==='true'
+  ?'v_canonical_org_people_current':'org_people';
+ const row=await database(env).prepare(
+  "SELECT q.*,CASE WHEN q.refresh_run_id='CHUCK_SLACK' THEN q.workflow_sdr_member_id ELSE "+
+  "(SELECT MIN(p.member_id) FROM "+people+" p "+
+  "WHERE p.active=1 AND p.team='SDR' AND p.role='SDR' "+
+  "AND TRIM(COALESCE(q.email,''))<>'' AND LOWER(TRIM(p.email))=LOWER(TRIM(q.email)) "+
+  "HAVING COUNT(DISTINCT p.member_id)=1) END AS sdr_member_id "+
+  "FROM qbo_records q JOIN qbo_activity a ON a.response_id=q.id "+
+  "AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' "+
+  "WHERE q.id=? AND "+activeMeeting+"LIMIT 1").bind(id).first();
  if(!row?.sdr_member_id)return {planned:false,reason:'APPROVED_SDR_NOT_FOUND'};
  const person=await getOrgPerson(env,row.sdr_member_id).catch(()=>null);
  if(!isAuthorizedSdrPerson(person))return {planned:false,reason:'SDR_NOT_ACTIVE'};
- const next=nextAutomaticSdrFollowup(row,now.getTime());
- if(!next)return {planned:false,reason:'NO_FUTURE_SOP_REMINDER'};
- const planned=await planReminder(env,row,next.stage,next.dueAtUtc,next.scheduleKey);
- return {planned,...next};
+ // Plan each future SOP stage, bounded to D2/D1/H2/H1. Existing
+ // deterministic task IDs and Journey CAS prevent duplicate reminders
+ // and suppress new reminders after a confirmed call for this schedule.
+ const stages=[];
+ let cursor=now.getTime();
+ for(let step=0;step<4;step++){
+  const next=nextAutomaticSdrFollowup(row,cursor);
+  if(!next)break;
+  const planned=await planReminder(env,row,next.stage,next.dueAtUtc,next.scheduleKey);
+  stages.push({...next,planned:Boolean(planned)});
+  cursor=Date.parse(next.dueAtUtc)+60001;
+ }
+ if(!stages.length)return {planned:false,reason:'NO_FUTURE_SOP_REMINDER',stages};
+ // Preserve the previous first-stage fields for existing callers.
+ return {...stages[0],planned:stages.some(x=>x.planned),stages};
 }
 async function planAdvance(env,now){
   const today=dayKey(now),rows=await fetchActive(env,addCalendarDays(today,1),addCalendarDays(today,2));

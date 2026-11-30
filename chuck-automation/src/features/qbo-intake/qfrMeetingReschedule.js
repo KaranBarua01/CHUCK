@@ -84,12 +84,13 @@ export async function applyQfrMeetingReschedule(env,row,actor,form,viewId,reques
   "LOWER(TRIM(COALESCE(verdict,''))) NOT IN ('show','showed','attended','completed') "+
   "AND EXISTS(SELECT 1 FROM qbo_activity a WHERE a.response_id=qbo_records.id "+
   "AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' AND a.version=? "+
-  "AND NOT (a.pm_attempt_key=? AND a.pm_prospect_showed=1 AND a.pm_client_showed=1))"
+  "AND NOT (COALESCE(a.pm_attempt_key,'')=? AND COALESCE(a.pm_prospect_showed,0)=1 AND COALESCE(a.pm_client_showed,0)=1))"
  ).bind(next.source_date,next.source_time,next.source_timezone,next.meeting_datetime_ct,
   next.meeting_datetime_ist,next.slot_ct,next.source_date,JSON.stringify(ev),at,
   id,latest.updated_at,latest.actual_date,latest.meeting_time,latest.time_zone,
   journey.version,attempt).run();
- if(count(changed)!==1)return {ok:false,message:'Meeting changed concurrently. Reopen and retry'};
+ // D1 counts trigger side-effects as well as the guarded single master row.
+ if(count(changed)<1)return {ok:false,message:'Meeting changed concurrently. Reopen and retry'};
  // The QFR rescheduling trigger atomically projects the old/new schedule to
  // qbo_activity, archives PM results and invalidates obsolete reminders.
  return {ok:true,row:await loadApprovedLegacyMeeting(env,id),requestId,

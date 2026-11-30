@@ -12,7 +12,7 @@ const form={
  prospectName:'Original prospect',prospectEmail:'person@example.test'
 };
 const actor='U0C0FJBDRGC',id='1038',requestId='12345678-1234-4123-8123-123456789abc';
-function fixture({approved=true,shown=false,revision=1,masterTime='11:30 AM'}={}){
+function fixture({approved=true,shown=false,revision=1,masterTime='11:30 AM',changeCount=1}={}){
  const state={
   master:{response_id:id,id,qbo:'Meeting',record_type:'Meeting',refresh_run_id:'SCHEDULE_202611260930',
    account:'First Metals',company_name:'Lift Products Inc.',prospect_name:'Original prospect',
@@ -41,7 +41,7 @@ function fixture({approved=true,shown=false,revision=1,masterTime='11:30 AM'}={}
   },
   async run(){state.writes.push(this);
    if(!sql.startsWith('UPDATE qbo_records SET actual_date='))throw Error('Unexpected write: '+sql);
-   return {meta:{changes:1}};
+   return {meta:{changes:changeCount}};
   }};
   return stmt
  }};
@@ -59,6 +59,9 @@ test('numeric QFR PM reschedule performs a single guarded master write with audi
  const write=state.writes[0];
  assert.match(write.sql,/workflow_last_reschedule_json/);
  assert.match(write.sql,/a\.version=\?/);
+ assert.match(write.sql,/COALESCE\(a\.pm_attempt_key,''\)=\?/);
+ assert.match(write.sql,/COALESCE\(a\.pm_prospect_showed,0\)=1/);
+ assert.match(write.sql,/COALESCE\(a\.pm_client_showed,0\)=1/);
  assert.match(write.sql,/COALESCE\(refresh_run_id,''\)<>'CHUCK_SLACK'/);
  const event=JSON.parse(write.args.find(a=>typeof a==='string'&&a.startsWith('{"event_id"')));
  assert.equal(event.event_type,'RESCHEDULED');
@@ -107,4 +110,40 @@ test('migration projects QFR history and ignores operational updates in QFR obse
  assert.match(migration,/pm_outcome_history/);
  assert.match(migration,/scheduled_actions_json/);
  assert.match(migration,/workflow_qfr_source_schedule_json/);
+});
+
+test('QFR D1 trigger-inclusive change count accepts success but rejects zero',async()=>{
+ for(const [changeCount,ok] of [[3,true],[0,false]]){
+  const f=fixture({changeCount});
+  const out=await applyQfrMeetingReschedule(f.env,{response_id:id},actor,form,'LYNX-VIEW',requestId,1);
+  assert.equal(out.ok,ok);
+  assert.equal(f.state.writes.length,1);
+ }
+});
+test('captured QFR reschedule SQL executes for NULL PM outcome and protects completed Show',async()=>{
+ const f=fixture();
+ assert.equal((await applyQfrMeetingReschedule(f.env,{response_id:id},actor,form,'LYNX-VIEW',requestId,1)).ok,true);
+ const write=f.state.writes[0];
+ const {DatabaseSync}=await import('node:sqlite');
+ const db=new DatabaseSync(':memory:');
+ try{
+  db.exec("CREATE TABLE qbo_records(id TEXT PRIMARY KEY,qbo TEXT,record_type TEXT,actual_date TEXT,meeting_time TEXT,time_zone TEXT,meeting_datetime_ct TEXT,meeting_datetime_ist TEXT,slot_ct TEXT,canonical_status TEXT,is_rescheduled INTEGER,is_show INTEGER,is_no_show INTEGER,is_cancelled INTEGER,is_confirmed INTEGER,verdict TEXT,event TEXT,lead_days INTEGER,booked_date TEXT,workflow_last_reschedule_json TEXT,updated_at TEXT,refresh_run_id TEXT,is_approved INTEGER,approved TEXT);"+
+   "CREATE TABLE qbo_activity(response_id TEXT,qbo_type TEXT,approval_status TEXT,version INTEGER,pm_attempt_key TEXT,pm_prospect_showed INTEGER,pm_client_showed INTEGER);"+
+   "CREATE TRIGGER project_qfr_schedule AFTER UPDATE ON qbo_records BEGIN UPDATE qbo_activity SET version=version+1 WHERE response_id=NEW.id; END;");
+  const m=f.state.master;
+  const reset=()=>{
+   db.exec('DELETE FROM qbo_records;DELETE FROM qbo_activity;');
+   db.prepare("INSERT INTO qbo_records(id,qbo,record_type,actual_date,meeting_time,time_zone,updated_at,refresh_run_id,is_approved,approved,is_show,booked_date) VALUES (?,'Meeting','Meeting',?,?,?,?,?,1,'Yes',0,?)").run(id,m.actual_date,m.meeting_time,m.time_zone,m.updated_at,m.refresh_run_id,m.booked_date);
+   db.prepare("INSERT INTO qbo_activity VALUES (?,'Meeting','APPROVED',1,NULL,NULL,NULL)").run(id);
+  };
+  reset();
+  assert.equal(Number(db.prepare(write.sql).run(...write.args).changes),1);
+  assert.equal(db.prepare('SELECT actual_date FROM qbo_records').get().actual_date,form.converted.source_date);
+  assert.equal(db.prepare('SELECT version FROM qbo_activity').get().version,2);
+  reset();
+  const attempt=write.args.at(-1);
+  db.prepare('UPDATE qbo_activity SET pm_attempt_key=?,pm_prospect_showed=1,pm_client_showed=1').run(attempt);
+  assert.equal(Number(db.prepare(write.sql).run(...write.args).changes),0);
+  assert.equal(db.prepare('SELECT actual_date FROM qbo_records').get().actual_date,m.actual_date);
+ }finally{db.close();}
 });

@@ -181,3 +181,56 @@ test('Send update transitions to callback timing choices without creating a task
  assert.equal(nextSdrCallbackSubmissionView(token,row,'MANUAL',
    {status:'CONFIRMED'}),null,'Other results continue without an extra submit');
 });
+
+test('canonical immediate QFR planner resolves unique SDR and schedules future SOP stages only',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const db=new DatabaseSync(':memory:');
+ const member='U_SYNTHETIC_SDR',meeting='1154';
+ try{
+  db.exec("CREATE TABLE qbo_records(id TEXT PRIMARY KEY,qbo TEXT,record_type TEXT,refresh_run_id TEXT,workflow_sdr_member_id TEXT,email TEXT,booked_date TEXT,actual_date TEXT,meeting_time TEXT,time_zone TEXT,is_approved INTEGER,is_cancelled INTEGER,verdict TEXT);"+
+   "CREATE TABLE org_people(member_id TEXT PRIMARY KEY,name TEXT,email TEXT,team TEXT,role TEXT,manager_member_id TEXT,active INTEGER,created_at TEXT,updated_at TEXT,updated_by_member_id TEXT);"+
+   "CREATE VIEW v_canonical_org_people_current AS SELECT * FROM org_people;"+
+   "CREATE TABLE qbo_activity(response_id TEXT PRIMARY KEY,qbo_type TEXT,approval_status TEXT,version INTEGER,journey_events_json TEXT,scheduled_actions_json TEXT,next_scheduled_action_due_at_utc TEXT,updated_at_utc TEXT,pm_outcome_history TEXT,pm_prospect_showed INTEGER,pm_client_showed INTEGER,pm_rating INTEGER,pm_notes TEXT,pm_update_date_utc TEXT,pm_attempt_key TEXT,pm_actor_member_id TEXT,pm_latest_event_id TEXT,sdr_followup_count INTEGER,sdr_followup_1 TEXT,sdr_followup_2 TEXT,sdr_followup_3 TEXT,sdr_followup_4 TEXT,sdr_followup_5 TEXT,ops_stage_json TEXT);");
+  db.prepare("INSERT INTO org_people(member_id,name,email,team,role,active) VALUES (?,'Synthetic SDR','sdr@example.test','SDR','SDR',1)").run(member);
+  db.prepare("INSERT INTO qbo_records VALUES (?,'Meeting','Meeting','QFR',NULL,' SDR@EXAMPLE.TEST ','2026-11-26','2026-11-30','2:00 PM','America/New_York',1,0,NULL)").run(meeting);
+  db.prepare("INSERT INTO qbo_activity(response_id,qbo_type,approval_status,version,journey_events_json,scheduled_actions_json,pm_outcome_history) VALUES (?,'Meeting','APPROVED',1,'[]','[]','[]')").run(meeting);
+  const adapter={prepare(sql){let args=[];return {
+   bind(...values){args=values;return this},
+   async first(){return db.prepare(sql).get(...args)||null},
+   async run(){return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}
+  }},batch(){throw Error('Not expected')}};
+  const env={CHUCK_DATA_DB:adapter,CHUCK_QBO_STRICT_TWO_TABLES_ENABLED:'true',CHUCK_CANONICAL_OPS_READS_ENABLED:'true',CHUCK_SDR_CONFIRMATION_ENABLED:'true',CHUCK_SDR_REMINDERS_ENABLED:'true'};
+  const now=new Date('2026-11-30T16:00:00Z');
+  const result=await planApprovedSdrFollowup(env,meeting,now);
+  assert.equal(result.planned,true);
+  assert.deepEqual(result.stages.map(x=>[x.stage,x.dueAtUtc]),[['H2','2026-11-30T17:00:00.000Z'],['H1','2026-11-30T18:00:00.000Z']]);
+  const read=()=>db.prepare('SELECT * FROM qbo_activity').get();
+  const tasks=()=>JSON.parse(read().scheduled_actions_json).map(x=>x.data);
+  assert.equal(tasks().length,2);
+  assert.ok(tasks().every(t=>t.assigned_member_id===member));
+  assert.equal(read().next_scheduled_action_due_at_utc,'2026-11-30T17:00:00.000Z');
+  assert.equal((await planApprovedSdrFollowup(env,meeting,now)).planned,false);
+  assert.equal(tasks().length,2);
+  const before=read().version;
+  assert.equal((await planApprovedSdrFollowup(env,meeting,new Date('2026-11-30T19:00:00Z'))).reason,'NO_FUTURE_SOP_REMINDER');
+  assert.equal((await planApprovedSdrFollowup({...env,CHUCK_SDR_REMINDERS_ENABLED:'false'},meeting,now)).reason,'SDR_SOP_DISABLED');
+  db.prepare("INSERT INTO org_people(member_id,name,email,team,role,active) VALUES ('U_OTHER_SDR','Duplicate','sdr@example.test','SDR','SDR',1)").run();
+  assert.equal((await planApprovedSdrFollowup(env,meeting,now)).reason,'APPROVED_SDR_NOT_FOUND');
+  db.exec("UPDATE org_people SET active=0");
+  assert.equal((await planApprovedSdrFollowup(env,meeting,now)).reason,'APPROVED_SDR_NOT_FOUND');
+  assert.equal(read().version,before);
+  db.prepare("UPDATE org_people SET active=1 WHERE member_id=?").run(member);
+  db.prepare("UPDATE qbo_records SET refresh_run_id='CHUCK_SLACK',workflow_sdr_member_id=?,email='unmapped@example.test'").run(member);
+  db.exec("UPDATE qbo_activity SET scheduled_actions_json='[]',journey_events_json='[]'");
+  const slack=await planApprovedSdrFollowup({...env,CHUCK_CANONICAL_OPS_READS_ENABLED:'false'},meeting,now);
+  assert.equal(slack.planned,true);
+  assert.deepEqual(slack.stages.map(x=>x.stage),['H2','H1']);
+  assert.ok(tasks().every(t=>t.assigned_member_id===member));
+  // Existing same-schedule confirmation guard remains authoritative.
+  const confirmed=tasks()[0];
+  confirmed.task_status='COMPLETED';confirmed.call_result='CONFIRMED';
+  db.prepare('UPDATE qbo_activity SET scheduled_actions_json=?').run(JSON.stringify([{origin:'CHUCK_RUNTIME',data:confirmed}]));
+  assert.equal((await planApprovedSdrFollowup(env,meeting,now)).planned,false);
+  assert.equal(tasks().length,1);
+ }finally{db.close();}
+});
