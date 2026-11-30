@@ -21,12 +21,13 @@ test('PM assignment DM includes only required client and prospect fields',()=>{
  assert.doesNotMatch(message,/email|phone|recording/i);
 });
 
-test('Explicit assigner allowlist denies another PM before any database operation',async()=>{
- let touched=false;
- const env={CHUCK_DATA_DB:{prepare(){touched=true;throw Error('Must not touch D1')},batch(){touched=true}}};
- const result=await assignPmMeeting(env,{...base,actor:'U0CJZUQH7AN'});
+test('Non-PM actor is denied by the live-directory role check before any write',async()=>{
+ let writes=0,reads=0;
+ const env={CHUCK_DATA_DB:{prepare(sql){assert.match(sql,/active=1 AND role='PM' AND team='APM'/);return {bind(){return this},async first(){reads++;return null}}},batch(){writes++}}};
+ const result=await assignPmMeeting(env,{...base,actor:'U0BH0RG8DHU'});
  assert.equal(result.status,403);
- assert.equal(touched,false);
+ assert.equal(reads,1);
+ assert.equal(writes,0);
 });
 test('exact PM eligibility denies APM without persisting an assignment',async()=>{
  let batches=0;
@@ -58,18 +59,20 @@ test('assigning the current owner is idempotent and sends no Slack DM',async()=>
  assert.equal(result.body.notification,'UNCHANGED');
  assert.equal(result.body.already,true);
 });
-for(const actor of ['U0BFWF3T0H5','U0AVDCE4CNB'])test('changed assignment saves atomic Journey + outbox for '+actor+', preserving state if Slack unavailable',async()=>{
+const activePms=['U0BFWF3T0H5','U0B07Q1JREX','U0AVDCE4CNB','U0CJZUQH7AN','U0C3ZASSW81','U0FUTUREPM123'];
+const permitted=[...activePms.map(actor=>({actor,oldOwner:null})),...['U0BFWF3T0H5','U0B07Q1JREX'].map(actor=>({actor,oldOwner:'U0C3ZASSW81'}))];
+for(const {actor,oldOwner} of permitted)test('atomic '+(oldOwner?'reassignment':'initial assignment')+' for '+actor+', preserving state if Slack unavailable',async()=>{
  let readAfterCommit=false;
  const batches=[];
  const row={id:base.id,account:'Client',company_name:'Company',prospect_name:'Prospect',
   refresh_run_id:'QFR',updated_at:base.expectedUpdatedAt,
-  version:base.expectedVersion,assigned_pm_member_id:null};
+  version:base.expectedVersion,assigned_pm_member_id:oldOwner};
  const db={prepare(sql){return {
   sql,args:[],bind(...args){this.args=args;return this},
   async first(){
    if(sql.includes('SELECT member_id FROM org_people')){assert.equal(this.args[0],actor);return {member_id:actor};}
    if(sql.includes('SELECT member_id,name FROM org_people'))return {member_id:base.assignedPmMemberId,name:'Pedro'};
-   if(sql.includes('SELECT response_id,assigned_pm_member_id,status FROM pm_assignment_dm_outbox'))return null;
+   if(sql.includes('SELECT response_id,assigned_pm_member_id,actor_member_id,status FROM pm_assignment_dm_outbox'))return null;
    if(sql.includes('SELECT q.id,q.updated_at'))return row;
    if(sql.includes('SELECT request_id,response_id,assigned_pm_member_id,status,updated_at_utc,attempts'))
     return {request_id:base.requestId,response_id:base.id,
@@ -98,7 +101,7 @@ for(const actor of ['U0BFWF3T0H5','U0AVDCE4CNB'])test('changed assignment saves 
    "CREATE TABLE qbo_activity(response_id TEXT,qbo_type TEXT,version INTEGER,assigned_pm_member_id TEXT,updated_at_utc TEXT,journey_events_json TEXT);"+
    "CREATE TABLE pm_assignment_dm_outbox(request_id TEXT PRIMARY KEY,response_id TEXT,assigned_pm_member_id TEXT,actor_member_id TEXT,status TEXT,created_at_utc TEXT,updated_at_utc TEXT);");
   sqlite.prepare("INSERT INTO qbo_records VALUES (?,'Meeting','Meeting',?)").run(base.id,base.expectedUpdatedAt);
-  sqlite.prepare("INSERT INTO qbo_activity VALUES (?,'Meeting',?,NULL,NULL,'[]')").run(base.id,base.expectedVersion);
+  sqlite.prepare("INSERT INTO qbo_activity VALUES (?,'Meeting',?,?,NULL,'[]')").run(base.id,base.expectedVersion,oldOwner);
   sqlite.exec('BEGIN');
   for(const statement of batches)assert.equal(Number(sqlite.prepare(statement.sql).run(...statement.args).changes),1);
   sqlite.exec('COMMIT');
@@ -107,14 +110,54 @@ for(const actor of ['U0BFWF3T0H5','U0AVDCE4CNB'])test('changed assignment saves 
   assert.equal(activity.assigned_pm_member_id,base.assignedPmMemberId);
   assert.equal(activity.version,base.expectedVersion+1);
   assert.equal(JSON.parse(activity.journey_events_json)[0].data.actor_member_id,actor);
+  assert.equal(JSON.parse(activity.journey_events_json)[0].data.old.assigned_pm_member_id,oldOwner);
   assert.equal(outbox.assigned_pm_member_id,base.assignedPmMemberId);
   assert.equal(outbox.actor_member_id,actor);
   assert.equal(outbox.status,'PENDING');
  }finally{sqlite.close();}
 });
-test('allowlisted but inactive assigners cannot write or notify',async()=>{
- for(const actor of ['U0BFWF3T0H5','U0AVDCE4CNB']){
+test('inactive PMs including privileged reassignment actors cannot write or notify',async()=>{
+ for(const actor of activePms){
   const env={CHUCK_DATA_DB:{prepare(sql){assert.match(sql,/active=1 AND role='PM' AND team='APM'/);return {bind(id){assert.equal(id,actor);return this},async first(){return null}}},batch(){throw Error('Inactive actor must not write')}}};
   assert.equal((await assignPmMeeting(env,{...base,actor})).status,403);
  }
+});
+
+test('ordinary active PMs cannot overwrite another owner, including their own assignment',async()=>{
+ for(const actor of activePms.filter(id=>!['U0BFWF3T0H5','U0B07Q1JREX'].includes(id))){
+  for(const oldOwner of [actor,'U0C3ZASSW81']){
+   let batches=0;
+   const env={CHUCK_DATA_DB:{prepare(sql){return {bind(){return this},async first(){
+    if(sql.includes('SELECT member_id FROM org_people'))return {member_id:actor};
+    if(sql.includes('SELECT member_id,name FROM org_people'))return {member_id:base.assignedPmMemberId,name:'Pedro'};
+    if(sql.includes('FROM pm_assignment_dm_outbox'))return null;
+    if(sql.includes('SELECT q.id,q.updated_at'))return {id:base.id,updated_at:base.expectedUpdatedAt,version:base.expectedVersion,assigned_pm_member_id:oldOwner,refresh_run_id:'QFR'};
+    throw Error('Unexpected query '+sql);
+   }}},batch(){batches++;throw Error('Forbidden reassignment must never write')}}};
+   const result=await assignPmMeeting(env,{...base,actor});
+   assert.equal(result.status,403);
+   assert.equal(batches,0);
+  }
+ }
+});
+test('initial assignment racing with another owner change fails CAS without notifying',async()=>{
+ let batches=0;
+ const env={CHUCK_DATA_DB:{prepare(sql){return {bind(){return this},async first(){
+  if(sql.includes('SELECT member_id FROM org_people'))return {member_id:'U0AVDCE4CNB'};
+  if(sql.includes('SELECT member_id,name FROM org_people'))return {member_id:base.assignedPmMemberId,name:'Pedro'};
+  if(sql.includes('FROM pm_assignment_dm_outbox'))return null;
+  if(sql.includes('SELECT q.id,q.updated_at'))return {id:base.id,updated_at:base.expectedUpdatedAt,version:base.expectedVersion,assigned_pm_member_id:null,refresh_run_id:'QFR'};
+  throw Error('Unexpected query '+sql);
+ }}},async batch(){batches++;return [{meta:{changes:0}},{meta:{changes:0}}]}}};
+ assert.equal((await assignPmMeeting(env,{...base,actor:'U0AVDCE4CNB'})).status,409);
+ assert.equal(batches,1);
+});
+test('an existing request ID cannot be reused by a different actor to retry notifications',async()=>{
+ const env={CHUCK_DATA_DB:{prepare(sql){return {bind(){return this},async first(){
+  if(sql.includes('SELECT member_id FROM org_people'))return {member_id:'U0AVDCE4CNB'};
+  if(sql.includes('SELECT member_id,name FROM org_people'))return {member_id:base.assignedPmMemberId,name:'Pedro'};
+  if(sql.includes('FROM pm_assignment_dm_outbox'))return {response_id:base.id,assigned_pm_member_id:base.assignedPmMemberId,actor_member_id:base.actor,status:'PENDING'};
+  throw Error('Unexpected query '+sql);
+ }}},batch(){throw Error('Must not write')}}};
+ assert.equal((await assignPmMeeting(env,{...base,actor:'U0AVDCE4CNB'})).status,409);
 });
