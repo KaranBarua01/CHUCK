@@ -1,6 +1,4 @@
 /** Aggregate-only COE reporting. No D1 writes, no raw contact identifiers in response. */
-import {resolveInsightsIdentityScope} from '../management/qboInsightsAccess.js';
-const OWNER='U0AVDCE4CNB';
 const TZ='America/Chicago';
 const MAX_DAYS=93;
 const TTL=600000;
@@ -19,13 +17,18 @@ function validDay(s){return typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&
 export function validRange(start,end,now=Date.now()){return validDay(start)&&validDay(end)&&start<=end&&end<=ctDay(now)&&(+new Date(end)-+new Date(start))/86400000<MAX_DAYS;}
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
 function equal(a,b){if(typeof a!=='string'||typeof b!=='string'||a.length<32||b.length<32||a.length>256||b.length>256)return false;let d=a.length^b.length;for(let i=0;i<Math.max(a.length,b.length);i++)d|=(a.charCodeAt(i)||0)^(b.charCodeAt(i)||0);return d===0;}
-async function ownerSession(env,hash,now){
- if(!/^[a-f0-9]{64}$/.test(hash)||!env.CHUCK_DATA_DB?.prepare)return false;
- const scope=await resolveInsightsIdentityScope(env,hash,now);
- if(scope?.role!=='admin')return false;
- const match=await rows(env.CHUCK_DATA_DB,"SELECT 1 ok FROM lynx_otp_sessions s JOIN lynx_otp_identities i ON i.public_id=s.public_id JOIN lynx_otp_access_grants a ON a.public_id=i.public_id JOIN lynx_admin_full_grants f ON f.public_id=i.public_id WHERE s.token_hash=? AND i.slack_member_id=? AND s.revoked_ms IS NULL AND s.created_ms<=? AND s.idle_expires_ms>? AND s.absolute_expires_ms>? AND i.active=1 AND i.verified_at_utc IS NOT NULL AND a.permission='lynx.admin' AND a.revoked_at_utc IS NULL AND f.revoked_at_utc IS NULL LIMIT 1",hash,OWNER,now,now,now);
- return match.length===1;
+/** COE analytics is a read-only Admin capability, independent of Insights scope.
+ * Both Workers validate an active verified employee and a revocable lynx.admin
+ * grant on every request, before consulting the aggregate cache. No full-admin
+ * grant, write privileges, or management-viewer entitlement is created here. */
+export async function canReadCoeDashboard(env,hash,now=Date.now()){
+ if(typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash)||!env.CHUCK_DATA_DB?.prepare)return false;
+ try{
+  const match=await rows(env.CHUCK_DATA_DB,"SELECT 1 AS ok FROM lynx_otp_sessions s JOIN lynx_otp_identities i ON i.public_id=s.public_id JOIN lynx_otp_access_grants a ON a.public_id=i.public_id JOIN org_people p ON p.member_id=i.slack_member_id JOIN user_registry u ON u.slack_member_id=i.slack_member_id WHERE s.token_hash=? AND s.revoked_ms IS NULL AND s.created_ms<=? AND s.idle_expires_ms>? AND s.absolute_expires_ms>? AND i.active=1 AND i.verified_at_utc IS NOT NULL AND length(trim(i.verified_by))>0 AND a.permission='lynx.admin' AND a.revoked_at_utc IS NULL AND p.active=1 AND u.operational_active=1 AND u.user_id>0 AND p.role=u.primary_role_code AND p.team=u.operational_team AND p.role IN ('SDR','ATL','TL','COE','COE_ATL','COE_TL','APM','PM') LIMIT 1",hash,now,now,now);
+  return match.length===1&&match[0].ok===1;
+ }catch{return false;}
 }
+
 const safeId=v=>Number.isSafeInteger(Number(v))&&Number(v)>0?Number(v):null;
 const blank=()=>({sheets:0,contacts:0,newContacts:0,domains:0,newDomains:0,accountQbos:0});
 const addBook=(o,w)=>{o.sheets++;o.contacts+=num(w.total_rows);o.newContacts+=num(w.new_contacts);};
@@ -156,7 +159,7 @@ export async function serveCoeDashboard(request,env){
   const raw=await request.text();if(raw.length>512)return reply({ok:false,error:'Invalid request'},400);
   const p=JSON.parse(raw);const now=Date.now();
   if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).some(k=>!['sessionHash','start','end','ownerId','clientId','compareStart','compareEnd','executive'].includes(k))||typeof p.sessionHash!=='string'||!validRange(p.start,p.end,now)||(p.executive!==undefined&&p.executive!==true)||((p.compareStart!=null||p.compareEnd!=null)&&(p.executive!==true||!validRange(p.compareStart,p.compareEnd,now)))||[p.ownerId,p.clientId].some(v=>v!=null&&(!Number.isSafeInteger(v)||v<1)))return reply({ok:false,error:'Invalid request'},400);
-  if(!await ownerSession(env,p.sessionHash,now))return reply({ok:false,error:'Verified owner access required'},403);
+  if(!await canReadCoeDashboard(env,p.sessionHash,now))return reply({ok:false,error:'Verified administrator access required'},403);
   if(!env.COE_CLEANER_DB?.prepare)return reply({ok:false,error:'COE analytics unavailable'},503);
   const input={start:p.start,end:p.end,ownerId:p.ownerId??null,clientId:p.clientId??null,compareStart:p.compareStart??null,compareEnd:p.compareEnd??null,executive:p.executive===true};
   const key=JSON.stringify(input),old=cache.get(key);

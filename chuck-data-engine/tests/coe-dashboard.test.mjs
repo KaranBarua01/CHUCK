@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ctDay,ctMidnight,validRange,aggregateCoe,serveCoeDashboard} from '../src/features/coe/dashboardRead.js';
+import {ctDay,ctMidnight,validRange,aggregateCoe,serveCoeDashboard,canReadCoeDashboard} from '../src/features/coe/dashboardRead.js';
 test('Chicago midnight handles both DST transitions',()=>{
  assert.equal(ctMidnight('2026-03-08'),'2026-03-08T06:00:00.000Z');
  assert.equal(ctMidnight('2026-03-09'),'2026-03-09T05:00:00.000Z');
@@ -69,4 +69,35 @@ test('period trends deduplicate separately, preserve portfolio scope, and count 
  assert.equal(earlier.totals.accountQbos,2);assert.equal(earlier.accuracy.historicalWorkbooks,2);
  const scoped=aggregateCoe(fixture,{start:'2026-11-15',end:'2026-11-28',ownerId:2,clientId:null});
  assert.ok(scoped.trends.weekly.every(x=>x.accountQbos===0));
+});
+
+import {DatabaseSync} from 'node:sqlite';
+test('COE dashboard authorizes only live verified staff with current Admin grant, including ordinary Admin',async()=>{
+ const db=new DatabaseSync(':memory:'),now=Date.now(),token='a'.repeat(64);
+ try{
+  db.exec("CREATE TABLE lynx_otp_sessions(token_hash TEXT,public_id TEXT,revoked_ms INTEGER,created_ms INTEGER,idle_expires_ms INTEGER,absolute_expires_ms INTEGER);CREATE TABLE lynx_otp_identities(public_id TEXT,slack_member_id TEXT,active INTEGER,verified_at_utc TEXT,verified_by TEXT);CREATE TABLE lynx_otp_access_grants(public_id TEXT,permission TEXT,revoked_at_utc TEXT);CREATE TABLE org_people(member_id TEXT,active INTEGER,role TEXT,team TEXT);CREATE TABLE user_registry(slack_member_id TEXT,user_id INTEGER,operational_active INTEGER,primary_role_code TEXT,operational_team TEXT)");
+  db.prepare("INSERT INTO lynx_otp_sessions VALUES(?,'employee',NULL,?,?,?)").run(token,now-1000,now+10000,now+20000);
+  db.exec("INSERT INTO lynx_otp_identities VALUES('employee','U_TEST',1,'2026-11-01','verified');INSERT INTO lynx_otp_access_grants VALUES('employee','lynx.admin',NULL);INSERT INTO org_people VALUES('U_TEST',1,'COE','COE');INSERT INTO user_registry VALUES('U_TEST',1,1,'COE','COE')");
+  const env={CHUCK_DATA_DB:{prepare(sql){return {bind(...args){return {async all(){return {results:db.prepare(sql).all(...args)}}}}}}}};
+  const check=()=>canReadCoeDashboard(env,token,now);
+  assert.equal(await check(),true); // no Super Admin table or grant needed
+  assert.equal(await canReadCoeDashboard(env,'not-a-session',now),false);
+  db.exec("UPDATE lynx_otp_access_grants SET permission='lynx.read_all'");assert.equal(await check(),false);
+  db.exec("UPDATE lynx_otp_access_grants SET permission='lynx.admin',revoked_at_utc='revoked'");assert.equal(await check(),false);
+  db.exec("UPDATE lynx_otp_access_grants SET revoked_at_utc=NULL;UPDATE lynx_otp_identities SET verified_by=''");assert.equal(await check(),false);
+  db.exec("UPDATE lynx_otp_identities SET verified_by='verified',active=0");assert.equal(await check(),false);
+  db.exec("UPDATE lynx_otp_identities SET active=1;UPDATE org_people SET active=0");assert.equal(await check(),false);
+  db.exec("UPDATE org_people SET active=1;UPDATE user_registry SET operational_active=0");assert.equal(await check(),false);
+  db.exec("UPDATE user_registry SET operational_active=1,primary_role_code='SDR'");assert.equal(await check(),false);
+  db.exec("UPDATE user_registry SET primary_role_code='COE';UPDATE lynx_otp_sessions SET revoked_ms=1");assert.equal(await check(),false);
+  db.exec("UPDATE lynx_otp_sessions SET revoked_ms=NULL,idle_expires_ms=0");assert.equal(await check(),false);
+  db.prepare("UPDATE lynx_otp_sessions SET idle_expires_ms=?,absolute_expires_ms=?").run(now+1000,now);
+  assert.equal(await check(),false);
+  db.prepare("UPDATE lynx_otp_sessions SET absolute_expires_ms=?,created_ms=?").run(now+1000,now+1);
+  assert.equal(await check(),false);
+  db.prepare("UPDATE lynx_otp_sessions SET created_ms=?").run(now-1);
+  assert.equal(await check(),true);
+  // A missing organization row (external management viewer) is never accepted.
+  db.exec("DELETE FROM org_people");assert.equal(await check(),false);
+ }finally{db.close()}
 });
