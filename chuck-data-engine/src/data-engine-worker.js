@@ -1,3 +1,4 @@
+import {serveCoeDashboard} from './features/coe/dashboardRead.js';
 import { handleCleanerDatabaseQueue, queueCleanerDatabaseImport } from './data/db/cleaner/d1Pipeline.js';
 import { loadEligibilitySnapshot } from './features/coe/data/eligibility.js';
 import { previewDbUpsert, dispatchAuthorizedCoeDataAction } from './data/db/cleaner/coeDataQueue.js';
@@ -49,6 +50,8 @@ export default {
       if(url.pathname === '/v1/public/qbo-leaderboard')
         return servePublicLeaderboard(request,env);
       // CHUCK-owned, read-only D1 aggregate audit. Token + flag required.
+      if(url.pathname === '/v1/private/coe/dashboard')
+        return serveCoeDashboard(request,env);
       if(url.pathname === '/v1/private/qbo-insights')
         return servePrivateInsights(request,env);
       if(url.pathname === '/v1/private/championship/identity')
