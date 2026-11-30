@@ -143,6 +143,8 @@ async function load(env,input){
  ]);
  const source={books,domainRows,qbos,people,clients,aliases,shares,jobs:jobs.map(j=>({...j,n:1,day:ctDay(j.created_at)})),refresh,bridgeSync,assignments};
  const value=aggregateCoe(source,input);
+ // Old LYNX gateways deliberately reject new QBO fields. Keep legacy response compatible.
+ if(!input.executive){delete value.trends;return value;}
  if(input.compareStart)value.comparison=aggregateCoe(source,{...input,start:input.compareStart,end:input.compareEnd,compareStart:null,compareEnd:null});
  return value;
 }
@@ -153,10 +155,10 @@ export async function serveCoeDashboard(request,env){
   if(Number(request.headers.get('content-length')||0)>512)return reply({ok:false,error:'Invalid request'},400);
   const raw=await request.text();if(raw.length>512)return reply({ok:false,error:'Invalid request'},400);
   const p=JSON.parse(raw);const now=Date.now();
-  if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).some(k=>!['sessionHash','start','end','ownerId','clientId','compareStart','compareEnd'].includes(k))||typeof p.sessionHash!=='string'||!validRange(p.start,p.end,now)||((p.compareStart!=null||p.compareEnd!=null)&&!validRange(p.compareStart,p.compareEnd,now))||[p.ownerId,p.clientId].some(v=>v!=null&&(!Number.isSafeInteger(v)||v<1)))return reply({ok:false,error:'Invalid request'},400);
+  if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).some(k=>!['sessionHash','start','end','ownerId','clientId','compareStart','compareEnd','executive'].includes(k))||typeof p.sessionHash!=='string'||!validRange(p.start,p.end,now)||(p.executive!==undefined&&p.executive!==true)||((p.compareStart!=null||p.compareEnd!=null)&&(p.executive!==true||!validRange(p.compareStart,p.compareEnd,now)))||[p.ownerId,p.clientId].some(v=>v!=null&&(!Number.isSafeInteger(v)||v<1)))return reply({ok:false,error:'Invalid request'},400);
   if(!await ownerSession(env,p.sessionHash,now))return reply({ok:false,error:'Verified owner access required'},403);
   if(!env.COE_CLEANER_DB?.prepare)return reply({ok:false,error:'COE analytics unavailable'},503);
-  const input={start:p.start,end:p.end,ownerId:p.ownerId??null,clientId:p.clientId??null,compareStart:p.compareStart??null,compareEnd:p.compareEnd??null};
+  const input={start:p.start,end:p.end,ownerId:p.ownerId??null,clientId:p.clientId??null,compareStart:p.compareStart??null,compareEnd:p.compareEnd??null,executive:p.executive===true};
   const key=JSON.stringify(input),old=cache.get(key);
   if(old&&old.expires>now)return reply(old.value);
   const value=await load(env,input);
