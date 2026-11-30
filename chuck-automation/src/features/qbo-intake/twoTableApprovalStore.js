@@ -110,12 +110,14 @@ export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,
   const approved=decision==='APPROVED';
   const result=await db(env).prepare(
     "UPDATE qbo_records SET approved=?,is_approved=?,canonical_status=?,"+
+    // Credit approved meetings to their original booked day, never the approval or meeting day.
+    "achievement_date=CASE WHEN ?=1 THEN COALESCE(NULLIF(achievement_date,''),booked_date) ELSE achievement_date END,"+
     "tl_rating=?,client_invited=?,rating_gap=CASE WHEN sdr_rating IS NOT NULL AND ? IS NOT NULL "+
     "THEN ROUND(sdr_rating-?,6) ELSE NULL END,"+
     "workflow_last_decision_json=?,updated_at=? "+
     "WHERE id=? AND qbo='Meeting' AND refresh_run_id='CHUCK_SLACK' "+
     "AND workflow_submission_id=? AND approved IS NULL AND is_approved=0"
-  ).bind(approved?'Yes':'No',approved?1:0,approved?'Approved':'Rejected',
+  ).bind(approved?'Yes':'No',approved?1:0,approved?'Approved':'Rejected',approved?1:0,
     approved?rating:null,approved?{YES:'Yes',NO:'No',PM_WILL_DECIDE:'PM Will Decide'}[clientInvited]:null,
     approved?rating:null,approved?rating:null,JSON.stringify(audit),at,
     row.response_id,row.submission_id).run();
