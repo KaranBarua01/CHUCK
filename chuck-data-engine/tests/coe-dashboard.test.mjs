@@ -9,39 +9,32 @@ test('Chicago midnight handles both DST transitions',()=>{
  assert.equal(ctDay('2026-11-23T05:59:59Z'),'2026-11-22');
  assert.equal(validRange('2026-02-30','2026-03-02',Date.parse('2026-11-30')),false);
 });
-test('aggregate counts, distinct domains and exact attribution; never conflates delivery',()=>{
+test('aggregate research counts and distinct domains; never conflates delivery',()=>{
  const b=(id,name,day,owner,client,n,f)=>({workbook_id:id,workbook_name:name,processed_at:day+'T12:00:00Z',workbook_owner:owner,client_id:client,total_rows:n,new_contacts:f});
  const data={books:[b('0','A_2026_November_3_OEM.csv','2026-11-17','U1',1,3,3),b('1','A_2026_November_4_OEM.csv','2026-11-23','U1',1,8,5),b('2','B_2026_November_4_OEM.csv','2026-11-24','U2',2,4,2)],people:[{user_id:11,slack_member_id:'U1',display_name:'One',operational_team:'COE'},{user_id:12,slack_member_id:'U2',display_name:'Two',operational_team:'COE'}],clients:[{client_id:1,account_key:'A',display_name:'A'},{client_id:2,account_key:'B',display_name:'B'}],aliases:[],domainRows:[{workbook_name:'A_2026_November_3_OEM.csv',domain:'old.com'},{workbook_name:'A_2026_November_4_OEM.csv',domain:'old.com'},{workbook_name:'A_2026_November_4_OEM.csv',domain:'new.com'},{workbook_name:'B_2026_November_4_OEM.csv',domain:'new.com'}],qbos:[{account:'A',prospect_email:'p@example.com',qbo:'Meeting',achievement_date:'2026-11-24'},{account:'B',prospect_email:'p@example.com',qbo:'NDA',achievement_date:'2026-11-24'}],contacts:[{email:'p@example.com',appearances:'A_2026_November_4_OEM.csv'}],shares:[],jobs:[],refresh:[],bridgeSync:[]};
  const r=aggregateCoe(data,{start:'2026-11-22',end:'2026-11-28',ownerId:null,clientId:null});
- assert.equal(r.totals.sheets,2);assert.equal(r.totals.contacts,12);assert.equal(r.totals.newContacts,7);assert.equal(r.totals.domains,2);assert.equal(r.totals.newDomains,1);assert.equal(r.totals.totalQbos,2);assert.equal(r.totals.coeEmailOverlap,2);assert.equal(r.totals.traceableQbos,1);assert.equal(r.sharing.recordedSdrShares,null);assert.ok(!JSON.stringify(r).includes('p@example.com'));
- const f=aggregateCoe(data,{start:'2026-11-22',end:'2026-11-28',ownerId:12,clientId:null});assert.equal(f.totals.contacts,4);assert.equal(f.totals.traceableQbos,0);assert.equal(f.totals.totalQbos,2);
+ assert.equal(r.totals.sheets,2);assert.equal(r.totals.contacts,12);assert.equal(r.totals.newContacts,7);assert.equal(r.totals.domains,2);assert.equal(r.totals.newDomains,1);assert.equal(r.totals.accountQbos,0);assert.equal(r.sharing.recordedSdrShares,null);assert.ok(!JSON.stringify(r).includes('p@example.com'));
+ const f=aggregateCoe(data,{start:'2026-11-22',end:'2026-11-28',ownerId:12,clientId:null});assert.equal(f.totals.contacts,4);assert.equal(f.totals.accountQbos,0);
 });
 test('unauthenticated and wrong-method requests fail closed',async()=>{
  assert.equal((await serveCoeDashboard(new Request('https://internal/v1/private/coe/dashboard'),{})).status,404);
  const t='x'.repeat(40);assert.equal((await serveCoeDashboard(new Request('https://internal/v1/private/coe/dashboard',{headers:{'x-chuck-insights-token':t}}),{CHUCK_QBO_INSIGHTS_TOKEN:t})).status,405);
 });
 
-test('portfolio counts include untraced QBOs, retain separate research credit, and avoid double counting',()=>{
- const people=[{user_id:1,slack_member_id:'U1',display_name:'Researcher',operational_team:'COE'},{user_id:2,slack_member_id:'U2',display_name:'Account owner',operational_team:'COE'}];
- const clients=[{client_id:1,account_key:'A',display_name:'A'},{client_id:2,account_key:'B',display_name:'B'},{client_id:3,account_key:'C',display_name:'C'}];
- const assignments=[{client_id:1,user_id:2,evidence_status:'CURRENT_SOURCE_ONLY'},{client_id:3,user_id:1},{client_id:3,user_id:2}];
- const books=[{workbook_id:'x',workbook_name:'A_2026_November_4_OEM.csv',workbook_owner:'U1',client_id:1,total_rows:8,new_contacts:5,processed_at:'2026-11-23T12:00:00Z'}];
- const qbos=[['A','one@example.com'],['A','two@example.com'],['B','three@example.com'],['C','four@example.com']].map(([account,prospect_email])=>({account,prospect_email,achievement_date:'2026-11-24',qbo:'Meeting'}));
- const fixture={books,domainRows:[],qbos,contacts:[{email:'one@example.com',workbook_name:books[0].workbook_name}],people,clients,aliases:[],shares:[],jobs:[],refresh:[],bridgeSync:[],assignments};
+test('only uniquely assigned account totals are returned; no hidden counts or denominators',()=>{
+ const people=[{user_id:1,slack_member_id:'U1',display_name:'One',operational_team:'COE'},{user_id:2,slack_member_id:'U2',display_name:'Two',operational_team:'COE'}];
+ const clients=['A','B','C','D','E'].map((name,i)=>({client_id:i+1,account_key:name,display_name:name}));
+ const assignments=[{client_id:1,user_id:1},{client_id:3,user_id:1},{client_id:3,user_id:2},{client_id:4,user_id:2},{client_id:5,user_id:1}];
+ const qbos=[{account:'A',qbo_count:2},{account:'A Alias',qbo_count:3},{account:'B',qbo_count:123456},{account:'C',qbo_count:654321},{account:'D',qbo_count:7},{account:'Secret unknown account',qbo_count:987654}];
+ const fixture={books:[],domainRows:[],qbos,people,clients,aliases:[{client_id:1,source_alias:'A Alias',normalized_alias:'a alias'}],shares:[],jobs:[],refresh:[],bridgeSync:[],assignments};
  const input={start:'2026-11-22',end:'2026-11-28',ownerId:null,clientId:null};
- const r=aggregateCoe(fixture,input),a=r.attribution;
- assert.equal(a.allAssignedQbos,2);assert.equal(a.allAssignedTracedQbos,1);assert.equal(a.allAssignedUntracedQbos,1);
- assert.equal(a.unassignedQbos,1);assert.equal(a.multipleAssignedQbos,1);
- assert.equal(a.allAssignedQbos+a.unassignedQbos+a.multipleAssignedQbos,r.totals.totalQbos);
- assert.equal(a.allTracedQbos+a.allUntracedQbos,r.totals.totalQbos);
- assert.equal(a.traceOwnerDiffersQbos,1);assert.equal(a.currentSourceOnlyQbos,2);
- assert.equal(r.members.find(m=>m.id===1).traceableQbos,1);
- assert.equal(r.members.find(m=>m.id===2).accountQbos,2);
- assert.equal(r.members.find(m=>m.id===2).accountUntracedQbos,1);
- assert.equal(r.accuracy.historicalWorkbooksWithVerifiedClient,1);
- const f=aggregateCoe(fixture,{...input,ownerId:2});
- assert.equal(f.totals.accountQbos,2);assert.equal(f.totals.traceableQbos,0);assert.equal(f.totals.totalQbos,4);
- const g=aggregateCoe(fixture,{...input,ownerId:1});
- assert.equal(g.totals.accountQbos,0);assert.equal(g.totals.traceableQbos,1);
- assert.ok(!JSON.stringify(r).includes('one@example.com'));
+ const r=aggregateCoe(fixture,input);
+ assert.equal(r.schema,'CHUCK_COE_DASHBOARD/v2');assert.equal(r.qboScope,'assigned-accounts-only');
+ assert.equal(r.totals.accountQbos,12);assert.deepEqual(r.clients.map(x=>[x.name,x.accountQbos]),[['D',7],['A',5],['E',0]]);
+ assert.equal(r.members.find(m=>m.id===1).accountQbos,5);
+ const f=aggregateCoe(fixture,{...input,ownerId:1});assert.equal(f.totals.accountQbos,5);assert.deepEqual(f.clients.map(x=>x.name),['A','E']);
+ const g=aggregateCoe(fixture,{...input,clientId:4,ownerId:1});assert.equal(g.totals.accountQbos,0);assert.deepEqual(g.clients,[]);
+ const h=aggregateCoe(fixture,{...input,clientId:2});assert.equal(h.totals.accountQbos,0);assert.deepEqual(h.clients,[]);
+ function assertPrivate(v){if(!v||typeof v!=='object')return;for(const [k,x] of Object.entries(v)){if(/qbo|trace|overlap|attribution|meeting|nda|rfq/i.test(k))assert.ok(['qboScope','accountQbos','qbos'].includes(k),k);assertPrivate(x);}}
+ for(const x of [r,f,g,h]){assertPrivate(x);const json=JSON.stringify(x);for(const hidden of ['123456','654321','987654','Secret unknown account'])assert.ok(!json.includes(hidden));}
 });
