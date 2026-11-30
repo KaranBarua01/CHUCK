@@ -27,7 +27,7 @@ async function ownerSession(env,hash,now){
  return match.length===1;
 }
 const safeId=v=>Number.isSafeInteger(Number(v))&&Number(v)>0?Number(v):null;
-const blank=()=>({sheets:0,contacts:0,newContacts:0,domains:0,newDomains:0,traceableQbos:0});
+const blank=()=>({sheets:0,contacts:0,newContacts:0,domains:0,newDomains:0,traceableQbos:0,accountQbos:0,accountTracedQbos:0,accountUntracedQbos:0});
 const addBook=(o,w)=>{o.sheets++;o.contacts+=num(w.total_rows);o.newContacts+=num(w.new_contacts);};
 const sort=(a,b)=>b.newContacts-a.newContacts||b.contacts-a.contacts||String(a.name).localeCompare(String(b.name));
 const uniq=a=>[...new Set(a)];
@@ -35,10 +35,15 @@ const group=(a,key)=>{const m=new Map();for(const v of a){const k=key(v);if(!m.h
 function findClient(map,name){const ids=map.get(norm(name));return ids?.size===1?[...ids][0]:null;}
 function campaign(name){const m=text(name).match(/_20\d{2}_[^_]+_\d+_?(.*?)(?:\.(?:csv|xlsx|xlsm))?$/i);return m?.[1]?.replace(/_/g,' ')||'Unspecified';}
 function contactsMap(list){const m=new Map();for(const row of list){const em=norm(row.email);if(!em)continue;const item=m.get(em)||{appearances:[],bridge:[]};if(row.appearances)item.appearances.push(norm(row.appearances));if(row.workbook_name)item.bridge.push(norm(row.workbook_name));m.set(em,item);}return m;}
-export function aggregateCoe({books,domainRows,qbos,contacts,people,clients,aliases,shares,jobs,refresh,bridgeSync},input){
+export function aggregateCoe({books,domainRows,qbos,contacts,people,clients,aliases,shares,jobs,refresh,bridgeSync,assignments=[]},input){
  const {start,end,ownerId,clientId}=input;
  const byMember=new Map(people.map(p=>[text(p.slack_member_id),p]));
  const byClient=new Map(clients.map(c=>[safeId(c.client_id),text(c.display_name)||text(c.account_key)]));
+ const byUser=new Map(people.map(p=>[safeId(p.user_id),p]));
+ // This is current portfolio responsibility, NOT a historical sourcing claim.
+ const assignmentByClient=new Map();
+ for(const a of assignments){const cid=safeId(a.client_id),uid=safeId(a.user_id);if(!cid||!uid||!byUser.has(uid)||!byClient.has(cid))continue;const list=assignmentByClient.get(cid)||new Map();list.set(uid,a);assignmentByClient.set(cid,list);}
+ const ownerFor=cid=>{const a=assignmentByClient.get(cid);return a?.size===1?[...a.values()][0]:null;};
  const names=new Map();for(const c of clients){for(const n of [c.account_key,c.display_name]){const k=norm(n);if(k){if(!names.has(k))names.set(k,new Set());names.get(k).add(safeId(c.client_id));}}}for(const a of aliases){for(const n of [a.source_alias,a.normalized_alias]){const k=norm(n);if(k){if(!names.has(k))names.set(k,new Set());names.get(k).add(safeId(a.client_id));}}}
  const mapped=books.map(w=>({...w,day:ctDay(w.processed_at),ownerId:safeId(byMember.get(text(w.workbook_owner))?.user_id),ownerName:text(byMember.get(text(w.workbook_owner))?.display_name)||'Unmapped owner',clientId:safeId(w.client_id),name:text(w.workbook_name)}));
  const inPeriod=w=>w.day>=start&&w.day<=end;
@@ -65,18 +70,32 @@ export function aggregateCoe({books,domainRows,qbos,contacts,people,clients,alia
  function applyDomain(o,s){o.domains=s.size;o.newDomains=[...s].filter(d=>!prior.has(d)).length;}
  applyDomain(totals,allDomains);for(const [o,s] of domainByOwner)applyDomain(o,s);for(const [o,s] of domainByCamp)applyDomain(o,s);
  const cMap=contactsMap(contacts),accountRows=new Map(),bookByClient=group(mapped,w=>w.clientId);
- let totalQbos=0,meetings=0,ndas=0,rfqs=0,other=0,overlap=0,ambiguousQbos=0,unmappedQbos=0,currentMatches=0;
+ let totalQbos=0,meetings=0,ndas=0,rfqs=0,other=0,overlap=0,ambiguousQbos=0,unmappedQbos=0,currentMatches=0,allTracedQbos=0,allAssignedQbos=0,allAssignedTracedQbos=0,unassignedQbos=0,multipleAssignedQbos=0,currentSourceOnlyQbos=0,otherAssignmentEvidenceQbos=0,traceOwnerDiffersQbos=0;
  for(const q of qbos){
   const cid=findClient(names,q.account);if(clientId&&cid!==clientId)continue;
   totalQbos++;if(days.has(q.achievement_date))days.get(q.achievement_date).qbos++;
   const type=norm(q.qbo);if(type==='meeting')meetings++;else if(type==='nda')ndas++;else if(type==='rfq')rfqs++;else other++;
-  const k=cid??'unmapped:'+norm(q.account);if(!accountRows.has(k))accountRows.set(k,{id:cid,name:byClient.get(cid)||text(q.account)||'Unknown account',qbos:0,traceableQbos:0});const account=accountRows.get(k);account.qbos++;
+  const assigned=ownerFor(cid),assignedId=safeId(assigned?.user_id);
+  const assignedName=assignedId?text(byUser.get(assignedId)?.display_name)||'Unmapped owner':null;
+  const status=assignedId?'assigned':(assignmentByClient.get(cid)?.size||0)>1?'ambiguous':'unassigned';
+  const k=cid??'unmapped:'+norm(q.account);if(!accountRows.has(k))accountRows.set(k,{id:cid,name:byClient.get(cid)||text(q.account)||'Unknown account',qbos:0,traceableQbos:0,accountOwnerId:assignedId,accountOwnerName:assignedName,assignmentStatus:status,accountQbos:0,accountTracedQbos:0,accountUntracedQbos:0});const account=accountRows.get(k);account.qbos++;
   if(!cid)unmappedQbos++;
-  const contact=cMap.get(norm(q.prospect_email));if(!contact)continue;overlap++;
-  if(!cid)continue;
-  const hits=(bookByClient.get(cid)||[]).filter(w=>w.ownerId&&w.day<=q.achievement_date&&(contact.bridge.includes(norm(w.name))||contact.appearances.some(s=>s.includes(norm(w.name)))));
-  const owners=uniq(hits.map(w=>w.ownerId));
-  if(owners.length>1){ambiguousQbos++;continue;}if(owners.length!==1)continue;
+  const contact=cMap.get(norm(q.prospect_email));if(contact)overlap++;
+  const hits=contact&&cid?(bookByClient.get(cid)||[]).filter(w=>w.ownerId&&w.day<=q.achievement_date&&(contact.bridge.includes(norm(w.name))||contact.appearances.some(s=>s.includes(norm(w.name))))):[];
+  const owners=uniq(hits.map(w=>w.ownerId)),traced=owners.length===1;
+  if(traced)allTracedQbos++;if(owners.length>1)ambiguousQbos++;
+  if(assignedId){
+   allAssignedQbos++;if(traced){allAssignedTracedQbos++;if(owners[0]!==assignedId)traceOwnerDiffersQbos++;}
+   if(assigned.evidence_status==='CURRENT_SOURCE_ONLY')currentSourceOnlyQbos++;else otherAssignmentEvidenceQbos++;
+   const field=traced?'accountTracedQbos':'accountUntracedQbos';
+   account.accountQbos++;account[field]++;
+   if(!ownerId||ownerId===assignedId){
+    const m=member({ownerId:assignedId,ownerName:assignedName});
+    totals.accountQbos++;totals[field]++;m.accountQbos++;m[field]++;
+    const d=days.get(q.achievement_date);if(d){d.accountQbos++;d[field]++;}
+   }
+  }else if(status==='ambiguous')multipleAssignedQbos++;else unassignedQbos++;
+  if(!traced)continue;
   const w=hits.sort((a,b)=>b.day.localeCompare(a.day))[0];if(ownerId&&w.ownerId!==ownerId)continue;
   totals.traceableQbos++;member(w).traceableQbos++;account.traceableQbos++;if(days.has(q.achievement_date))days.get(q.achievement_date).traceableQbos++;
   if(hits.some(h=>inPeriod(h)&&selected(h)))currentMatches++;
@@ -92,13 +111,15 @@ export function aggregateCoe({books,domainRows,qbos,contacts,people,clients,alia
  const shareCounts={recordedSdrShares:sdrDates?sdr.length:null,recordedSdrContactRows:sdrDates?knownDelivered.reduce((n,s)=>n+num(bookId.get(text(s.workbook_id)).total_rows),0):null,unmatchedSdrShareRows:sdr.length-knownDelivered.length,recordedClientShares:client.length,trackingRecords:shareRows.length};
  const jobCounts={completed:0,failed:0,deferred:0,processing:0,reuseCompleted:0,reuseFailed:0};
  for(const j of jobs){const status=norm(j.status),n=num(j.n);if(Object.hasOwn(jobCounts,status))jobCounts[status]+=n;if(j.command==='COE_REUSE'){if(status==='completed')jobCounts.reuseCompleted+=n;if(status==='failed')jobCounts.reuseFailed+=n;}}
+ const attribution={allAssignedQbos,allAssignedTracedQbos,allAssignedUntracedQbos:allAssignedQbos-allAssignedTracedQbos,allTracedQbos,allUntracedQbos:totalQbos-allTracedQbos,unassignedQbos,multipleAssignedQbos,currentSourceOnlyQbos,otherAssignmentEvidenceQbos,traceOwnerDiffersQbos,selectedAccountQbos:totals.accountQbos,selectedAccountTracedQbos:totals.accountTracedQbos,selectedAccountUntracedQbos:totals.accountUntracedQbos};
+ const accuracy={eligibleQbos:totalQbos,matchedEmailQbos:overlap,accountAssignedQbos:allAssignedQbos,strictWorkbookTraceQbos:allTracedQbos,selectedWorkbooks:current.length,selectedWorkbooksWithVerifiedClient:current.filter(w=>w.clientId).length,selectedWorkbooksWithKnownOwner:current.filter(w=>w.ownerId).length,historicalWorkbooks:mapped.length,historicalWorkbooksWithVerifiedClient:mapped.filter(w=>w.clientId).length,sdrTrackingRows:shareRows.length,sdrRowsWithShareDate:sdrDates};
  const options={researchers:people.filter(p=>p.operational_team==='COE'&&safeId(p.user_id)).map(p=>({id:safeId(p.user_id),name:text(p.display_name)})).sort((a,b)=>a.name.localeCompare(b.name)),clients:clients.filter(c=>safeId(c.client_id)).map(c=>({id:safeId(c.client_id),name:byClient.get(safeId(c.client_id))})).sort((a,b)=>a.name.localeCompare(b.name))};
- return {ok:true,schema:'CHUCK_COE_DASHBOARD/v1',readOnly:true,timeZone:TZ,start,end,generatedAtUtc:new Date().toISOString(),filters:{ownerId,clientId},totals:{...totals,existingContacts:Math.max(0,totals.contacts-totals.newContacts),totalQbos,meetings,ndas,rfqs,otherQbos:other,coeEmailOverlap:overlap,currentWorkbookMatches:currentMatches},days:[...days.values()],members:[...members.values()].sort(sort),clients:[...accountRows.values()].sort((a,b)=>b.qbos-a.qbos||a.name.localeCompare(b.name)),campaigns:[...campaigns.values()].sort(sort),options,sharing:shareCounts,jobs:jobCounts,health:{lastQfrRefresh:refresh[0]?.completed_at||null,qfrStatus:refresh[0]?.status||null,lastBridgeSync:bridgeSync[0]?.updated_at||null,latestQboDay:qbos.reduce((a,q)=>q.achievement_date>a?q.achievement_date:a,'')||null,ambiguousQbos,unmappedQbos,ambiguousDomainRows:ambiguousDomains,unmappedWorkbooks:current.filter(w=>!w.clientId||!w.ownerId).length},definitions:{qbos:'Approved meetings plus all non-meeting QBO records; company-wide, client/date filtered only.',domains:'Distinct bridge domains in selected completed workbook names; previously unseen means absent from earlier bridge records, not entire Master.',attribution:'Exact normalized prospect email and recorded same-client workbook identity by QBO day. Multiple owners excluded; associations, not proven sourcing.',sharing:'Processed workbooks are not confirmed shares; no recorded SDR dates yields unavailable.',jobScope:'Date range only; jobs are not filtered by member or client.'}};
+ return {ok:true,schema:'CHUCK_COE_DASHBOARD/v1',readOnly:true,timeZone:TZ,start,end,attribution,accuracy,generatedAtUtc:new Date().toISOString(),filters:{ownerId,clientId},totals:{...totals,existingContacts:Math.max(0,totals.contacts-totals.newContacts),totalQbos,meetings,ndas,rfqs,otherQbos:other,coeEmailOverlap:overlap,currentWorkbookMatches:currentMatches},days:[...days.values()],members:[...members.values()].sort(sort),clients:[...accountRows.values()].sort((a,b)=>b.qbos-a.qbos||a.name.localeCompare(b.name)),campaigns:[...campaigns.values()].sort(sort),options,sharing:shareCounts,jobs:jobCounts,health:{lastQfrRefresh:refresh[0]?.completed_at||null,qfrStatus:refresh[0]?.status||null,lastBridgeSync:bridgeSync[0]?.updated_at||null,latestQboDay:qbos.reduce((a,q)=>q.achievement_date>a?q.achievement_date:a,'')||null,ambiguousQbos,unmappedQbos,ambiguousDomainRows:ambiguousDomains,unmappedWorkbooks:current.filter(w=>!w.clientId||!w.ownerId).length},definitions:{qbos:'Approved meetings plus all non-meeting QBO records; company-wide, client/date filtered only.',domains:'Distinct bridge domains in selected completed workbook names; previously unseen means absent from earlier bridge records, not entire Master.',attribution:'Exact normalized prospect email and recorded same-client workbook identity by QBO day. Multiple owners excluded; associations, not proven sourcing.',accountAttribution:'QBOs on accounts with exactly one current active COE assignment. Traced and untraced are disjoint within the assigned total. Current assignment is portfolio performance, not proof of original sourcing or historical ownership. Original research links remain separate.',accuracy:'Coverage and reconciliation against D1 records, not an independently measured accuracy rate. Historical client links and SDR delivery dates can be missing.',sharing:'Processed workbooks are not confirmed shares; no recorded SDR dates yields unavailable.',jobScope:'Date range only; jobs are not filtered by member or client.'}};
 }
 async function load(env,input){
  const main=env.CHUCK_DATA_DB,clean=env.COE_CLEANER_DB;
  const from=ctMidnight(input.start),to=ctMidnight(addDays(input.end,1));
- const [books,domainRows,qbos,people,clients,aliases,shares,jobs,refresh,bridgeSync]=await Promise.all([
+ const [books,domainRows,qbos,people,clients,aliases,shares,jobs,refresh,bridgeSync,assignments]=await Promise.all([
   rows(clean,"SELECT w.workbook_id,w.workbook_name,w.workbook_owner,w.processed_at,w.total_rows,w.new_contacts,l.client_id FROM coe_workbooks w LEFT JOIN coe_workbook_identity_links l USING(workbook_id) WHERE w.status='COMPLETED' AND w.processed_at IS NOT NULL AND w.processed_at<? ORDER BY w.processed_at",to),
   rows(clean,"SELECT workbook_name,lower(trim(company_domain_name)) domain FROM bridge_contacts WHERE length(trim(company_domain_name))>0 GROUP BY 1,2"),
   rows(main,"SELECT record_type,id,account,prospect_email,qbo,achievement_date FROM qbo_records WHERE achievement_date>=? AND achievement_date<=? AND (record_type='NonMeeting' OR (record_type='Meeting' AND is_approved=1)) ORDER BY achievement_date,id",input.start,input.end),
@@ -108,11 +129,12 @@ async function load(env,input){
   rows(clean,"SELECT workbook_id,sdr_shared_date,client_shared_date FROM ops_sheet_tracking"),
   rows(clean,"SELECT command,status,count(*) n FROM coe_data_jobs WHERE created_at>=? AND created_at<? GROUP BY 1,2",from,to),
   rows(main,"SELECT completed_at,status FROM qfr_refresh_runs ORDER BY started_at DESC LIMIT 1"),
-  rows(clean,"SELECT updated_at FROM coe_bridge_master_sync_state WHERE state_key='bridge_to_coe_master' LIMIT 1")
+  rows(clean,"SELECT updated_at FROM coe_bridge_master_sync_state WHERE state_key='bridge_to_coe_master' LIMIT 1"),
+  rows(main,"SELECT a.client_id,a.user_id,a.evidence_status FROM client_team_assignments a JOIN user_registry u USING(user_id) WHERE a.responsibility='COE' AND a.effective_to_utc IS NULL AND u.operational_team='COE' AND u.operational_active=1")
  ]);
  const emails=uniq(qbos.map(q=>norm(q.prospect_email)).filter(Boolean));const contacts=[];
  for(let i=0;i<emails.length;i+=80){const a=emails.slice(i,i+80),ph=a.map(()=>'?').join(',');const [m,b]=await Promise.all([rows(main,"SELECT lower(trim(email_id)) email,appearances FROM COE_MASTER WHERE lower(trim(email_id)) IN ("+ph+")",...a),rows(clean,"SELECT lower(trim(email_id)) email,workbook_name FROM bridge_contacts WHERE lower(trim(email_id)) IN ("+ph+")",...a)]);contacts.push(...m,...b);}
- return aggregateCoe({books,domainRows,qbos,contacts,people,clients,aliases,shares,jobs,refresh,bridgeSync},input);
+ return aggregateCoe({books,domainRows,qbos,contacts,people,clients,aliases,shares,jobs,refresh,bridgeSync,assignments},input);
 }
 export async function serveCoeDashboard(request,env){
  if(!equal(request.headers.get('x-chuck-insights-token'),env.CHUCK_QBO_INSIGHTS_TOKEN))return reply({ok:false,error:'Not found'},404);
