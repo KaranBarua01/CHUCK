@@ -1,11 +1,11 @@
 /**
  * CHUCK-authoritative meeting owner assignment. LYNX does authentication;
- * this adapter independently rechecks Baruch's identity + PM eligibility.
+ * this adapter independently rechecks the approved assigner's identity + PM eligibility.
  * A changed assignment atomically updates the Journey and enqueues its DM.
  */
 import {openSlackDM,postSlackMessage} from '../../integrations/slack/client.js';
 
-const BARUCH='U0BFWF3T0H5';
+const PM_ASSIGNERS=new Set(['U0BFWF3T0H5','U0AVDCE4CNB']);
 const clean=value=>String(value??'').trim();
 const MEMBER=/^[UW][A-Z0-9]{8,16}$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -77,11 +77,11 @@ export async function assignPmMeeting(env,input){
  if(!validatePmAssignment(input))return fail(400,'Invalid PM assignment request.');
  const db=dbOf(env);
  if(!db?.prepare||!db.batch)return fail(503,'CHUCK assignment database unavailable.');
- // Compare the verified actor to the one approved identity, NOT its name.
- if(input.actor!==BARUCH)return fail(403,'Only Baruch can assign meeting PMs.');
+ // Compare the verified actor to the explicit approved identities, NOT display names.
+ if(!PM_ASSIGNERS.has(input.actor))return fail(403,'Only authorized PM assigners can assign meeting PMs.');
  const actor=await db.prepare("SELECT member_id FROM org_people WHERE member_id=? AND active=1 AND role='PM' AND team='APM' LIMIT 1")
   .bind(input.actor).first();
- if(!actor)return fail(403,'Verified active Baruch PM identity required.');
+ if(!actor)return fail(403,'Verified active authorized PM identity required.');
  const assignee=await db.prepare("SELECT member_id,name FROM org_people WHERE member_id=? AND active=1 AND role='PM' AND team='APM' LIMIT 1")
   .bind(input.assignedPmMemberId).first();
  if(!assignee)return fail(422,'Choose an active PM employee; APMs are not eligible.');
@@ -124,7 +124,7 @@ export async function assignPmMeeting(env,input){
   "(request_id,response_id,assigned_pm_member_id,actor_member_id,status,created_at_utc,updated_at_utc) "+
   "SELECT ?,?,?,?,'PENDING',?,? WHERE EXISTS(SELECT 1 FROM qbo_activity "+
   "WHERE response_id=? AND qbo_type='Meeting' AND version=? AND assigned_pm_member_id=? "+
-  "AND EXISTS(SELECT 1 FROM json_each(journey_events_json) e WHERE json_extract(e.value,'$.data.event_id')=?)")
+  "AND EXISTS(SELECT 1 FROM json_each(journey_events_json) e WHERE json_extract(e.value,'$.data.event_id')=?))")
   .bind(input.requestId,input.id,input.assignedPmMemberId,input.actor,now,now,
    input.id,input.expectedVersion+1,input.assignedPmMemberId,'pm-assign:'+input.requestId);
  const results=await db.batch([update,outbox]);
