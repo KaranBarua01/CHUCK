@@ -179,6 +179,9 @@ test('Bridge switch also routes numeric QFR OPS outcome notification without cha
 test('Meeting has approval actions only in QBO Approval channel and rating action only at ATL',()=>{
   const meeting={...row(),sdr_member_id:'U123456789'};
   const approval=buildQboCard(meeting,{approval:true});
+  assert.match(approval.text,/\*Booked Date:\* 2026-11-12/);
+  assert.match(approval.blocks[0].text.text,/\*Booked Date:\* 2026-11-12\n\*Meeting date:\*/);
+  assert.equal((approval.text.match(/\*Booked Date:\*/g)||[]).length,1);
   assert.deepEqual(approval.blocks[1].elements.map(e=>e.action_id),
     [QBO_APPROVE_ACTION,QBO_REJECT_ACTION]);
   const atl=buildQboCard(meeting,{approval:false});

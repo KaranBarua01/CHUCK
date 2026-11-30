@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {QBO_COLUMNS} from '../src/data/qfr/sync/d1Sync.js';
 import {savePendingQboTwoTables} from '../src/features/qbo-intake/twoTableIntakeStore.js';
-import {getQboIntake} from '../src/features/qbo-intake/twoTableApprovalStore.js';
+import {getQboIntake,decideQboMeeting} from '../src/features/qbo-intake/twoTableApprovalStore.js';
 import {distributeQboRecording,distributeApprovedOpsRecording,routeQboIntake} from '../src/features/qbo-intake/approvalWorkflow.js';
 import {
  earliestDueUtc,loadTwoTableJourney,planTwoTableFollowup,
@@ -363,4 +363,28 @@ test('accepted NDA/RFQ duplicate the exact ATL card as a standalone Ops post wit
  assert.equal(posts.filter(x=>x.thread_ts).length,0);
  assert.equal(sql.prepare("SELECT COUNT(*) n FROM sqlite_schema WHERE type='table' AND name LIKE 'qbo_%' AND name<>'qbo_admin_archives'").get().n,2);
  sql.close();
+});
+
+test('direct approval fills missing achievement date from the booked date without changing existing dates or rejected meetings',async()=>{
+ const sql=new DatabaseSync(':memory:');
+ try{
+  sql.exec("CREATE TABLE qbo_records(id TEXT PRIMARY KEY,qbo TEXT,refresh_run_id TEXT,workflow_submission_id TEXT,booked_date TEXT,actual_date TEXT,approved TEXT,is_approved INTEGER,canonical_status TEXT,achievement_date TEXT,month_key TEXT,week_start TEXT,sdr_rating REAL,tl_rating REAL,client_invited TEXT,rating_gap REAL,workflow_last_decision_json TEXT,updated_at TEXT)");
+  const insert=sql.prepare("INSERT INTO qbo_records(id,qbo,refresh_run_id,workflow_submission_id,booked_date,actual_date,approved,is_approved,canonical_status,achievement_date,month_key,week_start,sdr_rating) VALUES(?,'Meeting','CHUCK_SLACK',?,'2026-11-25','2026-12-08',NULL,0,'Pending',?,'2026-11','2026-11-22',5)");
+  insert.run('261125-1','approve-missing',null);
+  insert.run('261125-2','reject-missing',null);
+  insert.run('261125-3','preserve-existing','2026-11-24');
+  insert.run('261125-4','approve-empty','');
+  const env={CHUCK_DATA_DB:{prepare(q){return {bind(...args){return {async run(){return {meta:{changes:Number(sql.prepare(q).run(...args).changes)}}}}}}}}};
+  const row=(response_id,submission_id)=>({response_id,submission_id,qbo_type:'Meeting',approval_status:'PENDING',sdr_member_id:'U_TEST_SDR'});
+  const approve={actorId:'U_TEST_ATL',actorRole:'ATL',decision:'APPROVED',rating:4,clientInvited:'YES'};
+  assert.equal((await decideQboMeeting(env,{...approve,row:row('261125-1','approve-missing')})).applied,true);
+  assert.equal((await decideQboMeeting(env,{actorId:'U_TEST_ATL',actorRole:'ATL',decision:'REJECTED',reason:'Not qualified',row:row('261125-2','reject-missing')})).applied,true);
+  assert.equal((await decideQboMeeting(env,{...approve,row:row('261125-3','preserve-existing')})).applied,true);
+  assert.equal((await decideQboMeeting(env,{...approve,row:row('261125-4','approve-empty')})).applied,true);
+  const result=sql.prepare("SELECT id,approved,is_approved,achievement_date,booked_date,actual_date,month_key,week_start FROM qbo_records ORDER BY id").all();
+  assert.deepEqual(result.map(r=>[r.id,r.approved,r.is_approved,r.achievement_date]),[
+   ['261125-1','Yes',1,'2026-11-25'],['261125-2','No',0,null],['261125-3','Yes',1,'2026-11-24'],['261125-4','Yes',1,'2026-11-25']
+  ]);
+  assert.ok(result.every(r=>r.booked_date==='2026-11-25'&&r.actual_date==='2026-12-08'&&r.month_key==='2026-11'&&r.week_start==='2026-11-22'));
+ }finally{sql.close()}
 });

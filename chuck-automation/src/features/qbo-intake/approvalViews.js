@@ -41,7 +41,8 @@ export function buildQboCard(row,{approval=false,decision='PENDING',mentionSdr=!
     rowText('Source',row.source)
   ];
   if(meeting){
-    lines.push(rowText('Meeting date',row.actual_date),
+    lines.push(rowText('Booked Date',row.booked_date),
+      rowText('Meeting date',row.actual_date),
       rowText('Meeting time',row.meeting_time+' '+(QBO_TIME_ZONES[row.time_zone]||row.time_zone||'')),
       ...qboMeetingTimeLines(row),
       rowText('SDR rating',row.sdr_rating?row.sdr_rating+'/5':'Not provided'));
