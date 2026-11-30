@@ -1,10 +1,10 @@
 # LYNX PM Meeting Ownership (v1) — 27 Nov 2026
 
 ## Intent
-An explicitly authorized assigner (Baruch or Karan) assigns an individual responsible PM to any production Meeting from LYNX /PM. The assignee receives a short DM with Client, Company, Prospect and Response ID. Current assignee appears in the meeting register and drawer. QFR and CHUCK meetings use the same canonical qbo_activity row.
+Any verified active PM initially assigns an individual responsible PM to any production Meeting from LYNX /PM. The assignee receives a short DM with Client, Company, Prospect and Response ID. Current assignee appears in the meeting register and drawer. QFR and CHUCK meetings use the same canonical qbo_activity row.
 
 ## Locked decisions
-- Only the verified active PM identities Baruch Beltran (`U0BFWF3T0H5`) and Karan (`U0AVDCE4CNB`) can assign/reassign following the requested 2026-12-01 change; no role-wide PM assignment rights.
+- Any verified active employee with exact `org_people.role='PM' AND team='APM'` may assign an unassigned production Meeting. Only verified active PMs Baruch Beltran (`U0BFWF3T0H5`) and Pedro Palacios (`U0B07Q1JREX`) may change an existing assigned owner. Karan and all other PMs may initially assign but cannot reassign, including meetings they assigned themselves. CHUCK checks the current owner and uses the existing version + owner compare-and-swap.
 - Only active `org_people.role='PM'` AND `team='APM'` may be selected, not APM; no inference from OTP storage role, UI, or name.
 - `qbo_activity.assigned_pm_member_id` stores the durable Slack member identifier. Display names resolve from `org_people`.
 - Never change QBO prospect, SDR/ATL, approval, meeting schedule or external QFR workbook.
@@ -20,9 +20,9 @@ An explicitly authorized assigner (Baruch or Karan) assigns an individual respon
 
 ## Interfaces
 - D1: nullable `qbo_activity.assigned_pm_member_id TEXT`; `pm_assignment_dm_outbox` with unique request ID and receipt/delivery state.
-- LYNX: GET `/api/lynx-auth/pm/pms` (explicit authorized PMs only), POST `/api/lynx-auth/pm/assign` (explicit authorized PMs only); GET existing meeting grids adds `assignedPmName` and `assignedPmMemberId`.
+- LYNX: GET `/api/lynx-auth/pm/pms` (verified active PMs; reassignment independently restricted by CHUCK), POST `/api/lynx-auth/pm/assign` (verified active PMs; reassignment independently restricted by CHUCK); GET existing meeting grids adds `assignedPmName` and `assignedPmMemberId`.
 - CHUCK private: POST `/internal/lynx-pm/assign` with Bearer LYNX_ADMIN_BRIDGE_TOKEN; body `{id, actor, requestId, expectedVersion, expectedUpdatedAt, assignedPmMemberId}`.
-- UI: optional `Assigned PM` column, named drawer field, authorized-assigner dropdown; clear feedback on saved vs Slack-pending state.
+- UI: optional `Assigned PM` column, named drawer field, PM dropdown for unassigned meetings, reassignment control only for Baruch/Pedro; clear feedback on saved vs Slack-pending state.
 
 ## Acceptance
 Wrong/disabled/impersonated actor, inactive/APM/unknown assignee, wrong QBO type, test meeting, stale revision and malformed payload fail closed. Valid assignment writes only one event, no duplicate DM on a repeat, and delivers the short DM only after D1 commit. Another authorized change preserves reassignment history. Failing Slack call leaves retryable notification without undoing the owner change. Existing OG login, SDR deny and PM actions remain unchanged.

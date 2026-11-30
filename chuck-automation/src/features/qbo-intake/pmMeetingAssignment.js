@@ -5,7 +5,8 @@
  */
 import {openSlackDM,postSlackMessage} from '../../integrations/slack/client.js';
 
-const PM_ASSIGNERS=new Set(['U0BFWF3T0H5','U0AVDCE4CNB']);
+// All active PMs can initially assign; only these active PMs may replace an owner.
+const PM_REASSIGNERS=new Set(['U0BFWF3T0H5','U0B07Q1JREX']);
 const clean=value=>String(value??'').trim();
 const MEMBER=/^[UW][A-Z0-9]{8,16}$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -77,18 +78,17 @@ export async function assignPmMeeting(env,input){
  if(!validatePmAssignment(input))return fail(400,'Invalid PM assignment request.');
  const db=dbOf(env);
  if(!db?.prepare||!db.batch)return fail(503,'CHUCK assignment database unavailable.');
- // Compare the verified actor to the explicit approved identities, NOT display names.
- if(!PM_ASSIGNERS.has(input.actor))return fail(403,'Only authorized PM assigners can assign meeting PMs.');
+ // Initial assignment is role-based; the live directory is authoritative.
  const actor=await db.prepare("SELECT member_id FROM org_people WHERE member_id=? AND active=1 AND role='PM' AND team='APM' LIMIT 1")
   .bind(input.actor).first();
- if(!actor)return fail(403,'Verified active authorized PM identity required.');
+ if(!actor)return fail(403,'Verified active PM identity required.');
  const assignee=await db.prepare("SELECT member_id,name FROM org_people WHERE member_id=? AND active=1 AND role='PM' AND team='APM' LIMIT 1")
   .bind(input.assignedPmMemberId).first();
  if(!assignee)return fail(422,'Choose an active PM employee; APMs are not eligible.');
- const prior=await db.prepare('SELECT response_id,assigned_pm_member_id,status FROM pm_assignment_dm_outbox WHERE request_id=? LIMIT 1')
+ const prior=await db.prepare('SELECT response_id,assigned_pm_member_id,actor_member_id,status FROM pm_assignment_dm_outbox WHERE request_id=? LIMIT 1')
   .bind(input.requestId).first();
  if(prior){
-  if(prior.response_id!==input.id||prior.assigned_pm_member_id!==input.assignedPmMemberId)
+  if(prior.response_id!==input.id||prior.assigned_pm_member_id!==input.assignedPmMemberId||prior.actor_member_id!==input.actor)
    return fail(409,'Request ID already belongs to a different assignment.');
   const notification=await deliverPending(env,input.requestId);
   return success({saved:true,already:true,assignedPmMemberId:input.assignedPmMemberId,
@@ -106,6 +106,10 @@ export async function assignPmMeeting(env,input){
  if(clean(row.assigned_pm_member_id)===input.assignedPmMemberId)
   return success({saved:true,already:true,assignedPmMemberId:input.assignedPmMemberId,
    assignedPmName:assignee.name,notification:'UNCHANGED'});
+ // Enforce reassignment against the server's current owner, not a browser flag.
+ // The version + old-owner CAS below also prevents a racing initial assignment.
+ if(clean(row.assigned_pm_member_id)&&!PM_REASSIGNERS.has(input.actor))
+  return fail(403,'Only Baruch and Pedro can reassign an existing meeting PM.');
  if(Number(row.version)!==input.expectedVersion||clean(row.updated_at)!==input.expectedUpdatedAt)
   return fail(409,'Meeting changed. Refresh before assigning a PM.');
  const now=time(),event={origin:'LYNX_PM',data:{event_id:'pm-assign:'+input.requestId,
