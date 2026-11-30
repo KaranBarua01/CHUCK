@@ -58,3 +58,15 @@ test('account research deduplicates domains within verified clients and preserve
  const f=aggregateCoe(fixture,{...input,ownerId:1});assert.equal(f.accountResearch.length,1);assert.equal(f.accountResearch[0].id,1);assert.equal(f.accountResearch[0].contacts,14);assert.equal(f.clients.length,0);assert.equal(f.totals.accountQbos,0);
  const g=aggregateCoe(fixture,{...input,clientId:2});assert.equal(g.accountResearch.length,1);assert.equal(g.accountResearch[0].contacts,4);assert.equal(g.clients.length,0);
 });
+
+test('period trends deduplicate separately, preserve portfolio scope, and count new domains only when first seen',()=>{
+ const book=(id,day,n)=>({workbook_id:id,workbook_name:id,processed_at:day+'T12:00:00Z',workbook_owner:'U1',client_id:1,total_rows:n,new_contacts:n});
+ const fixture={books:[book('p','2026-11-01',1),book('a','2026-11-20',2),book('b','2026-11-23',3)],domainRows:[{workbook_name:'p',domain:'old.com'},{workbook_name:'a',domain:'old.com'},{workbook_name:'a',domain:'new.com'},{workbook_name:'b',domain:'new.com'},{workbook_name:'b',domain:'later.com'}],people:[{user_id:1,slack_member_id:'U1',display_name:'One',operational_team:'COE'}],clients:[{client_id:1,account_key:'A',display_name:'A'},{client_id:2,account_key:'B',display_name:'B'}],aliases:[],assignments:[{client_id:1,user_id:1}],qbos:[{account:'A',day:'2026-11-20',qbo_count:2},{account:'A',day:'2026-11-23',qbo_count:3},{account:'B',day:'2026-11-23',qbo_count:987654}],shares:[],jobs:[],refresh:[],bridgeSync:[]};
+ const r=aggregateCoe(fixture,{start:'2026-11-15',end:'2026-11-28',ownerId:null,clientId:null});
+ assert.deepEqual(r.trends.weekly.map(b=>[b.start,b.contacts,b.domains,b.newDomains,b.accountQbos,b.accounts]),[['2026-11-15',2,2,1,2,1],['2026-11-22',3,2,1,3,1]]);
+ assert.equal(r.trends.monthly[0].domains,3);assert.equal(r.trends.monthly[0].newDomains,2);assert.equal(r.totals.accountQbos,5);assert.ok(!JSON.stringify(r).includes('987654'));
+ const earlier=aggregateCoe(fixture,{start:'2026-11-15',end:'2026-11-21',ownerId:null,clientId:null});
+ assert.equal(earlier.totals.accountQbos,2);assert.equal(earlier.accuracy.historicalWorkbooks,2);
+ const scoped=aggregateCoe(fixture,{start:'2026-11-15',end:'2026-11-28',ownerId:2,clientId:null});
+ assert.ok(scoped.trends.weekly.every(x=>x.accountQbos===0));
+});
