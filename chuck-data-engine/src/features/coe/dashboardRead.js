@@ -18,13 +18,13 @@ export function validRange(start,end,now=Date.now()){return validDay(start)&&val
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
 function equal(a,b){if(typeof a!=='string'||typeof b!=='string'||a.length<32||b.length<32||a.length>256||b.length>256)return false;let d=a.length^b.length;for(let i=0;i<Math.max(a.length,b.length);i++)d|=(a.charCodeAt(i)||0)^(b.charCodeAt(i)||0);return d===0;}
 /** COE analytics is a read-only Admin capability, independent of Insights scope.
- * Both Workers validate an active verified employee and a revocable lynx.admin
- * grant on every request, before consulting the aggregate cache. No full-admin
- * grant, write privileges, or management-viewer entitlement is created here. */
+ * Both Workers validate a live verified employee and either current COE team
+ * membership or an unrevoked lynx.admin grant before every read/cache hit.
+ * No admin grant, write privileges, or management-viewer entitlement is created. */
 export async function canReadCoeDashboard(env,hash,now=Date.now()){
  if(typeof hash!=='string'||!/^[a-f0-9]{64}$/.test(hash)||!env.CHUCK_DATA_DB?.prepare)return false;
  try{
-  const match=await rows(env.CHUCK_DATA_DB,"SELECT 1 AS ok FROM lynx_otp_sessions s JOIN lynx_otp_identities i ON i.public_id=s.public_id JOIN lynx_otp_access_grants a ON a.public_id=i.public_id JOIN org_people p ON p.member_id=i.slack_member_id JOIN user_registry u ON u.slack_member_id=i.slack_member_id WHERE s.token_hash=? AND s.revoked_ms IS NULL AND s.created_ms<=? AND s.idle_expires_ms>? AND s.absolute_expires_ms>? AND i.active=1 AND i.verified_at_utc IS NOT NULL AND length(trim(i.verified_by))>0 AND a.permission='lynx.admin' AND a.revoked_at_utc IS NULL AND p.active=1 AND u.operational_active=1 AND u.user_id>0 AND p.role=u.primary_role_code AND p.team=u.operational_team AND p.role IN ('SDR','ATL','TL','COE','COE_ATL','COE_TL','APM','PM') LIMIT 1",hash,now,now,now);
+  const match=await rows(env.CHUCK_DATA_DB,"SELECT 1 AS ok FROM lynx_otp_sessions s JOIN lynx_otp_identities i ON i.public_id=s.public_id JOIN org_people p ON p.member_id=i.slack_member_id JOIN user_registry u ON u.slack_member_id=i.slack_member_id WHERE s.token_hash=? AND s.revoked_ms IS NULL AND s.created_ms<=? AND s.idle_expires_ms>? AND s.absolute_expires_ms>? AND i.active=1 AND i.verified_at_utc IS NOT NULL AND length(trim(i.verified_by))>0 AND p.active=1 AND u.operational_active=1 AND u.user_id>0 AND p.role=u.primary_role_code AND p.team=u.operational_team AND p.role IN ('SDR','ATL','TL','COE','COE_ATL','COE_TL','APM','PM') AND ((p.team='COE' AND p.role IN ('COE','COE_ATL','COE_TL')) OR EXISTS (SELECT 1 FROM lynx_otp_access_grants a WHERE a.public_id=i.public_id AND a.permission='lynx.admin' AND a.revoked_at_utc IS NULL)) LIMIT 1",hash,now,now,now);
   return match.length===1&&match[0].ok===1;
  }catch{return false;}
 }
@@ -159,7 +159,7 @@ export async function serveCoeDashboard(request,env){
   const raw=await request.text();if(raw.length>512)return reply({ok:false,error:'Invalid request'},400);
   const p=JSON.parse(raw);const now=Date.now();
   if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).some(k=>!['sessionHash','start','end','ownerId','clientId','compareStart','compareEnd','executive'].includes(k))||typeof p.sessionHash!=='string'||!validRange(p.start,p.end,now)||(p.executive!==undefined&&p.executive!==true)||((p.compareStart!=null||p.compareEnd!=null)&&(p.executive!==true||!validRange(p.compareStart,p.compareEnd,now)))||[p.ownerId,p.clientId].some(v=>v!=null&&(!Number.isSafeInteger(v)||v<1)))return reply({ok:false,error:'Invalid request'},400);
-  if(!await canReadCoeDashboard(env,p.sessionHash,now))return reply({ok:false,error:'Verified administrator access required'},403);
+  if(!await canReadCoeDashboard(env,p.sessionHash,now))return reply({ok:false,error:'Verified COE team or administrator access required'},403);
   if(!env.COE_CLEANER_DB?.prepare)return reply({ok:false,error:'COE analytics unavailable'},503);
   const input={start:p.start,end:p.end,ownerId:p.ownerId??null,clientId:p.clientId??null,compareStart:p.compareStart??null,compareEnd:p.compareEnd??null,executive:p.executive===true};
   const key=JSON.stringify(input),old=cache.get(key);
