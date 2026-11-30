@@ -72,12 +72,12 @@ test('period trends deduplicate separately, preserve portfolio scope, and count 
 });
 
 import {DatabaseSync} from 'node:sqlite';
-test('COE dashboard authorizes only live verified staff with current Admin grant, including ordinary Admin',async()=>{
+test('COE dashboard authorizes live verified COE members or existing Admin grants only',async()=>{
  const db=new DatabaseSync(':memory:'),now=Date.now(),token='a'.repeat(64);
  try{
   db.exec("CREATE TABLE lynx_otp_sessions(token_hash TEXT,public_id TEXT,revoked_ms INTEGER,created_ms INTEGER,idle_expires_ms INTEGER,absolute_expires_ms INTEGER);CREATE TABLE lynx_otp_identities(public_id TEXT,slack_member_id TEXT,active INTEGER,verified_at_utc TEXT,verified_by TEXT);CREATE TABLE lynx_otp_access_grants(public_id TEXT,permission TEXT,revoked_at_utc TEXT);CREATE TABLE org_people(member_id TEXT,active INTEGER,role TEXT,team TEXT);CREATE TABLE user_registry(slack_member_id TEXT,user_id INTEGER,operational_active INTEGER,primary_role_code TEXT,operational_team TEXT)");
   db.prepare("INSERT INTO lynx_otp_sessions VALUES(?,'employee',NULL,?,?,?)").run(token,now-1000,now+10000,now+20000);
-  db.exec("INSERT INTO lynx_otp_identities VALUES('employee','U_TEST',1,'2026-11-01','verified');INSERT INTO lynx_otp_access_grants VALUES('employee','lynx.admin',NULL);INSERT INTO org_people VALUES('U_TEST',1,'COE','COE');INSERT INTO user_registry VALUES('U_TEST',1,1,'COE','COE')");
+  db.exec("INSERT INTO lynx_otp_identities VALUES('employee','U_TEST',1,'2026-11-01','verified');INSERT INTO lynx_otp_access_grants VALUES('employee','lynx.admin',NULL);INSERT INTO org_people VALUES('U_TEST',1,'SDR','SDR');INSERT INTO user_registry VALUES('U_TEST',1,1,'SDR','SDR')");
   const env={CHUCK_DATA_DB:{prepare(sql){return {bind(...args){return {async all(){return {results:db.prepare(sql).all(...args)}}}}}}}};
   const check=()=>canReadCoeDashboard(env,token,now);
   assert.equal(await check(),true); // no Super Admin table or grant needed
@@ -88,8 +88,8 @@ test('COE dashboard authorizes only live verified staff with current Admin grant
   db.exec("UPDATE lynx_otp_identities SET verified_by='verified',active=0");assert.equal(await check(),false);
   db.exec("UPDATE lynx_otp_identities SET active=1;UPDATE org_people SET active=0");assert.equal(await check(),false);
   db.exec("UPDATE org_people SET active=1;UPDATE user_registry SET operational_active=0");assert.equal(await check(),false);
-  db.exec("UPDATE user_registry SET operational_active=1,primary_role_code='SDR'");assert.equal(await check(),false);
-  db.exec("UPDATE user_registry SET primary_role_code='COE';UPDATE lynx_otp_sessions SET revoked_ms=1");assert.equal(await check(),false);
+  db.exec("UPDATE user_registry SET operational_active=1,primary_role_code='PM'");assert.equal(await check(),false);
+  db.exec("UPDATE user_registry SET primary_role_code='SDR';UPDATE lynx_otp_sessions SET revoked_ms=1");assert.equal(await check(),false);
   db.exec("UPDATE lynx_otp_sessions SET revoked_ms=NULL,idle_expires_ms=0");assert.equal(await check(),false);
   db.prepare("UPDATE lynx_otp_sessions SET idle_expires_ms=?,absolute_expires_ms=?").run(now+1000,now);
   assert.equal(await check(),false);
@@ -97,6 +97,19 @@ test('COE dashboard authorizes only live verified staff with current Admin grant
   assert.equal(await check(),false);
   db.prepare("UPDATE lynx_otp_sessions SET created_ms=?").run(now-1);
   assert.equal(await check(),true);
+  db.exec("DELETE FROM lynx_otp_access_grants");assert.equal(await check(),false);
+  for(const role of ['COE','COE_ATL','COE_TL']){
+   db.prepare("UPDATE org_people SET role=?,team='COE'").run(role);
+   db.prepare("UPDATE user_registry SET primary_role_code=?,operational_team='COE'").run(role);
+   assert.equal(await check(),true,role+' needs no Admin grant');
+  }
+  db.exec("UPDATE user_registry SET operational_active=0");assert.equal(await check(),false);
+  db.exec("UPDATE user_registry SET operational_active=1;UPDATE org_people SET active=0");assert.equal(await check(),false);
+  db.exec("UPDATE org_people SET active=1;UPDATE lynx_otp_identities SET verified_by=''");assert.equal(await check(),false);
+  db.exec("UPDATE lynx_otp_identities SET verified_by='verified';UPDATE lynx_otp_sessions SET revoked_ms=1");assert.equal(await check(),false);
+  db.exec("UPDATE lynx_otp_sessions SET revoked_ms=NULL;UPDATE user_registry SET primary_role_code='SDR',operational_team='SDR'");assert.equal(await check(),false);
+  db.exec("UPDATE org_people SET role='SDR',team='SDR'");assert.equal(await check(),false);
+  db.exec("UPDATE org_people SET role='COE',team='SDR';UPDATE user_registry SET primary_role_code='COE',operational_team='SDR'");assert.equal(await check(),false);
   // A missing organization row (external management viewer) is never accepted.
   db.exec("DELETE FROM org_people");assert.equal(await check(),false);
  }finally{db.close()}
