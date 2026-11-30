@@ -38,3 +38,23 @@ test('only uniquely assigned account totals are returned; no hidden counts or de
  function assertPrivate(v){if(!v||typeof v!=='object')return;for(const [k,x] of Object.entries(v)){if(/qbo|trace|overlap|attribution|meeting|nda|rfq/i.test(k))assert.ok(['qboScope','accountQbos','qbos'].includes(k),k);assertPrivate(x);}}
  for(const x of [r,f,g,h]){assertPrivate(x);const json=JSON.stringify(x);for(const hidden of ['123456','654321','987654','Secret unknown account'])assert.ok(!json.includes(hidden));}
 });
+
+test('account research deduplicates domains within verified clients and preserves assignment-only QBO scope',()=>{
+ const people=[{user_id:1,slack_member_id:'U1',display_name:'One',operational_team:'COE'},{user_id:2,slack_member_id:'U2',display_name:'Two',operational_team:'COE'}];
+ const clients=['Alpha','Beta','Gamma'].map((name,i)=>({client_id:i+1,account_key:name,display_name:name}));
+ const book=(id,name,day,owner,cid,contacts,newContacts)=>({workbook_id:id,workbook_name:name,processed_at:day+'T12:00:00Z',workbook_owner:owner,client_id:cid,total_rows:contacts,new_contacts:newContacts});
+ const books=[book('p','Alpha_2026_November_3_OEM.csv','2026-11-17','U1',1,1,1),book('a1','Alpha_2026_November_4_Pumps.csv','2026-11-23','U1',1,8,5),book('a2','Alpha_2026_November_4_Valves.csv','2026-11-24','U1',1,6,3),book('b1','Beta_2026_November_4_OEM.csv','2026-11-25','U2',2,4,2),book('x','Unknown_2026_November_4_OEM.csv','2026-11-25','U1',null,9,4)];
+ const domainRows=[['p','old.com'],['a1','old.com'],['a1','shared.com'],['a2','shared.com'],['a2','alpha.com'],['b1','shared.com'],['b1','beta.com'],['x','unknown.com']].map(([id,domain])=>({workbook_name:books.find(b=>b.workbook_id===id).workbook_name,domain}));
+ const fixture={books,domainRows,people,clients,aliases:[],qbos:[{account:'Alpha',qbo_count:3},{account:'Beta',qbo_count:987654}],assignments:[{client_id:1,user_id:2}],shares:[],jobs:[],refresh:[],bridgeSync:[]};
+ const input={start:'2026-11-22',end:'2026-11-28',ownerId:null,clientId:null};
+ const r=aggregateCoe(fixture,input),a=r.accountResearch.find(x=>x.id===1),b=r.accountResearch.find(x=>x.id===2);
+ assert.deepEqual([a.sheets,a.contacts,a.newContacts,a.domains,a.newDomains],[2,14,8,3,2]);
+ assert.deepEqual([b.sheets,b.contacts,b.newContacts,b.domains,b.newDomains],[1,4,2,2,2]);
+ assert.equal(r.accountResearch.length,2);assert.equal(r.totals.domains,5);assert.equal(r.totals.newDomains,4);
+ assert.equal(r.totals.contacts,27);assert.equal(r.accountResearch.reduce((n,x)=>n+x.contacts,0),18);
+ assert.equal(r.clients.length,1);assert.equal(r.clients[0].accountQbos,3);
+ assert.ok(r.accountResearch.every(x=>!Object.hasOwn(x,'accountQbos')));
+ assert.ok(!JSON.stringify(r).includes('987654'));
+ const f=aggregateCoe(fixture,{...input,ownerId:1});assert.equal(f.accountResearch.length,1);assert.equal(f.accountResearch[0].id,1);assert.equal(f.accountResearch[0].contacts,14);assert.equal(f.clients.length,0);assert.equal(f.totals.accountQbos,0);
+ const g=aggregateCoe(fixture,{...input,clientId:2});assert.equal(g.accountResearch.length,1);assert.equal(g.accountResearch[0].contacts,4);assert.equal(g.clients.length,0);
+});

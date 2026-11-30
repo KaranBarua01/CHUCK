@@ -48,13 +48,14 @@ export function aggregateCoe({books,domainRows,qbos,people,clients,aliases,share
  const inPeriod=w=>w.day>=start&&w.day<=end;
  const selected=w=>(!ownerId||w.ownerId===ownerId)&&(!clientId||w.clientId===clientId);
  const current=mapped.filter(w=>inPeriod(w)&&selected(w));
- const totals=blank(), days=new Map(), members=new Map(), campaigns=new Map();
+ const totals=blank(), days=new Map(), members=new Map(), campaigns=new Map(), researchAccounts=new Map();
  for(let d=start;d<=end;d=addDays(d,1))days.set(d,{day:d,...blank()});
  function member(w){const key=w.ownerId??'unmapped';if(!members.has(key))members.set(key,{id:w.ownerId,name:w.ownerName,...blank()});return members.get(key);}
  function camp(w){const label=campaign(w.name),key=String(w.clientId??'unmapped')+'|'+label;if(!campaigns.has(key))campaigns.set(key,{clientId:w.clientId,client:byClient.get(w.clientId)||'Unmapped client',campaign:label,...blank()});return campaigns.get(key);}
- for(const w of current){addBook(totals,w);addBook(days.get(w.day),w);addBook(member(w),w);addBook(camp(w),w);}
+ function researchAccount(w){const id=w.clientId;if(!id||!byClient.has(id))return null;if(!researchAccounts.has(id))researchAccounts.set(id,{id,name:byClient.get(id),...blank()});return researchAccounts.get(id);}
+ for(const w of current){addBook(totals,w);addBook(days.get(w.day),w);addBook(member(w),w);addBook(camp(w),w);const account=researchAccount(w);if(account)addBook(account,w);}
  const byBook=group(mapped,w=>norm(w.name));
- const prior=new Set(),domainByOwner=new Map(),domainByCamp=new Map(),allDomains=new Set();let ambiguousDomains=0;
+ const prior=new Set(),domainByOwner=new Map(),domainByCamp=new Map(),domainByAccount=new Map(),allDomains=new Set();let ambiguousDomains=0;
  // Bridge rows contain new-contact insertions only. Workbook names are not IDs.
  // A name present in both periods or belonging to multiple owners is ambiguous.
  for(const d of domainRows){const v=norm(d.domain), candidates=byBook.get(norm(d.workbook_name))||[];if(v&&candidates.some(w=>w.day<start))prior.add(v);}
@@ -65,9 +66,10 @@ export function aggregateCoe({books,domainRows,qbos,people,clients,aliases,share
   allDomains.add(v);
   const a=member(w);if(!domainByOwner.has(a))domainByOwner.set(a,new Set());domainByOwner.get(a).add(v);
   const b=camp(w);if(!domainByCamp.has(b))domainByCamp.set(b,new Set());domainByCamp.get(b).add(v);
+  const account=researchAccount(w);if(account){if(!domainByAccount.has(account))domainByAccount.set(account,new Set());domainByAccount.get(account).add(v);}
  }
  function applyDomain(o,s){o.domains=s.size;o.newDomains=[...s].filter(d=>!prior.has(d)).length;}
- applyDomain(totals,allDomains);for(const [o,s] of domainByOwner)applyDomain(o,s);for(const [o,s] of domainByCamp)applyDomain(o,s);
+ applyDomain(totals,allDomains);for(const [o,s] of domainByOwner)applyDomain(o,s);for(const [o,s] of domainByCamp)applyDomain(o,s);for(const [o,s] of domainByAccount)applyDomain(o,s);
  // Only current, uniquely assigned accounts in the selected portfolio can
  // contribute QBO counts. Unresolved, unassigned and out-of-filter counts
  // are never returned, even in metadata or as a denominator.
@@ -100,7 +102,7 @@ export function aggregateCoe({books,domainRows,qbos,people,clients,aliases,share
  const accuracy={selectedWorkbooks:current.length,selectedWorkbooksWithVerifiedClient:current.filter(w=>w.clientId).length,selectedWorkbooksWithKnownOwner:current.filter(w=>w.ownerId).length,historicalWorkbooks:mapped.length,historicalWorkbooksWithVerifiedClient:mapped.filter(w=>w.clientId).length,sdrTrackingRows:shareRows.length,sdrRowsWithShareDate:sdrDates};
  const options={researchers:people.filter(p=>p.operational_team==='COE'&&safeId(p.user_id)).map(p=>({id:safeId(p.user_id),name:text(p.display_name)})).sort((a,b)=>a.name.localeCompare(b.name)),clients:clients.filter(c=>safeId(c.client_id)).map(c=>({id:safeId(c.client_id),name:byClient.get(safeId(c.client_id))})).sort((a,b)=>a.name.localeCompare(b.name))};
  const researchOnly=({accountQbos,...rest})=>rest;
- return {ok:true,schema:'CHUCK_COE_DASHBOARD/v2',qboScope:'assigned-accounts-only',readOnly:true,timeZone:TZ,start,end,accuracy,generatedAtUtc:new Date().toISOString(),filters:{ownerId,clientId},totals:{...totals,existingContacts:Math.max(0,totals.contacts-totals.newContacts)},days:[...days.values()].map(researchOnly),members:[...members.values()].sort(sort),clients:[...accountRows.values()].sort((a,b)=>b.accountQbos-a.accountQbos||a.name.localeCompare(b.name)),campaigns:[...campaigns.values()].sort(sort).map(researchOnly),options,sharing:shareCounts,jobs:jobCounts,health:{lastQfrRefresh:refresh[0]?.completed_at||null,qfrStatus:refresh[0]?.status||null,lastBridgeSync:bridgeSync[0]?.updated_at||null,ambiguousDomainRows:ambiguousDomains,unmappedWorkbooks:current.filter(w=>!w.clientId||!w.ownerId).length},definitions:{qbos:'Approved meetings plus all non-meeting QBO records on currently active clients with exactly one current active COE assignment. Counts follow the selected client and COE owner; they measure account performance, not lead-source attribution.',domains:'Distinct bridge domains in selected completed workbook names; previously unseen means absent from earlier bridge records, not entire Master.',accuracy:'Research record coverage and reconciliation against D1, not an independently measured accuracy rate.',sharing:'Processed workbooks are not confirmed shares; no recorded SDR dates yields unavailable.',jobScope:'Date range only; jobs are not filtered by member or client.'}};
+ return {ok:true,schema:'CHUCK_COE_DASHBOARD/v2',qboScope:'assigned-accounts-only',readOnly:true,timeZone:TZ,start,end,accuracy,generatedAtUtc:new Date().toISOString(),filters:{ownerId,clientId},totals:{...totals,existingContacts:Math.max(0,totals.contacts-totals.newContacts)},days:[...days.values()].map(researchOnly),members:[...members.values()].sort(sort),clients:[...accountRows.values()].sort((a,b)=>b.accountQbos-a.accountQbos||a.name.localeCompare(b.name)),campaigns:[...campaigns.values()].sort(sort).map(researchOnly),accountResearch:[...researchAccounts.values()].sort(sort).map(researchOnly),options,sharing:shareCounts,jobs:jobCounts,health:{lastQfrRefresh:refresh[0]?.completed_at||null,qfrStatus:refresh[0]?.status||null,lastBridgeSync:bridgeSync[0]?.updated_at||null,ambiguousDomainRows:ambiguousDomains,unmappedWorkbooks:current.filter(w=>!w.clientId||!w.ownerId).length},definitions:{qbos:'Approved meetings plus all non-meeting QBO records on currently active clients with exactly one current active COE assignment. Counts follow the selected client and COE owner; they measure account performance, not lead-source attribution.',domains:'Distinct bridge domains in selected completed workbook names; previously unseen means absent from earlier bridge records, not entire Master.',accountResearch:'Research is grouped by verified workbook client ID, filtered by recorded workbook owner. Account company domains are deduplicated within each client; the same domain may appear under different clients. New domains mean absent from earlier bridge records across clients. Counts are bridge-based and not full company inventories. QBOs separately follow current account assignment.',accuracy:'Research record coverage and reconciliation against D1, not an independently measured accuracy rate.',sharing:'Processed workbooks are not confirmed shares; no recorded SDR dates yields unavailable.',jobScope:'Date range only; jobs are not filtered by member or client.'}};
 
 }
 async function load(env,input){
