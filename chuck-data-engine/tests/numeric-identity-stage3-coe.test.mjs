@@ -6,7 +6,7 @@ import {
  recordCoeWorkbookIdentity
 } from "../src/data/db/cleaner/numericDirectory.js";
 
-function fixture({verified=true,clientFound=true}={}) {
+function fixture({verified=true,clientFound=true,existing=false}={}) {
  const reads=[],writes=[];
  const env={CHUCK_NUMERIC_ID_CLEANER_ENABLED:"true",
  CHUCK_DATA_DB:{prepare(sql){return{bind(...args){reads.push({sql,args});return{
@@ -15,9 +15,30 @@ function fixture({verified=true,clientFound=true}={}) {
    if(sql.includes("FROM user_registry"))return{user_id:1004};
    if(sql.includes("FROM v_identity_account_key_evidence"))return clientFound?{client_id:2001}:null;
    throw Error("Unexpected directory read: "+sql);
+  },
+  async all(){
+    if(sql.includes("FROM client_team_assignments"))return{results:[{user_id:1004}]};
+    throw Error("Unexpected directory scan: "+sql);
   }
  };}};}},
- COE_CLEANER_DB:{prepare(sql){return{bind(...args){writes.push({sql,args});return{async run(){return{meta:{changes:1}};}};}};}}};
+ COE_CLEANER_DB:{
+  prepare(sql){return{bind(...args){
+    if(sql.trimStart().startsWith("SELECT"))reads.push({sql,args});
+    else writes.push({sql,args});
+    return{
+      async first(){
+        if(sql.includes("FROM coe_workbook_identity_links"))
+          return existing?{client_id:2001,client_resolution:"MATCHED_ACCOUNT_KEY",requester_user_id:1004}:null;
+        throw Error("Unexpected Cleaner read: "+sql);
+      },
+      async run(){return{meta:{changes:1}};}
+    };
+  }};},
+  async batch(statements){
+    for(const statement of statements)await statement.run();
+    return statements.map(()=>({meta:{changes:1}}));
+  }
+ }};
  return{env,reads,writes};
 }
 
@@ -68,7 +89,9 @@ test("Stage 3: Cleaner workbook exact client ID, no per-contact writes",async()=
  assert.equal(r.clientId,2001);
  assert.equal(r.status,"MATCHED_ACCOUNT_KEY");
  assert.deepEqual(x.writes[0].args,["w1","U4",1004,"Acme",2001,"MATCHED_USER_ID","MATCHED_ACCOUNT_KEY"]);
- assert.equal(x.writes.length,1);
+ assert.equal(x.writes.length,2);
+ assert.match(x.writes[1].sql,/INSERT INTO coe_workbook_assignment_snapshots/);
+ assert.deepEqual(x.writes[1].args,["w1",2001,1004,"VERIFIED_AT_CREATION"]);
 });
 
 test("Stage 3: multiple or unrecognized client labels remain unresolved",async()=>{
@@ -94,4 +117,24 @@ test("Stage 3: no SAGI mapping or source-table mutation; queued Cleaner validate
  const source=readFileSync(new URL("../src/features/coe/cleaner/remoteTransform.js",import.meta.url),"utf8");
  assert.ok(source.indexOf("await verifyCleanerOperationIdentity")<source.indexOf("const token = requireSlackToken"));
  assert.match(source,/clientId:payload\.runSettings\?\.clientId/);
+});
+
+test("new snapshot is not retroactively added to a previously recorded workbook",async()=>{
+ const x=fixture({existing:true});
+ const result=await recordCoeWorkbookIdentity(x.env,{
+  workbookId:"w1",requesterSlackMemberId:"U4",
+  headers:["Client"],rows:[["Acme"]]
+ });
+ assert.equal(result.clientId,2001);
+ assert.equal(result.status,"MATCHED_ACCOUNT_KEY");
+ assert.equal(x.writes.length,0);
+});
+
+test("unverified client's historical COE is never inferred from a current mapping",async()=>{
+ const x=fixture({clientFound:false});
+ await recordCoeWorkbookIdentity(x.env,{
+  workbookId:"w-unknown",requesterSlackMemberId:"U4",
+  headers:["Client"],rows:[["Unknown"]]
+ });
+ assert.deepEqual(x.writes[1].args,["w-unknown",null,null,"UNVERIFIED_AT_CREATION"]);
 });
