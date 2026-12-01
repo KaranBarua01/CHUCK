@@ -13,6 +13,7 @@ import { runScheduledPilotReport } from "./scheduling/parallelReports.js";
 import { runSdrConfirmationCron } from "./features/qbo-intake/sdrMeetingConfirmation.js";
 import { recoverPmAssignmentNotices } from './features/qbo-intake/pmMeetingAssignment.js';
 import { recoverFailedPilotNda } from "./features/qbo-intake/recoverNda.js";
+import {withIntegerResponseIdMode} from "./features/qbo-intake/integerRid.js";
 
 export {
   ConversationStateDO
@@ -21,6 +22,7 @@ export {
 export default {
   async fetch(request, env, ctx) {
     try {
+      env=await withIntegerResponseIdMode(env);
       return await handleRequest(
         request,
         env,
@@ -52,6 +54,7 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
+    env=await withIntegerResponseIdMode(env);
     // Dedicated SOP triggers must not run QFR / report / NDA recovery every 5 minutes.
     if(['30 14 * * *','*/5 * * * *'].includes(String(event?.cron||''))){
       if(String(event?.cron||'')==='*/5 * * * *')
@@ -73,6 +76,7 @@ export default {
 
   async queue(batch, env, ctx) {
     try {
+      env=await withIntegerResponseIdMode(env);
       await handleRequestPipelineQueue(batch, env, ctx);
     } catch (error) {
       console.error("Chuck Request Queue Error:", error);

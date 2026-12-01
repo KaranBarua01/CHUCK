@@ -6,6 +6,7 @@ import {isChuckSuperAdmin} from '../../admin/permissions.js';
 import {isAuthorizedSdrPerson} from './commandAccess.js';
 import {calculateQboMeetingTime} from './meetingTime.js';
 import {isChuckMeetingRid} from './rid.js';
+import {integerResponseIdsEnabled,responseIdForStorage} from './integerRid.js';
 import {loadTwoTableJourney,mutateTwoTableJourney} from './twoTableJourneyStore.js';
 const clean=x=>String(x??'').trim();
 const lower=x=>clean(x).toLowerCase();
@@ -16,8 +17,9 @@ const db=env=>{
  if(!d?.prepare)throw Error('CHUCK DATA DB unavailable');return d;
 };
 export async function loadTwoTableRescheduleMeeting(env,id){
- if(!isChuckMeetingRid(id))return null;
- return db(env).prepare(
+ id=responseIdForStorage(env,id);
+ if(!id||(!integerResponseIdsEnabled(env)&&!isChuckMeetingRid(id)))return null;
+ const found=await db(env).prepare(
   "SELECT q.id AS response_id,q.workflow_submission_id AS submission_id,"+
   "q.workflow_source_channel_id AS source_channel_id,"+
   "q.workflow_sdr_member_id AS sdr_member_id,"+
@@ -32,6 +34,7 @@ export async function loadTwoTableRescheduleMeeting(env,id){
   "AND q.approved='Yes' AND a.qbo_type='Meeting' "+
   "AND a.approval_status='APPROVED' AND q.workflow_submission_id IS NOT NULL LIMIT 1"
  ).bind(clean(id)).first();
+ return found?{...found,response_id:String(found.response_id),origin:'CHUCK'}:null;
 }
 const eventData=x=>{
  const d=x?.data||{};
@@ -70,7 +73,7 @@ const owned=async(env,actor,row,{reviewer=false}={})=>{
  return reviewer?manager:manager||sdr||pm;
 };
 export async function applyTwoTableReschedule(env,row,actor,form,viewId,requestIdOverride=''){
- if(!isChuckMeetingRid(row?.response_id)||!clean(actor)||!clean(viewId))
+ if(!(integerResponseIdsEnabled(env)?responseIdForStorage(env,row?.response_id):isChuckMeetingRid(row?.response_id))||!clean(actor)||!clean(viewId))
   return {ok:false,message:'Invalid Meeting or Slack request'};
  const latest=await loadTwoTableRescheduleMeeting(env,row.response_id);
  if(!latest||!await owned(env,actor,latest))
@@ -152,7 +155,8 @@ export async function applyTwoTableReschedule(env,row,actor,form,viewId,requestI
   requestId,schedule:scheduleChanged?{old,new:nextMeeting}:null,identity};
 }
 export async function decideTwoTableIdentity(env,responseId,requestId,actor,approve){
- if(!isChuckMeetingRid(responseId)||!/^[-0-9a-f]{36}$/i.test(clean(requestId)))
+ responseId=responseIdForStorage(env,responseId);
+ if(!(integerResponseIdsEnabled(env)?responseId:isChuckMeetingRid(responseId))||!/^[-0-9a-f]{36}$/i.test(clean(requestId)))
   return {ok:false,message:'Invalid identity request'};
  const row=await loadTwoTableRescheduleMeeting(env,responseId);
  if(!row||!await owned(env,actor,row,{reviewer:true}))
