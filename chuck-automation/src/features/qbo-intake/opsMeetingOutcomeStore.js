@@ -1,6 +1,7 @@
 // Canonical Ops Meeting result store, including QFR meeting ownership.
 // Historical intake/test-tracker SQL is isolated in a non-production fixture module.
 import {isChuckMeetingRid} from './rid.js';
+import {integerResponseIdsEnabled,responseIdForStorage} from './integerRid.js';
 import {isLegacyQfrMeetingId,loadApprovedLegacyMeeting,listApprovedProductionMeetings} from './meetingCatalog.js';
 import {qboIsTestOrigin} from './commandAccess.js';
 import {qboCompanyRolloutEnabled} from './commandAccess.js';
@@ -22,6 +23,14 @@ export function opsOutcomeAudit(row,actor,value,attemptKey,prior=null){
 }
 export async function loadOpsMeeting(env,responseId,originChannel=''){
  if(compat(env))return (await import('./opsMeetingOutcomeStore.compat.js')).loadOpsMeeting(env,responseId,originChannel);
+ if(integerResponseIdsEnabled(env)){
+  const id=responseIdForStorage(env,responseId);
+  if(!id)return null;
+  const native=await loadTwoTableOpsMeeting(env,id,originChannel);
+  if(native)return native;
+  if(!qboCompanyRolloutEnabled(env)||qboIsTestOrigin(env,originChannel))return null;
+  return loadApprovedLegacyMeeting(env,id);
+ }
  if(isLegacyQfrMeetingId(responseId)){
   if(!qboCompanyRolloutEnabled(env)||qboIsTestOrigin(env,originChannel))return null;
   return loadApprovedLegacyMeeting(env,responseId);
