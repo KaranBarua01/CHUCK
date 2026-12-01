@@ -38,12 +38,17 @@ export async function getTruthSnapshot(env, options = {}) {
      !env?.__CHUCK_TEST_TRUTH_SNAPSHOT){
     const snapshot=await loadD1AnalysisSnapshot(env,{});
     const stamp=Date.now();
+    // The retired QFR import timestamp is provenance, not D1 freshness.
+    // Derive the existing snapshot watermark from the live rows already read.
+    const lastModified=(snapshot.allRecords||[]).reduce((latest,r)=>{
+      const value=String(r.updatedAt||'');
+      return value>latest?value:latest;
+    },'');
     return {
       ...snapshot,version:CHUCK_VERSION,loadedAt:stamp,checkedAt:stamp,
       cacheSource:'d1-canonical-primary',
-      eTag:'D1:'+String(snapshot?.counts?.responseIds||0)+':'+
-        String(snapshot?.metadata?.lastModified||''),
-      metadata:{...snapshot.metadata,sourceAuthority:'CHUCK_DATA_DB/qbo_records'}
+      eTag:'D1:'+String(snapshot?.counts?.responseIds||0)+':'+lastModified,
+      metadata:{...snapshot.metadata,lastModified,sourceAuthority:'CHUCK_DATA_DB/qbo_records'}
     };
   }
   // Read-only release-test seam: mock only the external SharePoint boundary.

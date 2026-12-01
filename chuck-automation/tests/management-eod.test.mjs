@@ -116,3 +116,37 @@ test('unapproved configuration fails closed before refreshing or posting',async(
   await assert.rejects(runScheduledPilotReport(event,f.env,f.deps),/destination/);
   assert.equal(f.calls.length,0);
 });
+
+test('D1-primary scheduled EOD reads canonical data without refreshing QFR',async()=>{
+ const f=fixture({refreshFailed:true});
+ f.env.CHUCK_QBO_DB_PRIMARY_ENABLED='true';
+ f.deps.refreshQfr=async()=>{throw Error('Must not refresh retired workbook');};
+ assert.equal((await runScheduledPilotReport(event,f.env,f.deps)).status,'posted');
+ assert.ok(f.calls.some(x=>x.sql?.includes('FROM v_qbo_eligible_production')));
+ assert.ok(f.calls.filter(x=>x.channel).every(x=>x.channel==='C0AGVLF0RC2'));
+ assert.ok(!f.calls.some(x=>x.refresh||x.sql?.includes('qfr_refresh_runs')));
+ const duplicate=fixture({duplicate:true});
+ duplicate.env.CHUCK_QBO_DB_PRIMARY_ENABLED='true';
+ assert.equal((await runScheduledPilotReport(event,duplicate.env,duplicate.deps)).status,'duplicate');
+ assert.equal(duplicate.calls.filter(x=>x.channel||x.refresh).length,0);
+});
+test('D1-primary preview remains private and does not claim scheduled EOD',async()=>{
+ const f=fixture({refreshFailed:true});
+ f.env.CHUCK_QBO_DB_PRIMARY_ENABLED='true';
+ f.deps.refreshQfr=async()=>{throw Error('Must not refresh retired workbook');};
+ assert.equal((await runManagementEodPreview(f.env,previewJob,{...f.deps,now:()=>previewAt})).status,'posted');
+ assert.ok(f.calls.some(x=>x.args?.includes('qbo:preview:2026-11-25:a1b2c3d4e5f6')));
+ assert.ok(!f.calls.some(x=>x.args?.includes('qbo:2026-11-25')));
+ assert.ok(f.calls.filter(x=>x.channel).every(x=>x.channel==='C0BH0D13GQK'));
+ assert.match(f.calls.find(x=>x.channel&&!x.opts?.threadTs).text,/live D1 snapshot/);
+});
+test('D1-primary EOD fails closed on a real canonical read failure',async()=>{
+ const f=fixture();
+ f.env.CHUCK_QBO_DB_PRIMARY_ENABLED='true';
+ const original=f.env.CHUCK_DATA_DB.prepare;
+ f.env.CHUCK_DATA_DB.prepare=sql=>sql.includes('FROM v_qbo_eligible_production')?
+   {bind(){return {async all(){throw Error('D1 unavailable');}};}}:original(sql);
+ await assert.rejects(runScheduledPilotReport(event,f.env,f.deps),/D1 unavailable/);
+ assert.equal(f.calls.filter(x=>x.channel||x.refresh).length,0);
+ assert.ok(f.calls.some(x=>x.sql?.includes("SET status='failed'")));
+});

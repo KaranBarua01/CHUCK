@@ -1,4 +1,4 @@
-// Current published-QFR D1 meeting lookup. Never read historical or partial refreshes.
+// Verified meeting lookup: legacy published QFR snapshot or authoritative D1.
 const MAX_DAILY_MEETINGS = 500;
 const MAX_CLIENTS = 500;
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -7,6 +7,21 @@ export const qboD1PrimaryEnabled=env=>
   String(env?.CHUCK_QBO_DB_PRIMARY_ENABLED||'').toLowerCase()==='true';
 const slackMirrorEnabled=env=>
   String(env?.CHUCK_QBO_PRODUCTION_WRITE_ENABLED||'').toLowerCase()==='true';
+
+// Match the selected ID, CT date, account and company after the detail read.
+// D1 snapshot identity is a watermark, NOT a source record's refresh_run_id.
+// Preserve the separate source checks while operating in legacy rollback mode.
+export function isVerifiedMeetingDetail(record,row,date,current,env){
+  const clean=v=>String(v??'').trim();
+  if(!record||!row||!current||record.kind!=='Meeting'||
+     clean(record.responseId||record.id)!==clean(row.id)||
+     (clean(record.cstDateTime).slice(0,10)||clean(record.actualDate))!==date||
+     clean(record.account)!==clean(row.account)||
+     clean(record.companyName||record.company)!==clean(row.company_name))return false;
+  return Boolean(current.d1Primary||
+    clean(record.refreshRunId)===current.runId||
+    (slackMirrorEnabled(env)&&clean(record.refreshRunId)==='CHUCK_SLACK'));
+}
 
 export class MeetingFinderSourceError extends Error {
   constructor(message) {
@@ -77,7 +92,7 @@ export async function readPublishedQfrRun(env, options = {}) {
 async function assertStillPublished(env, original, options = {}) {
   const current = await readPublishedQfrRun(env, options);
   if (current.runId !== original.runId || current.expectedRows !== original.expectedRows) {
-    throw new MeetingFinderSourceError("QFR snapshot changed during lookup. Please retry.");
+    throw new MeetingFinderSourceError(original.d1Primary?"D1 records changed during lookup. Please retry.":"QFR snapshot changed during lookup. Please retry.");
   }
 }
 

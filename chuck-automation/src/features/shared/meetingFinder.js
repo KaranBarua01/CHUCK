@@ -8,7 +8,7 @@ import {
   finderMessageBlocks
 } from './meetingFinderInteractions.js';
 import { isReservedStandaloneCommand, hasExplicitQboIntent, hasExplicitMeetingOpsIntent } from '../../core/commandPriority.js';
-import { readMeetingsForDateSnapshot, readKnownClientNames } from '../../data/db/qbo/meetingFinder.js';
+import { readMeetingsForDateSnapshot, readKnownClientNames, qboD1PrimaryEnabled, isVerifiedMeetingDetail } from '../../data/db/qbo/meetingFinder.js';
 import { loadD1RecordsByIds } from '../qbo-d1/operationalReader.js';
 import { findQfrRecord, buildCanonicalQfrRecord, renderCanonicalQfrRecord } from './records/canonical.js';
 import { deliverFullRecord } from '../../actions/slack/logicalResponse.js';
@@ -23,7 +23,9 @@ import {
 } from './meetingFinderDialogue.js';
 
 const MAX_OPTIONS = 12;
-const failText='Meeting lookup is temporarily unavailable: the latest complete QFR-to-D1 snapshot could not be verified. I will not guess or return older results. Please retry after a successful `qfr refresh`.';
+const failText=env=>qboD1PrimaryEnabled(env)
+  ?'Meeting lookup is temporarily unavailable: the live D1 records could not be verified. No unverified results were returned. Please retry.'
+  :'Meeting lookup is temporarily unavailable: the latest complete QFR-to-D1 snapshot could not be verified. I will not guess or return older results. Please retry after a successful `qfr refresh`.';
 
 function logFailure(error) {
   console.error('Meeting finder source verification failed', {
@@ -56,9 +58,8 @@ async function presentMatchedMeeting(context,current,row,date,text) {
   try {
     const snapshot=await loadD1RecordsByIds(context.env,[id]);
     const record=findQfrRecord(snapshot,id);
-    if (!record || record.kind!=='Meeting'||String(record.actualDate)!==date ||
-      String(record.refreshRunId||'')!==current.runId) {
-      await reply(context,`Response ID ${id} could not be verified for ${date} CT in the current QFR refresh. No details were returned.`);
+    if (!isVerifiedMeetingDetail(record,row,date,current,context.env)) {
+      await reply(context,`Response ID ${id} could not be verified for ${date} CT in the current ${current.d1Primary?'D1 records':'QFR refresh'}. No details were returned.`);
       return;
     }
     if (detail==='full') {
@@ -119,7 +120,7 @@ export default {
         let fresh;
         try {
           fresh=await readMeetingsForDateSnapshot(context.env,pending.date);
-          if (fresh.runId!==pending.runId) throw new Error('The QFR snapshot changed');
+          if (fresh.runId!==pending.runId) throw new Error('The verified source snapshot changed');
           const row=fresh.rows.find(item=>String(item.id)===String(candidate.row.id) &&
             String(item.account)===String(candidate.row.account) &&
             String(item.company_name)===String(candidate.row.company_name));
@@ -168,7 +169,7 @@ export default {
       }
     } catch(error) {
       logFailure(error);
-      await reply(context,failText);
+      await reply(context,failText(context.env));
       return;
     }
     const basis=sourceSnapshotForActions(current,parsedDate.date);
@@ -196,7 +197,7 @@ export default {
       if (scoped.length && scoped.length<=80) {
         await saveMeetingFinderPending(context,basis,scoped,'no-exact-match').catch(()=>false);
       }
-      const message=`No verified meeting matched *${account}${prospect}* on ${parsedDate.date} (CT). Latest QFR refresh: ${current.completedAt}. I did not substitute an unrelated meeting.${blocks.length?' You may select a different meeting for this client on the same date.':''}`;
+      const message=`No verified meeting matched *${account}${prospect}* on ${parsedDate.date} (CT). ${current.d1Primary?'Latest D1 record update':'Latest QFR refresh'}: ${current.completedAt||'Not recorded'}. I did not substitute an unrelated meeting.${blocks.length?' You may select a different meeting for this client on the same date.':''}`;
       await reply(context,message,blocks.length?{blocks:finderMessageBlocks(message,blocks)}:{});
       return;
     }

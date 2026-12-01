@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {QBO_COLUMNS,normalizeQfrSnapshotRows} from '../src/data/qfr/sync/d1Sync.js';
 import {buildQboProductionUpsertSql,qboProductionWriteEnabled,
   qboProductionUpsertStatement,CHUCK_QBO_PRODUCTION_SOURCE} from '../src/features/qbo-intake/qboProductionWriter.js';
-import {readPublishedQfrRun,readMeetingsForDateSnapshot,readKnownClientNames} from '../src/data/db/qbo/meetingFinder.js';
+import {readPublishedQfrRun,readMeetingsForDateSnapshot,readKnownClientNames,isVerifiedMeetingDetail} from '../src/data/db/qbo/meetingFinder.js';
 test('official projection contains exactly canonical 51 columns',()=>{
  const sql=buildQboProductionUpsertSql();
  assert.equal(QBO_COLUMNS.length,51);
@@ -67,4 +67,18 @@ test('D1-only meeting finder validates stable row count and latest timestamp',as
  assert.deepEqual(query.params,['2026-11-19',501]);
  assert.equal(query.sql.includes("refresh_run_id = ?"),false);
  assert.deepEqual(await readKnownClientNames(env),['Bremer','Old Account']);
+});
+
+test('direct detail read validates canonical ID, CT date and scope independently of retired QFR watermark',()=>{
+ const row={id:'1129',account:'Client',company_name:'Prospect'};
+ const record={responseId:'1129',kind:'Meeting',account:'Client',company:'Prospect',actualDate:'2026-12-02',cstDateTime:'2026-12-01T23:30:00',refreshRunId:'SCHEDULE_OLD'};
+ const primary={d1Primary:true,runId:'D1:watermark:2163'};
+ assert.equal(isVerifiedMeetingDetail(record,row,'2026-12-01',primary,{}),true);
+ assert.equal(isVerifiedMeetingDetail({...record,refreshRunId:'CHUCK_SLACK'},row,'2026-12-01',primary,{}),true);
+ for(const patch of [{responseId:'other'},{kind:'NonMeetingQBO'},{account:'Different'},{company:'Different'},{cstDateTime:'2026-12-02T10:00:00'}])
+   assert.equal(isVerifiedMeetingDetail({...record,...patch},row,'2026-12-01',primary,{}),false);
+ const old={runId:'CURRENT'};
+ assert.equal(isVerifiedMeetingDetail(record,row,'2026-12-01',old,{}),false);
+ assert.equal(isVerifiedMeetingDetail({...record,refreshRunId:'CURRENT'},row,'2026-12-01',old,{}),true);
+ assert.equal(isVerifiedMeetingDetail({...record,refreshRunId:'CHUCK_SLACK'},row,'2026-12-01',old,{CHUCK_QBO_PRODUCTION_WRITE_ENABLED:'true'}),true);
 });
