@@ -391,6 +391,7 @@ export default {
             userId: ownerUserId,
             reviewNonce,
             reviewCsvFile: fileRef,
+            ...(Object.hasOwn(body,"selectedClient")?{selectedClient:body.selectedClient}:{}),
             reviewSummary: { callRows: Number(body.totalRows || 0), csvFileName: fileRef.name }
           }
         });
