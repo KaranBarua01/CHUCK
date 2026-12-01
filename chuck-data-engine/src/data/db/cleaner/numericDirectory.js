@@ -101,11 +101,46 @@ function uniqueClientValues(headers,rows) {
  *  invented client_id, never reassigns contact rows.
  */
 export async function recordCoeWorkbookIdentity(env, {
-  workbookId, requesterSlackMemberId,headers=[],rows=[]
+  workbookId, requesterSlackMemberId,headers=[],rows=[],selectedClient=undefined
 }={}) {
   if (!coeNumericDirectoryEnabled(env)) return {status:"disabled"};
   const id=clean(workbookId),member=clean(requesterSlackMemberId);
   if(!id||!member) throw new Error("COE workbook identity requires source workbook and owner.");
+  // A Cleaner-generated workbook already has a directory-authorized client.
+  // The output's Client column is only a consistency check, never the identity source.
+  if(selectedClient!==undefined) {
+    const selected=await verifyCleanerOperationIdentity(env,{
+      requesterSlackMemberId:member,
+      clientAccount:selectedClient?.clientAccount,
+      requesterUserId:selectedClient?.requesterUserId,
+      clientId:selectedClient?.clientId
+    });
+    const indices=(headers||[]).map((h,i)=>normalizeHeader(h)==="client"?i:-1).filter(i=>i>=0);
+    if((rows||[]).length && (indices.length!==1 || rows.some(row=>
+      !Array.isArray(row) || clean(row[indices[0]]).toLowerCase()!==selected.clientAccount.toLowerCase()))) {
+      throw new Error("Cleaner output Client column does not match the selected client. Clean again before importing.");
+    }
+    const db=coeDb(env);
+    await db.prepare(`
+      INSERT INTO coe_workbook_identity_links
+        (workbook_id,requester_slack_member_id,requester_user_id,client_account_key,
+         client_id,owner_resolution,client_resolution,identity_version)
+      VALUES (?,?,?,?,?,'MATCHED_USER_ID','MATCHED_ACCOUNT_KEY','numeric-id-v2-selected-client')
+      ON CONFLICT(workbook_id) DO NOTHING
+    `).bind(id,member,selected.requesterUserId,selected.clientAccount,selected.clientId).run();
+    const saved=await db.prepare(`
+      SELECT requester_slack_member_id,requester_user_id,client_id,client_resolution
+      FROM coe_workbook_identity_links WHERE workbook_id=?
+    `).bind(id).first();
+    if(!saved || saved.requester_slack_member_id!==member ||
+      Number(saved.requester_user_id)!==selected.requesterUserId ||
+      Number(saved.client_id)!==selected.clientId || saved.client_resolution!=="MATCHED_ACCOUNT_KEY") {
+      throw new Error("Cleaner workbook already has a conflicting immutable client identity.");
+    }
+    return {status:"MATCHED_ACCOUNT_KEY",requesterUserId:selected.requesterUserId,clientId:selected.clientId};
+  }
+  // Legacy DB_Upsert and already-queued imports retain their original exact
+  // content-based resolver. Never infer a selected identity for those files.
   const userId=await resolveKnownUserId(env,member);
   const clients=uniqueClientValues(headers,rows);
   let clientId=null,clientResolution="",key=null;
