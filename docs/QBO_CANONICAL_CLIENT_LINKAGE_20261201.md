@@ -1,0 +1,3 @@
+# QBO canonical Client ID linkage
+
+Existing QBO records store nullable integer client_id, normalized account key and provenance. Only exact registered or approved alias evidence, or frozen intake identity, is backfilled. Historical source data, activity, archives, audits and existing evidence views must retain full parity. New insert, account correction and approved alias triggers maintain the link; registry renames do not silently rewrite it. Unknown identities remain unresolved. COE read groups by canonical Client ID. Admin storage compatibility first; then execute the entire guarded migration atomically. No permanent new tables. Supersedes the unmerged recorded-client shadow design.
