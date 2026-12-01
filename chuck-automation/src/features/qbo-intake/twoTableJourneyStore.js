@@ -108,7 +108,7 @@ export async function mutateTwoTableJourney(env,responseId,mutator,{attempts=5}=
 export async function planTwoTableFollowup(env,value) {
   const t = task({...value,meeting_id:responseIdForStorage(env,value?.meeting_id)});
   return mutateTwoTableJourney(env,t.meeting_id,({tasks})=>{
-    if (tasks.some(x=>itemId(x)===t.task_id)) return {changed:false,taskId:t.task_id};
+    if (tasks.some(x=>itemId(x)===t.task_id || (t.task_id.startsWith('sdr-sop:') && String(x?.data?.task_id||'').startsWith('sdr-sop:') && x.data.schedule_key===t.schedule_key && x.data.followup_stage===t.followup_stage))) return {changed:false,taskId:t.task_id};
     // An earlier DNP/No Answer may require another attempt, but once a
     // prospect confirms, no new reminder is allowed for the same schedule.
     // The guard runs INSIDE the Journey version-CAS, so concurrent updates
@@ -165,7 +165,7 @@ export async function changeTwoTableFollowup(env,meetingId,taskId,change) {
     const prior=tasks[index].data;
     const update=change(prior);
     if (!update || update.changed===false) return {changed:false,found:true};
-    const next=task({...prior,...update,task_id:id,meeting_id:clean(meetingId),
+    const next=task({...prior,...update,task_id:id,meeting_id:responseIdForStorage(env,meetingId),
       updated_at_utc:iso()});
     tasks[index]={...tasks[index],data:next};
     return {found:true,task:next};
