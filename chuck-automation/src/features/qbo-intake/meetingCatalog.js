@@ -4,11 +4,15 @@
 // DO NOT write to workbook-owned qbo_records here: the scheduled QFR refresh
 // overwrites those rows. Operational edits need a source-aware writeback path.
 import {isASeriesRid,isDatedMeetingRid,isChuckMeetingRid} from './rid.js';
+import {integerResponseIdsEnabled,responseIdForStorage} from './integerRid.js';
 export const isLegacyQfrMeetingId=value=>/^[1-9][0-9]{0,14}$/.test(String(value??'').trim());
 export const isASeriesMeetingId=isASeriesRid;
 export const isDatedMeetingId=isDatedMeetingRid;
 export const isAnyMeetingId=value=>isLegacyQfrMeetingId(value)||isChuckMeetingRid(value);
 const value=x=>String(x??'').trim();
+// Source ownership must come from a loaded, authorized record, not its ID.
+export const isLegacyMeetingRow=(env,row)=>integerResponseIdsEnabled(env)
+ ? row?.origin==='QFR'||row?.legacy===true : isLegacyQfrMeetingId(row?.response_id);
 const approved="q.record_type='Meeting' AND q.qbo='Meeting' AND q.is_approved=1";
 function database(env){
   const d=env?.CHUCK_DATA_DB;
@@ -43,7 +47,9 @@ export async function listApprovedProductionMeetings(env,date,{
   const clientFilter=value(client);
   const noShow=reschedulable?" AND COALESCE(q.is_show,0)=0 "+
     "AND LOWER(TRIM(COALESCE(q.verdict,''))) NOT IN ('show','showed','attended','completed') ":'';
-  const strictSource="((q.refresh_run_id='CHUCK_SLACK' AND (q.id GLOB 'A[1-9]*' "+
+  const strictSource=integerResponseIdsEnabled(env)?
+   "((q.refresh_run_id=\'CHUCK_SLACK\' AND q.workflow_submission_id IS NOT NULL AND q.workflow_source_channel_id IS NOT NULL AND q.workflow_source_channel_id<>?) OR (COALESCE(q.refresh_run_id,\'\')<>\'CHUCK_SLACK\'))":
+   "((q.refresh_run_id='CHUCK_SLACK' AND (q.id GLOB 'A[1-9]*' "+
    "OR (q.id GLOB '[0-9][0-9][0-9][0-9][0-9][0-9]-[1-9]*' "+
    "AND SUBSTR(q.id,8) NOT GLOB '*[^0-9]*' AND LENGTH(q.id)<=22)) "+
    "AND q.workflow_submission_id IS NOT NULL AND q.workflow_source_channel_id IS NOT NULL "+
@@ -63,6 +69,7 @@ export async function listApprovedProductionMeetings(env,date,{
   const args=[origin(env),date,...(manager?[]:[actorId,actorId]),
     ...(clientFilter?[clientFilter]:[]),cap];
   const found=results(await database(env).prepare(sql).bind(...args).all());
+  if(integerResponseIdsEnabled(env))return found.map(x=>({...x,response_id:String(x.response_id)}));
   // The exact ID parser protects against SQLite GLOB prefix matches.
   return found.filter(x=>isAnyMeetingId(x.response_id)&&
     (x.origin==='QFR'?isLegacyQfrMeetingId(x.response_id):isChuckMeetingRid(x.response_id)));
@@ -70,6 +77,7 @@ export async function listApprovedProductionMeetings(env,date,{
 /** Numeric/QFR records can be inspected, but are NOT safe to mutate through
  * CHUCK's A-series audit writer (which requires a CHUCK intake submission). */
 export async function loadApprovedLegacyMeeting(env,id){
+  id=responseIdForStorage(env,id);
   if(!isLegacyQfrMeetingId(id))return null;
   const sql="SELECT q.id AS response_id,q.account,q.company_name,q.prospect_name,"
     +"q.prospect_email,q.email AS sdr_email,q.actual_date,q.meeting_time,"
@@ -80,5 +88,5 @@ export async function loadApprovedLegacyMeeting(env,id){
      "WHERE a.qbo_type='Meeting' AND a.approval_status='APPROVED' AND q.id=? AND "+approved
     +" AND COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' LIMIT 1";
   const row=await database(env).prepare(sql).bind(value(id)).first();
-  return row?{...row,origin:'QFR',legacy:true}:null;
+  return row?{...row,response_id:String(row.response_id),origin:'QFR',legacy:true}:null;
 }
