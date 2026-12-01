@@ -3,6 +3,7 @@
 // evidence stream live as JSON in the single corresponding Meeting Journey row.
 // This is the target implementation; legacy tables remain only during cutover.
 // Per-Meeting compare-and-swap protects against concurrent SDR updates and cron claims.
+import {responseIdForStorage} from './integerRid.js';
 const clean = value => String(value ?? '').trim();
 const iso = () => new Date().toISOString();
 const affected = result => Number(result?.meta?.changes ?? result?.changes ?? 0);
@@ -73,9 +74,9 @@ export async function loadTwoTableJourney(env, responseId) {
     "sdr_followup_count,sdr_followup_1,sdr_followup_2,sdr_followup_3,sdr_followup_4,sdr_followup_5,"+
     "ops_stage_json "+
     "FROM qbo_activity WHERE response_id=? AND qbo_type='Meeting' LIMIT 1"
-  ).bind(clean(responseId)).first();
+  ).bind(responseIdForStorage(env,responseId)).first();
   if (!row) return null;
-  return {...row,
+  return {...row,response_id:String(row.response_id),
     events: parseArray(row.journey_events_json,'journey_events_json'),
     tasks: parseArray(row.scheduled_actions_json,'scheduled_actions_json')
   };
@@ -85,7 +86,7 @@ export async function loadTwoTableJourney(env, responseId) {
 // whole document as an unconstrained read-modify-write without this check.
 export async function mutateTwoTableJourney(env,responseId,mutator,{attempts=5}={}) {
   if (typeof mutator !== 'function') throw Error('Journey mutator required');
-  const db = dbOf(env), id = clean(responseId);
+  const db = dbOf(env), id = responseIdForStorage(env,responseId);
   const tries = Math.max(1,Math.min(8,Number(attempts)||5));
   for (let n = 0;n < tries;n++) {
     const row = await loadTwoTableJourney(env,id);
@@ -105,7 +106,7 @@ export async function mutateTwoTableJourney(env,responseId,mutator,{attempts=5}=
   return {ok:false,reason:'concurrent-update'};
 }
 export async function planTwoTableFollowup(env,value) {
-  const t = task(value);
+  const t = task({...value,meeting_id:responseIdForStorage(env,value?.meeting_id)});
   return mutateTwoTableJourney(env,t.meeting_id,({tasks})=>{
     if (tasks.some(x=>itemId(x)===t.task_id)) return {changed:false,taskId:t.task_id};
     // An earlier DNP/No Answer may require another attempt, but once a
@@ -127,7 +128,7 @@ export async function recordTwoTableEvent(env,meetingId,event) {
   const id=clean(event?.event_id);
   if (!id) throw Error('Journey event ID required');
   const entry = {origin:'CHUCK_RUNTIME',data:{
-    ...event,event_id:id,meeting_id:clean(meetingId),
+    ...event,event_id:id,meeting_id:responseIdForStorage(env,meetingId),
     happened_at_utc:event?.happened_at_utc||iso()
   }};
   return mutateTwoTableJourney(env,meetingId,({events})=>{
@@ -138,7 +139,7 @@ export async function recordTwoTableEvent(env,meetingId,event) {
   });
 }
 export async function recordNonMeetingEvent(env,responseId,event) {
-  const db = dbOf(env),id=clean(event?.event_id),rid=clean(responseId);
+  const db = dbOf(env),id=clean(event?.event_id),rid=responseIdForStorage(env,responseId);
   if (!id||!rid) throw Error('Nonmeeting event ID and QBO Response ID required');
   const json=JSON.stringify({origin:'CHUCK_RUNTIME',data:{...event,event_id:id,
     response_id:rid,happened_at_utc:event?.happened_at_utc||iso()}});
