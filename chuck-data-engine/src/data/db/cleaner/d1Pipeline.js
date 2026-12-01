@@ -17,6 +17,7 @@ import {
   isUsableContactEmail
 } from "../../../features/coe/data/contactIdentity.js";
 import { coeNumericDirectoryEnabled,verifyCleanerOperationIdentity,recordCoeWorkbookIdentity } from "./numericDirectory.js";
+import { workbookIdsEnabled,fingerprintWorkbook,reserveCanonicalWorkbookId,findPossibleDuplicateWorkbook } from "./workbookIds.js";
 
 export { normalizeContactEmail, isUsableContactEmail };
 
@@ -340,13 +341,19 @@ async function prepareParsedAppendRows(message, env, headers, rows) {
   // On the separate Cleaner database, persist ONE verified identity snapshot
   // per workbook. Multi-client/historical labels remain explicitly unresolved.
   // No per-contact D1 writes or output changes are introduced by this call.
-  await recordCoeWorkbookIdentity(env, {
+  const identity = await recordCoeWorkbookIdentity(env, {
     workbookId:message.workbookId,
     requesterSlackMemberId:message.ownerUserId,
     selectedClient:message.selectedClient,
     headers,
     rows
   });
+  if (workbookIdsEnabled(env) && identity?.status === "MATCHED_ACCOUNT_KEY" && Number.isSafeInteger(identity.clientId)) {
+    await reserveCanonicalWorkbookId(db, {
+      workbookId:message.workbookId,clientId:identity.clientId,
+      fingerprint:await fingerprintWorkbook(headers,rows)
+    });
+  }
 
   await db.prepare(`
     UPDATE coe_workbooks
@@ -644,7 +651,16 @@ async function finishCompletedJob(workbookId, env, coeDataJobId = "") {
   if (!job) throw new Error(`Cleaner D1 completion job ${workbookId} was not found.`);
 
   if (job.status !== "COMPLETED") {
-    await sendOwnerCompletion(env, job.workbook_owner, job.workbook_name);
+    // Older in-flight jobs may have started before the ID allocator was deployed.
+    if (workbookIdsEnabled(env) && job.canonical_workbook_id == null) {
+      const identity=await db.prepare("SELECT client_id FROM coe_workbook_identity_links WHERE workbook_id=? AND client_resolution='MATCHED_ACCOUNT_KEY'").bind(workbookId).first();
+      if(Number.isSafeInteger(identity?.client_id)) {
+        await reserveCanonicalWorkbookId(db,{workbookId,clientId:identity.client_id});
+        job=await getWorkbookJob(db,workbookId);
+      }
+    }
+    const duplicateId=workbookIdsEnabled(env)?await findPossibleDuplicateWorkbook(db,job):null;
+    await sendOwnerCompletion(env, job.workbook_owner, job.workbook_name,job.canonical_workbook_id,duplicateId);
     await db.prepare(`
       UPDATE coe_workbooks
       SET status='COMPLETED', stage='COMPLETED', processed_at=?
@@ -671,7 +687,7 @@ async function finishCoeDataAuditJob(env, coeDataJobId, workbookJob) {
   return completed;
 }
 
-async function sendOwnerCompletion(env, userId, workbookName) {
+async function sendOwnerCompletion(env, userId, workbookName,canonicalId=null,duplicateId=null) {
   if (!env?.SLACK_BOT_TOKEN || !clean(userId)) return;
   const dm = await openSlackDM(env.SLACK_BOT_TOKEN, clean(userId));
   const channelId = clean(typeof dm === "string" ? dm : (dm?.channel?.id || dm?.channelId || dm?.id));
@@ -681,7 +697,9 @@ async function sendOwnerCompletion(env, userId, workbookName) {
     channelId,
     [
       "✅ Data successfully added to COE database.",
-      workbookName ? `Source: ${workbookName}` : ""
+      workbookName ? `Source: ${workbookName}` : "",
+      Number.isSafeInteger(canonicalId) ? `Workbook ID: ${canonicalId}` : "",
+      Number.isSafeInteger(duplicateId) ? `Possible duplicate: identical parsed workbook content was previously completed as Workbook ID ${duplicateId}.` : ""
     ].filter(Boolean).join("\n")
   );
 }
