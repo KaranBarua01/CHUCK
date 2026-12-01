@@ -6,6 +6,7 @@
 // ======================================================
 
 import { loadD1RecordsByIds } from "../qbo-d1/operationalReader.js";
+import {integerResponseIdsEnabled,responseIdForStorage} from "../qbo-intake/integerRid.js";
 import { isMeetingFinderClarificationReply, loadMeetingFinderPending, resolveMeetingFinderPendingReply } from "./meetingFinderDialogue.js";
 import { reply } from "../../actions/slack/reply.js";
 import { deliverFullRecord } from "../../actions/slack/logicalResponse.js";
@@ -42,7 +43,8 @@ export default {
 
   async run(context) {
     const attendanceResponseId = extractAttendanceResponseId(context.text);
-    const responseId = attendanceResponseId || extractResponseId(context.text);
+    const requestedId = attendanceResponseId || extractResponseId(context.text);
+    const responseId = integerResponseIdsEnabled(context.env)?(responseIdForStorage(context.env,requestedId)||requestedId):requestedId;
     const snapshot = await loadD1RecordsByIds(context.env, [responseId]);
     const matches = findQfrRecordMatches(snapshot, responseId);
     const record = findQfrRecord(snapshot, responseId);
