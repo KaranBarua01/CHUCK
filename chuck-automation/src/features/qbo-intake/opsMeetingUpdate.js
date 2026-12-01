@@ -11,7 +11,8 @@ import {escapeSlack} from './approvalViews.js';
 import {qboNotificationTarget} from './notificationRouting.js';
 import {dailyOpsThreadsEnabled,dailyOpsRootOrFallback,opsBusinessDate} from '../../infrastructure/dailyOpsThreads.js';
 import {isChuckMeetingRid} from './rid.js';
-import {isAnyMeetingId,isLegacyQfrMeetingId} from './meetingCatalog.js';
+import {isAnyMeetingId,isLegacyQfrMeetingId,isLegacyMeetingRow} from './meetingCatalog.js';
+import {integerResponseIdsEnabled} from './integerRid.js';
 import {
   OPS_PICK_CALLBACK,OPS_OUTCOME_CALLBACK,buildOpsMeetingLoadingView,
   buildOpsMeetingPicker,parseOpsMeetingPick,buildOpsMeetingOutcomeView,
@@ -162,7 +163,7 @@ async function outcomeMessageId(eventId){
   return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20,32);
 }
 export async function postLegacyOutcomeNotification(env,row,result){
-  if(!result?.ok||result.already||!result.audit||!isLegacyQfrMeetingId(row?.response_id))
+  if(!result?.ok||result.already||!result.audit||!isLegacyMeetingRow(env,row))
     return {sent:false,reason:'not-a-new-qfr-outcome'};
   const channel=qboNotificationTarget(env,'ops');
   if(!channel)throw Error('Missing configured CHUCK_QBO_OPS_CHANNEL_ID');
@@ -211,7 +212,7 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
     const row=await loadOpsMeeting(env,id,state.channelId).catch(()=>null);
     if(!row||(!chosen.manualId&&ctMeetingDate(row)!==state.date))
       return errors(chosenField,'The meeting is unavailable or its scheduled day changed.');
-    const legacy=isLegacyQfrMeetingId(id);
+    const legacy=isLegacyMeetingRow(env,row);
     if(legacy&&!legacyOutcomeLedgerEnabled(env))
       return viewUpdate(buildOpsLegacyInfoView(token,row));
     const attempt=legacy?await readLegacyOutcomeAttempt(env,row):await readOpsOutcomeAttempt(env,row);
@@ -222,8 +223,8 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
       return errors('lookup_date','Could not open the selected meeting.');
     return viewUpdate(buildOpsMeetingOutcomeView(token,row,attempt.prior,attempt.history||[]));
   }
-  if(state.stage!=='outcome'||(!isChuckMeetingRid(state.responseId)&&
-      !(isLegacyQfrMeetingId(state.responseId)&&legacyOutcomeLedgerEnabled(env))))
+  if(state.stage!=='outcome'||(integerResponseIdsEnabled(env)?!isAnyMeetingId(state.responseId):(!isChuckMeetingRid(state.responseId)&&
+      !(isLegacyQfrMeetingId(state.responseId)&&legacyOutcomeLedgerEnabled(env)))))
     return errors('prospect_showed','This meeting selection is invalid. Start again.');
   const form=parseOpsMeetingOutcome(payload);
   const issues=validateOpsMeetingOutcome(form);
@@ -234,7 +235,8 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
       row.tracker_updated_at!==state.trackerVersion)
     return errors('prospect_showed',
       'Meeting details or outcome changed since you opened this form. Reopen /ops-meeting-update.');
-  const legacy=isLegacyQfrMeetingId(state.responseId);
+  const legacy=isLegacyMeetingRow(env,row);
+  if(legacy&&!legacyOutcomeLedgerEnabled(env))return errors('prospect_showed','Legacy outcome updates are disabled.');
   const save=legacy?saveLegacyMeetingOutcome:saveOpsMeetingOutcome;
   const result=await save(env,{row,actor,
     viewId:clean(payload?.view?.id),attemptKey:state.attemptKey,form,originChannel:state.channelId}).catch(error=>{
