@@ -22,6 +22,7 @@
     // Stage 3: Data Engine independently validates queued COE work ownership;
     // immutable cross-D1 metadata is additive and never changes contact rows.
     "CHUCK_NUMERIC_ID_CLEANER_ENABLED": "true",
+    "CHUCK_CANONICAL_WORKBOOK_IDS_ENABLED": "true",
     "BRIDGE_MASTER_PENDING_ONLY_ENABLED": "true",
     "CHUCK_INTEL_RETENTION_DAYS": "90",
     "CHUCK_INTEL_AUTO_PRUNE_ENABLED": "false",
