@@ -4,6 +4,7 @@
  * A changed assignment atomically updates the Journey and enqueues its DM.
  */
 import {openSlackDM,postSlackMessage} from '../../integrations/slack/client.js';
+import {integerResponseIdsEnabled,responseIdForStorage} from './integerRid.js';
 
 // All active PMs can initially assign; only these active PMs may replace an owner.
 const PM_REASSIGNERS=new Set(['U0BFWF3T0H5','U0B07Q1JREX']);
@@ -75,6 +76,7 @@ async function deliverPending(env,requestId){
  }
 }
 export async function assignPmMeeting(env,input){
+ if(integerResponseIdsEnabled(env))input={...input,id:responseIdForStorage(env,input?.id)};
  if(!validatePmAssignment(input))return fail(400,'Invalid PM assignment request.');
  const db=dbOf(env);
  if(!db?.prepare||!db.batch)return fail(503,'CHUCK assignment database unavailable.');
@@ -88,7 +90,7 @@ export async function assignPmMeeting(env,input){
  const prior=await db.prepare('SELECT response_id,assigned_pm_member_id,actor_member_id,status FROM pm_assignment_dm_outbox WHERE request_id=? LIMIT 1')
   .bind(input.requestId).first();
  if(prior){
-  if(prior.response_id!==input.id||prior.assigned_pm_member_id!==input.assignedPmMemberId||prior.actor_member_id!==input.actor)
+  if(clean(prior.response_id)!==clean(input.id)||prior.assigned_pm_member_id!==input.assignedPmMemberId||prior.actor_member_id!==input.actor)
    return fail(409,'Request ID already belongs to a different assignment.');
   const notification=await deliverPending(env,input.requestId);
   return success({saved:true,already:true,assignedPmMemberId:input.assignedPmMemberId,
