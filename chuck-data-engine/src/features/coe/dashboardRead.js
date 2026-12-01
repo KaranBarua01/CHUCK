@@ -99,7 +99,7 @@ export function aggregateCoe({books,domainRows,qbos,people,clients,aliases,share
  }
  for(const q of qbos){
   if(q.day&&(q.day<start||q.day>end))continue;
-  const cid=findClient(names,q.account),account=accountRows.get(cid);
+  const cid=Object.hasOwn(q,'client_id')?safeId(q.client_id):findClient(names,q.account),account=accountRows.get(cid);
   if(!account)continue;
   const count=num(q.qbo_count);
   if(!Number.isSafeInteger(count)||count<0)continue;
@@ -131,20 +131,19 @@ async function load(env,input){
  const start=input.compareStart&&input.compareStart<input.start?input.compareStart:input.start;
  const end=input.compareEnd&&input.compareEnd>input.end?input.compareEnd:input.end;
  const from=ctMidnight(start),to=ctMidnight(addDays(end,1));
- const [books,domainRows,qbos,people,clients,aliases,shares,jobs,refresh,bridgeSync,assignments]=await Promise.all([
+ const [books,domainRows,qbos,people,clients,shares,jobs,refresh,bridgeSync,assignments]=await Promise.all([
   rows(clean,"SELECT w.workbook_id,w.workbook_name,w.workbook_owner,w.processed_at,w.total_rows,w.new_contacts,l.client_id FROM coe_workbooks w LEFT JOIN coe_workbook_identity_links l USING(workbook_id) WHERE w.status='COMPLETED' AND w.processed_at IS NOT NULL AND w.processed_at<? ORDER BY w.processed_at",to),
   rows(clean,"SELECT workbook_name,lower(trim(company_domain_name)) domain FROM bridge_contacts WHERE length(trim(company_domain_name))>0 GROUP BY 1,2"),
-  rows(main,"SELECT account,achievement_date day,COUNT(*) qbo_count FROM qbo_records WHERE achievement_date>=? AND achievement_date<=? AND qbo IN ('Meeting','NDA','RFQ') AND (record_type='NonMeeting' OR (record_type='Meeting' AND is_approved=1)) AND lower(trim(coalesce(account,'')))<>'test manufacturing' AND lower(trim(coalesce(company_name,'')))<>'test' AND NOT (coalesce(refresh_run_id,'')='CHUCK_SLACK' AND coalesce(workflow_source_channel_id,'')='C0CGFMA9E4E') GROUP BY account,achievement_date",start,end),
+  rows(main,"SELECT e.client_id,q.achievement_date day,COUNT(*) qbo_count FROM qbo_records q JOIN v_canonical_qbo_evidence e ON e.response_id=q.id WHERE q.achievement_date>=? AND q.achievement_date<=? AND q.qbo IN ('Meeting','NDA','RFQ') AND (q.record_type='NonMeeting' OR (q.record_type='Meeting' AND q.is_approved=1)) AND lower(trim(coalesce(q.account,'')))<>'test manufacturing' AND lower(trim(coalesce(q.company_name,'')))<>'test' AND NOT (coalesce(q.refresh_run_id,'')='CHUCK_SLACK' AND coalesce(q.workflow_source_channel_id,'')='C0CGFMA9E4E') GROUP BY e.client_id,q.achievement_date",start,end),
   rows(main,"SELECT user_id,slack_member_id,display_name,operational_team FROM user_registry"),
   rows(main,"SELECT client_id,account_key,display_name FROM client_registry"),
-  rows(main,"SELECT client_id,source_alias,normalized_alias FROM client_verified_aliases"),
   rows(clean,"SELECT workbook_id,sdr_shared_date,client_shared_date FROM ops_sheet_tracking"),
   rows(clean,"SELECT command,status,created_at FROM coe_data_jobs WHERE created_at>=? AND created_at<?",from,to),
   rows(main,"SELECT completed_at,status FROM qfr_refresh_runs ORDER BY started_at DESC LIMIT 1"),
   rows(clean,"SELECT updated_at FROM coe_bridge_master_sync_state WHERE state_key='bridge_to_coe_master' LIMIT 1"),
   rows(main,"SELECT a.client_id,a.user_id,a.evidence_status FROM client_team_assignments a JOIN user_registry u USING(user_id) JOIN client_registry c USING(client_id) WHERE c.operational_active=1 AND a.responsibility='COE' AND a.effective_to_utc IS NULL AND u.operational_team='COE' AND u.operational_active=1")
  ]);
- const source={books,domainRows,qbos,people,clients,aliases,shares,jobs:jobs.map(j=>({...j,n:1,day:ctDay(j.created_at)})),refresh,bridgeSync,assignments};
+ const source={books,domainRows,qbos,people,clients,aliases:[],shares,jobs:jobs.map(j=>({...j,n:1,day:ctDay(j.created_at)})),refresh,bridgeSync,assignments};
  const value=aggregateCoe(source,input);
  // Old LYNX gateways deliberately reject new QBO fields. Keep legacy response compatible.
  if(!input.executive){delete value.trends;return value;}

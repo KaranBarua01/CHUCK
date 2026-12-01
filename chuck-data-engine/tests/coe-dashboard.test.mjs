@@ -114,3 +114,16 @@ test('COE dashboard authorizes live verified COE members or existing Admin grant
   db.exec("DELETE FROM org_people");assert.equal(await check(),false);
  }finally{db.close()}
 });
+
+
+test('canonical Client ID is authoritative; null and unassigned IDs never fall back to names',()=>{
+ const fixture={books:[],domainRows:[],qbos:[{client_id:1,account:'Old label',qbo_count:3},{client_id:2,account:'A',qbo_count:4},{client_id:null,account:'A',qbo_count:999999},{client_id:3,account:'A',qbo_count:777777}],people:[{user_id:11,slack_member_id:'U1',display_name:'One',operational_team:'COE'},{user_id:12,slack_member_id:'U2',display_name:'Two',operational_team:'COE'}],clients:[{client_id:1,account_key:'A',display_name:'A'},{client_id:2,account_key:'B',display_name:'B'},{client_id:3,account_key:'C',display_name:'C'}],aliases:[],assignments:[{client_id:1,user_id:11},{client_id:2,user_id:12}],shares:[],jobs:[],refresh:[],bridgeSync:[]};
+ const input={start:'2026-11-01',end:'2026-11-30',ownerId:null,clientId:null};
+ const r=aggregateCoe(fixture,input);
+ assert.equal(r.totals.accountQbos,7);
+ assert.equal(r.members.find(x=>x.id===11).accountQbos,3);
+ assert.equal(r.members.find(x=>x.id===12).accountQbos,4);
+ assert.equal(aggregateCoe(fixture,{...input,ownerId:11}).totals.accountQbos,3);
+ assert.ok(!JSON.stringify(r).includes('999999'));
+ assert.ok(!JSON.stringify(r).includes('777777'));
+});
