@@ -23,12 +23,14 @@ export async function handleCleanerTransformQueueMessage(message = {}, env = {})
     // Fail closed on revoked COE ownership or contradictory numeric IDs before
     // downloading and cleaning a workbook. This is independent of the Slack
     // request-side verification (which may have become stale in the queue).
-    await verifyCleanerOperationIdentity(env, {
+    const verified=await verifyCleanerOperationIdentity(env, {
       requesterSlackMemberId: job.userId,
       clientAccount: job.runSettings.client,
       requesterUserId: job.runSettings.requesterUserId,
       clientId: job.runSettings.clientId
     });
+    if(verified) job.runSettings={...job.runSettings,client:verified.clientAccount,
+      clientId:verified.clientId,requesterUserId:verified.requesterUserId};
     const token = requireSlackToken(env);
     const [{ fileData: rawFileData, fileName: rawFileName }, { fileData: mappingFileData, fileName: mappingFileName }, timezoneMapping] = await Promise.all([
       downloadSlackFile(token, job.rawFile),

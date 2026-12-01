@@ -171,7 +171,7 @@ async function cleanAgain({ context, session, messageTs }) {
       "Clean again selected. I kept your RAW file and AI Domain Mapping file.",
       "The previous output was *not* added to the COE database.",
       "",
-      "*Choose Client from your QFR COE account list:*",
+      "*Choose Client from your assigned client list:*",
       ...clientMenu,
       "",
       "Answer the Cleaner questions again:",

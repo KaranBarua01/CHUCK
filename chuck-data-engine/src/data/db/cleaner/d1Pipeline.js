@@ -16,7 +16,7 @@ import {
   normalizeContactEmail,
   isUsableContactEmail
 } from "../../../features/coe/data/contactIdentity.js";
-import { recordCoeWorkbookIdentity } from "./numericDirectory.js";
+import { coeNumericDirectoryEnabled,verifyCleanerOperationIdentity,recordCoeWorkbookIdentity } from "./numericDirectory.js";
 
 export { normalizeContactEmail, isUsableContactEmail };
 
@@ -192,6 +192,16 @@ export async function queueCleanerDatabaseImport({ context, session } = {}) {
     throw new Error("Cleaner D1 import requires review nonce, CALL_DATA CSV name, and Slack owner.");
   }
 
+  // A new Automation request includes selectedClient. Missing property is
+  // allowed only for the backward-compatible pre-upgrade request contract.
+  const selectedClient=coeNumericDirectoryEnabled(env)&&Object.hasOwn(session||{},"selectedClient")
+    ? await verifyCleanerOperationIdentity(env,{
+        requesterSlackMemberId:workbookOwner,
+        clientAccount:session.selectedClient?.clientAccount,
+        requesterUserId:session.selectedClient?.requesterUserId,
+        clientId:session.selectedClient?.clientId
+      }) : null;
+
   await db.prepare(`
     INSERT INTO coe_workbooks (
       workbook_id, workbook_name, workbook_owner, processed_at,
@@ -214,6 +224,7 @@ export async function queueCleanerDatabaseImport({ context, session } = {}) {
     workbookId,
     workbookName,
     ownerUserId: workbookOwner,
+    ...(selectedClient?{selectedClient}:{}),
     csvFile: {
       id: clean(reviewCsvFile.id),
       name: workbookName
@@ -332,6 +343,7 @@ async function prepareParsedAppendRows(message, env, headers, rows) {
   await recordCoeWorkbookIdentity(env, {
     workbookId:message.workbookId,
     requesterSlackMemberId:message.ownerUserId,
+    selectedClient:message.selectedClient,
     headers,
     rows
   });

@@ -99,3 +99,19 @@ test("Stage 3 schema: no changes to SAGI, historical source data, or QBO IDs",()
   assert.doesNotMatch(sql,/\b(?:UPDATE|DELETE FROM|ALTER TABLE|DROP TABLE)\s+(?:qbo_records|COE_MASTER|org_people|account_team_mapping)\b/i);
   assert.doesNotMatch(sql,/\b(?:FROM|JOIN|UPDATE|CREATE\s+VIEW)[^\n;]*sagi/i);
 });
+
+
+test("Cleaner approval sends the selected Client ID and user ID to Data Engine",async()=>{
+ const {queueCleanerDatabaseImportRemote}=await import("../src/infrastructure/dataEngineClient.js");
+ let request;
+ const context={userId:"U_COE",env:{DATA_ENGINE:{async fetch(req){
+  request=await req.json();return Response.json({ok:true,queued:true});
+ }}}};
+ await queueCleanerDatabaseImportRemote({context,session:{userId:"U_COE",
+   reviewCsvFile:{id:"F_TEST",name:"Acme.csv"},reviewNonce:"nonce",
+   runSettings:{client:"Acme",clientId:2001,requesterUserId:1001},
+   reviewSummary:{callRows:5,client:"Different label"}}});
+ assert.deepEqual(request.selectedClient,{clientAccount:"Acme",clientId:2001,requesterUserId:1001});
+ assert.equal(request.ownerUserId,"U_COE");
+ assert.equal(request.reviewNonce,"nonce");
+});
