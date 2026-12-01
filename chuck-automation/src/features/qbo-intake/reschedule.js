@@ -7,7 +7,8 @@ import {openSlackModal,postSlackMessage,postSlackEphemeral} from '../../integrat
 import {readRuntimeValue,writeRuntimeValue} from '../../infrastructure/durableRuntimeState.js';
 import {getQboIntake,getDelivery,claimDelivery,completeDelivery} from './approvalStore.js';
 import {isChuckMeetingRid} from './rid.js';
-import {isLegacyQfrMeetingId,isAnyMeetingId,loadApprovedLegacyMeeting,listApprovedProductionMeetings} from './meetingCatalog.js';
+import {isLegacyQfrMeetingId,isAnyMeetingId,isLegacyMeetingRow,loadApprovedLegacyMeeting,listApprovedProductionMeetings} from './meetingCatalog.js';
+import {integerResponseIdsEnabled,responseIdForStorage} from './integerRid.js';
 import {applyQfrMeetingReschedule} from './qfrMeetingReschedule.js';
 import {qboCompanyRolloutEnabled,qboIsTestOrigin,qboProductionSourceAllowed,isAuthorizedSdrPerson} from './commandAccess.js';
 import {readQboProductionMirror} from './qboMasterMirrorReader.js';
@@ -48,7 +49,7 @@ export function reschedulePilotAllowed(env,actor,channel){
   return Boolean(expectedUser&&expectedChannel&&actor===expectedUser&&channel===expectedChannel);
 }
 export function rescheduleRecordOriginAllowed(env,record,originChannel){
-  if(isLegacyQfrMeetingId(record?.response_id))
+  if(isLegacyMeetingRow(env,record))
     return qboCompanyRolloutEnabled(env)&&!qboIsTestOrigin(env,originChannel)&&
       record?.origin==='QFR';
   return qboIsTestOrigin(env,originChannel)
@@ -94,6 +95,14 @@ export async function permission(env,actorId,row=null){
 }
 export async function loadRescheduleMeeting(env,id){
  if((typeof CHUCK_QBO_CANONICAL_BUILD==='undefined' && String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()!=='true'))return (await import('./reschedule.compat.js')).loadRescheduleMeeting(env,id);
+ if(integerResponseIdsEnabled(env)){
+  id=responseIdForStorage(env,id);
+  if(!id)return null;
+  const native=await loadTwoTableRescheduleMeeting(env,id);
+  if(native)return native;
+  if(!qboCompanyRolloutEnabled(env))return null;
+  return loadApprovedLegacyMeeting(env,id);
+ }
  if(isLegacyQfrMeetingId(id)){
   if(!qboCompanyRolloutEnabled(env))return null;
   return loadApprovedLegacyMeeting(env,id);
@@ -353,7 +362,7 @@ export async function handleRescheduleInteraction(payload,env,ctx){
 // Canonical reschedule and separately reviewed identity decisions.
 export async function applyReschedule(env,row,actor,form,viewId){
  if((typeof CHUCK_QBO_CANONICAL_BUILD==='undefined' && String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()!=='true'))return (await import('./reschedule.compat.js')).applyReschedule(env,row,actor,form,viewId);
- return isLegacyQfrMeetingId(row?.response_id)?
+ return isLegacyMeetingRow(env,row)?
    applyQfrMeetingReschedule(env,row,actor,form,viewId):
    applyTwoTableReschedule(env,row,actor,form,viewId);
 }
@@ -404,7 +413,7 @@ async function sendOnce(env,row,deliveryKey,channel,text,options={}){
 }
 export async function notifyChanges(env,row,change){
   if(!row)return;
-  if(isLegacyQfrMeetingId(row.response_id)){
+  if(isLegacyMeetingRow(env,row)){
     const channel=txt(env?.CHUCK_QBO_OPS_CHANNEL_ID);
     if(!/^C[A-Z0-9]+$/.test(channel))throw Error('Ops channel not configured for legacy rescheduling');
     const text=rescheduleNotificationText(row,change)+
