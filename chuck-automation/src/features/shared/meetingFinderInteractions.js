@@ -223,7 +223,7 @@ export async function sendFinderResult(env, session, id, kind = 'card', dedupeKe
   let current, record, snapshot;
   try {
     current = await readMeetingsForDateSnapshot(env, session.date);
-    if (current.runId !== session.runId) throw new Error('The QFR snapshot changed');
+    if (current.runId !== session.runId) throw new Error('The verified source snapshot changed');
     const fresh = current.rows.find(row=>trim(row.id)===id &&
       trim(row.account)===chosen.account && trim(row.company_name)===chosen.company_name);
     if (!fresh) throw new Error('The meeting is not in the current date and account scope');
@@ -238,7 +238,7 @@ export async function sendFinderResult(env, session, id, kind = 'card', dedupeKe
   } catch (error) {
     console.warn('Finder rejected stale record', {id,reason:String(error?.message||error).slice(0,150)});
     const notify = kind === 'card' ? notifyOriginChannel : notifyRequester;
-    await notify(env,session,`Meeting ${id} could not be revalidated against the current QFR snapshot. Please run a new lookup.`);
+    await notify(env,session,`Meeting ${id} could not be revalidated against the current D1 records. Please run a new lookup.`);
     return;
   }
   const label = formatMeetingIdentityCard(chosen);

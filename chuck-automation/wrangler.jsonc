@@ -17,6 +17,7 @@
 
   "ai": { "binding": "AI" },
 
+  // Keep shared legacy slots for independent NDA delivery recovery; QFR sync is disabled.
   "triggers": {
     "crons": ["30 9,13,17,21 * * *", "30 20 * * *", "30 22 * * *", "30 10 * * *", "30 14 * * *", "*/5 * * * *"]
   },
@@ -136,9 +137,9 @@
     "CHUCK_QBO_STRICT_TWO_TABLES_ENABLED": "true",
     "CHUCK_QBO_PRODUCTION_WRITE_ENABLED": "true",
     "CHUCK_QBO_PRODUCTION_PILOT_CHANNEL_ID": "C0CGFMA9E4E",
-    // Separate read-path cutover. Do not retire QFR until all consumers
-    // can read the D1 canonical table independently of a workbook refresh.
-    "CHUCK_QBO_DB_PRIMARY_ENABLED": "false",
+    // Owner-confirmed cutover: D1 is the authoritative QBO operational source.
+    // The legacy workbook and ingestion code are retained for reviewed recovery only.
+    "CHUCK_QBO_DB_PRIMARY_ENABLED": "true",
     // Direct official D1 reads/status updates for production reschedule/Ops;
     // test-channel flows retain isolated qbo_tracker_test compatibility.
     "CHUCK_QBO_CANONICAL_MEETING_UPDATES_ENABLED": "true",
@@ -150,7 +151,7 @@
     "CHUCK_INTEL_BOT_USER_ID": "U0B4Q20EP71",
     "CHUCK_INTEL_SLACK_DELAY_SECONDS": "75",
     "CHUCK_AI_ENABLED": "true",
-    "CHUCK_QFR_SCHEDULED_REFRESH_ENABLED": "true",
+    "CHUCK_QFR_SCHEDULED_REFRESH_ENABLED": "false",
     "CHUCK_QFR_ALERT_CHANNEL_ID": "C0BH0D13GQK",
     "CHUCK_REPORT_PILOT_ENABLED": "true",
     // Stage 3: verified numeric directory in COE Cleaner and daily operations.

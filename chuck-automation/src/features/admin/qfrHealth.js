@@ -12,6 +12,7 @@ import {
 } from "../../actions/slack/reply.js";
 
 import { refreshQfrToD1, readQfrRefreshHealth } from "../../scheduling/qfrReconciliation.js";
+import {qboD1PrimaryEnabled,readPublishedQfrRun} from "../../data/db/qbo/meetingFinder.js";
 
 export default {
   id: "qfr-health",
@@ -42,6 +43,25 @@ export default {
     }
 
     const forceRefresh = /\brefresh\b/i.test(context.text);
+    if(qboD1PrimaryEnabled(context.env)){
+      if(forceRefresh){
+        await reply(context,'QFR ingestion is retired. CHUCK and LYNX use the live D1 QBO records; no workbook refresh or database write was attempted.');
+        return;
+      }
+      const [live,legacy]=await Promise.all([
+        readPublishedQfrRun(context.env),
+        readQfrRefreshHealth(context.env)
+      ]);
+      await reply(context,[
+        '*CHUCK D1 — PRIMARY QBO SOURCE*',
+        'QFR ingestion: retired (scheduled and manual)',
+        'Canonical QBO records: '+live.expectedRows,
+        'Latest record update: '+(live.completedAt||'Not recorded'),
+        'Last successful legacy QFR import: '+(legacy.lastSuccess?.completed_at||'None recorded'),
+        legacy.activeRun?'Warning: legacy refresh journal has an active run. Investigate before any recovery.':'Legacy workbook retained as historical source; no refresh required.'
+      ].join('\n'));
+      return;
+    }
     let snapshot, d1Sync = null;
     if (forceRefresh) {
       const outcome = await refreshQfrToD1(context.env,{mode:'manual'});

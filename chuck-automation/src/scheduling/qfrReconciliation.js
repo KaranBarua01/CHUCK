@@ -5,6 +5,7 @@ import { syncQfrSnapshotToD1 } from '../data/qfr/sync/d1Sync.js';
 import { acquireQfrRefreshLease, markQfrRefreshFailed, readQfrRefreshHealth } from '../data/qfr/sync/refreshLease.js';
 import { postSlackMessage } from '../integrations/slack/client.js';
 import {deliverVerifiedLegacyQfrOps} from './legacyQfrOps.js';
+import {qboD1PrimaryEnabled} from '../data/db/qbo/meetingFinder.js';
 
 // Four bounded QFR refreshes per day, at 15:00, 19:00, 23:00 and
 // 03:00 IST (UTC 09:30, 13:30, 17:30 and 21:30).
@@ -45,6 +46,9 @@ export async function notifyQfrRefreshFailure(env, runId, error) {
 }
 
 export async function refreshQfrToD1(env, options = {}, dependencies = {}) {
+  // Reject retired ingestion before acquiring a lease, reading the workbook,
+  // delivering legacy Ops cards, or writing refresh/failure journals.
+  if(qboD1PrimaryEnabled(env))return {status:'Retired',reason:'d1-primary',snapshot:null,d1Sync:null};
   const mode = options.mode === 'scheduled' ? 'scheduled' : 'manual';
   const runId = String(options.runId || (
     'MANUAL_'+new Date().toISOString().replace(/[^0-9]/g,'').slice(0,17)+'_'+crypto.randomUUID().slice(0,8)
@@ -86,6 +90,7 @@ export async function refreshQfrToD1(env, options = {}, dependencies = {}) {
 }
 
 export async function runScheduledQfrRefresh(event, env, dependencies = {}) {
+  if(qboD1PrimaryEnabled(env))return {status:'disabled',reason:'d1-primary'};
   if (String(env?.CHUCK_QFR_SCHEDULED_REFRESH_ENABLED || '').toLowerCase() !== 'true') {
     return {status:'disabled'};
   }

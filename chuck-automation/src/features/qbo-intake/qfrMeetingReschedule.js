@@ -5,6 +5,7 @@
 import {calculateQboMeetingTime} from './meetingTime.js';
 import {isLegacyQfrMeetingId,loadApprovedLegacyMeeting} from './meetingCatalog.js';
 import {loadTwoTableJourney} from './twoTableJourneyStore.js';
+import {qboD1PrimaryEnabled} from '../../data/db/qbo/meetingFinder.js';
 
 const clean=x=>String(x??'').trim();
 const count=x=>Number(x?.meta?.changes??x?.changes??0);
@@ -67,7 +68,7 @@ export async function applyQfrMeetingReschedule(env,row,actor,form,viewId,reques
   request_id:requestId,happened_at_utc:at,actor_member_id:actor,
   old_meeting_utc:before.utc_iso,old,new:newSchedule,
   identity_change_pending:false,qfr_refresh_run_id:latest.refresh_run_id,
-  workbook_sync_required:true};
+  workbook_sync_required:!qboD1PrimaryEnabled(env)};
  const changed=await env.CHUCK_DATA_DB.prepare(
   "UPDATE qbo_records SET actual_date=?,meeting_time=?,time_zone=?,"+
   "meeting_datetime_ct=?,meeting_datetime_ist=?,slot_ct=?,"+
@@ -95,5 +96,5 @@ export async function applyQfrMeetingReschedule(env,row,actor,form,viewId,reques
  // qbo_activity, archives PM results and invalidates obsolete reminders.
  return {ok:true,row:await loadApprovedLegacyMeeting(env,id),requestId,
   schedule:{old,new:newSchedule},identity:null,sourceConfirmed:true,
-  workbookSyncRequired:true};
+  workbookSyncRequired:!qboD1PrimaryEnabled(env)};
 }

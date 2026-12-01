@@ -115,9 +115,10 @@ test('only four QFR cron slots per day (15, 19, 23 and 03 IST) are accepted',()=
   assert.throws(()=>scheduledQfrRunId(Date.parse('2026-11-07T10:00:00Z')),/Invalid scheduled/);
 });
 
-test('Wrangler preserves the four QFR slots plus independent SOP triggers',()=>{
+test('Wrangler retires QFR while preserving shared cron slots and independent SOP triggers',()=>{
   const config = readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8');
-  assert.match(config,/"CHUCK_QFR_SCHEDULED_REFRESH_ENABLED": "true"/);
+  assert.match(config,/"CHUCK_QFR_SCHEDULED_REFRESH_ENABLED": "false"/);
+  assert.match(config,/"CHUCK_QBO_DB_PRIMARY_ENABLED": "true"/);
   assert.match(config,/"crons": \["30 9,13,17,21 \* \* \*", "30 20 \* \* \*", "30 22 \* \* \*", "30 10 \* \* \*", "30 14 \* \* \*", "\*\/5 \* \* \* \*"\]/);
   assert.match(config,/"CHUCK_QFR_ALERT_CHANNEL_ID": "C0BH0D13GQK"/);
   // Keep the separate intelligence-ingestion flags OFF.
@@ -225,4 +226,18 @@ test('health reporting includes a successful run and recent failures',async()=>{
   const status=await readQfrRefreshHealth(env(db));
   assert.equal(status.lastSuccess.run_id,'HEALTH');
   assert.equal(status.lastFailure,null);
+});
+
+test('D1 cutover blocks scheduled, manual and direct QFR ingestion before side effects',async()=>{
+ const noTouch=()=>{throw Error('Retired import touched an external dependency or D1');};
+ const primary={CHUCK_QBO_DB_PRIMARY_ENABLED:'true',CHUCK_QFR_SCHEDULED_REFRESH_ENABLED:'true',CHUCK_DATA_DB:{prepare:noTouch,batch:noTouch}};
+ const hooks={acquireLease:noTouch,getTruthSnapshot:noTouch,syncQfrSnapshotToD1:noTouch,deliverLegacyQfrOps:noTouch,notifyFailure:noTouch};
+ const schedule=await runScheduledQfrRefresh({scheduledTime:now},primary,hooks);
+ assert.equal(schedule.status,'disabled');
+ for(const mode of ['manual','scheduled']){
+   const result=await refreshQfrToD1(primary,{mode,runId:'RETIRED'},hooks);
+   assert.equal(result.status,'Retired');
+   assert.equal(result.reason,'d1-primary');
+ }
+ await assert.rejects(syncQfrSnapshotToD1(primary,snapshot(),{runId:'DIRECT'}),/disabled after CHUCK D1-primary cutover/);
 });

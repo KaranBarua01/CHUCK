@@ -3,6 +3,7 @@
 import { postSlackMessage } from '../integrations/slack/client.js';
 import {buildManagementEod} from './managementEod.js';
 import {refreshQfrToD1} from './qfrReconciliation.js';
+import {qboD1PrimaryEnabled} from '../data/db/qbo/meetingFinder.js';
 import {loadCompactMeetingRows,formatCompactMeetingReport} from './compactMeetingReports.js';
 import {qboNotificationTarget} from '../features/qbo-intake/notificationRouting.js';
 
@@ -388,9 +389,16 @@ async function runPilotReport(type,event,env,deps,previewId=''){
       return {status:'captured',type,date:key};
     }
     if(type==='qbo'){
-      await refreshBeforeManagementEod(event,env,key,deps,previewId);
+      // With D1 authoritative, buildManagementEod reads the same canonical
+      // eligibility view directly. Do not refresh, wait for, or fabricate QFR
+      // publication. Failure of the actual D1 read still fails closed.
+      const primary=qboD1PrimaryEnabled(env);
+      if(!primary)await refreshBeforeManagementEod(event,env,key,deps,previewId);
       const report=await buildManagementEod(db,key);
-      message=previewId?report.message.replace(' (CT)\n',' (CT)\n_Manual preview — fresh QFR publication; scheduled EOD remains separate._\n'):report.message;
+      const previewNote=primary
+        ? ' (CT)\n_Manual preview — live D1 snapshot; scheduled EOD remains separate._\n'
+        : ' (CT)\n_Manual preview — fresh QFR publication; scheduled EOD remains separate._\n';
+      message=previewId?report.message.replace(' (CT)\n',previewNote):report.message;
       detailReplies=report.replies;
     }else if(type==='outcomes'){
       // No daily parent thread: one directly visible EOD message per CT day.
