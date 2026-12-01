@@ -107,6 +107,8 @@ def rehearse(db):
                 raise RuntimeError(f'Non-integer ID: {t}')
         if Counter(db.execute('SELECT * FROM qbo_admin_action_audit')) != audit or Counter(db.execute('SELECT * FROM qbo_legacy_identity_evidence_v1')) != evidence:
             raise RuntimeError('Historical evidence changed')
+        # No permanent mapping table is needed: the namespace is deterministic.
+        db.execute(f'DROP TABLE {ALIAS}')
         if db.execute('PRAGMA foreign_key_check').fetchone():
             raise RuntimeError('Foreign key check failed')
         if db.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
@@ -117,7 +119,7 @@ def rehearse(db):
         raise
     finally:
         db.execute('PRAGMA foreign_keys=ON')
-    return {'mapped_ids': len(mapping), 'converted_tables': len(TARGETS), 'row_parity': True, 'historical_evidence_preserved': True}
+    return {'mapped_ids': len(mapping), 'converted_tables': len(TARGETS), 'row_parity': True, 'historical_evidence_preserved': True, 'alias_table_removed': True}
 
 
 def main():
