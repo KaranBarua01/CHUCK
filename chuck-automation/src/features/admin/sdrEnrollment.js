@@ -1,7 +1,7 @@
 // One-time enrollment confirmation only. This code cannot start a login,
 // verify a login challenge or mint a session. Repair confirmation is a
-// separate purpose, limited to owner-authorized missing SDR login identities.
-import {verifySdrSlackIdentity} from './sdrLoginProvisioning.js';
+// separate purpose, limited to owner-authorized missing employee login identities.
+import {verifySdrSlackIdentity,verifyEmployeeSlackIdentity} from './sdrLoginProvisioning.js';
 export const SDR_ENROLLMENT_TTL_MS=180000;
 const ALPHABET='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const validEnrollmentCode=value=>typeof value==='string'&&/^ENR-[A-HJ-NP-Z2-9]{8}$/.test(value);
@@ -37,7 +37,7 @@ async function sendEnrollment(env,person,actor,code,fetcher,purpose){
   throw Error('Slack DM unavailable');
  await call('chat.postMessage',{channel:channel.id,unfurl_links:false,unfurl_media:false,text:
   purpose==='repair'?
-  'LYNX login access repair confirmation\nYour Super Admin <@'+actor+'> is requesting to restore missing ordinary SDR login access for your existing employee record. '+
+  'LYNX login access repair confirmation\nYour Super Admin <@'+actor+'> is requesting to restore missing ordinary employee login access for your existing employee record. '+
   'If you approve this repair, provide this repair-only confirmation code to that Super Admin for the Repair Login Access form:\n'+code+
   '\nThis code expires in 3 minutes, cannot sign in to your account, and cannot grant administrative privileges. Never share a LYNX sign-in OTP. If you did not request this repair, ignore this message and contact Super Admin.':
   'LYNX SDR registration confirmation\n'+
@@ -47,7 +47,7 @@ async function sendEnrollment(env,person,actor,code,fetcher,purpose){
 }
 export async function startSdrEnrollment(env,{person,actor,requestId,hash,now=Date.now(),purpose='enrollment'},fetcher=fetch){
  const db=env.CHUCK_DATA_DB;
- const profile=await verifySdrSlackIdentity(env,person,fetcher);
+ const profile=await (purpose==='repair'?verifyEmployeeSlackIdentity:verifySdrSlackIdentity)(env,person,fetcher);
  if(!profile.ok)return reject(profile.status,profile.message);
  const member=person.member_id,code=generateCode(purpose),expires=now+SDR_ENROLLMENT_TTL_MS;
  const mac=await enrollmentMac(env.LYNX_ADMIN_BRIDGE_TOKEN,requestId,actor,member,hash,code,purpose);
@@ -70,7 +70,7 @@ export async function startSdrEnrollment(env,{person,actor,requestId,hash,now=Da
  return {status:200,body:{ok:true,...(purpose==='repair'?{repairCodeSent:true}:{enrollmentCodeSent:true}),expiresInSeconds:180}};
 }
 export async function checkSdrEnrollment(env,{requestId,actor,member,hash,code,now,purpose='enrollment'}){
- if(purpose==='repair'?!validRepairCode(code):!validEnrollmentCode(code))return reject(400,purpose==='repair'?'Enter the repair-only code sent to the existing SDR.':'Enter the enrollment-only code sent to the new SDR.');
+ if(purpose==='repair'?!validRepairCode(code):!validEnrollmentCode(code))return reject(400,purpose==='repair'?'Enter the repair-only code sent to the existing employee.':'Enter the enrollment-only code sent to the new SDR.');
  const db=env.CHUCK_DATA_DB;
  const row=await db.prepare('SELECT code_mac,attempts_left FROM lynx_sdr_enrollment_challenges WHERE request_id=? AND actor_member_id=? AND member_id=? AND payload_hash=? AND delivered=1 AND consumed_ms IS NULL AND expires_ms>? AND attempts_left>0').bind(requestId,actor,member,hash,now).first();
  if(!row||!/^[0-9a-f]{64}$/.test(row.code_mac))return reject(409,purpose==='repair'?'Repair code expired, used, or invalidated. Review and request a new code.':'Enrollment code expired, used, or invalidated. Review and request a new code.');
