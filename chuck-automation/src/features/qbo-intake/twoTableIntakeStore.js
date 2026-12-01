@@ -5,6 +5,7 @@
 import {getMappingDb} from '../../data/db/organization/store.js';
 import {calculateQboMeetingTime} from './meetingTime.js';
 import {datedMeetingPrefix,isDatedMeetingRid} from './rid.js';
+import {integerDatedRidExpression,isIntegerDatedMeetingRid} from './integerRid.js';
 import {qboIntakeOriginAllowed} from './commandAccess.js';
 import {QBO_COLUMNS} from '../../data/qfr/sync/d1Sync.js';
 import {intakeRecordingReferences} from './recordingReferences.js';
@@ -78,6 +79,12 @@ function sourceState(now,values,meta,meeting,converted) {
 }
 export async function savePendingQboTwoTables(env,{userId,teamId,channelId,viewId,values,mapping}){
  const db=getDb(env);
+ // Temporary cutover gate: enable ONLY after coordinated schema/runtime acceptance.
+ const integerIds=String(env.CHUCK_INTEGER_RESPONSE_IDS_ENABLED||'').toLowerCase()==='true';
+ if(integerIds){
+  const readiness=await db.prepare("SELECT (SELECT COUNT(*) FROM qbo_response_id_aliases) AS mapped, (SELECT COUNT(*) FROM qbo_records WHERE typeof(id)<>'integer')+(SELECT COUNT(*) FROM qbo_admin_archives WHERE typeof(record_id)<>'integer') AS legacy").first();
+  if(!Number(readiness?.mapped)||Number(readiness?.legacy)!==0)throw Error('Integer Response ID schema is not ready');
+ }
  if(!clean(userId)||!clean(viewId)||!qboIntakeOriginAllowed(env,channelId)||
   !clean(mapping?.atl_member_id)||!clean(mapping?.tl_member_id))
   throw Error('Unauthorized QBO submission origin or missing reporting assignment');
@@ -115,7 +122,7 @@ export async function savePendingQboTwoTables(env,{userId,teamId,channelId,viewI
   details_json:{approval_required:false,policy:'NDA_RFQ_NO_REVIEW'}
  }};
  const nonmeetingEvents=meeting?[]:[sourceEvent,autoEvent];
- const placeholders=allCols.map(k=>k==='id'?newRidExpression(values.booked_date):'?').join(',');
+ const placeholders=allCols.map(k=>k==='id'?(integerIds?integerDatedRidExpression(values.booked_date):newRidExpression(values.booked_date)):'?').join(',');
  const params=allCols.filter(k=>k!=='id').map(k=>Object.hasOwn(meta,k)?meta[k]:
   k==='workflow_nonmeeting_events_json'?JSON.stringify(nonmeetingEvents):data[k]??null);
  const statements=[
@@ -153,8 +160,9 @@ export async function savePendingQboTwoTables(env,{userId,teamId,channelId,viewI
   const archived=await db.prepare('SELECT record_id FROM qbo_admin_archives WHERE '+archivedSubmissionPredicate+' LIMIT 1').bind(viewId).first();
   if(archived)throw Error('This QBO submission was archived; use a new form for a new QBO.');
  }
- if(!row || !isDatedMeetingRid(row.response_id) ||
-     !String(row.response_id).startsWith(datedMeetingPrefix(values.booked_date)+'-'))
+ if(!row || (integerIds
+   ? typeof row.response_id!=='number'||!isIntegerDatedMeetingRid(row.response_id,values.booked_date)
+   : !isDatedMeetingRid(row.response_id)||!String(row.response_id).startsWith(datedMeetingPrefix(values.booked_date)+'-')))
    throw Error('Direct QBO Response ID not persisted');
  return {...row,duplicate:false,approval_status:meeting?'PENDING':'APPROVED',
   approval_required:meeting};
