@@ -12,7 +12,8 @@ import {postLegacyOutcomeNotification,postOpsOutcomeReply} from './opsMeetingUpd
 import {loadTwoTableRescheduleMeeting,applyTwoTableReschedule} from './twoTableReschedule.js';
 import {calculateQboMeetingTime,normalizeQboClock} from './meetingTime.js';
 import {notifyChanges,requestIdentityApproval} from './reschedule.js';
-import {isLegacyQfrMeetingId,loadApprovedLegacyMeeting} from './meetingCatalog.js';
+import {isLegacyQfrMeetingId,isLegacyMeetingRow,loadApprovedLegacyMeeting} from './meetingCatalog.js';
+import {integerResponseIdsEnabled,responseIdForStorage} from './integerRid.js';
 import {applyQfrMeetingReschedule} from './qfrMeetingReschedule.js';
 import {isChuckMeetingRid} from './rid.js';
 
@@ -76,11 +77,15 @@ export async function handleLynxPmWorkflow(request,env,ctx){
  const person=await getOrgPerson(env,input.actor).catch(()=>null);
  if(!isAuthorizedOpsPerson(person))
   return answer(403,{error:'An active PM/APM role is required'});
- const legacy=isLegacyQfrMeetingId(input.id);
+ const integerIds=integerResponseIdsEnabled(env);
+ if(integerIds)input.id=responseIdForStorage(env,input.id);
+ const oldLegacy=isLegacyQfrMeetingId(input.id);
  const row= suffix==='outcome'?
   await loadOpsMeeting(env,input.id,'').catch(()=>null):
-  legacy?await loadApprovedLegacyMeeting(env,input.id).catch(()=>null):
+  integerIds?await (async()=>await loadTwoTableRescheduleMeeting(env,input.id)||await loadApprovedLegacyMeeting(env,input.id))().catch(()=>null):
+  oldLegacy?await loadApprovedLegacyMeeting(env,input.id).catch(()=>null):
    await loadTwoTableRescheduleMeeting(env,input.id).catch(()=>null);
+ const legacy=isLegacyMeetingRow(env,row);
  if(!row)return answer(404,{error:'Approved production meeting not found'});
  if(!legacy&&clean(row.source_channel_id)===clean(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID))
   return answer(403,{error:'Pilot meetings cannot be edited from production LYNX'});
@@ -91,7 +96,7 @@ export async function handleLynxPmWorkflow(request,env,ctx){
    clean(row.updated_at)!==input.expectedUpdatedAt)
   return answer(409,{error:'Meeting or outcome changed. Refresh and try again'});
  if(suffix==='outcome'){
-  if(!legacy&&!isChuckMeetingRid(input.id))return answer(422,{error:'Unsupported meeting ID'});
+  if(!integerIds&&!legacy&&!isChuckMeetingRid(input.id))return answer(422,{error:'Unsupported meeting ID'});
   if(legacy&&!legacyOutcomeLedgerEnabled(env))
    return answer(422,{error:'QFR meeting outcome workflow is disabled'});
   if(typeof input.prospectShowed!=='boolean'||typeof input.clientShowed!=='boolean'||
