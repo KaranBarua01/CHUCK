@@ -57,3 +57,11 @@ export const integerResponseIdsEnabled=env=>String(env?.CHUCK_INTEGER_RESPONSE_I
 // strings are retained at Slack/API boundaries, which require string values.
 export const responseIdForStorage=(env,value)=>integerResponseIdsEnabled(env)
  ? String(canonicalIntegerResponseId(value)??'') : String(value??'').trim();
+
+// Discover the canonical storage type at request entry; no extra flag or table
+// must be switched at cutover. Never mutate the shared Worker environment.
+export async function withIntegerResponseIdMode(env) {
+ if(!env?.CHUCK_DATA_DB?.prepare)return env;
+ const row=await env.CHUCK_DATA_DB.prepare('SELECT typeof(id) AS id_type FROM qbo_records LIMIT 1').first();
+ return {...env,CHUCK_INTEGER_RESPONSE_IDS_ENABLED:row?.id_type==='integer'?'true':'false'};
+}
