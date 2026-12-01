@@ -37,6 +37,8 @@ class TestMigration(unittest.TestCase):
         db=fixture()
         result=rehearse(db)
         self.assertEqual(result['mapped_ids'],6)
+        self.assertTrue(result['alias_table_removed'])
+        self.assertIsNone(db.execute("SELECT name FROM sqlite_schema WHERE name='qbo_response_id_aliases'").fetchone())
         self.assertEqual(db.execute('SELECT id,booked_date,approval FROM qbo_records WHERE id=25030101').fetchone(),(25030101,'2026-06-01','APPROVED'))
         self.assertEqual(db.execute('SELECT response_id FROM pm_assignment_dm_outbox').fetchone(),(25030201,))
         self.assertEqual(db.execute('SELECT record_id,snapshot_json FROM qbo_admin_archives').fetchone(),(25031401,'{"id":"A1"}'))
