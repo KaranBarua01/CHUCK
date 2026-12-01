@@ -17,7 +17,7 @@ import {
   isUsableContactEmail
 } from "../../../features/coe/data/contactIdentity.js";
 import { coeNumericDirectoryEnabled,verifyCleanerOperationIdentity,recordCoeWorkbookIdentity } from "./numericDirectory.js";
-import { workbookIdsEnabled,fingerprintWorkbook,reserveCanonicalWorkbookId,findPossibleDuplicateWorkbook } from "./workbookIds.js";
+import { workbookIdsEnabled,fingerprintWorkbook,reserveCanonicalWorkbookId,findPossibleDuplicateWorkbook,createWorkbookImport } from "./workbookIds.js";
 
 export { normalizeContactEmail, isUsableContactEmail };
 
@@ -137,13 +137,7 @@ export async function queueCleanedWorkbookDatabaseImport({ context, fileRef, tot
   const workbookId = historicalWorkbookJobId(workbookName);
   const expectedRows = Math.max(0, Number(totalRows || 0));
 
-  await db.prepare(`
-    INSERT INTO coe_workbooks (
-      workbook_id, workbook_name, workbook_owner, processed_at,
-      total_rows, appended_rows, processed_rows, new_contacts, stage, status
-    ) VALUES (?, ?, ?, NULL, ?, 0, 0, 0, 'CLEANED', 'PENDING')
-    ON CONFLICT(workbook_id) DO NOTHING
-  `).bind(workbookId, workbookName, workbookOwner, expectedRows).run();
+  await createWorkbookImport(db,{workbookId,workbookName,workbookOwner,totalRows:expectedRows});
 
   const existing = await getWorkbookJob(db, workbookId);
   if (!existing) throw new Error("DB_Upsert D1 job could not be created.");
@@ -203,13 +197,7 @@ export async function queueCleanerDatabaseImport({ context, session } = {}) {
         clientId:session.selectedClient?.clientId
       }) : null;
 
-  await db.prepare(`
-    INSERT INTO coe_workbooks (
-      workbook_id, workbook_name, workbook_owner, processed_at,
-      total_rows, appended_rows, processed_rows, new_contacts, stage, status
-    ) VALUES (?, ?, ?, NULL, ?, 0, 0, 0, 'CLEANED', 'PENDING')
-    ON CONFLICT(workbook_id) DO NOTHING
-  `).bind(workbookId, workbookName, workbookOwner, totalRows).run();
+  await createWorkbookImport(db,{workbookId,workbookName,workbookOwner,totalRows:totalRows});
 
   const existing = await getWorkbookJob(db, workbookId);
   if (!existing) throw new Error("Cleaner D1 job could not be created.");
