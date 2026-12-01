@@ -92,7 +92,7 @@ export async function savePendingQboTwoTables(env,{userId,teamId,channelId,viewI
   'SELECT workflow_submission_id AS submission_id,id AS response_id '+
   'FROM qbo_records WHERE workflow_submission_key=? LIMIT 1'
  ).bind(viewId).first();
- if(duplicate)return {...duplicate,duplicate:true};
+ if(duplicate)return {...duplicate,response_id:String(duplicate.response_id),duplicate:true};
  if(!['Meeting','NDA','RFQ'].includes(values?.qbo_type))throw Error('Invalid QBO type');
  const meeting=values.qbo_type==='Meeting',now=stamp();
  const converted=meeting?calculateQboMeetingTime(values.actual_date,values.meeting_time,values.time_zone):null;
@@ -151,7 +151,7 @@ export async function savePendingQboTwoTables(env,{userId,teamId,channelId,viewI
  catch(e){
   const prior=await db.prepare('SELECT workflow_submission_id AS submission_id,id AS response_id '+
    'FROM qbo_records WHERE workflow_submission_key=?').bind(viewId).first();
-  if(prior)return {...prior,duplicate:true};
+  if(prior)return {...prior,response_id:String(prior.response_id),duplicate:true};
   throw e;
  }
  const row=await db.prepare('SELECT workflow_submission_id AS submission_id,id AS response_id '+
@@ -164,6 +164,6 @@ export async function savePendingQboTwoTables(env,{userId,teamId,channelId,viewI
    ? typeof row.response_id!=='number'||!isIntegerDatedMeetingRid(row.response_id,values.booked_date)
    : !isDatedMeetingRid(row.response_id)||!String(row.response_id).startsWith(datedMeetingPrefix(values.booked_date)+'-')))
    throw Error('Direct QBO Response ID not persisted');
- return {...row,duplicate:false,approval_status:meeting?'PENDING':'APPROVED',
+ return {...row,response_id:String(row.response_id),duplicate:false,approval_status:meeting?'PENDING':'APPROVED',
   approval_required:meeting};
 }
