@@ -20,13 +20,21 @@ export async function fingerprintWorkbook(headers,rows) {
  const digest=await crypto.subtle.digest("SHA-256",bytes);
  return Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,"0")).join("");
 }
+// The stable write view decouples in-flight jobs from physical key migrations.
+// The opaque workbook_id is the existing import idempotency key, not the business ID.
+export async function createWorkbookImport(db,{workbookId,workbookName,workbookOwner,totalRows}) {
+ await db.prepare(`
+  INSERT INTO v_coe_workbook_id_write (workbook_id,workbook_name,workbook_owner,total_rows)
+  VALUES (?,?,?,?)
+ `).bind(workbookId,workbookName,workbookOwner,totalRows).run();
+}
 export async function reserveCanonicalWorkbookId(db,{workbookId,clientId,when=new Date(),fingerprint=null}) {
  const base=workbookIdBase(clientId,when);
  if(fingerprint!==null&&!/^[0-9a-f]{64}$/.test(fingerprint))throw Error("Invalid workbook content fingerprint.");
  // A single serialized SQLite write selects MAX and reserves the next ID.
  // Existing IDs remain unchanged, even if the same queue message retries on another day.
  await db.prepare(`
-  UPDATE coe_workbooks
+  UPDATE v_coe_workbook_id_write
   SET canonical_workbook_id=COALESCE(canonical_workbook_id,
     (SELECT CASE WHEN COALESCE(MAX(canonical_workbook_id),?1)<?2
       THEN COALESCE(MAX(canonical_workbook_id),?1)+1 ELSE NULL END
@@ -34,7 +42,7 @@ export async function reserveCanonicalWorkbookId(db,{workbookId,clientId,when=ne
     content_fingerprint=COALESCE(content_fingerprint,?3)
   WHERE workbook_id=?4 AND (?3 IS NULL OR content_fingerprint IS NULL OR content_fingerprint=?3)
     AND EXISTS(SELECT 1 FROM coe_workbook_identity_links l
-      WHERE l.workbook_id=coe_workbooks.workbook_id AND l.client_id=?5 AND l.client_resolution='MATCHED_ACCOUNT_KEY')
+      WHERE l.workbook_id=v_coe_workbook_id_write.workbook_id AND l.client_id=?5 AND l.client_resolution='MATCHED_ACCOUNT_KEY')
  `).bind(base,base+999,fingerprint,workbookId,clientId).run();
  const saved=await db.prepare(`
    SELECT w.canonical_workbook_id,w.content_fingerprint,l.client_id

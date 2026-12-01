@@ -4,9 +4,10 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import {workbookIdBase,fingerprintWorkbook,reserveCanonicalWorkbookId,findPossibleDuplicateWorkbook} from "../src/data/db/cleaner/workbookIds.js";
 const schema=readFileSync(new URL("../migrations/coe-canonical-workbook-id-20261201.sql",import.meta.url),"utf8");
+const adapter=readFileSync(new URL("../migrations/coe-workbook-id-write-adapter-20261201.sql",import.meta.url),"utf8");
 function fixture(){
  const sqlite=new DatabaseSync(":memory:");
- sqlite.exec("CREATE TABLE coe_workbooks(workbook_id TEXT PRIMARY KEY,status TEXT NOT NULL DEFAULT 'COMPLETED'); CREATE TABLE coe_workbook_identity_links(workbook_id TEXT PRIMARY KEY,client_id INTEGER,client_resolution TEXT);"+schema);
+ sqlite.exec("CREATE TABLE coe_workbooks(workbook_id TEXT PRIMARY KEY,workbook_name TEXT,workbook_owner TEXT,total_rows INTEGER,status TEXT NOT NULL DEFAULT 'COMPLETED'); CREATE TABLE coe_workbook_identity_links(workbook_id TEXT PRIMARY KEY,client_id INTEGER,client_resolution TEXT);"+schema+adapter);
  const db={prepare(sql){const s=sqlite.prepare(sql);return {bind(...params){return {
   async run(){if(sql.includes("?1"))return s.run(Object.fromEntries(params.map((p,i)=>[String(i+1),p])));return s.run(...params);},
   async first(){return s.get(...params)||null;}

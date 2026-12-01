@@ -1,0 +1,6 @@
+-- Additive write adapter, must be installed before deploying the compatible Worker.
+CREATE VIEW v_coe_workbook_id_write AS SELECT workbook_id,workbook_name,workbook_owner,total_rows,canonical_workbook_id,content_fingerprint FROM coe_workbooks;
+-- statement-boundary
+CREATE TRIGGER trg_coe_workbook_write_insert INSTEAD OF INSERT ON v_coe_workbook_id_write BEGIN SELECT CASE WHEN NEW.canonical_workbook_id IS NOT NULL OR NEW.content_fingerprint IS NOT NULL OR NEW.workbook_id IS NULL OR trim(NEW.workbook_id)='' THEN RAISE(ABORT,'Invalid workbook import key or reservation') END; INSERT INTO coe_workbooks(workbook_id,workbook_name,workbook_owner,total_rows) VALUES(NEW.workbook_id,NEW.workbook_name,NEW.workbook_owner,NEW.total_rows) ON CONFLICT(workbook_id) DO NOTHING; END;
+-- statement-boundary
+CREATE TRIGGER trg_coe_workbook_write_update INSTEAD OF UPDATE ON v_coe_workbook_id_write BEGIN SELECT CASE WHEN NEW.workbook_id IS NOT OLD.workbook_id OR NEW.workbook_name IS NOT OLD.workbook_name OR NEW.workbook_owner IS NOT OLD.workbook_owner OR NEW.total_rows IS NOT OLD.total_rows THEN RAISE(ABORT,'Only workbook ID reservation and fingerprint are writable here') END; UPDATE coe_workbooks SET canonical_workbook_id=NEW.canonical_workbook_id,content_fingerprint=NEW.content_fingerprint WHERE workbook_id=OLD.workbook_id; END;
