@@ -56,10 +56,15 @@ def key_rows(db, table, col, mapping=None):
 def rehearse(db):
     if db.in_transaction:
         raise RuntimeError('A clean standalone SQLite snapshot is required')
-    if db.execute('SELECT 1 FROM sqlite_schema WHERE name=?', (ALIAS,)).fetchone():
-        raise RuntimeError('Snapshot is already migrated or partially staged')
+    staged = bool(db.execute('SELECT 1 FROM sqlite_schema WHERE name=?', (ALIAS,)).fetchone())
     ids = [str(r[0]) for r in db.execute('SELECT id FROM qbo_records UNION SELECT record_id FROM qbo_admin_archives')]
     mapping = {old: canonical_id(old) for old in ids}
+    if staged:
+        reserved = {str(old): (new, kind) for old, new, kind in db.execute(f'SELECT legacy_response_id,response_id,legacy_kind FROM {ALIAS}')}
+        for old, pair in reserved.items():
+            if canonical_id(old) != pair or (old in mapping and mapping[old] != pair):
+                raise ValueError('Staged identity differs from deterministic migration')
+        mapping = {**reserved, **mapping}
     if len({v[0] for v in mapping.values()}) != len(mapping):
         raise ValueError('Canonical ID collision')
     # Require every operational reference to have a verified canonical owner.
@@ -71,8 +76,9 @@ def rehearse(db):
     db.execute('PRAGMA foreign_keys=OFF')
     db.execute('BEGIN IMMEDIATE')
     try:
-        db.execute(f'CREATE TABLE {ALIAS}(legacy_response_id TEXT PRIMARY KEY NOT NULL,response_id INTEGER NOT NULL UNIQUE CHECK(response_id BETWEEN 1 AND {MAX_ID}),legacy_kind TEXT NOT NULL)')
-        db.executemany(f'INSERT INTO {ALIAS} VALUES(?,?,?)', [(old, *v) for old, v in mapping.items()])
+        if not staged:
+            db.execute(f'CREATE TABLE {ALIAS}(legacy_response_id TEXT PRIMARY KEY NOT NULL,response_id INTEGER NOT NULL UNIQUE CHECK(response_id BETWEEN 1 AND {MAX_ID}),legacy_kind TEXT NOT NULL)')
+        db.executemany(f'INSERT INTO {ALIAS} VALUES(?,?,?) ON CONFLICT(legacy_response_id) DO NOTHING', [(old, *v) for old, v in mapping.items()])
         for typ, name, _, _ in objects:
             if typ in ('trigger', 'view'):
                 db.execute(f'DROP {typ.upper()} {qi(name)}')
