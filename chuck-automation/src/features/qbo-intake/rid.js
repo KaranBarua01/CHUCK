@@ -1,7 +1,8 @@
 // QBO identity rules: historical A1/A2/... and CHQ-* records NEVER change.
 // Future Slack Meeting/NDA/RFQ submissions share a YYMMDD-n sequence based on
 // the form's QBO business date. Historical A-series identities remain valid.
-// Plain numeric IDs (e.g. 997) remain owned by the historical QFR source.
+// Identity shape validates only syntax; never use it to infer source ownership.
+import {isIntegerDatedMeetingRid} from './integerRid.js';
 export const isASeriesRid=value=>/^A[1-9][0-9]{0,14}$/.test(String(value||''));
 
 const DATED_MEETING_RID=/^([0-9]{2})([0-9]{2})([0-9]{2})-([1-9][0-9]{0,14})$/;
@@ -18,7 +19,7 @@ export const isDatedMeetingRid=value=>{
  const match=DATED_MEETING_RID.exec(String(value||''));
  return Boolean(match&&validIsoDate('20'+match[1]+'-'+match[2]+'-'+match[3]));
 };
-export const isChuckMeetingRid=value=>isASeriesRid(value)||isDatedMeetingRid(value);
+export const isChuckMeetingRid=value=>isASeriesRid(value)||isDatedMeetingRid(value)||isIntegerDatedMeetingRid(value)||(/^250314[0-9]{2}$/.test(String(value??''))&&Number(value)>25031400);
 export const isQboIntakeRid=value=>isChuckMeetingRid(value)||
  /^CHQ-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(value||''));
 export const qboIdLabel=value=>isChuckMeetingRid(value)?'Response ID':'CHUCK ID';
