@@ -82,7 +82,7 @@ export async function savePendingQboTwoTables(env,{userId,teamId,channelId,viewI
  // Temporary cutover gate: enable ONLY after coordinated schema/runtime acceptance.
  const integerIds=String(env.CHUCK_INTEGER_RESPONSE_IDS_ENABLED||'').toLowerCase()==='true';
  if(integerIds){
-  const readiness=await db.prepare("SELECT (SELECT COUNT(*) FROM qbo_response_id_aliases) AS mapped, (SELECT COUNT(*) FROM qbo_records WHERE typeof(id)<>'integer')+(SELECT COUNT(*) FROM qbo_admin_archives WHERE typeof(record_id)<>'integer') AS legacy").first();
+  const readiness=await db.prepare("SELECT (SELECT COUNT(*) FROM qbo_records) AS mapped, (SELECT COUNT(*) FROM qbo_records WHERE typeof(id)<>'integer')+(SELECT COUNT(*) FROM qbo_activity WHERE typeof(response_id)<>'integer')+(SELECT COUNT(*) FROM qbo_admin_archives WHERE typeof(record_id)<>'integer') AS legacy").first();
   if(!Number(readiness?.mapped)||Number(readiness?.legacy)!==0)throw Error('Integer Response ID schema is not ready');
  }
  if(!clean(userId)||!clean(viewId)||!qboIntakeOriginAllowed(env,channelId)||
