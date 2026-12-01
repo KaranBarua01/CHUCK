@@ -10,7 +10,7 @@ test('Guarded migration preserves all 66 existing columns, activity and canonica
  const before=db.prepare("SELECT * FROM qbo_records ORDER BY id").all().map(x=>({...x}));const activity=db.prepare("SELECT * FROM qbo_activity").all();const evidence=db.prepare("SELECT * FROM v_canonical_qbo_evidence ORDER BY response_id").all();
  db.exec("BEGIN;"+migration+"COMMIT;");
  assert.deepEqual(db.prepare("SELECT * FROM qbo_records ORDER BY id").all().map(({client_id,client_identity_account_key,client_identity_evidence,...x})=>x),before);assert.deepEqual(db.prepare("SELECT * FROM qbo_activity").all(),activity);assert.deepEqual(db.prepare("SELECT * FROM v_canonical_qbo_evidence ORDER BY response_id").all(),evidence);
- assert.equal(row(1).client_id,2001);assert.equal(row(2).client_identity_evidence,'BACKFILL_HUMAN_APPROVED_ALIAS');assert.equal(row(3).client_id,null);assert.equal(row(4).client_id,null);assert.equal(row(5).client_id,2003);assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(),[]);assert.equal(db.prepare("SELECT count(*) n FROM sqlite_master WHERE name LIKE '__qbo_client_%'").get().n,0);
+ assert.equal(row(1).client_id,2001);assert.equal(row(2).client_identity_evidence,'BACKFILL_HUMAN_APPROVED_ALIAS');assert.equal(row(3).client_id,null);assert.equal(row(4).client_id,null);assert.equal(row(5).client_id,2003);assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(),[]);assert.equal(db.prepare("SELECT count(*) n FROM sqlite_master WHERE name GLOB '__qbo_client_*'").get().n,0);
 });
 test('Capture, aliases, corrections, rename stability and old archive restoration',()=>{
  const {db,insert,alias,row}=fixture();insert(1,'Alpha');insert(2,'Old Beta');db.exec(migration);
