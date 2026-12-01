@@ -5,6 +5,7 @@
 import {getMappingDb} from '../../data/db/organization/store.js';
 import {isChuckSuperAdmin,CHUCK_ADMIN_ROLE} from '../../admin/permissions.js';
 import {isQboIntakeRid} from './rid.js';
+import {integerResponseIdsEnabled,responseIdForStorage} from './integerRid.js';
 import {readRecordingReferences} from './recordingReferences.js';
 import {loadTwoTableJourney,mutateTwoTableJourney} from './twoTableJourneyStore.js';
 
@@ -18,7 +19,8 @@ const db=env=>{
   return d;
 };
 export async function getQboIntake(env,responseId){
-  if(!isQboIntakeRid(responseId))return null;
+  responseId=responseIdForStorage(env,responseId);
+  if(!responseId||(!integerResponseIdsEnabled(env)&&!isQboIntakeRid(responseId)))return null;
   const row=await db(env).prepare(
     "SELECT q.id AS response_id,q.workflow_submission_id AS submission_id,"+
     "q.workflow_submission_key AS submission_key,"+
@@ -40,7 +42,7 @@ export async function getQboIntake(env,responseId){
     "WHERE q.id=? AND q.refresh_run_id='CHUCK_SLACK' "+
     "AND q.workflow_submission_id IS NOT NULL LIMIT 1"
   ).bind(clean(responseId)).first();
-  return row?readRecordingReferences(row):null;
+  return row?readRecordingReferences({...row,response_id:String(row.response_id)}):null;
 }
 export async function getQboRating(env,submissionId){
   const row=await db(env).prepare(
