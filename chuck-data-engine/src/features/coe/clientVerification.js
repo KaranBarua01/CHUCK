@@ -138,13 +138,13 @@ export async function archiveClientVerification(env,body={}){
   const db=env.COE_CLEANER_DB;
   try{
     await db.batch([
+      db.prepare("INSERT INTO ops_sheet_tracking (workbook_id,client_verification_status,updated_by) "+
+        "VALUES (?,'NOT_SENT',?)").bind(workbookId,actor),
       db.prepare('INSERT INTO ops_client_verification_files '+
         '(workbook_id,client_name,assigned_member_id,uploaded_by,slack_file_id,'+
         'original_filename,stored_filename,r2_key,size_bytes,uploaded_at_utc,expires_at_utc) '+
         'VALUES (?,?,?,?,?,?,?,?,?,?,?)')
-        .bind(workbookId,assigned,actor,actor,fileId,filename,storedFilename,r2Key,bytes.length,stamp,expiresAt),
-      db.prepare("INSERT INTO ops_sheet_tracking (workbook_id,client_verification_status,updated_by) "+
-        "VALUES (?,'NOT_SENT',?)").bind(workbookId,actor)
+        .bind(workbookId,assigned,actor,actor,fileId,filename,storedFilename,r2Key,bytes.length,stamp,expiresAt)
     ]);
   }catch(error){
     await env.CHUCK_COE_CV_R2.delete(r2Key).catch(()=>{});
