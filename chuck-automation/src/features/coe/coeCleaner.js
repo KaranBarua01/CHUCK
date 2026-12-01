@@ -266,7 +266,7 @@ async function handleMappingUpload(context, session) {
   const preparation = await getCleanerPreparationSnapshot({ context });
 
   if (!preparation.clients.length) {
-    throw new Error("Chuck could not find any COE Accounts mapped to you in QFR Mapping. Cleaner will not accept a free-text Client.");
+    throw new Error("Chuck could not find any active clients assigned to you in the Client Registry. Cleaner will not accept a free-text Client.");
   }
 
   await saveCleanerSession(context, {
@@ -285,7 +285,7 @@ async function handleMappingUpload(context, session) {
     [
       "Both files received.",
       "",
-      "*Choose Client from your QFR COE account list:*",
+      "*Choose Client from your assigned client list:*",
       ...formatClientMenu(preparation.clients),
       "",
       "Then send:",
@@ -293,7 +293,7 @@ async function handleMappingUpload(context, session) {
       "Email Percentage: 60%",
       "Manufacturing Process: Investment Casting, CNC Machining",
       "",
-      "Only Accounts mapped to your Slack Member ID in QFR COE Mapping are allowed."
+      "Only clients assigned to you in the Client Registry are allowed."
     ].join("\n")
   );
 }
@@ -324,7 +324,7 @@ async function handleRunSettings(context, session) {
         `Replacement AI Domain Mapping file received: *${replacementMappingFile.name}*`,
         "I kept the RAW file already stored for this Cleaner session.",
         "",
-        "*Choose Client from your QFR COE account list:*",
+        "*Choose Client from your assigned client list:*",
         ...formatClientMenu(preparation.clients),
         "",
         "Then send:",
@@ -395,6 +395,11 @@ async function handleRunSettings(context, session) {
     const scope = await resolveCleanerD1Scope(context.env, context.userId || context.actorId);
     verified = scope?.clientOptions?.find(item => item.name === approvedClient) || null;
     verifiedUserId = Number(scope?.requesterUserId);
+    const original=session.approvedClientOptions?.find(item=>item.name===approvedClient);
+    if ((original && Number(original.clientId)!==Number(verified?.clientId)) ||
+        (session.requesterUserId!=null && Number(session.requesterUserId)!==verifiedUserId)) {
+      throw new Error("Cleaner client identity changed. Restart Cleaner to refresh your client list.");
+    }
     if (!verified || !Number.isSafeInteger(verified.clientId) || verified.clientId <= 0 ||
         !Number.isSafeInteger(verifiedUserId) || verifiedUserId <= 0) {
       throw new Error("Cleaner client assignment changed. Restart Cleaner to select a verified account.");
