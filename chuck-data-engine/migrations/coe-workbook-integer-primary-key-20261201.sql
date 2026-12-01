@@ -64,7 +64,7 @@ CREATE TRIGGER trg_coe_workbooks_canonical_id_no_delete
  BEFORE DELETE ON coe_workbooks WHEN OLD.canonical_workbook_id IS NOT NULL
  BEGIN SELECT RAISE(ABORT,'Allocated workbook ID cannot be reused'); END;
 -- statement-boundary
-CREATE TRIGGER trg_coe_workbooks_canonical_id_no_update BEFORE UPDATE OF workbook_pk ON coe_workbooks WHEN (OLD.workbook_pk>0 AND NEW.workbook_pk IS NOT OLD.workbook_pk) OR (OLD.workbook_pk<0 AND NEW.workbook_pk<0 AND NEW.workbook_pk IS NOT OLD.workbook_pk) BEGIN SELECT RAISE(ABORT,'Canonical workbook ID is immutable'); END;
+CREATE TRIGGER trg_coe_workbooks_canonical_id_no_update BEFORE UPDATE ON coe_workbooks WHEN (OLD.workbook_pk>0 AND NEW.workbook_pk IS NOT OLD.workbook_pk) OR (OLD.workbook_pk<0 AND NEW.workbook_pk<0 AND NEW.workbook_pk IS NOT OLD.workbook_pk) BEGIN SELECT RAISE(ABORT,'Canonical workbook ID is immutable'); END;
 -- statement-boundary
 CREATE TRIGGER trg_coe_workbooks_fingerprint_no_update
  BEFORE UPDATE OF content_fingerprint ON coe_workbooks
