@@ -96,6 +96,11 @@ export function queueCleanerDatabaseImportRemote({ context, session } = {}) {
     fileRef: session?.reviewCsvFile || null,
     reviewNonce: session?.reviewNonce || '',
     ownerUserId: session?.userId || context?.userId || context?.actorId || '',
+    selectedClient: {
+      clientAccount: session?.runSettings?.client || session?.reviewSummary?.client || '',
+      clientId: session?.runSettings?.clientId ?? null,
+      requesterUserId: session?.runSettings?.requesterUserId ?? null
+    },
     totalRows: Number(session?.reviewSummary?.callRows || 0)
   });
 }
