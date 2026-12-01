@@ -5,6 +5,7 @@ import {validateOpsMeetingOutcome} from './opsMeetingUpdateViews.js';
 import {loadTwoTableJourney} from './twoTableJourneyStore.js';
 import {qboIsTestOrigin} from './commandAccess.js';
 import {isChuckMeetingRid} from './rid.js';
+import {integerResponseIdsEnabled,responseIdForStorage} from './integerRid.js';
 
 const clean=v=>String(v??'').trim();
 const db=env=>{
@@ -13,7 +14,8 @@ const db=env=>{
 };
 const isProd=(env,ch)=>!qboIsTestOrigin(env,ch);
 export async function loadTwoTableOpsMeeting(env,responseId,originChannel=''){
- if(!isChuckMeetingRid(responseId))return null;
+ responseId=responseIdForStorage(env,responseId);
+ if(!responseId||(!integerResponseIdsEnabled(env)&&!isChuckMeetingRid(responseId)))return null;
  const result=await db(env).prepare(
   "SELECT q.id AS response_id,q.workflow_submission_id AS submission_id,"+
   "q.workflow_source_channel_id AS source_channel_id,"+
@@ -31,7 +33,7 @@ export async function loadTwoTableOpsMeeting(env,responseId,originChannel=''){
  ).bind(clean(responseId)).first();
  if(!result)return null;
  const prod=isProd(env,originChannel),test=qboIsTestOrigin(env,result.source_channel_id);
- return (prod&&!test)||(!prod&&test)?result:null;
+ return (prod&&!test)||(!prod&&test)?{...result,response_id:String(result.response_id),origin:'CHUCK'}:null;
 }
 export async function listTwoTableOpsMeetingsByDate(env,date,originChannel=''){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date))throw Error('Invalid CT Meeting date');
@@ -47,7 +49,7 @@ export async function listTwoTableOpsMeetingsByDate(env,date,originChannel=''){
   (isLive?"AND q.workflow_source_channel_id<>? ":"AND q.workflow_source_channel_id=? ")+
   "ORDER BY q.meeting_datetime_ct ASC,q.id ASC LIMIT 96"
  ).bind(date,testId).all();
- return (r?.results||[]).filter(row=>isChuckMeetingRid(row.response_id));
+ return (r?.results||[]).filter(row=>integerResponseIdsEnabled(env)||isChuckMeetingRid(row.response_id)).map(row=>({...row,response_id:String(row.response_id)}));
 }
 const parse=value=>{try{return JSON.parse(value||'[]')}catch{return[]}};
 export async function readTwoTableOpsOutcomeAttempt(env,row){
@@ -70,7 +72,7 @@ export async function readTwoTableOpsOutcomeAttempt(env,row){
 export async function saveTwoTableOpsMeetingOutcome(env,{row,actor,viewId,attemptKey,form,originChannel=''}){
  const errs=validateOpsMeetingOutcome(form);
  if(Object.keys(errs).length)return {ok:false,reason:'validation',errors:errs};
- if(!isChuckMeetingRid(row?.response_id)||!clean(actor)||!clean(viewId))
+ if(!(integerResponseIdsEnabled(env)?responseIdForStorage(env,row?.response_id):isChuckMeetingRid(row?.response_id))||!clean(actor)||!clean(viewId))
   return {ok:false,reason:'invalid-request'};
  const meeting=await loadTwoTableOpsMeeting(env,row.response_id,originChannel);
  if(!meeting)return {ok:false,reason:'not-authorized'};
