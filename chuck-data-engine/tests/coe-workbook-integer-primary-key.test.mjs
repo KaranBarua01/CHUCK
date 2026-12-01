@@ -26,7 +26,7 @@ test('Preserve all original fields, immutable identity and existing snapshot for
  const snap=sql.prepare('SELECT * FROM coe_workbook_assignment_snapshots').all();
  sql.exec('BEGIN;'+cutover+'COMMIT;');
  const after=sql.prepare('SELECT * FROM coe_workbooks ORDER BY workbook_id').all().map(({workbook_pk,...rest})=>rest);
- assert.deepEqual(after,before);assert.deepEqual(sql.prepare('SELECT * FROM coe_workbook_assignment_snapshots').all(),snap);
+ assert.deepEqual(after,before.map(r=>({...r})));assert.deepEqual(sql.prepare('SELECT * FROM coe_workbook_assignment_snapshots').all(),snap);
  assert.equal(sql.prepare("SELECT pk FROM pragma_table_info('coe_workbooks') WHERE name='workbook_pk'").get().pk,1);
  assert.equal(row('old-a').workbook_pk,id1);assert.equal(row('old-b').workbook_pk,id2);
  assert.ok(row('pending').workbook_pk<0);assert.equal(row('pending').canonical_workbook_id,null);
