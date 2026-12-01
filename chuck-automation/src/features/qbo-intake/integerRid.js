@@ -51,3 +51,9 @@ export function canonicalIntegerResponseId(value) {
  const n=Number(text);
  return /^[1-9][0-9]*$/.test(text)&&Number.isSafeInteger(n)?n:null;
 }
+
+export const integerResponseIdsEnabled=env=>String(env?.CHUCK_INTEGER_RESPONSE_IDS_ENABLED||'').toLowerCase()==='true';
+// Use only on the gated post-migration runtime. The DB column is INTEGER;
+// strings are retained at Slack/API boundaries, which require string values.
+export const responseIdForStorage=(env,value)=>integerResponseIdsEnabled(env)
+ ? String(canonicalIntegerResponseId(value)??'') : String(value??'').trim();
