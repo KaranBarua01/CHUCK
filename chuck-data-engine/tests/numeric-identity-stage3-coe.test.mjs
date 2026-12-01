@@ -95,3 +95,72 @@ test("Stage 3: no SAGI mapping or source-table mutation; queued Cleaner validate
  assert.ok(source.indexOf("await verifyCleanerOperationIdentity")<source.indexOf("const token = requireSlackToken"));
  assert.match(source,/clientId:payload\.runSettings\?\.clientId/);
 });
+
+
+function selectedFixture(options={}) {
+ const x=fixture(options);
+ let saved=options.saved||null;
+ x.env.COE_CLEANER_DB={prepare(sql){return {bind(...args){return {
+   async run(){
+    x.writes.push({sql,args});
+    if(!saved)saved={requester_slack_member_id:args[1],requester_user_id:args[2],
+      client_id:args[4],client_resolution:"MATCHED_ACCOUNT_KEY"};
+    return {meta:{changes:1}};
+   },
+   async first(){return saved;}
+ };}};}};
+ return x;
+}
+const selectedClient={clientAccount:"Acme",clientId:2001,requesterUserId:1004};
+const selectedInput={workbookId:"w-selected",requesterSlackMemberId:"U4",
+ headers:["First Name","Client"],rows:[["A","Acme"],["B","acme"]],selectedClient};
+
+test("Selected client is stored directly with immutable numeric IDs",async()=>{
+ const x=selectedFixture();
+ const result=await recordCoeWorkbookIdentity(x.env,selectedInput);
+ assert.deepEqual(result,{status:"MATCHED_ACCOUNT_KEY",requesterUserId:1004,clientId:2001});
+ assert.deepEqual(x.writes[0].args,["w-selected","U4",1004,"Acme",2001]);
+ assert.match(x.writes[0].sql,/numeric-id-v2-selected-client/);
+ assert.equal(x.reads.some(r=>r.sql.includes("v_identity_account_key_evidence")),false);
+ await recordCoeWorkbookIdentity(x.env,selectedInput);
+ assert.equal(x.writes.length,2); // idempotent INSERT ON CONFLICT
+});
+
+test("Selected client is retained even when all contacts are filtered out",async()=>{
+ const x=selectedFixture();
+ const r=await recordCoeWorkbookIdentity(x.env,{...selectedInput,headers:[],rows:[]});
+ assert.equal(r.clientId,2001);
+});
+
+test("Wrong, missing, mixed or duplicate Client columns are rejected before writes",async()=>{
+ for(const [headers,rows] of [[["Client"],[["Other"]]],[["Name"],[["A"]]],[["Client"],[["Acme"],["Other"]]],[["Client"],[[""]]],[["Client","Client"],[["Acme","Other"]]]]){
+   const x=selectedFixture();
+   await assert.rejects(recordCoeWorkbookIdentity(x.env,{...selectedInput,headers,rows}),/does not match the selected client/);
+   assert.equal(x.writes.length,0);
+ }
+});
+
+test("Revoked assignment, mismatched IDs and missing selection fail closed",async()=>{
+ const revoked=selectedFixture({verified:false});
+ await assert.rejects(recordCoeWorkbookIdentity(revoked.env,selectedInput),/unverified or revoked/);
+ for(const value of [{...selectedClient,clientId:2999},{...selectedClient,requesterUserId:9999},null]){
+   const x=selectedFixture();
+   await assert.rejects(recordCoeWorkbookIdentity(x.env,{...selectedInput,selectedClient:value}),/identity changed|requires a verified/);
+   assert.equal(x.writes.length,0);
+ }
+});
+
+test("Selected import cannot overwrite an existing immutable client or owner",async()=>{
+ const x=selectedFixture({saved:{requester_slack_member_id:"U4",requester_user_id:1004,client_id:2999,client_resolution:"MATCHED_ACCOUNT_KEY"}});
+ await assert.rejects(recordCoeWorkbookIdentity(x.env,selectedInput),/conflicting immutable client identity/);
+});
+
+test("Selected identity crosses the import API and queue boundary",()=>{
+ const api=readFileSync(new URL("../src/data-engine-worker.js",import.meta.url),"utf8");
+ const pipeline=readFileSync(new URL("../src/data/db/cleaner/d1Pipeline.js",import.meta.url),"utf8");
+ const remote=readFileSync(new URL("../src/features/coe/cleaner/remoteTransform.js",import.meta.url),"utf8");
+ assert.match(api,/selectedClient:body\.selectedClient/);
+ assert.match(pipeline,/selectedClient:message\.selectedClient/);
+ assert.match(pipeline,/\.\.\.\(selectedClient\?\{selectedClient\}:\{\}\)/);
+ assert.match(remote,/clientId:verified\.clientId,requesterUserId:verified\.requesterUserId/);
+});
