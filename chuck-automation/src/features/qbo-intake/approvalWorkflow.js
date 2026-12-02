@@ -291,6 +291,7 @@ async function archiveQboRecording(env,row){
 async function recordingRevision(env,row){
  const item=await getDelivery(env,row,'ATL_RECORDING_REVISION');
  const id=clean(item.record?.request_id);
+ if(/^[0-9a-f]{32}$/.test(id)&&clean(item.record?.source_file_id)!==clean(row.call_recording_file_id))throw new Error('Recording revision changed; reload current QBO before delivery');
  return /^[0-9a-f]{32}$/.test(id)?'_'+id:'';
 }
 export async function distributeQboRecording(env,responseId){
