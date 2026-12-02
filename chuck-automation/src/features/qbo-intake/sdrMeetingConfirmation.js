@@ -321,7 +321,7 @@ export async function handleSdrConfirmationInteraction(payload,env,ctx){
       return errors('meeting','Could not prepare update; retry.');
     return update(entry(token,row,stage));
   }
-  if(s.step!=='UPDATE'||!s.meetingId)return errors('call_result','Reopen /sdr-meeting-confirmation.');
+  if(s.step!=='UPDATE'||!s.meetingId||!Number.isSafeInteger(s.expectedFollowupCount))return errors('call_result','Reopen /sdr-meeting-confirmation to load the current follow-up state.');
   const row=await ownMeeting(env,s.meetingId,s.actor);
   if(!row)return errors('call_result','This meeting is no longer active or assigned to you.');
   const {status,notes,callbackChoice,callbackDate,callbackTime}=parseUpdate(payload);

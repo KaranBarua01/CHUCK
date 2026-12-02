@@ -97,6 +97,7 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
   if(s.storyPendingTaskId&&(Number(current.version)!==s.expectedVersion||storyPending?.task_id!==s.storyPendingTaskId||slot.epoch<=Date.now()))
    return {ok:false,issues:{call_result:'Meeting or latest pending follow-up changed. Refresh before updating.'}};
   if(num>=5)return {ok:false,issues:{call_result:'Five recorded attempts reached. Escalate to ATL/TL.'}};
+  if(num>=4&&status==='CALLBACK_REQUESTED')return {ok:false,issues:{call_result:'Final update slot: escalate to ATL/TL instead of scheduling a callback.'}};
   const done={task_id:taskId,meeting_id:row.id,
    contact_target:'PROSPECT',contact_method:'CALL',
    assigned_member_id:s.actor,due_at_utc:time,task_status:'COMPLETED',

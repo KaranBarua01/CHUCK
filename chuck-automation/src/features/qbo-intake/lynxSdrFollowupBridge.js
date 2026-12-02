@@ -20,7 +20,7 @@ export async function handleStorySdrFollowup(env,x,detail,ctx){
  const [person,map]=await Promise.all([getOrgPerson(env,x.actor).catch(()=>null),getSdrMapping(env,x.actor).catch(()=>null)]);
  if(!isAuthorizedSdrPerson(person)||Number(map?.active)!==1||clean(map?.sdr_member_id)!==x.actor)return bad(403,'Active SDR reporting identity required');
  const row=await ownTwoTableSdrMeeting(env,x.id,x.actor);
- if(!row||qboIsTestOrigin(env,row.workflow_source_channel_id)||row.refresh_run_id==='CHUCK_SLACK'&&!row.workflow_source_channel_id)return bad(404,'Active approved meeting unavailable');
+ if(!row||clean(row.account).toLowerCase()==='test manufacturing'||clean(row.company_name).toLowerCase()==='test'||qboIsTestOrigin(env,row.workflow_source_channel_id)||row.refresh_run_id==='CHUCK_SLACK'&&!row.workflow_source_channel_id)return bad(404,'Active approved meeting unavailable');
  const slot=calculateQboMeetingTime(row.actual_date,row.meeting_time,row.time_zone),j=await loadTwoTableJourney(env,row.id);
  if(!j)return bad(404,'Meeting journey unavailable');
  const active=slot.epoch_ms>Date.now()&&j.approval_status==='APPROVED';

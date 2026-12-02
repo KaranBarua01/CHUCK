@@ -88,3 +88,32 @@ test('latest actionable SDR task excludes future, old schedule, other owner, com
  j.tasks.push(wrap({...t,task_id:'confirmed',task_status:'COMPLETED',call_result:'CONFIRMED',completed_at_utc:'2026-12-10T14:01:00.000Z'}));
  assert.equal(latestDueSdrTask(j,actor,key,now),null);
 });
+
+test('Actual SQLite: current follow-up CAS, retry idempotency and stale Slack update protection',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const {saveTwoTableSdrUpdate}=await import('../src/features/qbo-intake/twoTableSdrRuntime.js');
+ const {calculateQboMeetingTime}=await import('../src/features/qbo-intake/meetingTime.js');
+ const db=new DatabaseSync(':memory:');
+ try{
+  db.exec("CREATE TABLE qbo_records(id TEXT PRIMARY KEY,qbo TEXT,is_approved INTEGER,is_cancelled INTEGER,updated_at TEXT,actual_date TEXT,meeting_time TEXT,time_zone TEXT); CREATE TABLE qbo_activity(response_id TEXT PRIMARY KEY,qbo_type TEXT,approval_status TEXT,version INTEGER,journey_events_json TEXT,scheduled_actions_json TEXT,next_scheduled_action_due_at_utc TEXT,updated_at_utc TEXT,pm_outcome_history TEXT,pm_prospect_showed INTEGER,pm_client_showed INTEGER,pm_rating INTEGER,pm_notes TEXT,pm_update_date_utc TEXT,pm_attempt_key TEXT,pm_actor_member_id TEXT,pm_latest_event_id TEXT,sdr_followup_count INTEGER,sdr_followup_1 TEXT,sdr_followup_2 TEXT,sdr_followup_3 TEXT,sdr_followup_4 TEXT,sdr_followup_5 TEXT,ops_stage_json TEXT,next_sdr_followup_task_id TEXT,next_sdr_followup_due_at_utc TEXT,next_sdr_followup_status TEXT,next_sdr_followup_owner_member_id TEXT);");
+  const actor=common.actor,id='1171',today=new Date(Date.now()+3*86400000).toISOString().slice(0,10),at=new Date().toISOString();
+  const row={id,actual_date:today,meeting_time:'3:00 PM',time_zone:'America/Chicago',updated_at:at,refresh_run_id:'CHUCK_SLACK'},slot=calculateQboMeetingTime(today,row.meeting_time,row.time_zone);
+  const task=(task_id,stage,due)=>({origin:'CHUCK_RUNTIME',data:{task_id,meeting_id:id,assigned_member_id:actor,contact_target:'PROSPECT',contact_method:'CALL',task_status:'PLANNED',followup_stage:stage,schedule_key:slot.utc_iso,due_at_utc:due,reminder_status:'SENT'}});
+  const tasks=[task('old','D2',new Date(Date.now()-7200000).toISOString()),task('due','D1',new Date(Date.now()-3600000).toISOString()),task('future','H1',new Date(Date.now()+3600000).toISOString())];
+  db.prepare('INSERT INTO qbo_records VALUES(?,?,?,?,?,?,?,?)').run(id,'Meeting',1,0,at,today,row.meeting_time,row.time_zone);
+  db.prepare("INSERT INTO qbo_activity(response_id,qbo_type,approval_status,version,journey_events_json,scheduled_actions_json,sdr_followup_count) VALUES(?,'Meeting','APPROVED',1,'[]',?,0)").run(id,JSON.stringify(tasks));
+  const env={CHUCK_DATA_DB:{prepare(sql){const s=db.prepare(sql);return {bind(...args){return {async first(){return s.get(...args)||null},async run(){return {meta:{changes:Number(s.run(...args).changes)}}}}}}}}};
+  const state={actor,stage:'D1',scheduleKey:slot.utc_iso,storyPendingTaskId:'due',expectedVersion:1,expectedUpdatedAt:at};
+  const result=await saveTwoTableSdrUpdate(env,state,row,'NO_ANSWER','DNP','lynx-story-first');
+  assert.equal(result.ok,true);assert.equal(result.already,false);
+  const after=db.prepare('SELECT * FROM qbo_activity').get();
+  assert.equal(after.sdr_followup_count,1);assert.equal(after.version,2);
+  const actions=JSON.parse(after.scheduled_actions_json).map(x=>x.data);
+  assert.equal(actions.find(x=>x.task_id==='old').task_status,'SKIPPED');assert.equal(actions.find(x=>x.task_id==='due').task_status,'SKIPPED');assert.equal(actions.find(x=>x.task_id==='future').task_status,'PLANNED');
+  assert.equal(JSON.parse(after.journey_events_json)[0].data.planned_task_id,'due');
+  assert.equal((await saveTwoTableSdrUpdate(env,state,row,'NO_ANSWER','DNP','lynx-story-first')).already,true);
+  assert.equal((await saveTwoTableSdrUpdate(env,state,row,'NO_ANSWER','Duplicate','lynx-story-second')).ok,false);
+  assert.equal((await saveTwoTableSdrUpdate(env,{actor,stage:'D1',scheduleKey:slot.utc_iso,expectedFollowupCount:0,expectedSlackTaskId:'due'},row,'NO_ANSWER','Duplicate Slack','slack-1')).ok,false);
+  assert.equal(db.prepare('SELECT sdr_followup_count FROM qbo_activity').get().sdr_followup_count,1);
+ }finally{db.close()}
+});
