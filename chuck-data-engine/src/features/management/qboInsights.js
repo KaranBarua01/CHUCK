@@ -22,7 +22,8 @@ const qboType=r=>r.record_type==='Meeting'?'Meeting':text(r.qbo).toUpperCase()
 const eligible=r=>qboType(r)==='Meeting'?text(r.approved).toLowerCase()==='yes':['NDA','RFQ'].includes(qboType(r))
 function preview(r){
  const date=validDate(r.achievement_date)?r.achievement_date:validDate(r.booked_date)?r.booked_date:null
- return {id:r.id,email:r.email||null,account:r.account||null,atl:r.atl||null,team_lead:r.team_lead||null,
+ // Keep the established browser/API identifier contract after the INTEGER PK migration.
+ return {id:String(r.id),email:r.email||null,account:r.account||null,atl:r.atl||null,team_lead:r.team_lead||null,
   achievement_date:date,dateRecovered:!validDate(r.achievement_date)&&!!date,booked_date:r.booked_date||null,
   actual_date:r.actual_date||null,qbo:qboType(r),record_type:r.record_type,
   approved:r.approved??null,verdict:r.verdict??null,event:r.event??null,

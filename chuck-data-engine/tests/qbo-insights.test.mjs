@@ -5,7 +5,7 @@ import {readInsightsSnapshot,readInsightsRecord,servePrivateInsights} from '../s
 import {resolveInsightsIdentityScope} from '../src/features/management/qboInsightsAccess.js'
 import {readFileSync} from 'node:fs'
 const SECRET='S'.repeat(48)
-function setup(){
+function setup(integerIds=false){
  const db=new DatabaseSync(':memory:')
  db.exec([
   'CREATE TABLE qbo_records(id TEXT PRIMARY KEY,record_type TEXT,qbo TEXT,email TEXT,account TEXT,atl TEXT,team_lead TEXT,achievement_date TEXT,booked_date TEXT,actual_date TEXT,approved TEXT,is_approved INTEGER,verdict TEXT,event TEXT,company_name TEXT,prospect_name TEXT,job_title TEXT,call_summary TEXT,updated_at TEXT)',
@@ -17,7 +17,7 @@ function setup(){
   "INSERT INTO qbo_records VALUES('three','NonMeeting','RFQ','ava@example.invalid','Client C',NULL,NULL,NULL,'2026-11-06','2026-11-06',NULL,0,'','', 'Company C','Prospect C','Buyer','PRIVATE SUMMARY C','2026-11-06')",
   "INSERT INTO qbo_records VALUES('four','Meeting','Meeting','ben@example.invalid','Client B','ATL South','TL One','2026-11-05','2026-11-05','2026-11-20','Yes',1,'','', 'Company B','Prospect B','Engineer','PRIVATE SUMMARY D','2026-11-07')",
   "INSERT INTO qbo_records VALUES('five','Meeting','Meeting','ava@example.invalid','Client A','ATL North','TL One','2026-11-07','2026-11-07','2026-11-25','',0,'','', 'Company A','Prospect A','Manager','PRIVATE SUMMARY E','2026-11-08')",
- ].join(';'))
+ ].map((sql,index)=>integerIds?(index===0?sql.replace('id TEXT PRIMARY KEY','id INTEGER PRIMARY KEY'):sql.replace(/^(INSERT INTO qbo_records VALUES\()'(one|two|three|four|five)'/,(_,prefix,key)=>prefix+({one:261102001,two:261104001,three:261106001,four:261105001,five:261107001})[key])):sql).join(';'))
  const selects=[]
  const d1={prepare(sql){
   selects.push(sql)
@@ -169,4 +169,22 @@ test('live OTP session resolves owner, management, TL, ATL, ordinary employee, a
  db.exec("UPDATE lynx_admin_full_grants SET revoked_at_utc='now' WHERE public_id='a'")
  assert.equal((await post('a')).status,403)
  h.db.close()
+})
+
+// Exercise the actual post-cutover SQLite storage type, not a TEXT mock.
+test('integer Response IDs retain string API contract for snapshots, same-day sorting and record detail',async()=>{
+ const h=setup(true)
+ try{
+  h.db.exec("UPDATE qbo_records SET achievement_date='2026-11-02' WHERE id=261107001")
+  assert.equal(h.db.prepare('SELECT typeof(id) AS kind FROM qbo_records LIMIT 1').get().kind,'integer')
+  const s=await readInsightsSnapshot(h.env,{...input,scope:{role:'admin'}})
+  assert.equal(s.records.length,5)
+  assert.equal(s.eligible.total,3)
+  assert.ok(s.records.every(r=>typeof r.id==='string'))
+  const sameDay=s.records.filter(r=>r.achievement_date==='2026-11-02').sort((a,b)=>b.id.localeCompare(a.id))
+  assert.deepEqual(sameDay.map(r=>r.id),['261107001','261102001'])
+  const detail=await readInsightsRecord(h.env,{scope:{role:'admin'},id:'261102001'})
+  assert.equal(detail.id,'261102001')
+  assert.equal(await readInsightsRecord(h.env,{scope:{role:'atl',atl:'ATL South'},id:'261102001'}),null)
+ }finally{h.db.close()}
 })
