@@ -52,3 +52,15 @@ test('PM adapter exports originally used CHUCK workflow functions',async()=>{
  assert.equal(typeof slackReschedule.notifyChanges,'function');
  assert.equal(typeof slackReschedule.requestIdentityApproval,'function');
 });
+
+test('Story SDR route has a separate exact action shape and fails closed before storage writes',async()=>{
+ assert.equal(validPmBridgeInput(schedule,'sdr-reschedule'),true);
+ const env={CHUCK_LYNX_PM_WORKFLOWS_ENABLED:'true',LYNX_ADMIN_BRIDGE_TOKEN:auth};
+ const path='/internal/lynx-pm/sdr-reschedule';
+ assert.equal((await handleLynxPmWorkflow(request(path,schedule,'wrong'),env)).status,403);
+ assert.equal((await handleLynxPmWorkflow(request(path,{...schedule,role:'PM'}),env)).status,400);
+ assert.equal((await handleLynxPmWorkflow(request(path,outcome),env)).status,400);
+ assert.equal((await handleLynxPmWorkflow(request(path,schedule),env)).status,403);
+ // The new endpoint must not grant SDR access to the original PM endpoints.
+ assert.equal((await handleLynxPmWorkflow(request('/internal/lynx-pm/reschedule',schedule),env)).status,403);
+});
