@@ -119,7 +119,7 @@ test('Wrangler retires QFR while preserving shared cron slots and independent SO
   const config = readFileSync(new URL('../wrangler.jsonc',import.meta.url),'utf8');
   assert.match(config,/"CHUCK_QFR_SCHEDULED_REFRESH_ENABLED": "false"/);
   assert.match(config,/"CHUCK_QBO_DB_PRIMARY_ENABLED": "true"/);
-  assert.match(config,/"crons": \["30 9,13,17,21 \* \* \*", "30 20 \* \* \*", "30 22 \* \* \*", "30 10 \* \* \*", "30 14 \* \* \*", "\*\/5 \* \* \* \*"\]/);
+  assert.match(config,/"crons": \["30 9,13,17,21 \* \* \*", "30 20 \* \* \*", "0 22,23 \* \* \*", "30 10 \* \* \*", "30 14 \* \* \*", "\*\/5 \* \* \* \*"\]/);
   assert.match(config,/"CHUCK_QFR_ALERT_CHANNEL_ID": "C0BH0D13GQK"/);
   // Keep the separate intelligence-ingestion flags OFF.
   assert.match(config,/"CHUCK_INTEL_ENABLED": "false"/);
