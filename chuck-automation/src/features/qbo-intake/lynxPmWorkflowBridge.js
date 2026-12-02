@@ -5,13 +5,13 @@
  */
 import {getOrgPerson} from '../../data/db/organization/store.js';
 import {assignPmMeeting,validatePmAssignment} from './pmMeetingAssignment.js';
-import {isAuthorizedOpsPerson} from './commandAccess.js';
+import {isAuthorizedOpsPerson,isAuthorizedSdrPerson} from './commandAccess.js';
 import {loadOpsMeeting,readOpsOutcomeAttempt,saveOpsMeetingOutcome} from './opsMeetingOutcomeStore.js';
 import {legacyOutcomeLedgerEnabled,readLegacyOutcomeAttempt,saveLegacyMeetingOutcome} from './meetingOutcomeLedger.js';
 import {postLegacyOutcomeNotification,postOpsOutcomeReply} from './opsMeetingUpdate.js';
 import {loadTwoTableRescheduleMeeting,applyTwoTableReschedule} from './twoTableReschedule.js';
 import {calculateQboMeetingTime,normalizeQboClock} from './meetingTime.js';
-import {notifyChanges,requestIdentityApproval} from './reschedule.js';
+import {notifyChanges,requestIdentityApproval,permission} from './reschedule.js';
 import {isLegacyQfrMeetingId,isLegacyMeetingRow,loadApprovedLegacyMeeting} from './meetingCatalog.js';
 import {integerResponseIdsEnabled,responseIdForStorage} from './integerRid.js';
 import {applyQfrMeetingReschedule} from './qfrMeetingReschedule.js';
@@ -50,7 +50,8 @@ function notify(ctx,task){
 }
 export async function handleLynxPmWorkflow(request,env,ctx){
  const url=new URL(request.url),suffix=url.pathname.slice('/internal/lynx-pm/'.length);
- if(!['outcome','reschedule','assign'].includes(suffix))return answer(404,{error:'Unknown PM action'});
+ const storySdr=suffix==='sdr-reschedule';
+ if(!['outcome','reschedule','assign','sdr-reschedule'].includes(suffix))return answer(404,{error:'Unknown PM action'});
  if(request.method!=='POST')return answer(405,{error:'Method not allowed'});
  if(env.CHUCK_LYNX_PM_WORKFLOWS_ENABLED!=='true')return answer(404,{error:'PM integration unavailable'});
  const provided=(request.headers.get('authorization')||'').replace(/^Bearer /,'');
@@ -75,8 +76,8 @@ export async function handleLynxPmWorkflow(request,env,ctx){
   return answer(400,{error:'Unexpected or invalid PM action fields'});
  // The browser's role is not trusted. Resolve CHUCK's own organization directory.
  const person=await getOrgPerson(env,input.actor).catch(()=>null);
- if(!isAuthorizedOpsPerson(person))
-  return answer(403,{error:'An active PM/APM role is required'});
+ if(storySdr?!isAuthorizedSdrPerson(person):!isAuthorizedOpsPerson(person))
+  return answer(403,{error:storySdr?'An active SDR role is required':'An active PM/APM role is required'});
  const integerIds=integerResponseIdsEnabled(env);
  if(integerIds)input.id=responseIdForStorage(env,input.id);
  const oldLegacy=isLegacyQfrMeetingId(input.id);
@@ -87,6 +88,10 @@ export async function handleLynxPmWorkflow(request,env,ctx){
    await loadTwoTableRescheduleMeeting(env,input.id).catch(()=>null);
  const legacy=isLegacyMeetingRow(env,row);
  if(!row)return answer(404,{error:'Approved production meeting not found'});
+ // Story is a separate action, never a broader PM permission. Use the exact
+ // SDR ownership and active mapping contract used by /qbo-reschedule.
+ if(storySdr&&!(await permission(env,input.actor,row)).mine)
+  return answer(403,{error:'Only the verified meeting SDR may reschedule this meeting'});
  if(!legacy&&clean(row.source_channel_id)===clean(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID))
   return answer(403,{error:'Pilot meetings cannot be edited from production LYNX'});
  const activity=await env.CHUCK_DATA_DB.prepare(
