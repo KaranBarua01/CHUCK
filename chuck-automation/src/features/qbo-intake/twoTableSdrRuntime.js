@@ -58,6 +58,14 @@ const reminderAllowed=(stage,last)=>stage==='CALLBACK'
  ? last==='CALLBACK_REQUESTED'
  : ['D2','D1','H2','H1','ATL_APPROVAL'].includes(stage) &&
    (!last||last==='NO_ANSWER');
+export function currentSdrTasks(j,actor,key){
+ return (j?.tasks||[]).map(x=>x?.data).filter(t=>t&&t.assigned_member_id===actor&&t.schedule_key===key&&t.task_status==='PLANNED'&&t.contact_target==='PROSPECT'&&t.contact_method==='CALL'&&['D2','D1','H2','H1','CALLBACK','ATL_APPROVAL'].includes(t.followup_stage)&&Number.isFinite(Date.parse(t.due_at_utc))).sort((a,b)=>String(a.due_at_utc).localeCompare(String(b.due_at_utc))||String(a.task_id).localeCompare(String(b.task_id)));
+}
+export function latestDueSdrTask(j,actor,key,now=Date.now()){
+ if(Number(j?.sdr_followup_count||0)>=5)return null;
+ const latest=latestContact(j?.tasks||[],key);
+ return currentSdrTasks(j,actor,key).filter(t=>Date.parse(t.due_at_utc)<=now&&reminderAllowed(t.followup_stage,latest?.call_result||'')).at(-1)||null;
+}
 const wrap=(data)=>({origin:'CHUCK_RUNTIME',data});
 const nextCallback=(tasks)=>tasks.map(x=>x?.data).filter(x=>
  x?.task_status==='PLANNED'&&['CALLBACK','ATL_APPROVAL'].includes(x.followup_stage))
@@ -81,6 +89,13 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
   if(tasks.some(x=>x?.data?.task_id===taskId))
    return {ok:true,already:true,taskId};
   const num=Number(current.sdr_followup_count||0);
+  if(s.expectedFollowupCount!==undefined&&num!==s.expectedFollowupCount)
+   return {ok:false,issues:{call_result:'A follow-up was already updated. Reopen the meeting.'}};
+  if(s.expectedSlackTaskId&&!currentSdrTasks(current,s.actor,slot.key).some(t=>t.task_id===s.expectedSlackTaskId))
+   return {ok:false,issues:{call_result:'This reminder is no longer pending. Reopen the meeting.'}};
+  const storyPending=s.storyPendingTaskId?latestDueSdrTask(current,s.actor,slot.key):null;
+  if(s.storyPendingTaskId&&(Number(current.version)!==s.expectedVersion||storyPending?.task_id!==s.storyPendingTaskId||slot.epoch<=Date.now()))
+   return {ok:false,issues:{call_result:'Meeting or latest pending follow-up changed. Refresh before updating.'}};
   if(num>=5)return {ok:false,issues:{call_result:'Five recorded attempts reached. Escalate to ATL/TL.'}};
   const done={task_id:taskId,meeting_id:row.id,
    contact_target:'PROSPECT',contact_method:'CALL',
@@ -95,6 +110,7 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
    meeting_id:row.id,source_system:row.refresh_run_id==='CHUCK_SLACK'?'CHUCK':'QFR',
    actor_member_id:s.actor,happened_at_utc:time,related_task_id:taskId,
    status,notes:clean(notes).slice(0,2000),stage:s.stage,schedule_key:slot.key,
+   ...(s.storyPendingTaskId?{source_interface:'LYNX_STORY',planned_task_id:s.storyPendingTaskId}:{}),
    ...(callbackDueAtUtc?{callback_due_at_utc:callbackDueAtUtc,
      callback_timezone:'Asia/Kolkata'}:{})};
   events.push(wrap(event));
@@ -102,6 +118,9 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
    const t=x?.data;
    if(!t||t.task_status!=='PLANNED'||t.schedule_key!==slot.key)continue;
    const routine=['D2','D1','H2','H1','ATL_APPROVAL'].includes(t.followup_stage);
+   if(storyPending&&t.assigned_member_id===s.actor&&(routine||t.followup_stage==='CALLBACK')&&Date.parse(t.due_at_utc)<=Date.parse(storyPending.due_at_utc)){
+    t.task_status='SKIPPED';t.updated_at_utc=time;t.superseded_by_task_id=taskId;continue;
+   }
    if(t.followup_stage==='CALLBACK'||(
     ['CONFIRMED','DECLINED','RESCHEDULE_REQUESTED','CALLBACK_REQUESTED','OTHER'].includes(status)&&routine
    )||(routine&&t.followup_stage===s.stage)){
@@ -138,11 +157,13 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
    "WHERE response_id=? AND qbo_type='Meeting' AND approval_status='APPROVED' "+
    "AND version=? AND sdr_followup_count<5 "+
    "AND EXISTS(SELECT 1 FROM qbo_records q WHERE q.id=qbo_activity.response_id "+
-    "AND q.qbo='Meeting' AND q.is_approved=1 AND COALESCE(q.is_cancelled,0)=0)";
+    "AND q.qbo='Meeting' AND q.is_approved=1 AND COALESCE(q.is_cancelled,0)=0"+
+    (s.storyPendingTaskId?' AND q.updated_at=? AND q.actual_date=? AND q.meeting_time=? AND q.time_zone=?':'')+
+    ')';
   const changed=await d.prepare(sql).bind(
    JSON.stringify(tasks),JSON.stringify(events),earliestDueUtc(tasks),
    ...Array(5).fill(recorded),next?.task_id||null,next?.due_at_utc||null,
-   next?'PENDING':null,next?.assigned_member_id||null,at,row.id,current.version).run();
+   next?'PENDING':null,next?.assigned_member_id||null,at,row.id,current.version,...(s.storyPendingTaskId?[s.expectedUpdatedAt,row.actual_date,row.meeting_time,row.time_zone]:[])).run();
   if(affected(changed)===1)return {ok:true,already:false,taskId};
  }
  return {ok:false,issues:{call_result:'Concurrent update. Please retry.'}};

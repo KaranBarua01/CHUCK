@@ -16,6 +16,7 @@ import {isLegacyQfrMeetingId,isLegacyMeetingRow,loadApprovedLegacyMeeting} from 
 import {integerResponseIdsEnabled,responseIdForStorage} from './integerRid.js';
 import {applyQfrMeetingReschedule} from './qfrMeetingReschedule.js';
 import {isChuckMeetingRid} from './rid.js';
+import {handleStorySdrFollowup} from './lynxSdrFollowupBridge.js';
 
 const clean=x=>String(x??'').trim();
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -51,7 +52,7 @@ function notify(ctx,task){
 export async function handleLynxPmWorkflow(request,env,ctx){
  const url=new URL(request.url),suffix=url.pathname.slice('/internal/lynx-pm/'.length);
  const storySdr=suffix==='sdr-reschedule';
- if(!['outcome','reschedule','assign','sdr-reschedule'].includes(suffix))return answer(404,{error:'Unknown PM action'});
+ if(!['outcome','reschedule','assign','sdr-reschedule','sdr-followup-detail','sdr-followup'].includes(suffix))return answer(404,{error:'Unknown PM action'});
  if(request.method!=='POST')return answer(405,{error:'Method not allowed'});
  if(env.CHUCK_LYNX_PM_WORKFLOWS_ENABLED!=='true')return answer(404,{error:'PM integration unavailable'});
  const provided=(request.headers.get('authorization')||'').replace(/^Bearer /,'');
@@ -67,6 +68,10 @@ export async function handleLynxPmWorkflow(request,env,ctx){
   if(body.length>4800)return answer(413,{error:'Request exceeds size limit'});
   input=JSON.parse(body);
  }catch{return answer(400,{error:'Invalid request JSON'});}
+ if(suffix==='sdr-followup-detail'||suffix==='sdr-followup'){
+  const result=await handleStorySdrFollowup(env,input,suffix==='sdr-followup-detail',ctx).catch(()=>({status:503,body:{error:'Follow-up service unavailable; reload before retrying.'}}));
+  return answer(result.status,result.body);
+ }
  if(suffix==='assign'){
   if(!validatePmAssignment(input))return answer(400,{error:'Unexpected or invalid PM assignment fields'});
   const result=await assignPmMeeting(env,input);

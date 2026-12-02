@@ -13,7 +13,7 @@ import {loadTwoTableJourney,changeTwoTableFollowup} from './twoTableJourneyStore
 import {prepareSdrFollowupReschedule} from './reschedule.js';
 import {ownTwoTableSdrMeeting,listTwoTableSdrMeetings,saveTwoTableSdrUpdate,
  planTwoTableReminder,fetchTwoTableActiveMeetings,deliverTwoTableReminder,
- dispatchTwoTableReminders,dispatchTwoTableTeamUpdates} from './twoTableSdrRuntime.js';
+ dispatchTwoTableReminders,dispatchTwoTableTeamUpdates,currentSdrTasks} from './twoTableSdrRuntime.js';
 const useStrict=env=>clean(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED).toLowerCase()==='true';
 
 export const SDR_CONFIRM_COMMAND='/sdr-meeting-confirmation';
@@ -174,7 +174,7 @@ export function buildSdrFollowupEntry(token,row,stage='MANUAL',form={}){
     const select={type:'static_select',options:timings,placeholder:pt('Select callback timing')};
     const selected=timings.find(x=>x.value===choice);
     if(selected)select.initial_option=selected;
-    blocks.push(section('_Choose a callback offset from now, or enter a custom IST time. The callback replaces the superseded pending task; it does not count as an attempted call._'),
+    blocks.push(section('_Choose a callback offset from now, or enter a custom IST time. The callback replaces the superseded pending task. It counts toward the existing five recorded updates._'),
       input('callback_choice','Callback reminder',select));
     if(choice==='CUSTOM'){
       blocks.push(input('callback_date','Callback date (IST)',{type:'datepicker',
@@ -247,8 +247,11 @@ async function openFromReminder(payload,env){
   let current;
   try{current=schedule(row).key}catch{return {ok:false};}
   if(current!==key)return {ok:false};
+  const journey=await loadTwoTableJourney(env,id);
+  const pending=currentSdrTasks(journey,user,key).filter(t=>t.followup_stage===stage&&['SENT','CLAIMED'].includes(t.reminder_status)).at(-1);
+  if(!journey||!pending)return {ok:false};
   const token=crypto.randomUUID();
-  const state={actor:user,channel:clean(payload?.channel?.id),team:clean(payload?.team?.id),
+  const state={actor:user,channel:clean(payload?.channel?.id),team:clean(payload?.team?.id),expectedFollowupCount:Number(journey.sdr_followup_count||0),expectedSlackTaskId:pending.task_id,
     created:Date.now(),step:'UPDATE',meetingId:id,stage:['D1','D2','H2','H1','CALLBACK','ATL_APPROVAL'].includes(stage)?stage:'MANUAL',scheduleKey:key};
   if(!await writeRuntimeValue(env,stateKey(token),state,TTL_SECONDS))return {ok:false};
   await openSlackModal(env.SLACK_BOT_TOKEN,trigger,entry(token,row,state.stage));
@@ -310,11 +313,11 @@ export async function handleSdrConfirmationInteraction(payload,env,ctx){
     if(!row)return errors('meeting','Select an approved meeting you booked, or enter its Response ID.');
     let slot;
     try{slot=schedule(row)}catch{return errors('meeting','Meeting time requires correction before follow-up reporting.');}
-    const planned=(await loadTwoTableJourney(env,id))?.tasks?.map(x=>x.data)
-      .filter(x=>x.schedule_key===slot.key&&x.task_status==='PLANNED'&&x.reminder_status==='SENT')
-      .sort((a,b)=>String(b.due_at_utc).localeCompare(String(a.due_at_utc)))[0];
+    const journey=await loadTwoTableJourney(env,id);
+    if(!journey)return errors('meeting','Meeting journey unavailable.');
+    const planned=currentSdrTasks(journey,s.actor,slot.key).filter(x=>x.reminder_status==='SENT').at(-1);
     const stage=['D1','D2','H2','H1','CALLBACK','ATL_APPROVAL'].includes(planned?.followup_stage)?planned.followup_stage:'MANUAL';
-    if(!await writeRuntimeValue(env,stateKey(token),{...s,step:'UPDATE',meetingId:id,stage,scheduleKey:slot.key},TTL_SECONDS))
+    if(!await writeRuntimeValue(env,stateKey(token),{...s,step:'UPDATE',meetingId:id,stage,scheduleKey:slot.key,expectedFollowupCount:Number(journey.sdr_followup_count||0),expectedSlackTaskId:planned?.task_id||null},TTL_SECONDS))
       return errors('meeting','Could not prepare update; retry.');
     return update(entry(token,row,stage));
   }

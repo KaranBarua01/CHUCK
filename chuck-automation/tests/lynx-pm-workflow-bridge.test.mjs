@@ -64,3 +64,27 @@ test('Story SDR route has a separate exact action shape and fails closed before 
  // The new endpoint must not grant SDR access to the original PM endpoints.
  assert.equal((await handleLynxPmWorkflow(request('/internal/lynx-pm/reschedule',schedule),env)).status,403);
 });
+
+test('Story follow-up bridge rejects forged shapes and unavailable workflow',async()=>{
+ const {validStorySdrFollowup}=await import('../src/features/qbo-intake/lynxSdrFollowupBridge.js');
+ const detail={id:'1171',actor:common.actor};
+ const input={...detail,requestId:common.requestId,expectedVersion:4,expectedUpdatedAt:common.expectedUpdatedAt,pendingTaskId:'sdr-sop:test',status:'NO_ANSWER',notes:'DNP',callbackChoice:'',callbackDate:'',callbackTime:''};
+ assert.equal(validStorySdrFollowup(detail,true),true);assert.equal(validStorySdrFollowup(input),true);
+ assert.equal(validStorySdrFollowup({...input,stage:'H1'}),false);
+ assert.equal(validStorySdrFollowup({...input,actor:'U1'}),false);
+ const env={CHUCK_LYNX_PM_WORKFLOWS_ENABLED:'true',LYNX_ADMIN_BRIDGE_TOKEN:auth};
+ assert.equal((await handleLynxPmWorkflow(request('/internal/lynx-pm/sdr-followup',input,'wrong'),env)).status,403);
+ assert.equal((await handleLynxPmWorkflow(request('/internal/lynx-pm/sdr-followup',input),env)).status,403);
+ assert.equal((await handleLynxPmWorkflow(request('/internal/lynx-pm/sdr-followup',{...input,stage:'MANUAL'}),env)).status,400);
+});
+test('latest actionable SDR task excludes future, old schedule, other owner, completed and exhausted',async()=>{
+ const {latestDueSdrTask}=await import('../src/features/qbo-intake/twoTableSdrRuntime.js');
+ const key='2026-12-10T16:00:00.000Z',actor=common.actor,now=Date.parse('2026-12-10T14:30:00Z');
+ const t={assigned_member_id:actor,schedule_key:key,task_status:'PLANNED',contact_target:'PROSPECT',contact_method:'CALL',followup_stage:'H2',due_at_utc:'2026-12-10T14:00:00.000Z'};
+ const wrap=data=>({data});
+ const j={sdr_followup_count:1,tasks:[wrap({...t,task_id:'earlier',due_at_utc:'2026-12-09T14:00:00.000Z',followup_stage:'D1'}),wrap({...t,task_id:'latest'}),wrap({...t,task_id:'future',due_at_utc:'2026-12-10T15:00:00.000Z',followup_stage:'H1'}),wrap({...t,task_id:'other',assigned_member_id:'UOTHER'}),wrap({...t,task_id:'old',schedule_key:'old'}),wrap({...t,task_id:'completed',task_status:'COMPLETED'})]};
+ assert.equal(latestDueSdrTask(j,actor,key,now).task_id,'latest');
+ assert.equal(latestDueSdrTask({...j,sdr_followup_count:5},actor,key,now),null);
+ j.tasks.push(wrap({...t,task_id:'confirmed',task_status:'COMPLETED',call_result:'CONFIRMED',completed_at_utc:'2026-12-10T14:01:00.000Z'}));
+ assert.equal(latestDueSdrTask(j,actor,key,now),null);
+});
