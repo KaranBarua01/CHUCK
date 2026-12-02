@@ -17,6 +17,7 @@ import {integerResponseIdsEnabled,responseIdForStorage} from './integerRid.js';
 import {applyQfrMeetingReschedule} from './qfrMeetingReschedule.js';
 import {isChuckMeetingRid} from './rid.js';
 import {handleStorySdrFollowup} from './lynxSdrFollowupBridge.js';
+import {handleAtlQboBridge} from './atlQboBridge.js';
 
 const clean=x=>String(x??'').trim();
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -52,7 +53,8 @@ function notify(ctx,task){
 export async function handleLynxPmWorkflow(request,env,ctx){
  const url=new URL(request.url),suffix=url.pathname.slice('/internal/lynx-pm/'.length);
  const storySdr=suffix==='sdr-reschedule';
- if(!['outcome','reschedule','assign','sdr-reschedule','sdr-followup-detail','sdr-followup'].includes(suffix))return answer(404,{error:'Unknown PM action'});
+ const atlQbo=['atl-qbo-recording','atl-qbo-replace-recording','atl-qbo-sync'].includes(suffix);
+ if(!atlQbo&&!['outcome','reschedule','assign','sdr-reschedule','sdr-followup-detail','sdr-followup'].includes(suffix))return answer(404,{error:'Unknown PM action'});
  if(request.method!=='POST')return answer(405,{error:'Method not allowed'});
  if(env.CHUCK_LYNX_PM_WORKFLOWS_ENABLED!=='true')return answer(404,{error:'PM integration unavailable'});
  const provided=(request.headers.get('authorization')||'').replace(/^Bearer /,'');
@@ -60,6 +62,7 @@ export async function handleLynxPmWorkflow(request,env,ctx){
   return answer(403,{error:'PM integration authentication required'});
  if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type')||''))
   return answer(415,{error:'JSON required'});
+ if(atlQbo&&env.CHUCK_LYNX_ATL_QBO_ENABLED!=='true')return answer(404,{error:'ATL QBO integration unavailable'});
  if(Number(request.headers.get('content-length')||0)>4800)
   return answer(413,{error:'Request exceeds size limit'});
  let input;
@@ -68,6 +71,10 @@ export async function handleLynxPmWorkflow(request,env,ctx){
   if(body.length>4800)return answer(413,{error:'Request exceeds size limit'});
   input=JSON.parse(body);
  }catch{return answer(400,{error:'Invalid request JSON'});}
+ if(atlQbo){
+  try{return await handleAtlQboBridge(env,input,suffix.slice('atl-qbo-'.length),request.headers.get('Range')||'');}
+  catch{return answer(503,{error:'ATL QBO service unavailable; verify the current record before retrying'});}
+ }
  if(suffix==='sdr-followup-detail'||suffix==='sdr-followup'){
   const result=await handleStorySdrFollowup(env,input,suffix==='sdr-followup-detail',ctx).catch(()=>({status:503,body:{error:'Follow-up service unavailable; reload before retrying.'}}));
   return answer(result.status,result.body);
