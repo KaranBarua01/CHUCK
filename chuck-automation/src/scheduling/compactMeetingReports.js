@@ -86,7 +86,10 @@ function scheduleAnnotation(row,evidence,day){
 }
 const base=r=>'\x60'+safe(r.id)+'\x60 | '+safe(r.account)+' | '+safe(r.company_name);
 const approval=r=>Number(r.is_approved)===1?'':' | Not approved';
-const icons={Show:'🟢','No Show':'🔴',Rescheduled:'🔄',Cancelled:'⚫',Pending:'🟡',Upcoming:'🕒'};
+const icons={Show:'✅','No Show':'❌',Rescheduled:'📅',Cancelled:'🚫',Pending:'⏳',Upcoming:'🕒'};
+const outcomeOrder=['Pending','Show','No Show','Rescheduled','Cancelled','Upcoming'];
+const pmName=r=>clean(r.assigned_pm_member_id)?(clean(r.assigned_pm_name)?safe(r.assigned_pm_name):'Name unavailable ⚠️'):'Not Assigned ⚠️';
+const pmLabel=r=>' | PM: '+pmName(r);
 export function classifyMeetingDay(row,day,cutoff,evidence=meetingEvidence(row,cutoff)){
  const current=currentDay(row),sod=Boolean(row.sod_id);
  const moves=evidence.moves.filter(m=>m.day===day);
@@ -129,7 +132,7 @@ export function classifyMeetingDay(row,day,cutoff,evidence=meetingEvidence(row,c
 export function formatCompactMeetingReport(data,day,mode,cutoff,{sodPosted=false}={}){
  const evidence=new Map(data.map(r=>[String(r.id),meetingEvidence(r,cutoff)]));
  const tag='#'+day.slice(2).replaceAll('-','');
- const heading=(mode==='meetings'?'🌅 *SOD MEETING REPORT':'📊 *EOD MEETING REPORT')+' — '+label(day).toUpperCase()+'* '+tag;
+ const heading=(mode==='meetings'?'🌅 *SOD MEETING REPORT':'📋 *EOD MEETING REPORT')+' — '+label(day).toUpperCase()+'*'+(mode==='meetings'?' '+tag:'\n'+tag+' · 5:00 PM CT');
  if(mode==='meetings'){
    const aligned=data.filter(r=>currentDay(r)===day);
    const annotated=aligned.map(r=>({r,...scheduleAnnotation(r,evidence.get(String(r.id)),day)}));
@@ -149,23 +152,37 @@ export function formatCompactMeetingReport(data,day,mode,cutoff,{sodPosted=false
  const late=data.flatMap(r=>evidence.get(String(r.id)).outcomes
    .filter(o=>o.recordedDay===day&&o.day<day).map(o=>({r,o})));
  const lines=[heading,'*SOD: '+sod+' | Added: '+(results.length-sod)+' | Total: '+results.length+'*',
-  '🟢 Show: '+totals.Show+' | 🔴 No Show: '+totals['No Show']+' | 🔄 Rescheduled: '+totals.Rescheduled+
-  ' | ⚫ Cancelled: '+totals.Cancelled+' | 🟡 Pending: '+totals.Pending+(totals.Upcoming?' | 🕒 Upcoming: '+totals.Upcoming:''),''];
- for(const x of results){
-  const desc=x.status==='Rescheduled'&&x.details[0]?.startsWith('Rescheduled for ')?x.details:
-    [x.status==='Pending'?'Pending PM Update':x.status,...x.details];
-  lines.push(icons[x.status]+' '+base(x.row)+' | '+desc.join(' | ')+approval(x.row));
+  icons.Show+' Show: '+totals.Show+' | '+icons['No Show']+' No Show: '+totals['No Show']+' | '+icons.Rescheduled+' Rescheduled: '+totals.Rescheduled+
+  ' | '+icons.Cancelled+' Cancelled: '+totals.Cancelled+' | '+icons.Pending+' Pending: '+totals.Pending+(totals.Upcoming?' | '+icons.Upcoming+' Upcoming: '+totals.Upcoming:''),''];
+ if(results.length)lines.push('*MEETING OUTCOMES*');
+ for(const status of outcomeOrder){
+  const group=results.filter(x=>x.status===status);
+  if(!group.length)continue;
+  lines.push('', '*'+icons[status]+' '+(status==='Pending'?'Pending PM Update':status)+' ('+group.length+')*');
+  for(const x of group){
+   const desc=x.status==='Rescheduled'&&x.details[0]?.startsWith('Rescheduled for ')?x.details:
+     [x.status==='Pending'?'Pending PM Update':x.status,...x.details];
+   lines.push(icons[x.status]+' '+base(x.row)+' | '+desc.join(' | ')+approval(x.row)+pmLabel(x.row));
+  }
+ }
+ const unassigned=results.filter(x=>!clean(x.row.assigned_pm_member_id)).length;
+ const unresolved=results.filter(x=>clean(x.row.assigned_pm_member_id)&&!clean(x.row.assigned_pm_name)).length;
+ if(totals.Pending||unassigned||unresolved){
+  lines.push('','*⚠️ ACTION REQUIRED*');
+  if(totals.Pending)lines.push('• '+totals.Pending+' meeting(s) awaiting PM updates.');
+  if(unassigned)lines.push('• '+unassigned+' meeting(s) without an assigned PM.');
+  if(unresolved)lines.push('• '+unresolved+' assigned PM name(s) unavailable; verify directory mapping.');
  }
  if(!results.length)lines.push('No Meeting records for this CT date.');
  if(late.length){
    lines.push('','*Prior-day outcome updates (excluded from today’s attendance): '+late.length+'*');
-   for(const {r,o} of late)lines.push(icons[o.status]+' '+base(r)+' | '+label(o.day)+' | '+o.status+(o.rating?' | '+o.rating+'/10':''));
+   for(const {r,o} of late)lines.push(icons[o.status]+' '+base(r)+' | '+label(o.day)+' | '+o.status+(o.rating?' | '+o.rating+'/10':'')+pmLabel(r));
  }
  if(!sodPosted)lines.push('','_Morning lineup snapshot unavailable; previously rescheduled meetings may be missing._');
  return lines.join('\n');
 }
-const SELECT='SELECT q.id,q.account,q.company_name,q.actual_date,q.meeting_datetime_ct,q.meeting_datetime_ist,q.meeting_time,q.time_zone,q.verdict,q.event,q.canonical_status,q.is_approved,q.is_show,q.is_no_show,q.is_cancelled,q.is_rescheduled,q.refresh_run_id,q.updated_at,a.journey_events_json,snap.meeting_id AS sod_id,snap.sdr_name '+
- 'FROM qbo_records q LEFT JOIN qbo_activity a ON a.response_id=q.id LEFT JOIN chuck_report_sod_meetings snap ON snap.meeting_id=q.id AND snap.business_date=? '+
+const SELECT='SELECT q.id,q.account,q.company_name,q.actual_date,q.meeting_datetime_ct,q.meeting_datetime_ist,q.meeting_time,q.time_zone,q.verdict,q.event,q.canonical_status,q.is_approved,q.is_show,q.is_no_show,q.is_cancelled,q.is_rescheduled,q.refresh_run_id,q.updated_at,a.journey_events_json,a.assigned_pm_member_id,pm.name AS assigned_pm_name,snap.meeting_id AS sod_id,snap.sdr_name '+
+ 'FROM qbo_records q LEFT JOIN qbo_activity a ON a.response_id=q.id LEFT JOIN org_people pm ON pm.member_id=a.assigned_pm_member_id LEFT JOIN chuck_report_sod_meetings snap ON snap.meeting_id=q.id AND snap.business_date=? '+
  "WHERE q.qbo='Meeting' AND (?='' OR COALESCE(q.workflow_source_channel_id,'')<>?) ";
 export async function loadCompactMeetingRows(db,day,mode,testChannel=''){
  const where=mode==='meetings'?"AND substr(COALESCE(NULLIF(q.meeting_datetime_ct,''),q.actual_date),1,10)=? ":

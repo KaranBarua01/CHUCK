@@ -5,7 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {formatCompactMeetingReport,classifyMeetingDay,loadCompactMeetingRows} from '../src/scheduling/compactMeetingReports.js';
 import {runScheduledPilotReport} from '../src/scheduling/parallelReports.js';
 
-const day='2026-11-25',cutoff=Date.parse(day+'T22:30:00Z');
+const day='2026-11-25',cutoff=Date.parse(day+'T23:00:00Z');
 const slot=(d,t='10:00')=>({date:d,time:t,timezone:'America/Chicago',ct:d+'T'+t+':00'});
 const at=t=>day+'T'+t+'Z';
 const wrap=data=>({origin:'CHUCK_RUNTIME',data});
@@ -88,11 +88,49 @@ test('scheduled morning lineup is silent; EOD posts directly to Ops without pare
  const morning=await runScheduledPilotReport({cron:'30 10 * * *',scheduledTime:Date.parse(at('10:30:00'))},env,deps);
  assert.equal(morning.status,'captured');
  assert.equal(sent.length,0,'morning snapshot must not publish SOD to any channel');
- const evening=await runScheduledPilotReport({cron:'30 22 * * *',scheduledTime:Date.parse(at('22:30:00'))},env,deps);
+ const evening=await runScheduledPilotReport({cron:'0 22,23 * * *',scheduledTime:Date.parse(at('23:00:00'))},env,deps);
  assert.equal(evening.status,'posted');
  assert.equal(sent.length,1);
  assert.equal(sent[0].ch,channel);
  assert.ok(!sent[0].opts?.threadTs,'EOD must be a channel-level message');
  assert.match(sent[0].message,/EOD MEETING REPORT/);
  assert.equal(requested.length,0,'daily parent roots must not be created');
+});
+
+test('EOD groups pending first, includes current PM names and preserves outcome facts',()=>{
+ const a=row('A1',day,[outcome('o1','original',slot(day),1,1)],{assigned_pm_member_id:'U1234567890',assigned_pm_name:'Pedro & Co'});
+ const b=row('A2',day,[],{assigned_pm_member_id:'U1234567891',assigned_pm_name:'Sergio'});
+ const c=row('A3',day,[],{is_approved:0});
+ const d=row('A4',day,[],{assigned_pm_member_id:'U1234567892'});
+ const msg=report([a,b,c,d]);
+ assert.match(msg,/📋 \*EOD MEETING REPORT/);
+ assert.match(msg,/#261125 · 5:00 PM CT/);
+ assert.match(msg,/✅ Show: 1.*❌ No Show: 0.*📅 Rescheduled: 0.*🚫 Cancelled: 0.*⏳ Pending: 3/);
+ assert.match(msg,/⏳ .*A2.*Pending PM Update.*PM: Sergio/);
+ assert.match(msg,/✅ .*A1.*Show.*8\/10.*PM: Pedro &amp; Co/);
+ assert.match(msg,/A3.*Not approved.*PM: Not Assigned/);
+ assert.match(msg,/A4.*PM: Name unavailable/);
+ assert.ok(msg.indexOf('A2')<msg.indexOf('A1'));
+ assert.match(msg,/3 meeting\(s\) awaiting PM updates/);
+ assert.match(msg,/1 meeting\(s\) without an assigned PM/);
+ assert.match(msg,/1 assigned PM name\(s\) unavailable/);
+ assert.equal(msg.split('\n').filter(x=>/\x60A[1-4]\x60/.test(x)).length,4);
+});
+
+test('compact report SQL reads current assignment from journey and name from org directory',async()=>{
+ const db=new DatabaseSync(':memory:');
+ db.exec(`CREATE TABLE qbo_records(id TEXT PRIMARY KEY,account TEXT,company_name TEXT,actual_date TEXT,meeting_datetime_ct TEXT,meeting_datetime_ist TEXT,meeting_time TEXT,time_zone TEXT,verdict TEXT,event TEXT,canonical_status TEXT,is_approved INTEGER,is_show INTEGER,is_no_show INTEGER,is_cancelled INTEGER,is_rescheduled INTEGER,refresh_run_id TEXT,updated_at TEXT,qbo TEXT,workflow_source_channel_id TEXT);
+ CREATE TABLE qbo_activity(response_id TEXT PRIMARY KEY,journey_events_json TEXT,assigned_pm_member_id TEXT);
+ CREATE TABLE org_people(member_id TEXT PRIMARY KEY,name TEXT);
+ CREATE TABLE chuck_report_sod_meetings(meeting_id TEXT,business_date TEXT,sdr_name TEXT);
+ INSERT INTO qbo_records(id,account,company_name,actual_date,qbo,is_approved) VALUES ('A1','Client','Prospect','2026-11-25','Meeting',1),('A2','Client','Prospect 2','2026-11-25','Meeting',1);
+ INSERT INTO qbo_activity VALUES ('A1','[]','U1234567890');
+ INSERT INTO org_people VALUES ('U1234567890','Pedro');`);
+ const d1={prepare(sql){return {bind(...args){return {async all(){return {results:db.prepare(sql).all(...args)}}}}}}};
+ try{
+  const rows=await loadCompactMeetingRows(d1,day,'outcomes');
+  assert.equal(rows.length,2);
+  assert.equal(rows.find(r=>r.id==='A1').assigned_pm_name,'Pedro');
+  assert.equal(rows.find(r=>r.id==='A2').assigned_pm_member_id,null);
+ }finally{db.close();}
 });

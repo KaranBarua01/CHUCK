@@ -9,7 +9,7 @@ import {qboNotificationTarget} from '../features/qbo-intake/notificationRouting.
 
 export const REPORT_CRONS = Object.freeze({
   '30 20 * * *': 'qbo',      // 02:00 IST
-  '30 22 * * *': 'outcomes', // 04:00 IST
+  '0 22,23 * * *': 'outcomes', // 5 PM America/Chicago; local-time gate below
   '30 10 * * *': 'meetings'  // Internal morning snapshot ONLY; no SOD Slack update
 });
 const DESTINATION = 'C0BH0D13GQK'; // private bridge / operator previews
@@ -26,6 +26,15 @@ function keyInZone(date, zone) {
   return get('year') + '-' + get('month') + '-' + get('day');
 }
 export function reportDateCt(date) { return keyInZone(date,TZ_CT); }
+// Cloudflare crons are UTC; only one of the two UTC candidates is 17:00 CT.
+// Gate before claiming the business-date journal so the other cannot block delivery.
+export function isOpsEodTime(scheduledTime) {
+  if(scheduledTime===null||scheduledTime===undefined||scheduledTime==='')return false;
+  const date=new Date(Number(scheduledTime));
+  if(!Number.isFinite(date.getTime()))return false;
+  const parts=new Intl.DateTimeFormat('en-US',{timeZone:TZ_CT,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(date);
+  return parts.find(x=>x.type==='hour')?.value==='17'&&parts.find(x=>x.type==='minute')?.value==='00';
+}
 function longDate(key) {
   return new Date(key + 'T12:00:00Z').toLocaleDateString('en-US', {
     month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC'
@@ -332,6 +341,7 @@ async function refreshBeforeManagementEod(event,env,key,deps,previewId=''){
 
 export async function runScheduledPilotReport(event, env, deps={}) {
   const type=pilotReportSlot(event?.cron);
+  if(type==='outcomes'&&!isOpsEodTime(event?.scheduledTime))return {status:'outside-report-window'};
   if (!type) return {status:'outside-report-window'};
   return runPilotReport(type,event,env,deps);
 }
