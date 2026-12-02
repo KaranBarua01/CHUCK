@@ -150,12 +150,12 @@ async function syncRecord(db,env,input,row){
  if(!/^[0-9a-f]{32}$/.test(clean(marker.request_id)))return reply(200,{sync:'NO_PENDING_CHANGE'});
  const audit=await db.prepare("SELECT 1 recorded FROM qbo_admin_action_audit WHERE record_id=? AND request_id=? AND action='edit' AND actor_member_id=?").bind(input.id,marker.request_id,marker.actor_member_id).first();
  if(!audit)return fail(409,'Correction audit not found');
- if(marker.status==='SYNCED'||marker.status==='NO_LINKED_MESSAGES')return reply(200,{sync:marker.status});
+ if(['SYNCED','NO_LINKED_MESSAGES','LEGACY_REVIEW_REQUIRED'].includes(marker.status))return reply(200,{sync:marker.status});
  let result;
  try{result=await refreshAtlQboCards(env,input.id,marker)}catch{result={sync:'PENDING'};}
  const latest=await currentRow(db,env,input);
  if(!latest||latest.updated_at!==row.updated_at||obj(obj(latest.workflow_delivery_json).ATL_CONTENT_SYNC).request_id!==marker.request_id)return reply(200,{sync:'PENDING'});
- const status=['SYNCED','NO_LINKED_MESSAGES'].includes(result.sync)?result.sync:'PENDING';
+ const status=['SYNCED','NO_LINKED_MESSAGES','LEGACY_REVIEW_REQUIRED'].includes(result.sync)?result.sync:'PENDING';
  await db.prepare("UPDATE qbo_records SET workflow_delivery_json=json_set(workflow_delivery_json,'$.ATL_CONTENT_SYNC',json(?)) WHERE id=? AND updated_at IS ? AND json_extract(workflow_delivery_json,'$.ATL_CONTENT_SYNC.request_id')=? AND "+atlQboScopeSql()).bind(JSON.stringify({...marker,status,checked_at:new Date().toISOString(),updated_cards:Number(result.updated||0)}),input.id,row.updated_at,marker.request_id,...scopeArgs(env,input.actor)).run();
  return reply(200,{sync:status});
 }
