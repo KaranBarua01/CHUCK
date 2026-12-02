@@ -158,7 +158,7 @@ export function opsPmInvitationNote(env,audit={}){
     '_QBO approval is complete; this request does not delay registration or send a calendar invitation._'
   ].join('\n');
 }
-function replyText(row,shared=null,source=null,{ops=false,pmNote=''}={}){
+function replyText(row,shared=null,source=null,{ops=false,pmNote='',revised=false}={}){
   const name=shared?.filename||qboRecordingFilename(row.response_id,source?.name||'');
   const lines=['*Meeting recording — '+escapeSlack(row.response_id)+'*',
     '*Recording reference:* '+escapeSlack(name)];
@@ -169,6 +169,7 @@ function replyText(row,shared=null,source=null,{ops=false,pmNote=''}={}){
   const url=safeExternalLink(String(row.call_recording_url||''));
   if(url)lines.push('*Provided recording URL:* <'+url+'|Open recording link>');
   if(!row.call_recording_file_id)lines.push(url?'_Only an external recording link was supplied. No audio file was attached; the external service may require sign-in._':'_No recording was supplied._');
+  if(revised)lines.push('_Current revised recording. Earlier attachments remain historical evidence._');
   if(ops&&permalink)lines.push('_Shared to this authorized Ops thread after approval._');
   if(ops&&pmNote)lines.push(pmNote);
   return lines.join('\n');
@@ -195,16 +196,17 @@ async function recordingReply(env,row,card,key,shared=null,source=null,opts={}){
 // multi-channel file share, this does not create a separate channel-level post.
 // A separate Slack file copy per authorized channel is intentional: it gives
 // each private audience direct access without public links or cross-channel ACLs.
-function recordingUploadComment(row,source,{pmNote=''}={}){
+function recordingUploadComment(row,source,{pmNote='',revised=false}={}){
   const name=qboRecordingFilename(row.response_id,source?.name||'');
   const lines=['*Meeting recording — '+escapeSlack(row.response_id)+'*',
     '*Recording reference:* '+escapeSlack(name)];
   const url=safeExternalLink(String(row.call_recording_url||''));
   if(url)lines.push('*Provided recording URL:* <'+url+'|Open recording link>');
+  if(revised)lines.push('_Current revised recording. Earlier attachments remain historical evidence._');
   if(pmNote)lines.push(pmNote);
   return lines.join('\n');
 }
-async function deliverRecordingToCard(env,row,card,fileKey,fallbackKey,{ops=false,pmNote=''}={}){
+async function deliverRecordingToCard(env,row,card,fileKey,fallbackKey,{ops=false,pmNote='',revised=false}={}){
   if(!card?.channelId||!card?.ts)
     return {status:'retryable',reason:'meeting-card-unavailable'};
   let issue='',fileId='';
@@ -219,7 +221,7 @@ async function deliverRecordingToCard(env,row,card,fileKey,fallbackKey,{ops=fals
           const upload=await streamRecordingToSlack(env.SLACK_BOT_TOKEN,source,{
             filename:qboRecordingFilename(row.response_id,source.name||''),
             channels:[card.channelId],threadTs:card.threadTs||card.ts,
-            initialComment:recordingUploadComment(row,source,{pmNote})
+            initialComment:recordingUploadComment(row,source,{pmNote,revised})
           });
           return {extra:upload};
         });
@@ -239,7 +241,7 @@ async function deliverRecordingToCard(env,row,card,fileKey,fallbackKey,{ops=fals
   // Link-only submissions retain the existing thread reference. If uploading
   // failed, keep a visible fallback and a retryable result for queue handling.
   if(issue||safeExternalLink(String(row.call_recording_url||''))||pmNote){
-    const reply=await recordingReply(env,row,card,fallbackKey,null,null,{ops,pmNote});
+    const reply=await recordingReply(env,row,card,fallbackKey,null,null,{ops,pmNote,revised});
     if(!reply.ok)return {status:'retryable',reason:issue||reply.reason||'thread-reply-failed'};
     return issue?{status:'retryable',reason:issue}:{status:'delivered',file_id:null};
   }
@@ -286,6 +288,12 @@ async function archiveQboRecording(env,row){
     return {status:'retryable',reason:message};
   }
 }
+async function recordingRevision(env,row){
+ const item=await getDelivery(env,row,'ATL_RECORDING_REVISION');
+ const id=clean(item.record?.request_id);
+ if(/^[0-9a-f]{32}$/.test(id)&&clean(item.record?.source_file_id)!==clean(row.call_recording_file_id))throw new Error('Recording revision changed; reload current QBO before delivery');
+ return /^[0-9a-f]{32}$/.test(id)?'_'+id:'';
+}
 export async function distributeQboRecording(env,responseId){
   const row=await getQboIntake(env,responseId);
   if(!permitRow(env,row)||row.qbo_type!=='Meeting')return {status:'not-eligible'};
@@ -293,8 +301,9 @@ export async function distributeQboRecording(env,responseId){
   if(!approval)return {status:'retryable',reason:'approval-card-unavailable'};
   // ATL receives the QBO card and rating button only. The Slack source upload
   // remains private; copies go to approval now and Ops only after approval.
+  const rev=await recordingRevision(env,row);
   const [slack,r2]=await Promise.all([
-    deliverRecordingToCard(env,row,approval,'APPROVAL_RECORDING_FILE','APPROVAL_RECORDING'),
+    deliverRecordingToCard(env,row,approval,'APPROVAL_RECORDING_FILE'+rev,'APPROVAL_RECORDING'+rev,{revised:!!rev}),
     archiveQboRecording(env,row)
   ]);
   if(slack.status!=='delivered'||r2.status==='retryable')
@@ -312,8 +321,9 @@ export async function distributeApprovedOpsRecording(env,responseId){
   const event=await getQboDecisionEvent(env,row);
   // A queued recording delivery derives any PM note from the original
   // persisted decision audit. Legacy records without one retain old behavior.
-  return deliverRecordingToCard(env,row,ops,'OPS_RECORDING_FILE','OPS_RECORDING_REF',{
-    ops:true,pmNote:opsPmInvitationNote(env,event?.audit||{})
+  const rev=await recordingRevision(env,row);
+  return deliverRecordingToCard(env,row,ops,'OPS_RECORDING_FILE'+rev,'OPS_RECORDING_REF'+rev,{
+    ops:true,revised:!!rev,pmNote:opsPmInvitationNote(env,event?.audit||{})
   });
 }
 export async function routeQboIntake(env,responseId){
@@ -589,4 +599,45 @@ export async function handleQboReviewInteraction(payload,env,ctx){
   if(!decided.applied)return err('Another TL has already decided this Meeting.');
   if(ctx?.waitUntil)ctx.waitUntil(finalizeQboDecisionNotifications(env,row.response_id));
   return {handled:true,responseBody:{response_action:'clear'}};
+}
+
+/** Refresh existing bot-authored messages from the committed canonical row.
+ * No decision, rating, calendar, approval notification or new kudos event.
+ * Missing/failed destinations are visible to the caller, not silently accepted.
+ */
+export async function refreshAtlQboCards(env,responseId,marker){
+ const row=await getQboIntake(env,responseId);
+ if(!row)return {sync:'LEGACY_REVIEW_REQUIRED',updated:0};
+ if(!permitRow(env,row))return {sync:'PENDING',updated:0};
+ const event=row.qbo_type==='Meeting'&&row.approval_status!=='PENDING'?await getQboDecisionEvent(env,row):null;
+ if(row.qbo_type==='Meeting'&&row.approval_status==='APPROVED'&&!event?.audit)return {sync:'PENDING',updated:0};
+ const audit=event?.audit||{},plainSdr=await sdrDisplayName(env,row),rev=await recordingRevision(env,row);
+ const note='_Submission corrected in LYNX. Original decision and earlier evidence retained._';
+ const destinations=await Promise.all(['ATL_CARD','APPROVAL_CARD','OPS_HANDOFF'].map(async key=>({key,ref:await getCard(env,row,key)})));
+ const present=destinations.filter(d=>d.ref);
+ if(!present.length)return {sync:'NO_LINKED_MESSAGES',updated:0};
+ const results=await Promise.allSettled(present.map(async({key,ref})=>{
+  const approval=key==='APPROVAL_CARD',ops=key==='OPS_HANDOFF',meeting=row.qbo_type==='Meeting';
+  const card=buildQboCard(row,{approval,decision:row.approval_status,clientInvited:audit.client_invited||'',mentionSdr:!approval&&!(ops&&meeting),sdrDisplayName:plainSdr});
+  const currentRecording=rev&&meeting&&(approval||ops)?'\n_Revised recording: use the newest recording in this thread; earlier attachments are historical._':'';
+  if(ops&&meeting){
+   if(row.approval_status!=='APPROVED')throw Error('Ops card decision mismatch');
+   const text='*Approved Meeting — Ops Handoff*\n'+card.text+'\n*TL Rating:* '+audit.rating+'/5\n*OS and official QFR ID:* Awaiting Vik confirmation\n'+note+currentRecording;
+   await updateSlackMessage(env.SLACK_BOT_TOKEN,ref.channelId,ref.ts,text);
+  }else{
+   const blocks=[...card.blocks,{type:'context',elements:[{type:'mrkdwn',text:note+currentRecording}]}];
+   await updateSlackMessage(env.SLACK_BOT_TOKEN,ref.channelId,ref.ts,card.text+'\n'+note+currentRecording,{blocks});
+  }
+  return true;
+ }));
+ let updated=results.filter(x=>x.status==='fulfilled').length,recordingsOk=true;
+ if(rev&&row.qbo_type==='Meeting'){
+  const jobs=[];
+  if(present.some(d=>d.key==='APPROVAL_CARD'))jobs.push(distributeQboRecording(env,responseId));
+  if(row.approval_status==='APPROVED'&&present.some(d=>d.key==='OPS_HANDOFF'))jobs.push(distributeApprovedOpsRecording(env,responseId));
+  const outcomes=await Promise.allSettled(jobs);
+  recordingsOk=outcomes.every(x=>x.status==='fulfilled'&&x.value?.status==='delivered');
+ }
+ const latest=await getQboIntake(env,responseId);
+ return {sync:updated===present.length&&recordingsOk&&latest?.updated_at===row.updated_at?'SYNCED':'PENDING',updated};
 }

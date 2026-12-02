@@ -115,6 +115,7 @@
     "CHUCK_QBO_OPS_CHANNEL_ID": "C0BHCU4DH4L",
     // Signed, role-verified LYNX /PM actions through the existing private binding.
     "CHUCK_LYNX_PM_WORKFLOWS_ENABLED": "true",
+    "CHUCK_LYNX_ATL_QBO_ENABLED": "true",
     // Bridge destinations affect QBO notifications ONLY; do not redirect slash-command ACLs.
     // Temporary test completed: original OPS and Meeting Confirmation channels restored.
     // Bridge remains configured for future explicitly approved testing only.

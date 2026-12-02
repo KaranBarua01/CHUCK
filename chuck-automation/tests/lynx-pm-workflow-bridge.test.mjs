@@ -117,3 +117,21 @@ test('Actual SQLite: current follow-up CAS, retry idempotency and stale Slack up
   assert.equal(db.prepare('SELECT sdr_followup_count FROM qbo_activity').get().sdr_followup_count,1);
  }finally{db.close()}
 });
+
+
+test('ATL recording bridge validates range and replacement type; no arbitrary media fetch',async()=>{
+ const {parseAtlAudioRange,parseAtlRecordingReplacement}=await import('../src/features/qbo-intake/atlQboBridge.js');
+ assert.deepEqual(parseAtlAudioRange('bytes=0-99',200),{offset:0,length:100,partial:true});
+ assert.deepEqual(parseAtlAudioRange('bytes=-20',200),{offset:180,length:20,partial:true});
+ assert.equal(parseAtlAudioRange('bytes=200-',200),null);
+ assert.equal(parseAtlAudioRange('bytes=0-10,12-20',200),null);
+ assert.equal(parseAtlRecordingReplacement('javascript:alert(1)'),null);
+ assert.equal(parseAtlRecordingReplacement('https://user:secret@example.org/audio.mp3'),null);
+ assert.deepEqual(parseAtlRecordingReplacement('F1234567890'),{fileId:'F1234567890',url:null});
+ assert.deepEqual(parseAtlRecordingReplacement('https://example.org/audio.mp3'),{fileId:null,url:'https://example.org/audio.mp3'});
+ const env={CHUCK_LYNX_PM_WORKFLOWS_ENABLED:'true',CHUCK_LYNX_ATL_QBO_ENABLED:'true',LYNX_ADMIN_BRIDGE_TOKEN:auth};
+ const path='/internal/lynx-pm/atl-qbo-recording';
+ assert.equal((await handleLynxPmWorkflow(request(path,{id:'26120201'},'wrong'),env)).status,403);
+ assert.equal((await handleLynxPmWorkflow(request(path,{id:'26120201'},auth),{...env,CHUCK_LYNX_ATL_QBO_ENABLED:'false'})).status,404);
+ assert.equal((await handleLynxPmWorkflow(request(path,{id:'26120201'},auth),env)).status,400);
+});
