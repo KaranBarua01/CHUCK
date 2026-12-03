@@ -1,5 +1,5 @@
 // MIS v1: strict, deterministic, opt-in Viktor evidence ingestion. No AI or title inference.
-// Both a metadata payload and a fenced CHUCK_SYNC_V1 JSON footer are supported.
+// Metadata, fenced CHUCK_SYNC_V1 JSON, and the bounded Viktor compact footer are supported.
 // All timestamps are explicit UTC; every record must contain its own numeric RID.
 export const SYNC_SCHEMA='CHUCK_SYNC_V1';
 export const SYNC_METADATA='chuck_meeting_sync_v1';
@@ -24,8 +24,9 @@ export function isViktorSyncEvent(event,env){
  if(event.bot_id&&event.bot_id!==VIKTOR_BOT)return false;
  if(event.user!==VIKTOR_USER&&event.bot_id!==VIKTOR_BOT)return false;
  const chuck=env?.CHUCK_SLACK_BOT_USER_ID;
- if(!chuck||!String(event.text||'').includes('<@'+chuck+'>'))return false;
- return event.metadata?.event_type===SYNC_METADATA||String(event.text||'').includes(SYNC_SCHEMA);
+ const text=String(event.text||'');
+ if(!chuck||![...text.matchAll(/<@([UW][A-Z0-9]+)(?:\|[^>\r\n]*)?>/g)].some(m=>m[1]===chuck))return false;
+ return event.metadata?.event_type===SYNC_METADATA||text.includes(SYNC_SCHEMA)||hasCompactSyncMarker(event);
 }
 export function validateSyncRecord(input,{now=Date.now()}={}){
  if(!input||typeof input!=='object'||Array.isArray(input))return null;
@@ -48,6 +49,77 @@ export function validateSyncRecord(input,{now=Date.now()}={}){
  return {...input,meeting_at_utc:normalize(input.meeting_at_utc),observed_at_utc:normalize(input.observed_at_utc),
    ...(input.new_meeting_at_utc?{new_meeting_at_utc:normalize(input.new_meeting_at_utc)}:{}),
    ...(input.followup_at_utc?{followup_at_utc:normalize(input.followup_at_utc)}:{})};
+}
+// The sender cannot attach Slack metadata. Recognize its explicitly marked
+// one-line footer before AI routing, including malformed/quoted examples.
+// A quoted example is never operational evidence. An unmarked mode is TEST,
+// even when the Worker is live; only explicit live + original observation
+// timestamp can write. The compact adapter cannot authorize calendar mutations.
+const compactMarker=/^[ \t]*(?:(?:>|&gt;)[ \t]*)*(?:\x60)?chuck:/;
+const unquotedMarker=/^[ \t]*(?:\x60)?chuck:/;
+const compactTypes=Object.freeze({
+ declined:['INVITATION','DECLINED','Invitation declined'],
+ accepted:['INVITATION','ACCEPTED','Invitation accepted'],
+ invitation_accepted:['INVITATION','ACCEPTED','Invitation accepted'],
+ sent:['COMMUNICATION','SENT','Follow-up email sent'],
+ followup_sent:['COMMUNICATION','SENT','Follow-up email sent'],
+ skipped:['COMMUNICATION','SKIPPED','Follow-up skipped'],
+ followup_skipped:['COMMUNICATION','SKIPPED','Follow-up skipped'],
+ replied:['COMMUNICATION','REPLY_RECEIVED','Reply received'],
+ prospect_replied:['COMMUNICATION','REPLY_RECEIVED','Reply received']
+});
+const compactKeys=new Set(['rid','evt','type','meeting','src','ref','party','mode','obs']);
+const compactToken=/^[A-Za-z0-9._~:/@+%=-]+$/;
+const compactId=/^[A-Za-z0-9._:-]{1,200}$/;
+const normalizeCompactUtc=value=>{
+ if(typeof value!=='string')return null;
+ const expanded=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z$/.test(value)?value.slice(0,-1)+':00Z':value;
+ return utc(expanded)?normalize(expanded):null;
+};
+export function hasCompactSyncMarker(event){
+ return String(event?.text||'').split(/\r?\n/).some(line=>compactMarker.test(line));
+}
+export function hasUnquotedCompactSyncMarker(event){
+ return String(event?.text||'').split(/\r?\n/).some(line=>unquotedMarker.test(line));
+}
+export function slackMessageUtc(ts){
+ const m=/^(\d{10,12})\.(\d{1,6})$/.exec(String(ts||''));
+ if(!m)return null;
+ const n=Number(m[1])*1000+Number(m[2].padEnd(3,'0').slice(0,3));
+ return Number.isFinite(n)&&Number.isFinite(new Date(n).getTime())?new Date(n).toISOString():null;
+}
+export function readCompactSync(event){
+ const text=String(event?.text||'');
+ if(text.length>6000||event?.metadata?.event_type===SYNC_METADATA||text.includes(SYNC_SCHEMA))return null;
+ const lines=text.split(/\r?\n/).filter(l=>l.trim());
+ const marked=lines.filter(l=>compactMarker.test(l));
+ if(marked.length!==1||marked[0]!==lines.at(-1)||!unquotedMarker.test(marked[0]))return null;
+ let footer=marked[0].trim();
+ if(footer.startsWith('\x60')&&footer.endsWith('\x60'))footer=footer.slice(1,-1);
+ if(!/^chuck: +/.test(footer)||footer.length>1800)return null;
+ const fields=Object.create(null);
+ for(const token of footer.slice(6).trim().split(/[ \t]+/)){
+  const m=/^([a-z_]+)=([^\s\x60]+)$/.exec(token);
+  if(!m||!compactKeys.has(m[1])||Object.hasOwn(fields,m[1]))return null;
+  fields[m[1]]=m[2];
+ }
+ if(!/^[1-9]\d{0,15}$/.test(fields.rid||'')||!validId(Number(fields.rid))||
+    !compactId.test(fields.evt||'')||!Object.hasOwn(compactTypes,fields.type)||
+    !fields.ref||fields.ref.length>500||!compactToken.test(fields.ref)||
+    /^(unknown|none|null|n\/a|placeholder|tbd)$/i.test(fields.ref))return null;
+ const mode=fields.mode??'test';
+ if(!['test','live'].includes(mode))return null;
+ const meeting=normalizeCompactUtc(fields.meeting);
+ // Slack publication time is a safe test-only fallback, not original evidence
+ // time. A live retry must preserve obs and evt exactly.
+ const observed=fields.obs!==undefined?normalizeCompactUtc(fields.obs):mode==='test'?slackMessageUtc(event.ts):null;
+ if(!meeting||!observed||!['email','calendar','crm','slack'].includes(fields.src))return null;
+ if(fields.party!==undefined&&!['client','prospect','both'].includes(fields.party))return null;
+ const [category,status,summary]=compactTypes[fields.type];
+ const record=validateSyncRecord({response_id:Number(fields.rid),event_id:fields.evt,category,status,
+  ...(fields.party?{party:fields.party.toUpperCase()}:{}),meeting_at_utc:meeting,observed_at_utc:observed,
+  source:fields.src.toUpperCase(),source_ref:fields.ref,summary});
+ return record?{mode,record}:null;
 }
 export function readSyncEnvelope(event){
  let p;
