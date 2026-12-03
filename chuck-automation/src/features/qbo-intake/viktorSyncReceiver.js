@@ -1,5 +1,6 @@
 import {calculateQboMeetingTime} from './meetingTime.js';
-import {compareSdrViktor,isViktorSyncEvent,readSyncEnvelope,syncMode,validateSyncRecord} from './viktorSyncContract.js';
+import {compareSdrViktor,isViktorSyncEvent,readSyncEnvelope,syncMode,validateSyncRecord,hasCompactSyncMarker,hasUnquotedCompactSyncMarker,readCompactSync,slackMessageUtc} from './viktorSyncContract.js';
+import {postSlackMessage} from '../../integrations/slack/client.js';
 import {mergeDiscrepancy} from './viktorDiscrepancyState.js';
 import {deliverMisDiscrepancy} from './viktorDiscrepancy.js';
 import {applyVerifiedViktorCanonical} from './viktorCanonical.js';
@@ -52,11 +53,44 @@ export async function saveViktorEvidence(env,input,{dryRun=false}={}){
  }
  throw Error('Concurrent Viktor evidence update; retry delivery');
 }
+// Reply once per compact delivery, in the original thread. Do not mention
+// Viktor (or Chuck), repeat private evidence, or invite conversational AI.
+async function compactReceipt(event,env,record,result,dryRun){
+ if(!env?.SLACK_BOT_TOKEN||!slackMessageUtc(event.ts))return;
+ const threadTs=slackMessageUtc(event.thread_ts)?event.thread_ts:event.ts;
+ const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('mis-receipt:'+event.channel+':'+event.ts)));
+ digest[6]=(digest[6]&15)|64;digest[8]=(digest[8]&63)|128;
+ const h=Array.from(digest.slice(0,16),x=>x.toString(16).padStart(2,'0')).join('');
+ const clientMsgId=h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
+ const heading=dryRun?'Viktor TEST': 'Viktor SYNC';
+ const rid=record?' | #'+record.response_id:'';
+ const verdict=result.ok?'PASS':'REJECTED';
+ const text='*'+heading+' '+verdict+rid+'* — '+result.reason+(dryRun?'. No meeting records changed.':result.ok?'. Evidence only; canonical schedule/outcome unchanged.':'. No evidence saved.');
+ try{await postSlackMessage(env.SLACK_BOT_TOKEN,event.channel,text,{threadTs,clientMsgId})}catch{console.warn('Viktor MIS receipt delivery failed')}
+}
 export async function handleViktorSyncEvent(event,env){
  if(!isViktorSyncEvent(event,env))return false;
  const mode=syncMode(env);
  // Consume explicitly marked messages even while disabled; never invoke AI.
  if(mode==='off')return true;
+ if(hasCompactSyncMarker(event)){
+  // Never treat quoted examples as actual records or fall back to JSON/AI
+  // if a compact footer is malformed or conflicts with another envelope.
+  if(!hasUnquotedCompactSyncMarker(event))return true;
+  const compact=readCompactSync(event);
+  if(!compact){
+   console.warn('Viktor MIS: invalid compact footer');
+   await compactReceipt(event,env,null,{ok:false,reason:'invalid-compact-footer'},true);
+   return true;
+  }
+  const dryRun=mode!=='live'||compact.mode!=='live';
+  const input=compact.record;
+  const result=await saveViktorEvidence(env,input,{dryRun});
+  if(!dryRun&&result.ok)await deliverMisDiscrepancy(env,input.response_id).catch(()=>{});
+  console.info('Viktor MIS receipt',JSON.stringify({response_id:input.response_id,ok:result.ok,reason:result.reason,mode:dryRun?'dry-run':'live',format:'compact'}));
+  await compactReceipt(event,env,input,result,dryRun);
+  return true;
+ }
  const records=readSyncEnvelope(event);
  if(!records){console.warn('Viktor MIS: invalid envelope');return true}
  for(const input of records){

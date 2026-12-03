@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateSyncRecord,isViktorSyncEvent,readSyncEnvelope,compareSdrViktor} from '../src/features/qbo-intake/viktorSyncContract.js';
-import {reduceViktorEvidence} from '../src/features/qbo-intake/viktorSyncReceiver.js';
+import {validateSyncRecord,isViktorSyncEvent,readSyncEnvelope,compareSdrViktor,readCompactSync} from '../src/features/qbo-intake/viktorSyncContract.js';
+import {reduceViktorEvidence,handleViktorSyncEvent} from '../src/features/qbo-intake/viktorSyncReceiver.js';
 import {formatCompactSdrUpdate} from '../src/features/qbo-intake/compactSdrUpdate.js';
 import {calculateQboMeetingTime} from '../src/features/qbo-intake/meetingTime.js';
 const slot=calculateQboMeetingTime('2026-12-02','11:30 AM','America/Chicago').utc_iso;
@@ -40,4 +40,74 @@ test('SDR collision is limited to contradictory prospect availability, not DNP o
 test('compact update has two lines and no Slack mention',()=>{
  const t=formatCompactSdrUpdate({response_id:1038,account:'First Metals',company_name:'Lift Products',actual_date:'2026-12-02',meeting_time:'11:30 AM',time_zone:'America/Chicago'},{call_result:'NO_ANSWER',followup_stage:'H1',notes:'Voicemail\nleft <@U123>'},'Test SDR');
  assert.equal(t.split('\n').length,2);assert.ok(t.includes('Test SDR'));assert.ok(t.includes('NO ANSWER'));assert.ok(!t.includes('<@'));
+});
+
+// Exact compact format shown by Viktor in #meeting-confirmations. Legacy
+// footer copies are dry runs unless the sender explicitly opts into live.
+const compactFooter='chuck: rid=1038 evt=0611ce8861ae type=declined meeting=2026-12-02T17:30Z src=email ref=msg-1 party=prospect';
+const compactSlack={type:'message',subtype:'bot_message',bot_id:'B0BVAHNA1C7',channel:env.CHUCK_QBO_MEETING_CONFIRMATIONS_CHANNEL_ID,ts:'1796318077.324919',thread_ts:'1796219116.038869',text:'*A meeting was declined | #1038* <@U0BQ8FXEX0E|Chuck>\n\x60'+compactFooter+'\x60'};
+const message=footer=>({...compactSlack,text:'*Viktor update* <@U0BQ8FXEX0E>\n'+footer});
+test('Viktor compact footer normalizes minute UTC and defaults to test, not live',()=>{
+ assert.equal(isViktorSyncEvent(compactSlack,env),true);
+ const parsed=readCompactSync(compactSlack);
+ assert.equal(parsed.mode,'test');
+ assert.deepEqual(parsed.record,{response_id:1038,event_id:'0611ce8861ae',category:'INVITATION',status:'DECLINED',party:'PROSPECT',meeting_at_utc:slot,observed_at_utc:'2026-12-03T17:14:37.324Z',source:'EMAIL',source_ref:'msg-1',summary:'Invitation declined'});
+ const live=readCompactSync(message(compactFooter+' mode=live obs=2026-12-02T13:00Z'));
+ assert.equal(live.mode,'live');assert.equal(live.record.observed_at_utc,'2026-12-02T13:00:00.000Z');
+ assert.deepEqual(readCompactSync({...message(compactFooter+' mode=live obs=2026-12-02T13:00Z'),ts:'1796318078.555555'}),live);
+ assert.equal(readCompactSync(message(compactFooter+' mode=live')),null);
+});
+test('compact types distinguish acceptance, decline and actual communication; no attendance or canonical changes',()=>{
+ for(const [type,category,status] of [['accepted','INVITATION','ACCEPTED'],['sent','COMMUNICATION','SENT'],['followup_skipped','COMMUNICATION','SKIPPED'],['prospect_replied','COMMUNICATION','REPLY_RECEIVED']]){
+  const r=readCompactSync(message(compactFooter.replace('type=declined','type='+type)));
+  assert.equal(r.record.category,category);assert.equal(r.record.status,status);
+ }
+ for(const type of ['confirmed','cancelled','rescheduled','show','no_show','drafted'])assert.equal(readCompactSync(message(compactFooter.replace('type=declined','type='+type))),null);
+});
+test('compact marker consumes only trusted explicitly tagged sender; malformed and quoted samples fail closed',()=>{
+ for(const v of [{...compactSlack,bot_id:'B_OTHER'},{...compactSlack,user:'U_OTHER'},{...compactSlack,channel:'C_OTHER'},{...compactSlack,text:compactFooter}])assert.equal(isViktorSyncEvent(v,env),false);
+ for(const bad of [
+  compactFooter+' rid=1039',compactFooter+' status=DECLINED',compactFooter+' mode=off',compactFooter+' mode=live',
+  compactFooter.replace('rid=1038','rid=01038'),compactFooter.replace('rid=1038','rid=9007199254740992'),
+  compactFooter.replace('meeting=2026-12-02T17:30Z','meeting=2026-02-30T17:30Z'),
+  compactFooter.replace('meeting=2026-12-02T17:30Z','meeting=2026-12-02T11:30-06:00'),
+  compactFooter.replace('ref=msg-1','ref=<email id>'),compactFooter.replace('ref=msg-1','ref=unknown'),
+  compactFooter.replace(' party=prospect',''),compactFooter.replace('src=email','src=human'),
+  compactFooter+'\n'+compactFooter,compactFooter+'\nTrailing prose', '> '+compactFooter
+ ])assert.equal(readCompactSync(message(bad)),null,bad);
+ assert.equal(readCompactSync({...compactSlack,metadata:slack.metadata}),null);
+});
+test('compact test copy checks matching D1 attempt and acknowledges without writes, discrepancy notification or AI',async t=>{
+ const replies=[],queries=[];
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{
+  assert.equal(url,'https://slack.com/api/chat.postMessage');
+  replies.push(JSON.parse(opts.body));return new Response(JSON.stringify({ok:true,ts:'1796318080.000001'}));
+ });
+ const db={prepare(sql){queries.push(sql);assert.match(sql,/^SELECT /);return {bind(...args){assert.deepEqual(args,[1038]);return {first:async()=>({...row,id:1038,version:1})}}}}};
+ const runtime={...env,CHUCK_VIKTOR_SYNC_MODE:'live',CHUCK_VIKTOR_CANONICAL_WRITES_ENABLED:'true',CHUCK_DATA_DB:db,SLACK_BOT_TOKEN:'synthetic-token'};
+ assert.equal(await handleViktorSyncEvent(compactSlack,runtime),true);
+ assert.equal(queries.length,1);assert.equal(replies.length,1);assert.equal(replies[0].thread_ts,compactSlack.thread_ts);
+ assert.match(replies[0].text,/Viktor TEST PASS \| #1038/);assert.match(replies[0].text,/No meeting records changed/);
+ assert.match(replies[0].client_msg_id,/^[0-9a-f-]{36}$/);
+ assert.equal(await handleViktorSyncEvent(message('> '+compactFooter),runtime),true);
+ assert.equal(queries.length,1);assert.equal(replies.length,1);
+ assert.equal(await handleViktorSyncEvent(message(compactFooter+' mode=live'),runtime),true);
+ assert.equal(queries.length,1);assert.equal(replies.length,2);assert.match(replies[1].text,/TEST REJECTED/);
+ assert.equal(await handleViktorSyncEvent(message(compactFooter.replace('17:30Z','18:30Z')),runtime),true);
+ assert.equal(queries.length,2);assert.match(replies[2].text,/attempt-mismatch/);
+});
+test('compact explicit live with stable observation uses CAS evidence write, not canonical master update',async t=>{
+ const replies=[],writes=[];
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{replies.push(JSON.parse(opts.body));return new Response(JSON.stringify({ok:true,ts:'1796318080.000001'}))});
+ let stored={...row,id:1038,version:1,updated_at:'2026-12-02T12:00:00.000Z'};
+ const db={prepare(sql){return {bind(...args){return {
+  first:async()=>stored,
+  run:async()=>{assert.match(sql,/^UPDATE qbo_activity SET /);writes.push({sql,args});stored={...stored,journey_events_json:args[0],calendar_state_json:args[1],invitation_state_json:args[4],version:2};return {meta:{changes:1}}}
+ }}}}};
+ const runtime={...env,CHUCK_VIKTOR_SYNC_MODE:'live',CHUCK_VIKTOR_CANONICAL_WRITES_ENABLED:'true',CHUCK_DATA_DB:db,SLACK_BOT_TOKEN:'synthetic-token'};
+ const live=message(compactFooter+' mode=live obs=2026-12-02T13:00Z');
+ assert.equal(await handleViktorSyncEvent(live,runtime),true);
+ assert.equal(writes.length,1);assert.match(replies[0].text,/SYNC PASS \| #1038.*stored/);
+ assert.equal(await handleViktorSyncEvent({...live,ts:'1796318079.324919'},runtime),true);
+ assert.equal(writes.length,1);assert.match(replies[1].text,/duplicate/);
 });
