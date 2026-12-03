@@ -100,16 +100,36 @@ function viktorAnnotation(row,day,cutoff){
  const verification=last(current.filter(e=>e.category==='VERIFICATION'));
  const discrepancy=compareSdrViktor(events,key);
  const resolved=discrepancy&&events.some(x=>x.data.event_type==='VIKTOR_SDR_DISCREPANCY_RESOLVED'&&x.data.conflict_key===discrepancy.key);
- if(discrepancy&&!resolved)return 'Viktor/SDR discrepancy — verify';
- if(verification&&['CONFLICT','UNVERIFIED'].includes(verification.status))return 'Viktor: verification needed';
+ const labels=[];
+ if(discrepancy&&!resolved)labels.push('Viktor/SDR discrepancy — verify');
+ else if(verification&&['CONFLICT','UNVERIFIED'].includes(verification.status))labels.push('Viktor: verification needed');
+ const cancelled=masterStatus(row)==='Cancelled';
  if(meeting){
-  if(meeting.status==='RESCHEDULE_REQUESTED')return 'Viktor: rebooking requested (not rescheduled)';
-  if(['CANCEL_REQUESTED','CANCELLED','CANNOT_ATTEND'].includes(meeting.status))return 'Viktor: '+norm(meeting.status)+' — verify master status';
-  if(meeting.status==='RESCHEDULED')return 'Viktor: new slot reported — verify master schedule';
-  if(meeting.status==='CONFIRMED')return 'Viktor: confirmation reported';
+  if(meeting.status==='RESCHEDULE_REQUESTED')labels.push('Viktor: rebooking requested (not rescheduled)');
+  if(['CANCEL_REQUESTED','CANCELLED','CANNOT_ATTEND'].includes(meeting.status)&&!(cancelled&&meeting.status==='CANCELLED'))labels.push('Viktor: '+norm(meeting.status)+' — verify master status');
+  if(meeting.status==='RESCHEDULED')labels.push('Viktor: new slot reported — verify master schedule');
+  if(meeting.status==='CONFIRMED')labels.push('Viktor: confirmation reported');
  }
- const invitation=last(current.filter(e=>e.category==='INVITATION'&&['CLIENT','PROSPECT','BOTH'].includes(e.party)));
- return invitation?'Viktor: '+norm(invitation.party)+' RSVP '+norm(invitation.status):'';
+ // Keep the latest RSVP independently for each side. An RSVP is not an
+ // attendance result, and an email reply is not proof of a new booking.
+ for(const party of ['PROSPECT','CLIENT']){
+  const invitation=last(current.filter(e=>e.category==='INVITATION'&&[party,'BOTH'].includes(e.party)));
+  if(invitation)labels.push('Viktor: '+norm(party)+' RSVP '+norm(invitation.status));
+  const communication=last(current.filter(e=>e.category==='COMMUNICATION'&&['SENT','REPLY_RECEIVED','SKIPPED','FAILED','HELD'].includes(e.status)&&[party,'BOTH'].includes(e.party||'PROSPECT')));
+  if(!communication)continue;
+  const side=party==='CLIENT'?'client ':'';
+  const after=x=>x&&Date.parse(x.happened_at_utc)>=Date.parse(communication.happened_at_utc);
+  if(communication.status==='SENT'){
+   const waiting=!cancelled&&!after(invitation)&&!after(meeting);
+   labels.push('Viktor: '+side+'follow-up sent'+(waiting?' — awaiting reply':''));
+  }else if(communication.status==='REPLY_RECEIVED'){
+   const confirmed=after(meeting)&&['CONFIRMED','RESCHEDULED'].includes(meeting.status)||after(invitation)&&invitation.status==='ACCEPTED';
+   labels.push('Viktor: '+side+'reply received'+(!cancelled&&!confirmed?' — replacement not verified':''));
+  }else if(communication.status==='SKIPPED')labels.push('Viktor: '+side+'follow-up skipped');
+  else if(communication.status==='FAILED')labels.push('Viktor: '+side+'follow-up failed — review');
+  else labels.push('Viktor: '+side+'follow-up held');
+ }
+ return [...new Set(labels)].join(' | ');
 }
 const base=r=>'\x60'+safe(r.id)+'\x60 | '+safe(r.account)+' | '+safe(r.company_name);
 const approval=r=>Number(r.is_approved)===1?'':' | Not approved';
@@ -146,13 +166,13 @@ export function classifyMeetingDay(row,day,cutoff,evidence=meetingEvidence(row,c
  if(!status)status='Pending';
  const details=[];
  if(pmRating)details.push(pmRating+'/10');
- if(departed)details.push((status==='Rescheduled'?'Rescheduled for ':'Next meeting: Rescheduled for ')+label(current));
+ if(departed)details.push((status==='Rescheduled'?'Rescheduled for ':'Next meeting: Rescheduled for ')+label(current)+' '+time(row.meeting_datetime_ct));
  else if(current===day){
    const ann=scheduleAnnotation(row,evidence,day);
-   if(ann.text)details.push(ann.text);
+   if(ann.text)details.push(ann.text+' · '+time(row.meeting_datetime_ct));
  }
  if(attempts.length>1)details.push('Earlier attempt(s): '+attempts.slice(0,-1).map(o=>o.status+(o.rating?' '+o.rating+'/10':'')).join(', '));
- if(['Pending','Upcoming'].includes(status)){const ann=viktorAnnotation(row,day,cutoff);if(ann)details.push(ann);}
+ if(['Pending','Upcoming','Cancelled'].includes(status)){const ann=viktorAnnotation(row,day,cutoff);if(ann)details.push(ann);}
  if(!current&&status==='Pending')details.push('Schedule unavailable');
  if(!sod)details.push('Added Today');
  return {row,status,details,sod,attempts};

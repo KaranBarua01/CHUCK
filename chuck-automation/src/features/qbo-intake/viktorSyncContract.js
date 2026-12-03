@@ -60,6 +60,22 @@ const mentionPrefix='(?:<@[UW][A-Z0-9]+(?:\\|[^>\\r\\n]*)?>[ \\t]+)?';
 const compactMarker=new RegExp('^[ \\t]*(?:(?:>|&gt;)[ \\t]*)*'+mentionPrefix+'(?:\\x60)?chuck:');
 const unquotedMarker=new RegExp('^[ \\t]*'+mentionPrefix+'(?:\\x60)?chuck:');
 const stripMention=/^<@[UW][A-Z0-9]+(?:\|[^>\r\n]*)?>[ \t]+/;
+// Production app_mention delivered the tagged code span inline with the
+// operational description. Require the explicit real Chuck tag, a bounded
+// final code span and the same trusted-sender/channel contract.
+const inlineMarker=/<@([UW][A-Z0-9]+)(?:\|[^>\r\n]*)?>[ \t]+\x60chuck:/g;
+const quoteLine=/^[ \t]*(?:>|&gt;)/;
+function inlineFooters(line,event){
+ const tags=[...line.matchAll(inlineMarker)];
+ const target=String(event?.misChuckUserId||'U0BQ8FXEX0E');
+ return tags.filter(m=>m[1]===target).map(m=>({footer:line.slice(m.index+m[0].length-'chuck:'.length-1).trim(),index:m.index}));
+}
+function markedLines(event){
+ return String(event?.text||'').split(/\r?\n/).filter(line=>compactMarker.test(line)||inlineFooters(line,event).length);
+}
+function unquoted(line,event){
+ return !quoteLine.test(line)&&(unquotedMarker.test(line)||inlineFooters(line,event).length>0);
+}
 const compactTypes=Object.freeze({
  declined:['INVITATION','DECLINED','Invitation declined'],
  accepted:['INVITATION','ACCEPTED','Invitation accepted'],
@@ -81,10 +97,10 @@ const normalizeCompactUtc=value=>{
  return utc(expanded)?normalize(expanded):null;
 };
 export function hasCompactSyncMarker(event){
- return String(event?.text||'').split(/\r?\n/).some(line=>compactMarker.test(line));
+ return markedLines(event).length>0;
 }
 export function hasUnquotedCompactSyncMarker(event){
- return String(event?.text||'').split(/\r?\n/).some(line=>unquotedMarker.test(line));
+ return markedLines(event).some(line=>unquoted(line,event));
 }
 export function slackMessageUtc(ts){
  const m=/^(\d{10,12})\.(\d{1,6})$/.exec(String(ts||''));
@@ -96,9 +112,19 @@ export function readCompactSync(event){
  const text=String(event?.text||'');
  if(text.length>6000||event?.metadata?.event_type===SYNC_METADATA||text.includes(SYNC_SCHEMA)||text.includes('```'))return null;
  const lines=text.split(/\r?\n/).filter(l=>l.trim());
- const marked=lines.filter(l=>compactMarker.test(l));
- if(marked.length!==1||marked[0]!==lines.at(-1)||!unquotedMarker.test(marked[0]))return null;
- let footer=marked[0].trim().replace(stripMention,'');
+ const marked=markedLines(event);
+ if(marked.length!==1||marked[0]!==lines.at(-1)||!unquoted(marked[0],event))return null;
+ const line=marked[0],inline=inlineFooters(line,event);
+ if(inline.length>1)return null;
+ let footer;
+ if(unquotedMarker.test(line)){
+  footer=line.trim().replace(stripMention,'');
+ }else{
+  // The inline form is accepted only as a single terminal quoted code span.
+  footer=inline[0]?.footer;
+  if(!footer||!/^\x60chuck:[^\x60\r\n]+\x60$/.test(footer))return null;
+ }
+ if((footer.match(/chuck:/g)||[]).length!==1)return null;
  if(footer.startsWith('\x60')&&footer.endsWith('\x60'))footer=footer.slice(1,-1);
  if(!/^chuck: +/.test(footer)||footer.length>1800)return null;
  const fields=Object.create(null);
