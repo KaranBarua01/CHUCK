@@ -175,7 +175,7 @@ async function dispatchSelected(env,selected,now){
       queued++;
     }catch{
       failed++;
-      await reconcileDelivery(env,row,key,next,{...next,status:'RETRY_PENDING',at:iso(now),next_attempt_at:iso(now+60000),reason:'queue-send-unconfirmed'});
+      await reconcileDelivery(env,row,key,next,{...next,status:'RETRY_PENDING',attempt:Math.max(0,next.attempt-1),at:iso(now),next_attempt_at:iso(now+60000),reason:'queue-send-unconfirmed'});
     }
   }
   return {status:'checked',queued,failed};
