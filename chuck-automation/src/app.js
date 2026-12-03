@@ -22,6 +22,7 @@ import {
 import { captureJobFromSlack, enqueueCapture, beginBackfill, checkCirclebackSlackAccess, checkCirclebackStorageBridge, checkCirclebackArchiveBridge, checkCirclebackProcessorBridge, runSingleBremerPilot,runConnectedPilot,runStrategicPilot } from './features/intelligence/circlebackCollector.js';
 
 import { handleSlackInteractionPayload } from "./integrations/slack/interactionRouter.js";
+import {handleMisInteraction} from "./features/qbo-intake/viktorDiscrepancy.js";
 import { handleMeetingFinderImmediateInteraction, openFindMeetingSlashCommand } from "./features/shared/meetingFinderInteractions.js";
 import { handleMappingAdminImmediateInteraction } from "./features/mapping-admin/interactions.js";
 import { handleCoeDataImmediateInteraction } from "./features/coe/data/interactions.js";
@@ -393,6 +394,7 @@ export async function handleRequest(request, env, ctx) {
 
     // Meeting modals need Slack views.open within the three-second trigger window.
     // Handle these only after the existing verified Slack request signature.
+    if(await handleMisInteraction(payload,env,ctx))return jsonResponse({ok:true});
     const finderImmediate = await handleMeetingFinderImmediateInteraction(payload, env, ctx);
     if (finderImmediate.handled) {
       return jsonResponse(finderImmediate.responseBody || {});

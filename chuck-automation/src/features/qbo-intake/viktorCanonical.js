@@ -1,0 +1,57 @@
+// Narrow adapter to the existing master-status/reschedule trigger contract.
+// Evidence must have been saved first; independently gated, no human actor spoof.
+import {calculateQboMeetingTime, QBO_TIME_ZONES} from './meetingTime.js';
+import {compareSdrViktor,syncMode} from './viktorSyncContract.js';
+import {pmFinished} from './viktorDiscrepancyState.js';
+const changed=x=>Number(x?.meta?.changes??x?.changes??0);
+export function convertVerifiedNewSlot(utc,zone){
+ if(!Object.hasOwn(QBO_TIME_ZONES,zone)||!Number.isFinite(Date.parse(utc)))return null;
+ const p={};
+ for(const x of new Intl.DateTimeFormat('en-US',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(utc)))if(x.type!=='literal')p[x.type]=x.value;
+ try{
+  const r=calculateQboMeetingTime(p.year+'-'+p.month+'-'+p.day,p.hour+':'+p.minute,zone);
+  return r.utc_iso===utc?r:null;
+ }catch{return null}
+}
+export function canApplyCanonical(row,event,events){
+ if(pmFinished(row)||event.category!=='MEETING'||!['CANCELLED','RESCHEDULED'].includes(event.status)||event.source!=='CALENDAR'||event.calendar_verified!==true||!event.calendar_event_id)return false;
+ const attempt=calculateQboMeetingTime(row.actual_date,row.meeting_time,row.time_zone).utc_iso;
+ if(attempt!==event.meeting_at_utc||compareSdrViktor(events,attempt))return false;
+ const relevant=events.map(x=>x?.data).filter(e=>e?.event_type==='VIKTOR_MEETING_UPDATE'&&e.schedule_key===attempt);
+ // Any later/equal-time competing meeting fact blocks automatic writes.
+ if(relevant.some(e=>e.external_event_id!==event.event_id&&e.category==='MEETING'&&e.happened_at_utc>=event.observed_at_utc))return false;
+ const corrected=new Set(relevant.filter(e=>e.category==='VERIFICATION'&&['CORRECTED','RESOLVED'].includes(e.status)).map(e=>e.correction_event_id));
+ if(corrected.has(event.event_id)||relevant.some(e=>e.category==='VERIFICATION'&&['CONFLICT','UNVERIFIED'].includes(e.status)&&!corrected.has(e.external_event_id)))return false;
+ return relevant.some(e=>e.external_event_id===event.event_id);
+}
+export async function applyVerifiedViktorCanonical(env,event){
+ if(syncMode(env)!=='live'||env.CHUCK_VIKTOR_CANONICAL_WRITES_ENABLED!=='true'||event?.category!=='MEETING'||!['CANCELLED','RESCHEDULED'].includes(event.status))return {applied:false,reason:'disabled-or-evidence-only'};
+ const db=env.CHUCK_DATA_DB;
+ for(let n=0;n<4;n++){
+  const row=await db.prepare("SELECT q.*,a.version,a.pm_update_date_utc,a.journey_events_json FROM qbo_records q JOIN qbo_activity a ON a.response_id=q.id WHERE q.id=? AND q.qbo='Meeting' AND q.record_type='Meeting' AND q.is_approved=1 AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' LIMIT 1").bind(event.response_id).first();
+  if(!row)return {applied:false,reason:'meeting-not-found'};
+  const events=JSON.parse(row.journey_events_json||'[]');
+  let allowed=false;try{allowed=canApplyCanonical(row,event,events)}catch{}
+  if(!allowed)return {applied:false,reason:'unverified-stale-conflicting-or-pm-outcome'};
+  const before=calculateQboMeetingTime(row.actual_date,row.meeting_time,row.time_zone);
+  const at=new Date(Math.max(Date.now(),(Date.parse(row.updated_at)||0)+1)).toISOString();
+  const guard=" WHERE id=? AND qbo='Meeting' AND record_type='Meeting' AND is_approved=1 AND updated_at IS ? AND actual_date=? AND meeting_time=? AND time_zone=? AND COALESCE(is_show,0)=0 AND COALESCE(is_no_show,0)=0 AND LOWER(TRIM(COALESCE(verdict,''))) NOT IN ('show','no show','completed') AND EXISTS(SELECT 1 FROM qbo_activity a WHERE a.response_id=qbo_records.id AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' AND a.version=? AND a.pm_update_date_utc IS NULL) AND NOT EXISTS(SELECT 1 FROM qbo_admin_field_overrides o WHERE o.record_id=qbo_records.id AND o.active=1)";
+  const args=[row.id,row.updated_at,row.actual_date,row.meeting_time,row.time_zone,row.version];
+  let stmt;
+  if(event.status==='CANCELLED'){
+   if(Number(row.is_cancelled)===1)return {applied:false,reason:'already-cancelled'};
+   stmt=db.prepare("UPDATE qbo_records SET canonical_status='Cancelled',verdict='Cancelled',event='Cancelled',is_cancelled=1,is_confirmed=0,is_show=0,is_no_show=0,updated_at=?"+guard).bind(at,...args);
+  }else{
+   const next=convertVerifiedNewSlot(event.new_meeting_at_utc,row.time_zone);
+   if(!next||next.utc_iso===before.utc_iso)return {applied:false,reason:'invalid-new-slot'};
+   const old={date:row.actual_date,time:row.meeting_time,timezone:row.time_zone,ct:before.meeting_datetime_ct,ist:before.meeting_datetime_ist,status:row.canonical_status,verdict:row.verdict,is_no_show:row.is_no_show,is_cancelled:row.is_cancelled};
+   const nextSchedule={date:next.source_date,time:next.source_time,timezone:next.source_timezone,ct:next.meeting_datetime_ct,ist:next.meeting_datetime_ist};
+   const audit={event_id:'mis-reschedule:'+event.event_id,event_type:'RESCHEDULED',source:'VIKTOR_CALENDAR',source_system:'VIKTOR',actor_member_id:'U0C0FJBDRGC',request_id:'mis:'+event.event_id,happened_at_utc:at,old_meeting_utc:before.utc_iso,old,new:nextSchedule,identity_change_pending:false,source_ref:event.source_ref,workbook_sync_required:false};
+   // Existing CHUCK and QFR triggers project this audited master write to
+   // reschedule history and invalidate only the old attempt's reminders.
+   stmt=db.prepare("UPDATE qbo_records SET actual_date=?,meeting_time=?,time_zone=?,meeting_datetime_ct=?,meeting_datetime_ist=?,slot_ct=?,canonical_status='Rescheduled',is_rescheduled=1,is_show=0,is_no_show=0,is_cancelled=0,is_confirmed=0,invite_accepted=NULL,verdict=NULL,event='Rescheduled',lead_days=CASE WHEN booked_date IS NOT NULL THEN CAST(julianday(?) - julianday(booked_date) AS INTEGER) ELSE lead_days END,workflow_last_reschedule_json=?,updated_at=?"+guard).bind(next.source_date,next.source_time,next.source_timezone,next.meeting_datetime_ct,next.meeting_datetime_ist,next.slot_ct,next.source_date,JSON.stringify(audit),at,...args);
+  }
+  if(changed(await stmt.run())>0)return {applied:true,reason:event.status};
+ }
+ return {applied:false,reason:'canonical-guard-rejected'};
+}

@@ -84,7 +84,7 @@
     "check:cloudflare-ci": "npm run dry-run",
     "test:sdrtl": "node --test tests/sdrtl-delegation.test.mjs tests/sdrtl-onboarding.test.mjs",
     "test:qbo-activity": "python3 scripts/verify-qbo-activity-journey.py && node --test tests/qbo-production-bridge.test.mjs tests/qbo-rid-dated-meeting.test.mjs && node --test tests/qbo-activity-callback-regression.test.mjs tests/pm-meeting-assignment.test.mjs && node --test tests/qbo-direct-two-table-runtime.test.mjs && node --test tests/qbo-two-table-reschedule-ops.test.mjs && npm run test:meeting-intelligence",
-    "test:meeting-intelligence": "node --test tests/viktor-sync-contract.test.mjs"
+    "test:meeting-intelligence": "node --test tests/viktor-sync-contract.test.mjs tests/viktor-sync-stage2.test.mjs"
   },
   "dependencies": {
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"

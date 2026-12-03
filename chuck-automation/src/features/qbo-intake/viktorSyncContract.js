@@ -18,7 +18,7 @@ const optional=['reason','attendee','calendar_event_id','proposed_availability',
 const required=['response_id','event_id','category','status','meeting_at_utc','observed_at_utc','source','source_ref','summary'];
 export function syncMode(env){return ['dry-run','live'].includes(env?.CHUCK_VIKTOR_SYNC_MODE)?env.CHUCK_VIKTOR_SYNC_MODE:'off'}
 export function isViktorSyncEvent(event,env){
- if(!event||!['message','app_mention'].includes(event.type)||event.channel!==env?.CHUCK_QBO_MEETING_CONFIRMATIONS_CHANNEL_ID||
+ if(!event||!env?.CHUCK_QBO_MEETING_CONFIRMATIONS_CHANNEL_ID||!['message','app_mention'].includes(event.type)||event.channel!==env?.CHUCK_QBO_MEETING_CONFIRMATIONS_CHANNEL_ID||
     (event.subtype&&event.subtype!=='bot_message'))return false;
  if(event.user&&event.user!==VIKTOR_USER)return false;
  if(event.bot_id&&event.bot_id!==VIKTOR_BOT)return false;

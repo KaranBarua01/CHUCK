@@ -1,5 +1,8 @@
 import {calculateQboMeetingTime} from './meetingTime.js';
 import {compareSdrViktor,isViktorSyncEvent,readSyncEnvelope,syncMode,validateSyncRecord} from './viktorSyncContract.js';
+import {mergeDiscrepancy} from './viktorDiscrepancyState.js';
+import {deliverMisDiscrepancy} from './viktorDiscrepancy.js';
+import {applyVerifiedViktorCanonical} from './viktorCanonical.js';
 const columns={INVITATION:'invitation_state_json',MEETING:'calendar_state_json',COMMUNICATION:'communication_state_json',VERIFICATION:'calendar_state_json'};
 const parse=(v,expectedArray=false)=>{const x=v==null?(expectedArray?[]:{}):JSON.parse(v);if(expectedArray?!Array.isArray(x):!x||Array.isArray(x)||typeof x!=='object')throw Error('Malformed MIS storage');return x};
 const terminal=r=>Boolean(r.pm_update_date_utc)||Number(r.is_show)===1||Number(r.is_no_show)===1||/^(show|no show)$/i.test(String(r.verdict||''));
@@ -23,10 +26,11 @@ export function reduceViktorEvidence(row,event){
  const key=event.category.toLowerCase()+':'+(event.attendee||event.party||'MEETING')+':'+(event.category==='COMMUNICATION'?event.status:'latest');
  const prior=state[key];
  if(!prior||prior.observed_at_utc<=event.observed_at_utc)state[key]=event;
+ const previousDiscrepancy=parse(row.calendar_state_json).sdr_discrepancy||null;
  const calendar=column==='calendar_state_json'?state:parse(row.calendar_state_json);
  if(calendar.schedule_key!==event.meeting_at_utc){for(const k of Object.keys(calendar))delete calendar[k];calendar.schedule_key=event.meeting_at_utc}
  const discrepancy=terminal(row)?null:compareSdrViktor(events,event.meeting_at_utc);
- calendar.sdr_discrepancy=discrepancy;
+ calendar.sdr_discrepancy=mergeDiscrepancy(previousDiscrepancy,discrepancy);
  return {ok:true,changed:true,events,column,state,calendar,discrepancy};
 }
 export async function saveViktorEvidence(env,input,{dryRun=false}={}){
@@ -57,6 +61,11 @@ export async function handleViktorSyncEvent(event,env){
  if(!records){console.warn('Viktor MIS: invalid envelope');return true}
  for(const input of records){
   const result=await saveViktorEvidence(env,input,{dryRun:mode==='dry-run'});
+  if(mode==='live'&&result.ok){
+   const validated=validateSyncRecord(input);
+   if(validated)await applyVerifiedViktorCanonical(env,validated);
+   await deliverMisDiscrepancy(env,input.response_id).catch(()=>{});
+  }
   console.info('Viktor MIS receipt',JSON.stringify({response_id:Number.isSafeInteger(input?.response_id)?input.response_id:null,ok:result.ok,reason:result.reason,mode}));
  }
  return true;
