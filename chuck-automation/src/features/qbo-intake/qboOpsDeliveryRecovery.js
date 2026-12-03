@@ -124,12 +124,12 @@ export async function recoverApprovedOpsQbo(env,responseId,{now=Date.now()}={}){
   const revision=await revisionFor(env,row),suffix=revision?'_'+revision:'';
   const manual=(await getDelivery(env,row,'OPS_MANUAL_RECORDING')).record;
   if(manualRecordingMatches(manual,row,parent,revision))return {status:'manual-attached',file_id:manual.file_id};
-  if(row.call_recording_file_id){
-    const fileKey='OPS_RECORDING_FILE'+suffix,receipt=(await getDelivery(env,row,fileKey)).record;
+  const fileKey='OPS_RECORDING_FILE'+suffix,receipt=(await getDelivery(env,row,fileKey)).record;
+  if(row.call_recording_file_id||receipt?.status==='SENT'){
     if(receipt?.status==='SENT'){
       if(validFile(receipt.file_id)&&receipt.channel_id===parent.channel_id&&
         (!receipt.thread_ts||receipt.thread_ts===parent.ts)&&
-        (!receipt.source_file_id||receipt.source_file_id===row.call_recording_file_id))
+        (!row.call_recording_file_id||!receipt.source_file_id||receipt.source_file_id===row.call_recording_file_id))
         return {status:'delivered',file_id:receipt.file_id,already:true};
       return retry('recording-receipt-inconsistent');
     }
@@ -158,7 +158,8 @@ export async function recoverApprovedOpsQbo(env,responseId,{now=Date.now()}={}){
 // QBOs. Revision changes reopen an earlier review/complete state.
 export const OPS_RECOVERY_SQL=
  "WITH candidates AS (SELECT id,workflow_submission_id,workflow_delivery_json delivery,"+
- "trim(coalesce(call_recording_file_id,'')) source_file,trim(coalesce(call_recording,'')) recording,"+
+ "CASE WHEN trim(coalesce(call_recording_file_id,''))<>'' THEN trim(call_recording_file_id) "+
+ "WHEN length(trim(call_recording)) BETWEEN 7 AND 128 AND trim(call_recording) GLOB 'F[A-Z0-9]*' AND substr(trim(call_recording),2) NOT GLOB '*[^A-Z0-9]*' THEN trim(call_recording) ELSE '' END source_file,trim(coalesce(call_recording,'')) recording,"+
  "coalesce(json_extract(workflow_delivery_json,'$.ATL_RECORDING_REVISION.request_id'),'') revision "+
  "FROM qbo_records WHERE refresh_run_id='CHUCK_SLACK' AND record_type='Meeting' "+
  "AND qbo='Meeting' AND approved='Yes' AND workflow_submission_id IS NOT NULL "+
@@ -177,7 +178,7 @@ export const OPS_RECOVERY_SQL=
  "AND coalesce(json_extract(delivery,'$.OPS_MANUAL_RECORDING.revision_request_id'),'')=revision "+
  "AND coalesce(json_extract(delivery,'$.OPS_MANUAL_RECORDING.thread_ts'),'')=coalesce(json_extract(delivery,'$.OPS_HANDOFF.ts'),'') "+
  "AND coalesce(json_extract(delivery,'$.OPS_MANUAL_RECORDING.channel_id'),'')=coalesce(json_extract(delivery,'$.OPS_HANDOFF.channel_id'),''))) OR "+
- "(source_file='' AND recording<>'' AND coalesce(json_extract(delivery,'$.\"OPS_RECORDING_REF'||suffix||'\".status'),'')<>'SENT')) "+
+ "(source_file='' AND (recording LIKE 'https://%' OR recording LIKE 'http://%') AND coalesce(json_extract(delivery,'$.\"OPS_RECORDING_FILE'||suffix||'\".status'),'')<>'SENT' AND coalesce(json_extract(delivery,'$.\"OPS_RECORDING_REF'||suffix||'\".status'),'')<>'SENT')) "+
  "AND (coalesce(json_extract(delivery,'$.OPS_RECONCILIATION.fingerprint'),'')<>fingerprint OR "+
  "(coalesce(json_extract(delivery,'$.OPS_RECONCILIATION.status'),'')<>'NEEDS_REVIEW' "+
  "AND coalesce(json_extract(delivery,'$.OPS_RECONCILIATION.next_attempt_at'),'')<=?)) "+
