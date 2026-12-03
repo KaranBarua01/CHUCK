@@ -24,13 +24,27 @@ export function canApplyCanonical(row,event,events){
  if(corrected.has(event.event_id)||relevant.some(e=>e.category==='VERIFICATION'&&['CONFLICT','UNVERIFIED'].includes(e.status)&&!corrected.has(e.external_event_id)))return false;
  return relevant.some(e=>e.external_event_id===event.event_id);
 }
-export async function applyVerifiedViktorCanonical(env,event){
- if(syncMode(env)!=='live'||env.CHUCK_VIKTOR_CANONICAL_WRITES_ENABLED!=='true'||event?.category!=='MEETING'||!['CANCELLED','RESCHEDULED'].includes(event.status))return {applied:false,reason:'disabled-or-evidence-only'};
+export async function applyVerifiedViktorCanonical(env,event,{sameEventMove=false}={}){
+ // A compact move is explicitly verified by the authenticated Viktor
+ // calendar watcher. This internal path enables RESCHEDULED only; the
+ // independently gated rich JSON cancellation path stays disabled.
+ const compactMove=sameEventMove&&event?.status==='RESCHEDULED'&&event.source==='CALENDAR'&&event.calendar_verified===true&&event.calendar_event_id===event.source_ref;
+ if(syncMode(env)!=='live'||(!compactMove&&env.CHUCK_VIKTOR_CANONICAL_WRITES_ENABLED!=='true')||event?.category!=='MEETING'||!['CANCELLED','RESCHEDULED'].includes(event.status))return {applied:false,reason:'disabled-or-evidence-only'};
  const db=env.CHUCK_DATA_DB;
  for(let n=0;n<4;n++){
   const row=await db.prepare("SELECT q.*,a.version,a.pm_update_date_utc,a.journey_events_json FROM qbo_records q JOIN qbo_activity a ON a.response_id=q.id WHERE q.id=? AND q.qbo='Meeting' AND q.record_type='Meeting' AND q.is_approved=1 AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' LIMIT 1").bind(event.response_id).first();
   if(!row)return {applied:false,reason:'meeting-not-found'};
   const events=JSON.parse(row.journey_events_json||'[]');
+  if(compactMove){
+   const current=calculateQboMeetingTime(row.actual_date,row.meeting_time,row.time_zone).utc_iso;
+   if(current===event.new_meeting_at_utc)return {applied:false,reason:'already-rescheduled'};
+   if(Number(row.is_cancelled)===1||/^(cancelled|canceled)$/i.test(String(row.verdict||row.canonical_status||'')))return {applied:false,reason:'human-cancellation-preserved'};
+   // A repeated stable ID must never execute twice, even if a later
+   // human edit has brought the slot back to the old start.
+   if(events.some(x=>x?.data?.event_id==='mis-reschedule:'+event.event_id))return {applied:false,reason:'already-rescheduled'};
+   const newerHumanMove=events.some(x=>x?.data?.event_type==='RESCHEDULED'&&String(x.data.happened_at_utc)>event.observed_at_utc);
+   if(newerHumanMove)return {applied:false,reason:'newer-reschedule-preserved'};
+  }
   let allowed=false;try{allowed=canApplyCanonical(row,event,events)}catch{}
   if(!allowed)return {applied:false,reason:'unverified-stale-conflicting-or-pm-outcome'};
   const before=calculateQboMeetingTime(row.actual_date,row.meeting_time,row.time_zone);
