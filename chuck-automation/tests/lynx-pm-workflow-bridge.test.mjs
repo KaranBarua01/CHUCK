@@ -137,7 +137,7 @@ test('ATL recording bridge validates range and replacement type; no arbitrary me
 });
 
 
-test('Actual SQLite: ATL delegation preserves SDR callback ownership, rechecks cluster at write, and rejects duplicate updates',async()=>{
+test('Actual SQLite: shared ATL delegation preserves SDR callback ownership, rechecks role and owner at write, and rejects duplicate updates',async()=>{
  const {DatabaseSync}=await import('node:sqlite');
  const {saveTwoTableSdrUpdate,resolveAtlFollowupOwner}=await import('../src/features/qbo-intake/twoTableSdrRuntime.js');
  const {calculateQboMeetingTime}=await import('../src/features/qbo-intake/meetingTime.js');
@@ -162,16 +162,16 @@ test('Actual SQLite: ATL delegation preserves SDR callback ownership, rechecks c
   db.exec("INSERT INTO user_reporting_lines VALUES(1,2,'SDR_ATL',NULL,'VERIFIED'); INSERT INTO v_canonical_qbo_evidence VALUES('1171','RECORDED',1,1)");
   db.prepare("INSERT INTO sdr_reporting_mapping VALUES(?,?,1,'sdr@example.test')").run(actor,atl);
   assert.equal(await resolveAtlFollowupOwner(env,id,atl),actor);
-  assert.equal(await resolveAtlFollowupOwner(env,id,other),'');
+  assert.equal(await resolveAtlFollowupOwner(env,id,other),actor);
   assert.equal(await resolveAtlFollowupOwner(env,id,actor),'');
-  const delegated={...state,actor:atl,taskOwner:actor};
+  const delegated={...state,actor:other,taskOwner:actor};
   db.exec("INSERT INTO user_reporting_lines VALUES(1,3,'SDR_ATL',NULL,'CONFLICT_REVIEW')");
   assert.equal(await resolveAtlFollowupOwner(env,id,atl),'');
   assert.equal((await saveTwoTableSdrUpdate(env,delegated,row,'NO_ANSWER','Conflict','blocked')).ok,false);
-  db.exec("DELETE FROM user_reporting_lines WHERE manager_user_id=3; UPDATE user_registry SET operational_active=0 WHERE user_id=2");
-  assert.equal(await resolveAtlFollowupOwner(env,id,atl),'');
+  db.exec("DELETE FROM user_reporting_lines WHERE manager_user_id=3; UPDATE user_registry SET operational_active=0 WHERE user_id=3");
+  assert.equal(await resolveAtlFollowupOwner(env,id,other),'');
   assert.equal((await saveTwoTableSdrUpdate(env,delegated,row,'NO_ANSWER','Inactive','blocked')).ok,false);
-  db.exec("UPDATE user_registry SET operational_active=1 WHERE user_id=2");
+  db.exec("UPDATE user_registry SET operational_active=1 WHERE user_id=3");
   assert.equal(db.prepare('SELECT sdr_followup_count FROM qbo_activity').get().sdr_followup_count,0);
   const callback=new Date(Date.now()+1800000).toISOString();
   const result=await saveTwoTableSdrUpdate(env,delegated,row,'CALLBACK_REQUESTED','Called for SDR','lynx-story-atl',callback);
@@ -179,11 +179,11 @@ test('Actual SQLite: ATL delegation preserves SDR callback ownership, rechecks c
   const after=db.prepare('SELECT * FROM qbo_activity').get(),actions=JSON.parse(after.scheduled_actions_json).map(x=>x.data);
   assert.equal(after.sdr_followup_count,1);assert.equal(after.version,2);
   const done=actions.find(x=>x.task_id==='sdr-update:lynx-story-atl');
-  assert.equal(done.assigned_member_id,actor);assert.equal(done.completed_by_member_id,atl);
+  assert.equal(done.assigned_member_id,actor);assert.equal(done.completed_by_member_id,other);
   assert.equal(actions.find(x=>x.task_id==='sdr-callback:v1:lynx-story-atl').assigned_member_id,actor);
   assert.equal(after.next_sdr_followup_owner_member_id,actor);
   assert.equal(JSON.parse(after.journey_events_json)[0].data.delegated_for_member_id,actor);
-  assert.equal(JSON.parse(after.sdr_followup_1).actor_member_id,atl);
+  assert.equal(JSON.parse(after.sdr_followup_1).actor_member_id,other);
   assert.equal((await saveTwoTableSdrUpdate(env,delegated,row,'CALLBACK_REQUESTED','Called for SDR','lynx-story-atl',callback)).already,true);
   assert.equal((await saveTwoTableSdrUpdate(env,state,row,'NO_ANSWER','SDR race','lynx-story-sdr')).ok,false);
   assert.equal((await saveTwoTableSdrUpdate(env,state,row,'NO_ANSWER','Replay wrong actor','lynx-story-atl')).ok,false);
