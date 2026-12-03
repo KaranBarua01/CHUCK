@@ -135,3 +135,60 @@ test('ATL recording bridge validates range and replacement type; no arbitrary me
  assert.equal((await handleLynxPmWorkflow(request(path,{id:'26120201'},auth),{...env,CHUCK_LYNX_ATL_QBO_ENABLED:'false'})).status,404);
  assert.equal((await handleLynxPmWorkflow(request(path,{id:'26120201'},auth),env)).status,400);
 });
+
+
+test('Actual SQLite: ATL delegation preserves SDR callback ownership, rechecks cluster at write, and rejects duplicate updates',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const {saveTwoTableSdrUpdate,resolveAtlFollowupOwner}=await import('../src/features/qbo-intake/twoTableSdrRuntime.js');
+ const {calculateQboMeetingTime}=await import('../src/features/qbo-intake/meetingTime.js');
+ const db=new DatabaseSync(':memory:');
+ try{
+  db.exec("CREATE TABLE qbo_records(id TEXT PRIMARY KEY,qbo TEXT,is_approved INTEGER,is_cancelled INTEGER,updated_at TEXT,actual_date TEXT,meeting_time TEXT,time_zone TEXT); CREATE TABLE qbo_activity(response_id TEXT PRIMARY KEY,qbo_type TEXT,approval_status TEXT,version INTEGER,journey_events_json TEXT,scheduled_actions_json TEXT,next_scheduled_action_due_at_utc TEXT,updated_at_utc TEXT,pm_outcome_history TEXT,pm_prospect_showed INTEGER,pm_client_showed INTEGER,pm_rating INTEGER,pm_notes TEXT,pm_update_date_utc TEXT,pm_attempt_key TEXT,pm_actor_member_id TEXT,pm_latest_event_id TEXT,sdr_followup_count INTEGER,sdr_followup_1 TEXT,sdr_followup_2 TEXT,sdr_followup_3 TEXT,sdr_followup_4 TEXT,sdr_followup_5 TEXT,ops_stage_json TEXT,next_sdr_followup_task_id TEXT,next_sdr_followup_due_at_utc TEXT,next_sdr_followup_status TEXT,next_sdr_followup_owner_member_id TEXT);");
+  const actor=common.actor,id='1171',today=new Date(Date.now()+3*86400000).toISOString().slice(0,10),at=new Date().toISOString();
+  const row={id,actual_date:today,meeting_time:'3:00 PM',time_zone:'America/Chicago',updated_at:at,refresh_run_id:'CHUCK_SLACK'},slot=calculateQboMeetingTime(today,row.meeting_time,row.time_zone);
+  const task=(task_id,stage,due)=>({origin:'CHUCK_RUNTIME',data:{task_id,meeting_id:id,assigned_member_id:actor,contact_target:'PROSPECT',contact_method:'CALL',task_status:'PLANNED',followup_stage:stage,schedule_key:slot.utc_iso,due_at_utc:due,reminder_status:'SENT'}});
+  const tasks=[task('old','D2',new Date(Date.now()-7200000).toISOString()),task('due','D1',new Date(Date.now()-3600000).toISOString()),task('future','H1',new Date(Date.now()+3600000).toISOString())];
+  db.prepare('INSERT INTO qbo_records VALUES(?,?,?,?,?,?,?,?)').run(id,'Meeting',1,0,at,today,row.meeting_time,row.time_zone);
+  db.prepare("INSERT INTO qbo_activity(response_id,qbo_type,approval_status,version,journey_events_json,scheduled_actions_json,sdr_followup_count) VALUES(?,'Meeting','APPROVED',1,'[]',?,0)").run(id,JSON.stringify(tasks));
+  const env={CHUCK_DATA_DB:{prepare(sql){const s=db.prepare(sql);return {bind(...args){return {async first(){return s.get(...args)||null},async run(){return {meta:{changes:Number(s.run(...args).changes)}}}}}}}}};
+  const state={actor,stage:'D1',scheduleKey:slot.utc_iso,storyPendingTaskId:'due',expectedVersion:1,expectedUpdatedAt:at};
+  const atl='UATL0000001',other='UATL0000002';
+  db.exec("ALTER TABLE qbo_records ADD COLUMN record_type TEXT; ALTER TABLE qbo_records ADD COLUMN refresh_run_id TEXT; ALTER TABLE qbo_records ADD COLUMN workflow_sdr_member_id TEXT; ALTER TABLE qbo_records ADD COLUMN workflow_atl_member_id TEXT; ALTER TABLE qbo_records ADD COLUMN verdict TEXT; ALTER TABLE qbo_records ADD COLUMN canonical_status TEXT; ALTER TABLE qbo_records ADD COLUMN email TEXT; CREATE TABLE user_registry(user_id INTEGER,slack_member_id TEXT,operational_active INTEGER,primary_role_code TEXT,operational_team TEXT); CREATE TABLE org_people(member_id TEXT,active INTEGER,role TEXT,team TEXT,email TEXT); CREATE TABLE user_reporting_lines(user_id INTEGER,manager_user_id INTEGER,relation_scope TEXT,effective_to_utc TEXT,evidence_status TEXT); CREATE TABLE sdr_reporting_mapping(sdr_member_id TEXT,atl_member_id TEXT,active INTEGER,sdr_email TEXT); CREATE TABLE v_canonical_qbo_evidence(response_id TEXT,sdr_evidence TEXT,historically_recorded_sdr_user_id INTEGER,current_email_candidate_user_id INTEGER);");
+  db.prepare("UPDATE qbo_records SET record_type='Meeting',refresh_run_id='CHUCK_SLACK',workflow_sdr_member_id=?,workflow_atl_member_id=?,email='sdr@example.test'").run(actor,atl);
+  for(const [i,member,role] of [[1,actor,'SDR'],[2,atl,'ATL'],[3,other,'ATL']]){
+   db.prepare("INSERT INTO user_registry VALUES(?,?,1,?,'SDR')").run(i,member,role);
+   db.prepare("INSERT INTO org_people VALUES(?,1,?,'SDR',?)").run(member,role,i===1?'sdr@example.test':'atl'+i+'@example.test');
+  }
+  db.exec("INSERT INTO user_reporting_lines VALUES(1,2,'SDR_ATL',NULL,'VERIFIED'); INSERT INTO v_canonical_qbo_evidence VALUES('1171','RECORDED',1,1)");
+  db.prepare("INSERT INTO sdr_reporting_mapping VALUES(?,?,1,'sdr@example.test')").run(actor,atl);
+  assert.equal(await resolveAtlFollowupOwner(env,id,atl),actor);
+  assert.equal(await resolveAtlFollowupOwner(env,id,other),'');
+  assert.equal(await resolveAtlFollowupOwner(env,id,actor),'');
+  const delegated={...state,actor:atl,taskOwner:actor};
+  db.exec("INSERT INTO user_reporting_lines VALUES(1,3,'SDR_ATL',NULL,'CONFLICT_REVIEW')");
+  assert.equal(await resolveAtlFollowupOwner(env,id,atl),'');
+  assert.equal((await saveTwoTableSdrUpdate(env,delegated,row,'NO_ANSWER','Conflict','blocked')).ok,false);
+  db.exec("DELETE FROM user_reporting_lines WHERE manager_user_id=3; UPDATE user_registry SET operational_active=0 WHERE user_id=2");
+  assert.equal(await resolveAtlFollowupOwner(env,id,atl),'');
+  assert.equal((await saveTwoTableSdrUpdate(env,delegated,row,'NO_ANSWER','Inactive','blocked')).ok,false);
+  db.exec("UPDATE user_registry SET operational_active=1 WHERE user_id=2");
+  assert.equal(db.prepare('SELECT sdr_followup_count FROM qbo_activity').get().sdr_followup_count,0);
+  const callback=new Date(Date.now()+1800000).toISOString();
+  const result=await saveTwoTableSdrUpdate(env,delegated,row,'CALLBACK_REQUESTED','Called for SDR','lynx-story-atl',callback);
+  assert.equal(result.ok,true);
+  const after=db.prepare('SELECT * FROM qbo_activity').get(),actions=JSON.parse(after.scheduled_actions_json).map(x=>x.data);
+  assert.equal(after.sdr_followup_count,1);assert.equal(after.version,2);
+  const done=actions.find(x=>x.task_id==='sdr-update:lynx-story-atl');
+  assert.equal(done.assigned_member_id,actor);assert.equal(done.completed_by_member_id,atl);
+  assert.equal(actions.find(x=>x.task_id==='sdr-callback:v1:lynx-story-atl').assigned_member_id,actor);
+  assert.equal(after.next_sdr_followup_owner_member_id,actor);
+  assert.equal(JSON.parse(after.journey_events_json)[0].data.delegated_for_member_id,actor);
+  assert.equal(JSON.parse(after.sdr_followup_1).actor_member_id,atl);
+  assert.equal((await saveTwoTableSdrUpdate(env,delegated,row,'CALLBACK_REQUESTED','Called for SDR','lynx-story-atl',callback)).already,true);
+  assert.equal((await saveTwoTableSdrUpdate(env,state,row,'NO_ANSWER','SDR race','lynx-story-sdr')).ok,false);
+  assert.equal((await saveTwoTableSdrUpdate(env,state,row,'NO_ANSWER','Replay wrong actor','lynx-story-atl')).ok,false);
+  assert.equal(db.prepare('SELECT sdr_followup_count FROM qbo_activity').get().sdr_followup_count,1);
+  const {formatCompactSdrUpdate}=await import('../src/features/qbo-intake/compactSdrUpdate.js');
+  assert.match(formatCompactSdrUpdate({response_id:id,account:'Example',company_name:'Example company'},done,'Manager','Owner'),/ATL Manager on behalf of SDR Owner/);
+ }finally{db.close()}
+});

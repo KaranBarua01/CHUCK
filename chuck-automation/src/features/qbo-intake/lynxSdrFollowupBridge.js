@@ -1,7 +1,7 @@
 /** Trusted private service adapter. Existing CHUCK engine is the only writer. */
 import {getOrgPerson,getSdrMapping} from '../../data/db/organization/store.js';
 import {isAuthorizedSdrPerson,qboIsTestOrigin,qboCompanyRolloutEnabled} from './commandAccess.js';
-import {ownTwoTableSdrMeeting,currentSdrTasks,latestDueSdrTask,saveTwoTableSdrUpdate,dispatchTwoTableTeamUpdates} from './twoTableSdrRuntime.js';
+import {resolveAtlFollowupOwner,ownTwoTableSdrMeeting,currentSdrTasks,latestDueSdrTask,saveTwoTableSdrUpdate,dispatchTwoTableTeamUpdates} from './twoTableSdrRuntime.js';
 import {loadTwoTableJourney} from './twoTableJourneyStore.js';
 import {calculateQboMeetingTime} from './meetingTime.js';
 import {validateSdrUpdate,validateSdrCallbackChoice} from './sdrMeetingConfirmation.js';
@@ -17,16 +17,26 @@ export function validStorySdrFollowup(x,detail=false){
 export async function handleStorySdrFollowup(env,x,detail,ctx){
  if(!validStorySdrFollowup(x,detail))return bad(400,'Invalid follow-up request');
  if(env.CHUCK_SDR_CONFIRMATION_ENABLED!=='true'||env.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED!=='true'||!qboCompanyRolloutEnabled(env))return bad(403,'SDR confirmation is not enabled');
- const [person,map]=await Promise.all([getOrgPerson(env,x.actor).catch(()=>null),getSdrMapping(env,x.actor).catch(()=>null)]);
- if(!isAuthorizedSdrPerson(person)||Number(map?.active)!==1||clean(map?.sdr_member_id)!==x.actor)return bad(403,'Active SDR reporting identity required');
- const row=await ownTwoTableSdrMeeting(env,x.id,x.actor);
+ const person=await getOrgPerson(env,x.actor).catch(()=>null);
+ let taskOwner=x.actor,delegation=null;
+ if(isAuthorizedSdrPerson(person)){
+  const map=await getSdrMapping(env,x.actor).catch(()=>null);
+  if(Number(map?.active)!==1||clean(map?.sdr_member_id)!==x.actor)return bad(403,'Active SDR reporting identity required');
+ }else if(Number(person?.active)===1&&clean(person?.role)==='ATL'&&clean(person?.team)==='SDR'){
+  taskOwner=await resolveAtlFollowupOwner(env,x.id,x.actor);
+  if(!taskOwner)return bad(404,'Meeting unavailable in your verified ATL cluster');
+  const owner=await getOrgPerson(env,taskOwner).catch(()=>null);
+  if(!isAuthorizedSdrPerson(owner))return bad(404,'Active SDR owner unavailable');
+  delegation={ownerName:clean(owner.name)||'Assigned SDR'};
+ }else return bad(403,'Active SDR or verified SDR ATL required');
+ const row=await ownTwoTableSdrMeeting(env,x.id,taskOwner);
  if(!row||clean(row.account).toLowerCase()==='test manufacturing'||clean(row.company_name).toLowerCase()==='test'||qboIsTestOrigin(env,row.workflow_source_channel_id)||row.refresh_run_id==='CHUCK_SLACK'&&!row.workflow_source_channel_id)return bad(404,'Active approved meeting unavailable');
  const slot=calculateQboMeetingTime(row.actual_date,row.meeting_time,row.time_zone),j=await loadTwoTableJourney(env,row.id);
  if(!j)return bad(404,'Meeting journey unavailable');
  const active=slot.epoch_ms>Date.now()&&j.approval_status==='APPROVED';
- const pending=active?latestDueSdrTask(j,x.actor,slot.utc_iso):null,tasks=currentSdrTasks(j,x.actor,slot.utc_iso);
- if(detail)return reply(200,{followup:{version:Number(j.version),masterUpdatedAt:clean(row.updated_at),count:Number(j.sdr_followup_count||0),pending:pending?{id:pending.task_id,stage:pending.followup_stage,due:pending.due_at_utc}:null,planned:tasks.map(t=>({id:t.task_id,stage:t.followup_stage,due:t.due_at_utc,reminder:t.reminder_status||'NONE'})),reason:!active?'Meeting is no longer upcoming':Number(j.sdr_followup_count||0)>=5?'Five recorded updates reached. Escalate to ATL/TL.':pending?'':'No due, actionable follow-up for the current schedule.'}});
- const previous=j.tasks.find(v=>v?.data?.task_id==='sdr-update:lynx-story-'+x.requestId&&v.data.completed_by_member_id===x.actor);
+ const pending=active?latestDueSdrTask(j,taskOwner,slot.utc_iso):null,tasks=currentSdrTasks(j,taskOwner,slot.utc_iso);
+ if(detail)return reply(200,{...(delegation?{delegation:{...delegation,phone:clean(row.phone_number)}}:{}),followup:{version:Number(j.version),masterUpdatedAt:clean(row.updated_at),count:Number(j.sdr_followup_count||0),pending:pending?{id:pending.task_id,stage:pending.followup_stage,due:pending.due_at_utc}:null,planned:tasks.map(t=>({id:t.task_id,stage:t.followup_stage,due:t.due_at_utc,reminder:t.reminder_status||'NONE'})),reason:!active?'Meeting is no longer upcoming':Number(j.sdr_followup_count||0)>=5?'Five recorded updates reached. Escalate to ATL/TL.':pending?'':'No due, actionable follow-up for the current schedule.'}});
+ const previous=j.tasks.find(v=>v?.data?.task_id==='sdr-update:lynx-story-'+x.requestId&&v.data.completed_by_member_id===x.actor&&v.data.assigned_member_id===taskOwner);
  if(previous)return reply(200,{saved:true,already:true,rescheduleRequested:previous.data.call_result==='RESCHEDULE_REQUESTED'});
  if(!active||!pending||pending.task_id!==x.pendingTaskId||Number(j.version)!==x.expectedVersion||clean(row.updated_at)!==x.expectedUpdatedAt)return bad(409,'Meeting or pending follow-up changed. Refresh before updating.');
  const issues=validateSdrUpdate(x.status,x.notes);
@@ -36,7 +46,7 @@ export async function handleStorySdrFollowup(env,x,detail,ctx){
  const callback=validateSdrCallbackChoice(x.status,x.callbackChoice,x.callbackDate,x.callbackTime,slot.epoch_ms);
  if(callback.error)return bad(400,callback.error);
  if(x.status==='CALLBACK_REQUESTED'&&Number(j.sdr_followup_count||0)>=4)return bad(409,'Final update slot: escalate to ATL/TL rather than scheduling a callback.');
- const result=await saveTwoTableSdrUpdate(env,{actor:x.actor,stage:pending.followup_stage,scheduleKey:slot.utc_iso,storyPendingTaskId:pending.task_id,expectedVersion:x.expectedVersion,expectedUpdatedAt:x.expectedUpdatedAt},row,x.status,x.notes,'lynx-story-'+x.requestId,callback.dueAtUtc);
+ const result=await saveTwoTableSdrUpdate(env,{actor:x.actor,taskOwner,stage:pending.followup_stage,scheduleKey:slot.utc_iso,storyPendingTaskId:pending.task_id,expectedVersion:x.expectedVersion,expectedUpdatedAt:x.expectedUpdatedAt},row,x.status,x.notes,'lynx-story-'+x.requestId,callback.dueAtUtc);
  if(!result.ok)return bad(409,Object.values(result.issues||{})[0]||'Follow-up changed. Refresh.');
  if(!result.already){const job=dispatchTwoTableTeamUpdates(env,result.taskId).catch(()=>{});if(ctx?.waitUntil)ctx.waitUntil(job);else await job;}
  return reply(200,{saved:true,already:!!result.already,rescheduleRequested:x.status==='RESCHEDULE_REQUESTED',callbackDueAtUtc:callback.dueAtUtc});

@@ -32,6 +32,33 @@ const owner=(env)=>{
  "AND p.active=1 AND LOWER(TRIM(p.email))=LOWER(TRIM(q.email)) "+
  "AND TRIM(COALESCE(q.email,''))<>'')))"};
 };
+// Manager delegation is restricted to the exact active current SDR/ATL relation.
+// The same scalar owner resolver is used for the preflight and the final CAS.
+// Conflicting current lines, inactive identities, and ambiguous legacy ownership fail closed.
+export function atlFollowupOwnerSql(){
+ return "(SELECT CASE WHEN COUNT(DISTINCT op.member_id)=1 THEN MIN(op.member_id) END "+
+ "FROM user_registry manager JOIN org_people mp ON mp.member_id=manager.slack_member_id "+
+ "JOIN user_reporting_lines r ON r.manager_user_id=manager.user_id AND r.relation_scope='SDR_ATL' AND r.effective_to_utc IS NULL AND r.evidence_status IS NOT NULL AND r.evidence_status<>'CONFLICT_REVIEW' "+
+ "JOIN user_registry u ON u.user_id=r.user_id JOIN org_people op ON op.member_id=u.slack_member_id "+
+ "JOIN sdr_reporting_mapping m ON m.sdr_member_id=op.member_id AND m.atl_member_id=mp.member_id AND m.active=1 "+
+ "JOIN v_canonical_qbo_evidence e ON e.response_id=q.id "+
+ "WHERE manager.slack_member_id=? AND manager.operational_active=1 AND manager.primary_role_code='ATL' AND manager.operational_team='SDR' "+
+ "AND mp.active=1 AND mp.role='ATL' AND mp.team='SDR' "+
+ "AND u.operational_active=1 AND u.primary_role_code='SDR' AND u.operational_team='SDR' AND op.active=1 AND op.role='SDR' AND op.team='SDR' "+
+ "AND NOT EXISTS(SELECT 1 FROM user_reporting_lines x WHERE x.user_id=u.user_id AND x.relation_scope='SDR_ATL' AND x.effective_to_utc IS NULL AND (x.manager_user_id IS NULL OR x.manager_user_id<>manager.user_id OR x.evidence_status IS NULL OR x.evidence_status='CONFLICT_REVIEW')) "+
+ "AND NOT EXISTS(SELECT 1 FROM sdr_reporting_mapping x WHERE x.sdr_member_id=op.member_id AND x.active=1 AND (x.atl_member_id IS NULL OR x.atl_member_id<>mp.member_id)) "+
+ "AND COALESCE(e.sdr_evidence,'') NOT LIKE '%CONFLICT%' AND COALESCE(e.sdr_evidence,'') NOT LIKE '%DUPLICATE%' "+
+ "AND (e.historically_recorded_sdr_user_id IS NULL OR e.historically_recorded_sdr_user_id=u.user_id) "+
+ "AND ((q.refresh_run_id='CHUCK_SLACK' AND q.workflow_sdr_member_id=op.member_id) OR "+
+ "(COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND (COALESCE(q.workflow_sdr_member_id,'')='' OR q.workflow_sdr_member_id=op.member_id) "+
+ "AND (e.historically_recorded_sdr_user_id=u.user_id OR e.current_email_candidate_user_id=u.user_id) "+
+ "AND TRIM(COALESCE(q.email,''))<>'' AND LOWER(TRIM(q.email))=LOWER(TRIM(op.email)) AND LOWER(TRIM(q.email))=LOWER(TRIM(m.sdr_email)))) "+
+ "AND (COALESCE(q.workflow_atl_member_id,'')='' OR q.workflow_atl_member_id=mp.member_id))";
+}
+export async function resolveAtlFollowupOwner(env,id,actor){
+ const row=await db(env).prepare("SELECT "+atlFollowupOwnerSql()+" AS owner_member_id FROM qbo_records q WHERE q.id=? AND q.record_type='Meeting' AND "+active).bind(clean(actor),clean(id)).first();
+ return clean(row?.owner_member_id);
+}
 export async function ownTwoTableSdrMeeting(env,meetingId,actor){
  const {sql}=owner(env);
  return db(env).prepare(
@@ -77,6 +104,8 @@ const nextCallback=(tasks)=>tasks.map(x=>x?.data).filter(x=>
 
 export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callbackDueAtUtc=null){
  const d=db(env),time=iso(),slot=schedule(row);
+ const taskOwner=clean(s.taskOwner)||s.actor,delegated=taskOwner!==s.actor;
+ if(delegated&&!s.storyPendingTaskId)return {ok:false,issues:{call_result:'Delegation requires a current Story task.'}};
  if(s.scheduleKey!==slot.key)return {ok:false,issues:{call_result:'Meeting schedule changed. Reopen the form.'}};
  const taskId='sdr-update:'+viewId,eventId='ops:'+taskId;
  const due=callbackDueAtUtc?Date.parse(callbackDueAtUtc):0;
@@ -90,21 +119,23 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
    return {ok:false,issues:{call_result:'This Meeting is no longer approved.'}};
   const tasks=current.tasks.map(x=>structuredClone(x));
   const events=current.events.map(x=>structuredClone(x));
-  if(tasks.some(x=>x?.data?.task_id===taskId))
-   return {ok:true,already:true,taskId};
+  const replay=tasks.find(x=>x?.data?.task_id===taskId)?.data;
+  if(replay)return s.storyPendingTaskId&&(replay.completed_by_member_id!==s.actor||replay.assigned_member_id!==taskOwner)
+   ?{ok:false,issues:{call_result:'Request already belongs to another updater.'}}
+   :{ok:true,already:true,taskId};
   const num=Number(current.sdr_followup_count||0);
   if(s.expectedFollowupCount!==undefined&&num!==s.expectedFollowupCount)
    return {ok:false,issues:{call_result:'A follow-up was already updated. Reopen the meeting.'}};
   if(s.expectedSlackTaskId&&!currentSdrTasks(current,s.actor,slot.key).some(t=>t.task_id===s.expectedSlackTaskId))
    return {ok:false,issues:{call_result:'This reminder is no longer pending. Reopen the meeting.'}};
-  const storyPending=s.storyPendingTaskId?latestDueSdrTask(current,s.actor,slot.key):null;
+  const storyPending=s.storyPendingTaskId?latestDueSdrTask(current,taskOwner,slot.key):null;
   if(s.storyPendingTaskId&&(Number(current.version)!==s.expectedVersion||storyPending?.task_id!==s.storyPendingTaskId||slot.epoch<=Date.now()))
    return {ok:false,issues:{call_result:'Meeting or latest pending follow-up changed. Refresh before updating.'}};
   if(num>=5)return {ok:false,issues:{call_result:'Five recorded attempts reached. Escalate to ATL/TL.'}};
   if(num>=4&&status==='CALLBACK_REQUESTED')return {ok:false,issues:{call_result:'Final update slot: escalate to ATL/TL instead of scheduling a callback.'}};
   const done={task_id:taskId,meeting_id:row.id,
    contact_target:'PROSPECT',contact_method:'CALL',
-   assigned_member_id:s.actor,due_at_utc:time,task_status:'COMPLETED',
+   assigned_member_id:taskOwner,due_at_utc:time,task_status:'COMPLETED',
    call_result:status,completed_at_utc:time,completed_by_member_id:s.actor,
    notes:clean(notes).slice(0,2000),
    created_at_utc:time,updated_at_utc:time,followup_stage:s.stage,
@@ -116,6 +147,7 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
    actor_member_id:s.actor,happened_at_utc:time,related_task_id:taskId,
    status,notes:clean(notes).slice(0,2000),stage:s.stage,schedule_key:slot.key,
    ...(s.storyPendingTaskId?{source_interface:'LYNX_STORY',planned_task_id:s.storyPendingTaskId}:{}),
+   ...(delegated?{delegated_for_member_id:taskOwner}:{}),
    ...(callbackDueAtUtc?{callback_due_at_utc:callbackDueAtUtc,
      callback_timezone:'Asia/Kolkata'}:{})};
   events.push(wrap(event));
@@ -133,7 +165,7 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
    const t=x?.data;
    if(!t||t.task_status!=='PLANNED'||t.schedule_key!==slot.key)continue;
    const routine=['D2','D1','H2','H1','ATL_APPROVAL'].includes(t.followup_stage);
-   if(storyPending&&t.assigned_member_id===s.actor&&(routine||t.followup_stage==='CALLBACK')&&Date.parse(t.due_at_utc)<=Date.parse(storyPending.due_at_utc)){
+   if(storyPending&&t.assigned_member_id===taskOwner&&(routine||t.followup_stage==='CALLBACK')&&Date.parse(t.due_at_utc)<=Date.parse(storyPending.due_at_utc)){
     t.task_status='SKIPPED';t.updated_at_utc=time;t.superseded_by_task_id=taskId;continue;
    }
    if(t.followup_stage==='CALLBACK'||(
@@ -144,7 +176,7 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
   }
   if(status==='CALLBACK_REQUESTED'&&callbackDueAtUtc){
    tasks.push(wrap({task_id:'sdr-callback:v1:'+viewId,meeting_id:row.id,
-    contact_target:'PROSPECT',contact_method:'CALL',assigned_member_id:s.actor,
+    contact_target:'PROSPECT',contact_method:'CALL',assigned_member_id:taskOwner,
     due_at_utc:callbackDueAtUtc,task_status:'PLANNED',
     notes:clean(notes).slice(0,2000),created_at_utc:time,updated_at_utc:time,
     followup_stage:'CALLBACK',schedule_key:slot.key,
@@ -158,7 +190,7 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
    }
   }
   const recorded=JSON.stringify({date:time,outcome:status,notes:clean(notes),
-   actor_member_id:s.actor,task_id:taskId,due_at_utc:time});
+   actor_member_id:s.actor,task_id:taskId,due_at_utc:time,...(delegated?{delegated_for_member_id:taskOwner}:{})});
   const next=nextCallback(tasks),at=iso();
   const cols=Array.from({length:5},(_,i)=>
    'sdr_followup_'+(i+1)+'=CASE WHEN sdr_followup_count='+i+
@@ -174,11 +206,12 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
    "AND EXISTS(SELECT 1 FROM qbo_records q WHERE q.id=qbo_activity.response_id "+
     "AND q.qbo='Meeting' AND q.is_approved=1 AND COALESCE(q.is_cancelled,0)=0"+
     (s.storyPendingTaskId?' AND q.updated_at=? AND q.actual_date=? AND q.meeting_time=? AND q.time_zone=?':'')+
+    (delegated?' AND '+atlFollowupOwnerSql()+'=?':'')+
     ')';
   const changed=await d.prepare(sql).bind(
    JSON.stringify(tasks),JSON.stringify(events),earliestDueUtc(tasks),
    ...Array(5).fill(recorded),next?.task_id||null,next?.due_at_utc||null,
-   next?'PENDING':null,next?.assigned_member_id||null,at,...(misCalendar?[JSON.stringify(misCalendar)]:[]),row.id,current.version,...(s.storyPendingTaskId?[s.expectedUpdatedAt,row.actual_date,row.meeting_time,row.time_zone]:[])).run();
+   next?'PENDING':null,next?.assigned_member_id||null,at,...(misCalendar?[JSON.stringify(misCalendar)]:[]),row.id,current.version,...(s.storyPendingTaskId?[s.expectedUpdatedAt,row.actual_date,row.meeting_time,row.time_zone]:[]),...(delegated?[s.actor,taskOwner]:[])).run();
   if(affected(changed)===1)return {ok:true,already:false,taskId};
  }
  return {ok:false,issues:{call_result:'Concurrent update. Please retry.'}};
@@ -324,7 +357,12 @@ export async function dispatchTwoTableTeamUpdates(env,taskId=''){
      const person=await d.prepare("SELECT name FROM org_people WHERE member_id=? LIMIT 1").bind(t.completed_by_member_id).first();
      sdrName=clean(person?.name);
     }catch(error){console.warn('SDR display name unavailable');}
-    const text=formatCompactSdrUpdate(row,t,sdrName);
+    let ownerName='';
+    if(t.assigned_member_id&&t.assigned_member_id!==t.completed_by_member_id){
+     try{ownerName=clean((await d.prepare("SELECT name FROM org_people WHERE member_id=? LIMIT 1").bind(t.assigned_member_id).first())?.name);}
+     catch(error){console.warn('Delegated SDR display name unavailable');}
+    }
+    const text=formatCompactSdrUpdate(row,t,sdrName,ownerName);
     const posted=await postSlackMessage(env.SLACK_BOT_TOKEN,channel,text,
       {clientMsgId:await stableUuid(t.task_id)});
     await changeTwoTableFollowup(env,row.response_id,t.task_id,prior=>
