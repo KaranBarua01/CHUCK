@@ -72,7 +72,7 @@ export async function handleRequestPipelineQueue(batch, env, ctx, hooks = {}) {
         continue;
       }
       if (typeof message?.retry === "function") {
-        message.retry({ delaySeconds: String(body?.type||'').startsWith('CIRCLEBACK_') && Number(error?.retryAfterSeconds)>0
+        message.retry({ delaySeconds: String(body?.type||'').startsWith('QBO_') ? Math.max(60,Math.min(86400,Math.ceil(Number(error?.retryAfterSeconds)||Math.min(900,60*2**Math.max(0,Number(message?.attempts||1)-1))))) : String(body?.type||'').startsWith('CIRCLEBACK_') && Number(error?.retryAfterSeconds)>0
           ? Math.min(3600,Math.max(60,Math.ceil(Number(error.retryAfterSeconds))))
           : Math.min(30,Math.max(1,2 ** Math.min(Number(message?.attempts||1),4))) });
         continue;
@@ -116,7 +116,7 @@ export async function handleRequestPipelineMessage(body, env, ctx, hooks = {}, r
       // The normal sendOnce outbox and deterministic Slack client_msg_id
       // suppress duplicate card sends when the queue retries.
       const id=String(body.responseId||"").trim();
-      if(!/^(?:[0-9]{6}-[1-9][0-9]*|A[1-9][0-9]*)$/.test(id))
+      if(!/^(?:[0-9]{6}-[1-9][0-9]*|A[1-9][0-9]*|[1-9][0-9]{8})$/.test(id))
         throw new Error("Invalid existing QBO Response ID for redelivery.");
       const handler=hooks.routeQboIntake ||
         (await import("../features/qbo-intake/approvalWorkflow.js")).routeQboIntake;
@@ -128,7 +128,21 @@ export async function handleRequestPipelineMessage(body, env, ctx, hooks = {}, r
       return {ok:true,responseId:id,deliveredCards:result.results.length};
     }
 
+    if(type==="QBO_OPS_RECONCILE"){
+      const recover=await import('../features/qbo-intake/qboOpsDeliveryRecovery.js');
+      return recover.processOpsRecovery(env,String(body.responseId||''),String(body.dispatchId||''));
+    }
     if (type === "QBO_RECORDING_DISTRIBUTE" || type === "QBO_RECORDING_OPS") {
+      if(type==="QBO_RECORDING_OPS"&&!hooks.distributeQboRecording&&env.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED==='true'){
+        const recover=await import('../features/qbo-intake/qboOpsDeliveryRecovery.js');
+        const result=await recover.recoverApprovedOpsQbo(env,String(body.responseId||''));
+        if(result?.status==='retryable'){
+          const error=Error('QBO Ops recovery incomplete: '+String(result.reason||'unknown').slice(0,130));
+          error.retryAfterSeconds=result.retryAfterSeconds||300;
+          throw error;
+        }
+        return result;
+      }
       // Only minimal QBO IDs enter the existing Queue; no raw recording bytes or PII.
       const task=hooks.distributeQboRecording ||
         (await import("../features/qbo-intake/approvalWorkflow.js"));
