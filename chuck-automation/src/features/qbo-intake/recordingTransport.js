@@ -31,6 +31,7 @@ export async function loadSlackRecordingInfo(botToken,fileId){
   const value=await res.json();
   if(!value.ok||!value.file)throw Error('Slack files.info failed: '+String(value.error||'no-file').slice(0,110));
   const file=value.file;
+  if(file.id!==String(fileId))throw Error('Slack recording source identity mismatch');
   const size=Number(file.size);
   if(!Number.isSafeInteger(size)||size<=0||size>MAX_QBO_RECORDING_BYTES)
     throw Error('Recording must be between 1 byte and 100 MB');
@@ -91,7 +92,8 @@ export async function streamRecordingToSlack(botToken,file,{filename,channels=[]
     ...(threadTs?{thread_ts:threadTs}:{}),
     ...(initialComment?{initial_comment:String(initialComment).slice(0,400)}:{})
   });
-  const id=String(complete.files?.[0]?.id||ticket.file_id);
+  const id=String(complete.files?.[0]?.id||'');
+  if(id!==String(ticket.file_id))throw Error('Slack returned no matching completed upload receipt');
   return {file_id:id,filename,size,channels:unique};
 }
 
