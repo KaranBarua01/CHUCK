@@ -328,7 +328,7 @@ test('accepted NDA/RFQ duplicate the exact ATL card as a standalone Ops post wit
  result=await routeQboIntake(env,rfq.response_id);
  assert.equal(result.results.length,2);assert.equal(result.results.filter(x=>x.value?.ok).length,1);
  assert.equal(receipts(rfq.response_id).ATL_CARD.status,'SENT');
- assert.equal(receipts(rfq.response_id).OPS_HANDOFF.status,'FAILED');
+ assert.equal(receipts(rfq.response_id).OPS_HANDOFF.status,'RETRY_PENDING');
  const failed=attempts.find(x=>x.channel===ops&&x.text.includes(rfq.response_id));
  failOps=false;
  await routeQboIntake(env,rfq.response_id);
