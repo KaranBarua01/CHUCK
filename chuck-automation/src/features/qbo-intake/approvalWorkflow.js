@@ -136,7 +136,7 @@ async function sendOnce(env,row,key,destination,publish,{kind='message',threadTs
   }catch(error){
     const uncertain=kind==='file'?checkpointed:!definiteSlackRejection(error);
     await completeDelivery(env,claim.id,{ok:false,leaseId:claim.leaseId,uncertain,
-      retryAfter:Math.max(60,Number(error?.retryAfter||0)),error:clean(error?.message||error)}).catch(e=>logError('audit',e));
+      retryAfter:Math.max(uncertain||error?.status===429?60:0,Number(error?.retryAfter||0)),error:clean(error?.message||error)}).catch(e=>logError('audit',e));
     logError('delivery '+key,error);
     return {ok:false,reason:uncertain?'reconcile-required':clean(error?.message||error).slice(0,110)};
   }
@@ -391,6 +391,12 @@ export async function distributeApprovedOpsRecording(env,responseId){
   // A queued recording delivery derives any PM note from the original
   // persisted decision audit. Legacy records without one retain old behavior.
   const rev=await recordingRevision(env,row);
+  const manual=(await getDelivery(env,row,'OPS_MANUAL_RECORDING')).record;
+  // Explicit operator-provided evidence, not a claim that CHUCK uploaded it.
+  // A new source/revision does not inherit an old manual acknowledgement.
+  if(manual?.status==='MANUAL_ATTACHED'&&validFile(manual.file_id)&&manual.expected_source_file_id===clean(row.call_recording_file_id)&&
+     clean(manual.revision_request_id)===rev.slice(1)&&manual.channel_id===ops.channelId&&manual.thread_ts===ops.ts&&validTs(manual.attachment_ts))
+    return {status:'manual-attached',file_id:manual.file_id};
   return deliverRecordingToCard(env,row,ops,'OPS_RECORDING_FILE'+rev,'OPS_RECORDING_REF'+rev,{
     ops:true,revised:!!rev,pmNote:opsPmInvitationNote(env,event?.audit||{})
   });
