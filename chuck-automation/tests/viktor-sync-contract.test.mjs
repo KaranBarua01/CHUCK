@@ -141,3 +141,29 @@ test('Dyna-like move already recorded by human is historical evidence only; no c
  const accepted=reduceViktorEvidence(row,{...e,status:'ACCEPTED',meeting_at_utc:'2026-12-23T15:00:00.000Z'},{compact:true});
  assert.equal(accepted.reason,'accepted-other-slot');assert.equal(accepted.historyOnly,true);
 });
+
+
+test('production flattened app_mention footer is routed as a verified event, not conversation',async()=>{
+ const raw=':calendar: Calendar update: this meeting moved from Wed Dec 2, 9:00 AM CT to **Wed Dec 23, 2026, 9:00 AM CT** (same calendar event). <@U0BQ8FXEX0E> \x60chuck: rid=1140 evt=48e4de9398b4 type=rescheduled meeting=2026-12-02T15:00Z new=2026-12-23T15:00Z obs=2026-12-03T18:07Z src=calendar ref=1tk9a8c9fskogafotbqfh460gi party=prospect\x60';
+ const msg={...compactSlack,type:'app_mention',user:'U0C0FJBDRGC',ts:'1796321256.571599',thread_ts:'1796215515.394199',text:raw};
+ delete msg.subtype;
+ assert.equal(isViktorSyncEvent(msg,env),true);
+ const parsed=readCompactSync(msg);
+ assert.equal(parsed.record.response_id,1140);assert.equal(parsed.record.event_id,'48e4de9398b4');
+ assert.equal(parsed.record.new_meeting_at_utc,'2026-12-23T15:00:00.000Z');
+ let writes=0,reads=0,stored={...row,id:1140,actual_date:'2026-12-23',meeting_time:'9:00 AM',version:23,updated_at:'2026-12-02T13:03:43.514Z',journey_events_json:JSON.stringify([{data:{event_type:'RESCHEDULED',old_meeting_utc:'2026-12-02T15:00:00.000Z',new:{date:'2026-12-23',time:'9:00 AM',timezone:'America/Chicago'}}}])};
+ const runtime={...env,CHUCK_VIKTOR_SYNC_MODE:'live',CHUCK_VIKTOR_CANONICAL_WRITES_ENABLED:'false',CHUCK_DATA_DB:{prepare(sql){return {bind(...args){return {first:async()=>{reads++;return stored},run:async()=>{assert.match(sql,/^UPDATE qbo_activity SET /);writes++;stored={...stored,journey_events_json:args[0],version:24};return {meta:{changes:1}}}}}}}}};
+ assert.equal(await handleViktorSyncEvent(msg,runtime),true);
+ assert.equal(writes,1);assert.ok(reads>=1);
+ assert.equal(await handleViktorSyncEvent({...msg,type:'message',subtype:'bot_message'},runtime),true);
+ assert.equal(writes,1);
+ for(const bad of [
+  {...msg,text:'> '+raw},
+  {...msg,text:raw+' trailing prose'},
+  {...msg,text:raw+' '+raw},
+  {...msg,text:raw.replace('<@U0BQ8FXEX0E>','<@U_OTHER>')},
+  {...msg,text:raw.replace('\x60chuck:','chuck:')},
+ ])assert.equal(readCompactSync(bad),null);
+ assert.equal(isViktorSyncEvent({...msg,user:'U_OTHER'},env),false);
+ assert.equal(isViktorSyncEvent({...msg,channel:'C_OTHER'},env),false);
+});

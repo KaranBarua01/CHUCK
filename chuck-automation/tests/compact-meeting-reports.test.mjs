@@ -154,3 +154,27 @@ test('Viktor evidence annotates reports without manufacturing outcomes or resche
  const f=row('A6',day,[s,v('decline','INVITATION','DECLINED'),v('fix','VERIFICATION','CORRECTED','PROSPECT',{correction_event_id:'decline',happened_at_utc:at('16:00:00')})],fields);
  assert.doesNotMatch(report([f]),/discrepancy — verify/);
 });
+
+
+test('EOD shows actual follow-up progress, separately from attendance and replacement bookings',()=>{
+ const key='2026-11-25T16:00:00.000Z',fields={meeting_time:'10:00 AM',time_zone:'America/Chicago'};
+ const v=(id,category,status,t,party='PROSPECT',extra={})=>wrap({event_id:'viktor:'+id,external_event_id:id,event_type:'VIKTOR_MEETING_UPDATE',source_system:'VIKTOR',actor_member_id:'U0C0FJBDRGC',category,status,party,schedule_key:key,happened_at_utc:at(t),...extra});
+ const a=row('A1',day,[v('d','INVITATION','DECLINED','14:00:00'),v('s','COMMUNICATION','SENT','15:00:00')],fields);
+ const b=row('A2',day,[v('d2','INVITATION','DECLINED','14:00:00'),v('s2','COMMUNICATION','SENT','15:00:00'),v('r2','COMMUNICATION','REPLY_RECEIVED','16:00:00')],fields);
+ const c=row('A3',day,[v('s3','COMMUNICATION','SENT','15:00:00'),v('a3','INVITATION','ACCEPTED','16:00:00'),v('old','COMMUNICATION','REPLY_RECEIVED','16:00:00','CLIENT',{schedule_key:'2026-11-24T16:00:00.000Z'})],fields);
+ const d=row('A4',day,[v('s4','COMMUNICATION','SENT','15:00:00'),outcome('done','original',slot(day),1,1)],fields);
+ const e=row('A5',day,[v('s5','COMMUNICATION','SENT','15:00:00','CLIENT'),v('a5','INVITATION','DECLINED','14:00:00','CLIENT')],{...fields,verdict:'Cancelled',is_cancelled:1});
+ const f=row('A6','2026-11-30',[move('m6',slot(day),slot('2026-11-30','13:30'))],{...fields,meeting_datetime_ct:'2026-11-30T13:30:00'});
+ const g=row('A7',day,[v('late','COMMUNICATION','SENT','23:30:00')],fields);
+ const msg=report([a,b,c,d,e,f,g]);
+ assert.match(msg,/Show: 1.*Rescheduled: 1.*Cancelled: 1.*Pending: 4/);
+ assert.match(msg,/A1.*prospect RSVP declined.*follow-up sent — awaiting reply/);
+ assert.match(msg,/A2.*reply received — replacement not verified/);
+ assert.match(msg,/A3.*prospect RSVP accepted.*follow-up sent/);
+ assert.doesNotMatch(msg,/A3.*awaiting reply|A3.*reply received/);
+ assert.doesNotMatch(msg,/A4.*Viktor/);
+ assert.match(msg,/A5.*Cancelled.*client follow-up sent/);
+ assert.doesNotMatch(msg,/A5.*awaiting reply/);
+ assert.match(msg,/A6.*Rescheduled for 30 Nov 2026 1:30 PM CT/);
+ assert.doesNotMatch(msg,/A7.*Viktor/);
+});
