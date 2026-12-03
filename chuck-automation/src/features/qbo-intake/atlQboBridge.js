@@ -143,6 +143,12 @@ async function replaceRecording(db,env,input,row,now){
    db.prepare("INSERT INTO qbo_admin_action_audit(event_id,request_id,record_id,action,actor_member_id,reason,before_json,after_json,recorded_at,guard) VALUES(?,?,?,'edit',?,?,?,?,?,changes())").bind(crypto.randomUUID(),requestId,input.id,input.actor,reason,JSON.stringify(previous),JSON.stringify(after),at)
   ]);
  }catch{return fail(409,'Replacement not committed; original recording remains current. Reload before retrying.')}
+ // Recording changes reopen the indexed outbox in the same D1 transaction.
+ // Dispatch only the revised QBO; the index protects against a missed enqueue.
+ if(row.approved==='Yes'&&row.workflow_submission_id){
+  try{const recovery=await import('./qboOpsDeliveryRecovery.js');await recovery.enqueueOpsRecoveryForQbo(env,input.id)}
+  catch{console.warn('QBO revised recording event dispatch deferred',input.id)}
+ }
  return reply(200,{applied:true});
 }
 async function syncRecord(db,env,input,row){
