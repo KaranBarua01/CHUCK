@@ -14,3 +14,6 @@ export const decideQboMeeting=(env,...args)=>invoke('decideQboMeeting',env,args)
 export const getDelivery=(env,...args)=>invoke('getDelivery',env,args);
 export const claimDelivery=(env,...args)=>invoke('claimDelivery',env,args);
 export const completeDelivery=(env,...args)=>invoke('completeDelivery',env,args);
+
+export const checkpointDelivery=(env,...args)=>direct.checkpointDelivery(env,...args);
+export const reconcileDelivery=(env,...args)=>direct.reconcileDelivery(env,...args);
