@@ -584,7 +584,7 @@ export async function finalizeQboDecisionNotifications(env,responseId){
   const event=await getQboDecisionEvent(env,row);
   if(!event)return;
   const opsDelivery=row.approval_status==='APPROVED'
-    ?dispatchApprovedOps(env,row,event.audit):notifyRejectedSdr(env,row,event.audit);
+    ?dispatchApprovedOps(env,row,event.audit).catch(error=>{logError('Ops approval dispatch',error);return {status:'retryable'}}):null;
   await updateDecisionCards(env,row,event.audit);
   await Promise.allSettled([
     row.approval_status==='APPROVED'
@@ -593,7 +593,7 @@ export async function finalizeQboDecisionNotifications(env,responseId){
         return {planned:false};
       }):Promise.resolve(),
     postDecisionReplies(env,row,event.actor,row.approval_status,event.audit),
-    opsDelivery,
+    opsDelivery||notifyRejectedSdr(env,row,event.audit),
     row.approval_status==='APPROVED'?postQboKudos(env,row):Promise.resolve(),
     row.approval_status==='APPROVED'&&event.audit.client_invited==='PM_WILL_DECIDE'
       ?notifyQboPendingClientInvitation(env,row,event.audit):Promise.resolve()
