@@ -1,6 +1,7 @@
 // OPS reporting only. One row per Response ID, with time-scoped attendance evidence.
 import {calculateQboMeetingTime} from '../features/qbo-intake/meetingTime.js';
 import {opsBusinessDate} from '../infrastructure/dailyOpsThreads.js';
+import {compareSdrViktor} from '../features/qbo-intake/viktorSyncContract.js';
 
 const clean=x=>String(x??'').trim();
 const dateOf=x=>/^\d{4}-\d{2}-\d{2}/.test(clean(x))?clean(x).slice(0,10):'';
@@ -84,6 +85,32 @@ function scheduleAnnotation(row,evidence,day){
    return {kind:'rescheduled',text:'Rescheduled for today (previous date unavailable)'};
  return {kind:'regular',text:''};
 }
+// External observations are displayed separately; never classify attendance or count
+// a reschedule request as an actual replacement booking.
+function viktorAnnotation(row,day,cutoff){
+ if(currentDay(row)!==day)return '';
+ let key;try{key=calculateQboMeetingTime(row.actual_date,row.meeting_time,row.time_zone).utc_iso;}catch{return '';}
+ const entries=json(row.journey_events_json,[]);
+ const events=(Array.isArray(entries)?entries:[]).filter(x=>x?.data?.schedule_key===key&&Number.isFinite(Date.parse(x.data.happened_at_utc))&&Date.parse(x.data.happened_at_utc)<=cutoff);
+ const vk=events.map(x=>x.data).filter(e=>e.event_type==='VIKTOR_MEETING_UPDATE'&&e.source_system==='VIKTOR'&&e.actor_member_id==='U0C0FJBDRGC');
+ const corrected=new Set(vk.filter(e=>e.category==='VERIFICATION'&&['CORRECTED','RESOLVED'].includes(e.status)).map(e=>e.correction_event_id));
+ const current=vk.filter(e=>!corrected.has(e.external_event_id));
+ const last=list=>list.sort((a,b)=>Date.parse(b.happened_at_utc)-Date.parse(a.happened_at_utc)||clean(b.event_id).localeCompare(clean(a.event_id)))[0];
+ const meeting=last(current.filter(e=>e.category==='MEETING'&&e.status!=='LINK_UPDATED'));
+ const verification=last(current.filter(e=>e.category==='VERIFICATION'));
+ const discrepancy=compareSdrViktor(events,key);
+ const resolved=discrepancy&&events.some(x=>x.data.event_type==='VIKTOR_SDR_DISCREPANCY_RESOLVED'&&x.data.conflict_key===discrepancy.key);
+ if(discrepancy&&!resolved)return 'Viktor/SDR discrepancy — verify';
+ if(verification&&['CONFLICT','UNVERIFIED'].includes(verification.status))return 'Viktor: verification needed';
+ if(meeting){
+  if(meeting.status==='RESCHEDULE_REQUESTED')return 'Viktor: rebooking requested (not rescheduled)';
+  if(['CANCEL_REQUESTED','CANCELLED','CANNOT_ATTEND'].includes(meeting.status))return 'Viktor: '+norm(meeting.status)+' — verify master status';
+  if(meeting.status==='RESCHEDULED')return 'Viktor: new slot reported — verify master schedule';
+  if(meeting.status==='CONFIRMED')return 'Viktor: confirmation reported';
+ }
+ const invitation=last(current.filter(e=>e.category==='INVITATION'&&['CLIENT','PROSPECT','BOTH'].includes(e.party)));
+ return invitation?'Viktor: '+norm(invitation.party)+' RSVP '+norm(invitation.status):'';
+}
 const base=r=>'\x60'+safe(r.id)+'\x60 | '+safe(r.account)+' | '+safe(r.company_name);
 const approval=r=>Number(r.is_approved)===1?'':' | Not approved';
 const icons={Show:'✅','No Show':'❌',Rescheduled:'📅',Cancelled:'🚫',Pending:'⏳',Upcoming:'🕒'};
@@ -125,6 +152,7 @@ export function classifyMeetingDay(row,day,cutoff,evidence=meetingEvidence(row,c
    if(ann.text)details.push(ann.text);
  }
  if(attempts.length>1)details.push('Earlier attempt(s): '+attempts.slice(0,-1).map(o=>o.status+(o.rating?' '+o.rating+'/10':'')).join(', '));
+ if(['Pending','Upcoming'].includes(status)){const ann=viktorAnnotation(row,day,cutoff);if(ann)details.push(ann);}
  if(!current&&status==='Pending')details.push('Schedule unavailable');
  if(!sod)details.push('Added Today');
  return {row,status,details,sod,attempts};
@@ -141,7 +169,7 @@ export function formatCompactMeetingReport(data,day,mode,cutoff,{sodPosted=false
    const changed=annotated.length-regular-rescheduled;
    return [heading,'*Total: '+aligned.length+' | Regular: '+regular+' | Rescheduled: '+rescheduled+
       (changed?' | Time changed: '+changed:'')+'*','',
-      ...annotated.map((x,i)=>(i+1)+'. '+base(x.r)+' | '+time(x.r.meeting_datetime_ct)+(x.text?' | 🔄 '+x.text:'')+approval(x.r)),
+      ...annotated.map((x,i)=>{const external=viktorAnnotation(x.r,day,cutoff);return (i+1)+'. '+base(x.r)+' | '+time(x.r.meeting_datetime_ct)+(x.text?' | 🔄 '+x.text:'')+(external?' | '+external:'')+approval(x.r);}),
       ...(!aligned.length?['No meetings aligned for this CT date.']:[]),'','_Static SOD snapshot._'].join('\n');
  }
  if(mode!=='outcomes')throw Error('Unknown meeting report mode');

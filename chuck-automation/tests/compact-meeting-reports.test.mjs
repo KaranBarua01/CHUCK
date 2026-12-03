@@ -134,3 +134,23 @@ test('compact report SQL reads current assignment from journey and name from org
   assert.equal(rows.find(r=>r.id==='A2').assigned_pm_member_id,null);
  }finally{db.close();}
 });
+
+
+test('Viktor evidence annotates reports without manufacturing outcomes or reschedules',()=>{
+ const key='2026-11-25T16:00:00.000Z';
+ const v=(id,category,status,party='PROSPECT',extra={})=>wrap({event_id:'viktor:'+id,external_event_id:id,event_type:'VIKTOR_MEETING_UPDATE',source_system:'VIKTOR',actor_member_id:'U0C0FJBDRGC',category,status,party,schedule_key:key,happened_at_utc:at('15:00:00'),...extra});
+ const s=wrap({event_type:'SDR_FOLLOWUP_UPDATE',event_id:'sdr1',status:'CONFIRMED',schedule_key:key,happened_at_utc:at('14:00:00')});
+ const fields={meeting_time:'10:00 AM',time_zone:'America/Chicago'};
+ const a=row('A1',day,[v('request','MEETING','RESCHEDULE_REQUESTED')],fields);
+ const b=row('A2',day,[s,v('decline','INVITATION','DECLINED')],fields);
+ const c=row('A3',day,[v('old','INVITATION','DECLINED','PROSPECT',{schedule_key:'2026-11-24T16:00:00.000Z'})],fields);
+ const d=row('A4',day,[v('decline','INVITATION','DECLINED'),outcome('done','original',slot(day),1,1)],fields);
+ const e=row('A5',day,[v('late','MEETING','CANCELLED','PROSPECT',{happened_at_utc:at('23:30:00')})],fields);
+ const msg=report([a,b,c,d,e]);
+ assert.match(msg,/Show: 1.*Rescheduled: 0.*Cancelled: 0.*Pending: 4/);
+ assert.match(msg,/A1.*rebooking requested \(not rescheduled\)/);assert.match(msg,/A2.*Viktor\/SDR discrepancy/);
+ assert.doesNotMatch(msg,/A3.*Viktor/);assert.doesNotMatch(msg,/A4.*Viktor/);assert.doesNotMatch(msg,/A5.*Viktor/);
+ assert.match(report([a],'meetings'),/A1.*rebooking requested/);
+ const f=row('A6',day,[s,v('decline','INVITATION','DECLINED'),v('fix','VERIFICATION','CORRECTED','PROSPECT',{correction_event_id:'decline',happened_at_utc:at('16:00:00')})],fields);
+ assert.doesNotMatch(report([f]),/discrepancy — verify/);
+});
