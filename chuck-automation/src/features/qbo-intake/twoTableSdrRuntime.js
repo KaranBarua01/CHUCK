@@ -6,6 +6,8 @@
 import {calculateQboMeetingTime} from './meetingTime.js';
 import {formatCompactSdrUpdate} from './compactSdrUpdate.js';
 import {compareSdrViktor,syncMode} from './viktorSyncContract.js';
+import {mergeDiscrepancy,pmFinished} from './viktorDiscrepancyState.js';
+import {deliverMisDiscrepancy} from './viktorDiscrepancy.js';
 import {openSlackDM,postSlackMessage} from '../../integrations/slack/client.js';
 import {qboNotificationTarget} from './notificationRouting.js';
 import {planTwoTableFollowup,recordTwoTableEvent,loadTwoTableJourney,
@@ -117,8 +119,13 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
    ...(callbackDueAtUtc?{callback_due_at_utc:callbackDueAtUtc,
      callback_timezone:'Asia/Kolkata'}:{})};
   events.push(wrap(event));
-  if(syncMode(env)==='live'){
-   const discrepancy=compareSdrViktor(events,slot.key);
+  let misCalendar=null;
+  if(syncMode(env)==='live'&&events.some(x=>x?.data?.event_type==='VIKTOR_MEETING_UPDATE')){
+   const evidence=await d.prepare("SELECT calendar_state_json FROM qbo_activity WHERE response_id=? AND version=? LIMIT 1").bind(row.id,current.version).first();
+   if(!evidence)continue;
+   misCalendar=JSON.parse(evidence.calendar_state_json||'{}');
+   const discrepancy=pmFinished({...row,...current})?null:compareSdrViktor(events,slot.key);
+   misCalendar.sdr_discrepancy=mergeDiscrepancy(misCalendar.sdr_discrepancy,discrepancy);
    if(discrepancy&&!events.some(x=>x?.data?.event_id==='mis-conflict:'+discrepancy.key))
     events.push(wrap({...discrepancy,event_id:'mis-conflict:'+discrepancy.key,event_type:'VIKTOR_SDR_DISCREPANCY',source_system:'CHUCK',happened_at_utc:time}));
   }
@@ -161,7 +168,7 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
    ",sdr_followup_count=sdr_followup_count+1,"+
    "next_sdr_followup_task_id=?,next_sdr_followup_due_at_utc=?,"+
    "next_sdr_followup_status=?,next_sdr_followup_owner_member_id=?,"+
-   "updated_at_utc=?,version=version+1 "+
+   "updated_at_utc=?,version=version+1 "+(misCalendar?",calendar_state_json=? ":"")+
    "WHERE response_id=? AND qbo_type='Meeting' AND approval_status='APPROVED' "+
    "AND version=? AND sdr_followup_count<5 "+
    "AND EXISTS(SELECT 1 FROM qbo_records q WHERE q.id=qbo_activity.response_id "+
@@ -171,7 +178,7 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
   const changed=await d.prepare(sql).bind(
    JSON.stringify(tasks),JSON.stringify(events),earliestDueUtc(tasks),
    ...Array(5).fill(recorded),next?.task_id||null,next?.due_at_utc||null,
-   next?'PENDING':null,next?.assigned_member_id||null,at,row.id,current.version,...(s.storyPendingTaskId?[s.expectedUpdatedAt,row.actual_date,row.meeting_time,row.time_zone]:[])).run();
+   next?'PENDING':null,next?.assigned_member_id||null,at,...(misCalendar?[JSON.stringify(misCalendar)]:[]),row.id,current.version,...(s.storyPendingTaskId?[s.expectedUpdatedAt,row.actual_date,row.meeting_time,row.time_zone]:[])).run();
   if(affected(changed)===1)return {ok:true,already:false,taskId};
  }
  return {ok:false,issues:{call_result:'Concurrent update. Please retry.'}};
@@ -324,6 +331,7 @@ export async function dispatchTwoTableTeamUpdates(env,taskId=''){
       prior.team_message_status==='CLAIMED'
       ?{team_message_status:'SENT',team_message_ts:clean(posted.ts)}:{changed:false});
     sent++;
+    if(syncMode(env)==='live')await deliverMisDiscrepancy(env,row.response_id).catch(()=>{});
    }catch(error){
     await changeTwoTableFollowup(env,row.response_id,t.task_id,prior=>
       prior.team_message_status==='CLAIMED'
