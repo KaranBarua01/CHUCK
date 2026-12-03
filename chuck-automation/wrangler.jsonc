@@ -107,6 +107,10 @@
     "CHUCK_QBO_R2_PREFIX": "Recordings/",
     "CHUCK_QBO_APPROVAL_CHANNEL_ID": "C0BLHNCKE78",
     "CHUCK_QBO_MEETING_CONFIRMATIONS_CHANNEL_ID": "C0C99QFK6TY",
+    // Accept only authenticated, explicitly marked Viktor records with a verified RID and current attempt.
+    "CHUCK_VIKTOR_SYNC_MODE": "live",
+    // Do not auto-change canonical meeting outcomes until the real sender contract has been verified.
+    "CHUCK_VIKTOR_CANONICAL_WRITES_ENABLED": "false",
     // SDR SOP: 8 PM IST advance alerts, conditional one-hour alert, and manual Inform Team.
     "CHUCK_SDR_CONFIRMATION_ENABLED": "true",
     "CHUCK_SDR_REMINDERS_ENABLED": "true",
