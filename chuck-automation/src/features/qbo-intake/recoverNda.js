@@ -17,7 +17,7 @@ export async function recoverFailedPilotNda(env,{route=routeQboIntake}={}){
   const delivery=await getDelivery(env,row,'ATL_CARD');
   if(delivery.record?.status==='SENT')
     return {status:'already-sent'};
-  if(delivery.record?.status!=='FAILED'||
+  if(!['FAILED','RETRY_PENDING'].includes(delivery.record?.status)||
      delivery.record?.error!=='Slack chat.postMessage failed: channel_not_found')
     return {status:'not-failed-with-expected-error'};
   const result=await route(env,NDA_RECOVERY_RESPONSE_ID);

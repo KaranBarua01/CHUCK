@@ -134,63 +134,96 @@ export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,
 }
 const deliveryId=(row,key)=>'qbo-delivery-v1:'+clean(row?.submission_id)+':'+clean(key);
 const jsonPath=key=>'$."'+String(key).replace(/\\/g,'\\\\').replace(/"/g,'\\"')+'"';
-async function readOutbox(env,submissionId){
+// Compare only the affected delivery key. All new claims have a fencing token.
+const LEASE_MS=5*60*1000;
+const validKey=k=>/^[A-Za-z0-9_]{1,160}$/.test(k);
+async function readOutbox(env,submissionId,key){
+  if(!validKey(key))throw Error('Invalid QBO delivery key');
   const row=await db(env).prepare(
-    "SELECT id,workflow_delivery_json FROM qbo_records "+
-    "WHERE workflow_submission_id=? AND refresh_run_id='CHUCK_SLACK' LIMIT 1"
-  ).bind(clean(submissionId)).first();
-  if(!row)return null;
-  return {...row,deliveries:obj(row.workflow_delivery_json)};
+    "SELECT id,json_extract(workflow_delivery_json,?) AS receipt "+
+    "FROM qbo_records WHERE workflow_submission_id=? AND refresh_run_id='CHUCK_SLACK' LIMIT 1"
+  ).bind(jsonPath(key),clean(submissionId)).first();
+  return row?{id:row.id,raw:row.receipt??null,record:row.receipt?obj(row.receipt):null}:null;
 }
-export async function getDelivery(env,row,key){
-  const id=deliveryId(row,key);
-  const source=await readOutbox(env,row.submission_id);
-  return {id,record:source?.deliveries?.[key]||null};
+async function writeKey(env,source,submissionId,key,value){
+  const path=jsonPath(key);
+  const saved=await db(env).prepare(
+    "UPDATE qbo_records SET workflow_delivery_json=json_set(coalesce(workflow_delivery_json,'{}'),?,json(?)) "+
+    "WHERE id=? AND workflow_submission_id=? AND refresh_run_id='CHUCK_SLACK' "+
+    "AND json_extract(workflow_delivery_json,?) IS ?"
+  ).bind(path,JSON.stringify(value),source.id,clean(submissionId),path,source.raw).run();
+  return affected(saved)===1;
 }
-export async function claimDelivery(env,row,key){
-  const id=deliveryId(row,key),path=jsonPath(key);
-  for(let attempt=0;attempt<4;attempt++){
-    const source=await readOutbox(env,row.submission_id);
-    if(!source)return {id,claimed:false,done:false};
-    const prior=source.deliveries[key];
-    if(prior?.status==='SENT')return {id,claimed:false,done:true};
-    if(prior?.status==='CLAIMED'&&Date.now()-Date.parse(prior.at||'')<5*60000)
-      return {id,claimed:false,done:false};
-    const next={status:'CLAIMED',at:now(),attempt:Number(prior?.attempt||0)+1};
-    const saved=await db(env).prepare(
-      "UPDATE qbo_records SET workflow_delivery_json=json_set(workflow_delivery_json,?,json(?)) "+
-      "WHERE id=? AND workflow_submission_id=? AND workflow_delivery_json=?"
-    ).bind(path,JSON.stringify(next),source.id,row.submission_id,
-      JSON.stringify(source.deliveries)).run();
-    if(affected(saved)===1)return {id,claimed:true,done:false};
-  }
-  return {id,claimed:false,done:false};
-}
-export async function completeDelivery(env,id,{ok,channelId='',ts='',error='',extra={}}){
+function parseDeliveryId(id){
   const prefix='qbo-delivery-v1:';
   if(!String(id).startsWith(prefix))throw Error('Invalid delivery ID');
-  const tail=String(id).slice(prefix.length);
-  const index=tail.indexOf(':');
-  if(index<=0)throw Error('Malformed delivery ID');
-  const submissionId=tail.slice(0,index),key=tail.slice(index+1);
-  let claimed=null;
+  const tail=String(id).slice(prefix.length),index=tail.indexOf(':');
+  if(index<=0||!validKey(tail.slice(index+1)))throw Error('Malformed delivery ID');
+  return {submissionId:tail.slice(0,index),key:tail.slice(index+1)};
+}
+export async function getDelivery(env,row,key){
+  const id=deliveryId(row,key),source=await readOutbox(env,row.submission_id,key);
+  return {id,record:source?.record||null};
+}
+function definiteLegacyRejection(prior){
+  return prior?.status==='FAILED'&&/^Slack chat\.postMessage failed: (channel_not_found|not_in_channel|invalid_auth|missing_scope|ratelimited|rate_limited|invalid_arguments)$/.test(clean(prior.error));
+}
+export async function claimDelivery(env,row,key,intent={}){
+  const id=deliveryId(row,key);
   for(let attempt=0;attempt<4;attempt++){
-    const source=await readOutbox(env,submissionId);
-    const old=source?.deliveries?.[key];
-    if(!source||old?.status!=='CLAIMED')return {ok:false,reason:'not-claimed'};
-    if(claimed&&(claimed.at!==old.at||claimed.attempt!==old.attempt))
-      return {ok:false,reason:'claim-changed'};
-    claimed=old;
-    const value={...old,status:ok?'SENT':'FAILED',at:now(),
-      ...(ok?{channel_id:channelId,ts,...extra}:{error:clean(error).slice(0,160)})};
-    const saved=await db(env).prepare(
-      "UPDATE qbo_records SET workflow_delivery_json=json_set(workflow_delivery_json,?,json(?)) "+
-      "WHERE id=? AND workflow_delivery_json=?"
-    ).bind(jsonPath(key),JSON.stringify(value),source.id,
-      JSON.stringify(source.deliveries)).run();
-    if(affected(saved)===1)return {ok:true};
-    // Another delivery (Slack or R2) updated its own key; reload and
-    // merge without losing that receipt or a newer claim for this key.
+    const source=await readOutbox(env,row.submission_id,key);
+    if(!source)return {id,claimed:false,done:false};
+    const prior=source.record,stamp=Date.now();
+    if(prior?.status==='SENT')return {id,claimed:false,done:true,record:prior};
+    if(prior?.status==='NEEDS_REVIEW')return {id,claimed:false,done:false,reason:'needs-review',record:prior};
+    if(prior?.status==='CLAIMED'&&stamp-Date.parse(prior.at||'')<LEASE_MS)
+      return {id,claimed:false,done:false,reason:'active-lease',record:prior};
+    // R2 keys are immutable. For Slack, never assume an expired lease means
+    // a send did not happen. An uncheckpointed NEW file claim can restart:
+    // its stale worker must win the checkpoint CAS before sharing the file.
+    const safeFileRestart=prior?.kind==='file'&&!prior.upload_file_id&&prior.status==='CLAIMED';
+    if(prior&&!['PENDING','RETRY_PENDING'].includes(prior.status)&&
+       !definiteLegacyRejection(prior)&&key!=='R2_RECORDING'&&!safeFileRestart)
+      return {id,claimed:false,done:false,reason:'reconcile-required',record:prior};
+    if(prior?.next_attempt_at&&Date.parse(prior.next_attempt_at)>stamp)
+      return {id,claimed:false,done:false,reason:'retry-not-due',record:prior};
+    const leaseId=crypto.randomUUID();
+    const next={status:'CLAIMED',at:now(),first_attempt_at:prior?.first_attempt_at||prior?.at||now(),
+      attempt:Number(prior?.attempt||0)+1,lease_id:leaseId,
+      ...(intent.destination?{destination:intent.destination}:{}),
+      ...(intent.threadTs?{thread_ts:intent.threadTs}:{}),
+      ...(intent.kind?{kind:intent.kind}:{}),
+      ...(intent.clientMsgId?{client_msg_id:intent.clientMsgId}:{}),
+      ...(intent.sourceFileId?{source_file_id:intent.sourceFileId}:{})};
+    if(await writeKey(env,source,row.submission_id,key,next))return {id,claimed:true,done:false,leaseId,record:next};
   }
-  return {ok:false,reason:'concurrent-delivery-update'};
+  return {id,claimed:false,done:false,reason:'concurrent-delivery-update'};
+}
+// Store the exact Slack upload ID BEFORE completing/sharing it.
+export async function checkpointDelivery(env,id,leaseId,extra){
+  const {submissionId,key}=parseDeliveryId(id);
+  if(!leaseId||!/^F[A-Za-z0-9_-]{4,}$/.test(clean(extra?.upload_file_id))||
+    !Number.isSafeInteger(extra?.size)||extra.size<1)return {ok:false,reason:'invalid-checkpoint'};
+  const source=await readOutbox(env,submissionId,key),old=source?.record;
+  if(!old||old.status!=='CLAIMED'||old.lease_id!==leaseId||
+     (old.upload_file_id&&old.upload_file_id!==extra.upload_file_id))
+    return {ok:false,reason:'claim-changed'};
+  const value={...old,upload_file_id:extra.upload_file_id,size:extra.size,filename:clean(extra.filename),checkpoint_at:now()};
+  return await writeKey(env,source,submissionId,key,value)?{ok:true}:{ok:false,reason:'claim-changed'};
+}
+export async function completeDelivery(env,id,{ok,channelId='',ts='',error='',extra={},leaseId,uncertain=false,retryAfter=0}){
+  const {submissionId,key}=parseDeliveryId(id);
+  const source=await readOutbox(env,submissionId,key),old=source?.record;
+  if(!old||old.status!=='CLAIMED'||old.lease_id!==leaseId||!leaseId)
+    return {ok:false,reason:'claim-changed'};
+  const value={...old,status:ok?'SENT':uncertain?'RECONCILE':'RETRY_PENDING',at:now(),
+    ...(ok?{channel_id:channelId,ts,...extra}:{
+      error:clean(error).slice(0,160),next_attempt_at:new Date(Date.now()+Math.max(0,Math.min(86400,Number(retryAfter)||0))*1000).toISOString()})};
+  return await writeKey(env,source,submissionId,key,value)?{ok:true}:{ok:false,reason:'claim-changed'};
+}
+// Caller must verify external evidence; this only performs an exact receipt CAS.
+export async function reconcileDelivery(env,row,key,expected,next){
+  const source=await readOutbox(env,row.submission_id,key);
+  if(!source||JSON.stringify(source.record)!==JSON.stringify(expected))return {ok:false,reason:'receipt-changed'};
+  return await writeKey(env,source,row.submission_id,key,next)?{ok:true}:{ok:false,reason:'receipt-changed'};
 }

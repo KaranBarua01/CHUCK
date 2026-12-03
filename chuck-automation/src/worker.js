@@ -13,6 +13,7 @@ import { runScheduledPilotReport } from "./scheduling/parallelReports.js";
 import { runSdrConfirmationCron } from "./features/qbo-intake/sdrMeetingConfirmation.js";
 import { recoverPmAssignmentNotices } from './features/qbo-intake/pmMeetingAssignment.js';
 import {recoverMisDiscrepancies} from './features/qbo-intake/viktorDiscrepancy.js';
+import {enqueueOpsRecovery} from './features/qbo-intake/qboOpsDeliveryRecovery.js';
 import { recoverFailedPilotNda } from "./features/qbo-intake/recoverNda.js";
 import {withIntegerResponseIdMode} from "./features/qbo-intake/integerRid.js";
 
@@ -61,6 +62,9 @@ export default {
       if(String(event?.cron||'')==='*/5 * * * *')
         ctx.waitUntil(recoverPmAssignmentNotices(env).catch(error=>
           console.warn('PM assignment DM recovery failed',String(error?.message||error).slice(0,160))));
+      if(String(event?.cron||'')==='*/5 * * * *')ctx.waitUntil(enqueueOpsRecovery(env).then(result=>{
+        if(result.queued||result.failed)console.log(JSON.stringify({event:'qbo_ops_delivery_recovery',...result}));
+      }).catch(()=>console.warn('QBO Ops reconciliation enqueue failed')));
       if(String(event?.cron||'')==='*/5 * * * *')ctx.waitUntil(recoverMisDiscrepancies(env).catch(()=>console.warn('MIS discrepancy recovery failed')));
       ctx.waitUntil(runSdrConfirmationCron(event,env).catch(error=>
         console.warn('SDR SOP reminder cron failed',String(error?.message||error).slice(0,160))));
