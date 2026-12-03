@@ -130,7 +130,13 @@ export async function handleRequestPipelineMessage(body, env, ctx, hooks = {}, r
 
     if(type==="QBO_OPS_RECONCILE"){
       const recover=await import('../features/qbo-intake/qboOpsDeliveryRecovery.js');
-      return recover.processOpsRecovery(env,String(body.responseId||''),String(body.dispatchId||''));
+      const result=await recover.processOpsRecovery(env,String(body.responseId||''),String(body.dispatchId||''));
+      if(result?.status==='retryable'){
+        const error=Error('QBO Ops dispatch not ready: '+String(result.reason||'unknown').slice(0,130));
+        error.retryAfterSeconds=result.retryAfterSeconds||300;
+        throw error;
+      }
+      return result;
     }
     if (type === "QBO_RECORDING_DISTRIBUTE" || type === "QBO_RECORDING_OPS") {
       if(type==="QBO_RECORDING_OPS"&&!hooks.distributeQboRecording&&env.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED==='true'){
