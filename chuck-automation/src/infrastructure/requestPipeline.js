@@ -431,6 +431,9 @@ function compactSlackPayload(payload = {}) {
     event_id: String(payload?.event_id || "").slice(0, 220),
     event: compactStructured(event, { maxDepth: 6, maxArray: 20, maxKeys: 50, maxString: 6000 })
   };
+  if(event.metadata?.event_type==='chuck_meeting_sync_v1'&&Array.isArray(event.metadata?.event_payload?.events)&&event.metadata.event_payload.events.length>20){
+    out.event.metadata={event_type:'chuck_meeting_sync_v1',event_payload:{schema:'CHUCK_SYNC_V1',events:[]}};
+  }
   if (payload?.type) out.type = String(payload.type).slice(0, 80);
   if (Array.isArray(payload?.authorizations) && payload.authorizations.length) {
     out.authorizations = compactStructured(payload.authorizations.slice(0, 4), { maxDepth: 5, maxArray: 4, maxKeys: 30, maxString: 500 });
