@@ -98,7 +98,7 @@ export async function recoverApprovedOpsQbo(env,responseId,{now=Date.now()}={}){
   if(!row||row.qbo_type!=='Meeting'||row.approval_status!=='APPROVED'||
       !qboIntakeOriginAllowed(env,row.source_channel_id))return {status:'not-eligible'};
   const event=await getQboDecisionEvent(env,row);
-  if(!event?.audit)return retry('decision-evidence-unavailable');
+  if(event?.audit?.decision!=='APPROVED'||!Number.isInteger(Number(event.audit.rating))||Number(event.audit.rating)<1||Number(event.audit.rating)>5)return retry('decision-evidence-unavailable');
   const destination=qboNotificationTarget(env,'ops');
   let parent=(await getDelivery(env,row,'OPS_HANDOFF')).record;
   if(!parent||parent.status!=='SENT'||!validTs(parent.ts)){
@@ -162,6 +162,8 @@ export const OPS_RECOVERY_SQL=
  "coalesce(json_extract(workflow_delivery_json,'$.ATL_RECORDING_REVISION.request_id'),'') revision "+
  "FROM qbo_records WHERE refresh_run_id='CHUCK_SLACK' AND record_type='Meeting' "+
  "AND qbo='Meeting' AND approved='Yes' AND workflow_submission_id IS NOT NULL "+
+ "AND trim(coalesce(workflow_source_channel_id,''))<>'' AND coalesce(workflow_source_channel_id,'')<>? "+
+ "AND lower(trim(coalesce(account,'')))<>'test manufacturing' "+
  "AND json_extract(workflow_last_decision_json,'$.decision')='APPROVED'), "+
  "current AS (SELECT *,CASE WHEN length(revision)=32 THEN '_'||revision ELSE '' END suffix,"+
  "source_file||':'||revision fingerprint FROM candidates) "+
@@ -171,7 +173,7 @@ export const OPS_RECOVERY_SQL=
  "source_file<>'' AND (coalesce(json_extract(delivery,'$.\"OPS_RECORDING_FILE'||suffix||'\".status'),'')<>'SENT' "+
  "OR coalesce(json_extract(delivery,'$.\"OPS_RECORDING_FILE'||suffix||'\".file_id'),'')='') "+
  "AND NOT (coalesce(json_extract(delivery,'$.OPS_MANUAL_RECORDING.status'),'')='MANUAL_ATTACHED' "+
- "AND coalesce(json_extract(delivery,'$.OPS_MANUAL_RECORDING.expected_source_file_id'),'')=source_file "+
+ "AND coalesce(json_extract(delivery,'$.OPS_MANUAL_RECORDING.file_id'),'')<>'' AND coalesce(json_extract(delivery,'$.OPS_MANUAL_RECORDING.attachment_ts'),'')<>'' AND coalesce(json_extract(delivery,'$.OPS_MANUAL_RECORDING.expected_source_file_id'),'')=source_file "+
  "AND coalesce(json_extract(delivery,'$.OPS_MANUAL_RECORDING.revision_request_id'),'')=revision "+
  "AND coalesce(json_extract(delivery,'$.OPS_MANUAL_RECORDING.thread_ts'),'')=coalesce(json_extract(delivery,'$.OPS_HANDOFF.ts'),'') "+
  "AND coalesce(json_extract(delivery,'$.OPS_MANUAL_RECORDING.channel_id'),'')=coalesce(json_extract(delivery,'$.OPS_HANDOFF.channel_id'),''))) OR "+
@@ -183,7 +185,7 @@ export const OPS_RECOVERY_SQL=
 export async function enqueueOpsRecovery(env,{now=Date.now(),limit=8}={}){
   if(!qboReviewEnabled(env)||env.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED!=='true'||!env.CHUCK_REQUEST_PIPELINE?.send)
     return {status:'disabled'};
-  const db=getMappingDb(env),selected=await db.prepare(OPS_RECOVERY_SQL).bind(iso(now),Math.max(1,Math.min(12,Math.trunc(limit)||8))).all();
+  const db=getMappingDb(env),selected=await db.prepare(OPS_RECOVERY_SQL).bind(clean(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID),iso(now),Math.max(1,Math.min(12,Math.trunc(limit)||8))).all();
   let queued=0,failed=0;
   for(const raw of selected.results||[]){
     const row={response_id:String(raw.id),submission_id:raw.workflow_submission_id},prior=json(raw.delivery)[key]||null;
