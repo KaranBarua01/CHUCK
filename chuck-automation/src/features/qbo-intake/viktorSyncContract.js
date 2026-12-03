@@ -14,7 +14,7 @@ const validId=v=>typeof v==='number'&&Number.isSafeInteger(v)&&v>0;
 const string=(v,n)=>typeof v==='string'&&v.trim().length>0&&v.length<=n;
 const utc=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v.replace(/Z$/,v.includes('.')?'Z':'.000Z');
 const normalize=v=>new Date(v).toISOString();
-const optional=['reason','attendee','calendar_event_id','proposed_availability','new_meeting_at_utc','meeting_link','email_status','crm_status','next_action','responsible_person','followup_at_utc','correction_event_id','source_actor','calendar_verified','confirmation_method'];
+const optional=['reason','attendee','calendar_event_id','proposed_availability','new_meeting_at_utc','meeting_link','email_status','crm_status','next_action','responsible_person','followup_at_utc','correction_event_id','source_actor','calendar_verified','confirmation_method','observation_basis'];
 const required=['response_id','event_id','category','status','meeting_at_utc','observed_at_utc','source','source_ref','summary'];
 export function syncMode(env){return ['dry-run','live'].includes(env?.CHUCK_VIKTOR_SYNC_MODE)?env.CHUCK_VIKTOR_SYNC_MODE:'off'}
 export function isViktorSyncEvent(event,env){
@@ -37,6 +37,7 @@ export function validateSyncRecord(input,{now=Date.now()}={}){
  if(input.party!==undefined&&!['CLIENT','PROSPECT','BOTH'].includes(input.party))return null;
  if(['INVITATION','MEETING'].includes(input.category)&&!input.party)return null;
  if(input.source==='HUMAN'&&!string(input.source_actor,160))return null;
+ if(input.observation_basis!==undefined&&input.observation_basis!=='SLACK_REPORTED')return null;
  for(const k of optional){
   if(!Object.hasOwn(input,k))continue;
   if(k==='calendar_verified'){if(typeof input[k]!=='boolean')return null;}
@@ -52,11 +53,13 @@ export function validateSyncRecord(input,{now=Date.now()}={}){
 }
 // The sender cannot attach Slack metadata. Recognize its explicitly marked
 // one-line footer before AI routing, including malformed/quoted examples.
-// A quoted example is never operational evidence. An unmarked mode is TEST,
-// even when the Worker is live; only explicit live + original observation
-// timestamp can write. The compact adapter cannot authorize calendar mutations.
-const compactMarker=/^[ \t]*(?:(?:>|&gt;)[ \t]*)*(?:\x60)?chuck:/;
-const unquotedMarker=/^[ \t]*(?:\x60)?chuck:/;
+// Quoted examples never become evidence. Viktor's agreed compact protocol
+// is live by default, with optional observation time and one verified move type.
+// Keep explicit legacy test copies read-only. The Worker-level gate still wins.
+const mentionPrefix='(?:<@[UW][A-Z0-9]+(?:\\|[^>\\r\\n]*)?>[ \\t]+)?';
+const compactMarker=new RegExp('^[ \\t]*(?:(?:>|&gt;)[ \\t]*)*'+mentionPrefix+'(?:\\x60)?chuck:');
+const unquotedMarker=new RegExp('^[ \\t]*'+mentionPrefix+'(?:\\x60)?chuck:');
+const stripMention=/^<@[UW][A-Z0-9]+(?:\|[^>\r\n]*)?>[ \t]+/;
 const compactTypes=Object.freeze({
  declined:['INVITATION','DECLINED','Invitation declined'],
  accepted:['INVITATION','ACCEPTED','Invitation accepted'],
@@ -66,9 +69,10 @@ const compactTypes=Object.freeze({
  skipped:['COMMUNICATION','SKIPPED','Follow-up skipped'],
  followup_skipped:['COMMUNICATION','SKIPPED','Follow-up skipped'],
  replied:['COMMUNICATION','REPLY_RECEIVED','Reply received'],
- prospect_replied:['COMMUNICATION','REPLY_RECEIVED','Reply received']
+ prospect_replied:['COMMUNICATION','REPLY_RECEIVED','Reply received'],
+ rescheduled:['MEETING','RESCHEDULED','Same calendar event moved']
 });
-const compactKeys=new Set(['rid','evt','type','meeting','src','ref','party','mode','obs']);
+const compactKeys=new Set(['rid','evt','type','meeting','src','ref','party','mode','obs','new']);
 const compactToken=/^[A-Za-z0-9._~:/@+%=-]+$/;
 const compactId=/^[A-Za-z0-9._:-]{1,200}$/;
 const normalizeCompactUtc=value=>{
@@ -90,11 +94,11 @@ export function slackMessageUtc(ts){
 }
 export function readCompactSync(event){
  const text=String(event?.text||'');
- if(text.length>6000||event?.metadata?.event_type===SYNC_METADATA||text.includes(SYNC_SCHEMA))return null;
+ if(text.length>6000||event?.metadata?.event_type===SYNC_METADATA||text.includes(SYNC_SCHEMA)||text.includes('```'))return null;
  const lines=text.split(/\r?\n/).filter(l=>l.trim());
  const marked=lines.filter(l=>compactMarker.test(l));
  if(marked.length!==1||marked[0]!==lines.at(-1)||!unquotedMarker.test(marked[0]))return null;
- let footer=marked[0].trim();
+ let footer=marked[0].trim().replace(stripMention,'');
  if(footer.startsWith('\x60')&&footer.endsWith('\x60'))footer=footer.slice(1,-1);
  if(!/^chuck: +/.test(footer)||footer.length>1800)return null;
  const fields=Object.create(null);
@@ -103,22 +107,32 @@ export function readCompactSync(event){
   if(!m||!compactKeys.has(m[1])||Object.hasOwn(fields,m[1]))return null;
   fields[m[1]]=m[2];
  }
+ // Slack may encode literal angle brackets around an RFC message ID.
+ let ref=fields.ref?.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&')||'';
+ if(fields.src==='email'&&/^<[^<>]+@[^<>]+>$/.test(ref))ref=ref.slice(1,-1);
  if(!/^[1-9]\d{0,15}$/.test(fields.rid||'')||!validId(Number(fields.rid))||
     !compactId.test(fields.evt||'')||!Object.hasOwn(compactTypes,fields.type)||
-    !fields.ref||fields.ref.length>500||!compactToken.test(fields.ref)||
-    /^(unknown|none|null|n\/a|placeholder|tbd)$/i.test(fields.ref))return null;
- const mode=fields.mode??'test';
+    !ref||ref.length>500||!compactToken.test(ref)||
+    /^(unknown|none|null|n\/a|placeholder|tbd)$/i.test(ref))return null;
+ const mode=fields.mode??'live';
  if(!['test','live'].includes(mode))return null;
  const meeting=normalizeCompactUtc(fields.meeting);
- // Slack publication time is a safe test-only fallback, not original evidence
- // time. A live retry must preserve obs and evt exactly.
- const observed=fields.obs!==undefined?normalizeCompactUtc(fields.obs):mode==='test'?slackMessageUtc(event.ts):null;
+ const reported=fields.obs===undefined;
+ const observed=reported?slackMessageUtc(event.ts):normalizeCompactUtc(fields.obs);
  if(!meeting||!observed||!['email','calendar','crm','slack'].includes(fields.src))return null;
  if(fields.party!==undefined&&!['client','prospect','both'].includes(fields.party))return null;
  const [category,status,summary]=compactTypes[fields.type];
+ const move=status==='RESCHEDULED';
+ const next=move?normalizeCompactUtc(fields.new):null;
+ // Only the authenticated sender's explicit same-event calendar move can
+ // reach the canonical reschedule adapter. Never infer from an accepted invite.
+ if(move&&(fields.src!=='calendar'||!next||next===meeting||!fields.party))return null;
+ if(!move&&fields.new!==undefined)return null;
  const record=validateSyncRecord({response_id:Number(fields.rid),event_id:fields.evt,category,status,
   ...(fields.party?{party:fields.party.toUpperCase()}:{}),meeting_at_utc:meeting,observed_at_utc:observed,
-  source:fields.src.toUpperCase(),source_ref:fields.ref,summary});
+  ...(reported?{observation_basis:'SLACK_REPORTED'}:{}),
+  source:fields.src.toUpperCase(),source_ref:ref,summary,
+  ...(move?{new_meeting_at_utc:next,calendar_event_id:ref,calendar_verified:true}:{})});
  return record?{mode,record}:null;
 }
 export function readSyncEnvelope(event){
