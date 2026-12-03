@@ -1,0 +1,63 @@
+import {calculateQboMeetingTime} from './meetingTime.js';
+import {compareSdrViktor,isViktorSyncEvent,readSyncEnvelope,syncMode,validateSyncRecord} from './viktorSyncContract.js';
+const columns={INVITATION:'invitation_state_json',MEETING:'calendar_state_json',COMMUNICATION:'communication_state_json',VERIFICATION:'calendar_state_json'};
+const parse=(v,expectedArray=false)=>{const x=v==null?(expectedArray?[]:{}):JSON.parse(v);if(expectedArray?!Array.isArray(x):!x||Array.isArray(x)||typeof x!=='object')throw Error('Malformed MIS storage');return x};
+const terminal=r=>Boolean(r.pm_update_date_utc)||Number(r.is_show)===1||Number(r.is_no_show)===1||/^(show|no show)$/i.test(String(r.verdict||''));
+function slot(r){try{return calculateQboMeetingTime(r.actual_date,r.meeting_time,r.time_zone).utc_iso}catch{return null}}
+export function reduceViktorEvidence(row,event){
+ const events=parse(row.journey_events_json,true);
+ const existing=events.find(x=>x?.data?.event_type==='VIKTOR_MEETING_UPDATE'&&x.data.external_event_id===event.event_id);
+ if(existing){
+  const prior=existing.data;
+  // Stable id may be retried; a reused id with changed evidence is rejected.
+  return {ok:JSON.stringify(prior.evidence)===JSON.stringify(event),reason:JSON.stringify(prior.evidence)===JSON.stringify(event)?'duplicate':'event-id-conflict',changed:false};
+ }
+ if(slot(row)!==event.meeting_at_utc)return {ok:false,reason:'attempt-mismatch',changed:false};
+ if(event.correction_event_id&&!events.some(x=>x?.data?.event_type==='VIKTOR_MEETING_UPDATE'&&x.data.external_event_id===event.correction_event_id&&x.data.schedule_key===event.meeting_at_utc))
+  return {ok:false,reason:'correction-target-not-found',changed:false};
+ const {event_id,...details}=event;
+ events.push({origin:'CHUCK_RUNTIME',data:{...details,event_id:'viktor:'+event_id,event_type:'VIKTOR_MEETING_UPDATE',external_event_id:event_id,source_system:'VIKTOR',actor_member_id:'U0C0FJBDRGC',happened_at_utc:event.observed_at_utc,schedule_key:event.meeting_at_utc,evidence:event}});
+ const column=columns[event.category];
+ const state=parse(row[column]);
+ if(state.schedule_key!==event.meeting_at_utc){for(const k of Object.keys(state))delete state[k];state.schedule_key=event.meeting_at_utc}
+ const key=event.category.toLowerCase()+':'+(event.attendee||event.party||'MEETING')+':'+(event.category==='COMMUNICATION'?event.status:'latest');
+ const prior=state[key];
+ if(!prior||prior.observed_at_utc<=event.observed_at_utc)state[key]=event;
+ const calendar=column==='calendar_state_json'?state:parse(row.calendar_state_json);
+ if(calendar.schedule_key!==event.meeting_at_utc){for(const k of Object.keys(calendar))delete calendar[k];calendar.schedule_key=event.meeting_at_utc}
+ const discrepancy=terminal(row)?null:compareSdrViktor(events,event.meeting_at_utc);
+ calendar.sdr_discrepancy=discrepancy;
+ return {ok:true,changed:true,events,column,state,calendar,discrepancy};
+}
+export async function saveViktorEvidence(env,input,{dryRun=false}={}){
+ const event=validateSyncRecord(input);
+ if(!event)return {ok:false,reason:'invalid-contract'};
+ const db=env?.CHUCK_DATA_DB;
+ if(!db?.prepare)throw Error('CHUCK D1 unavailable');
+ for(let attempt=0;attempt<5;attempt++){
+  const row=await db.prepare("SELECT q.id,q.actual_date,q.meeting_time,q.time_zone,q.updated_at,q.verdict,q.is_show,q.is_no_show,a.version,a.pm_update_date_utc,a.journey_events_json,a.invitation_state_json,a.calendar_state_json,a.communication_state_json,a.external_sync_at_utc FROM qbo_records q JOIN qbo_activity a ON a.response_id=q.id WHERE q.id=? AND q.qbo='Meeting' AND q.is_approved=1 AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' LIMIT 1").bind(event.response_id).first();
+  if(!row)return {ok:false,reason:'meeting-not-found-or-not-approved'};
+  const r=reduceViktorEvidence(row,event);
+  if(!r.changed||dryRun)return {ok:r.ok,reason:r.reason||'validated',dryRun,discrepancy:r.discrepancy||null};
+  const at=new Date().toISOString(),sets=['journey_events_json=?','calendar_state_json=?','external_sync_at_utc=?','updated_at_utc=?','version=version+1'];
+  const values=[JSON.stringify(r.events),JSON.stringify(r.calendar),at,at];
+  if(r.column!=='calendar_state_json'){sets.push(r.column+'=?');values.push(JSON.stringify(r.state))}
+  // CAS against both the activity version and the actual master schedule.
+  const changed=await db.prepare("UPDATE qbo_activity SET "+sets.join(',')+" WHERE response_id=? AND version=? AND qbo_type='Meeting' AND approval_status='APPROVED' AND EXISTS(SELECT 1 FROM qbo_records q WHERE q.id=qbo_activity.response_id AND q.qbo='Meeting' AND q.is_approved=1 AND q.actual_date=? AND q.meeting_time=? AND q.time_zone=? AND q.updated_at IS ?)").bind(...values,event.response_id,row.version,row.actual_date,row.meeting_time,row.time_zone,row.updated_at).run();
+  if(Number(changed?.meta?.changes??changed?.changes??0)===1)return {ok:true,reason:'stored',discrepancy:r.discrepancy};
+ }
+ throw Error('Concurrent Viktor evidence update; retry delivery');
+}
+export async function handleViktorSyncEvent(event,env){
+ if(!isViktorSyncEvent(event,env))return false;
+ const mode=syncMode(env);
+ // Consume explicitly marked messages even while disabled; never invoke AI.
+ if(mode==='off')return true;
+ const records=readSyncEnvelope(event);
+ if(!records){console.warn('Viktor MIS: invalid envelope');return true}
+ for(const input of records){
+  const result=await saveViktorEvidence(env,input,{dryRun:mode==='dry-run'});
+  console.info('Viktor MIS receipt',JSON.stringify({response_id:Number.isSafeInteger(input?.response_id)?input.response_id:null,ok:result.ok,reason:result.reason,mode}));
+ }
+ return true;
+}

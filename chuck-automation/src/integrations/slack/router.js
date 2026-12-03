@@ -88,9 +88,13 @@ const recentDedupClaims = new Map();
 const fallbackTrustedBotBudgets = new Map();
 const DEDUP_TTL_MS = 10 * 60 * 1000;
 
+import {handleViktorSyncEvent} from "../../features/qbo-intake/viktorSyncReceiver.js";
+
 export async function handleSlackEvent(payload, env, testHooks = null, runtime = null) {
   const event = payload?.event;
   if (!event) return;
+  // Authenticated Slack ingress; explicit Viktor MIS messages bypass AI routing only.
+  if (await handleViktorSyncEvent(event, env)) return;
 
   const botEvent = isBotEvent(event);
   const botDecision = evaluateBotEvent(event, env);

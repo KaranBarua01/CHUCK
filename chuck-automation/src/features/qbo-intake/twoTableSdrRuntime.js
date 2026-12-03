@@ -4,6 +4,8 @@
 // All five displayed SDR attempt slots remain stable; full event history
 // and scheduled tasks are arrays in the corresponding Meeting Journey.
 import {calculateQboMeetingTime} from './meetingTime.js';
+import {formatCompactSdrUpdate} from './compactSdrUpdate.js';
+import {compareSdrViktor,syncMode} from './viktorSyncContract.js';
 import {openSlackDM,postSlackMessage} from '../../integrations/slack/client.js';
 import {qboNotificationTarget} from './notificationRouting.js';
 import {planTwoTableFollowup,recordTwoTableEvent,loadTwoTableJourney,
@@ -115,6 +117,11 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
    ...(callbackDueAtUtc?{callback_due_at_utc:callbackDueAtUtc,
      callback_timezone:'Asia/Kolkata'}:{})};
   events.push(wrap(event));
+  if(syncMode(env)==='live'){
+   const discrepancy=compareSdrViktor(events,slot.key);
+   if(discrepancy&&!events.some(x=>x?.data?.event_id==='mis-conflict:'+discrepancy.key))
+    events.push(wrap({...discrepancy,event_id:'mis-conflict:'+discrepancy.key,event_type:'VIKTOR_SDR_DISCREPANCY',source_system:'CHUCK',happened_at_utc:time}));
+  }
   for(const x of tasks){
    const t=x?.data;
    if(!t||t.task_status!=='PLANNED'||t.schedule_key!==slot.key)continue;
@@ -305,14 +312,12 @@ export async function dispatchTwoTableTeamUpdates(env,taskId=''){
    try{
     const channel=qboNotificationTarget(env,'confirmations');
     if(!channel)throw Error('Meeting confirmation channel not configured');
-    const text=['*SDR Meeting Follow-Up — '+esc(row.response_id)+'*',
-     '*Client:* '+esc(row.account),'*Company:* '+esc(row.company_name),
-     '*Prospect:* '+esc(row.prospect_name),
-     '*Meeting:* '+esc(row.actual_date+' '+row.meeting_time+' '+row.time_zone),
-     '*SDR:* <@'+t.completed_by_member_id+'>','*Result:* '+esc(t.call_result),
-     '*Stage:* '+esc(t.followup_stage||'MANUAL'),
-     '*Updated at:* '+esc(t.completed_at_utc)+' UTC',
-     '*Update:* '+esc(t.notes||'No additional notes.')].join('\n');
+    let sdrName='';
+    try{
+     const person=await d.prepare("SELECT name FROM org_people WHERE member_id=? LIMIT 1").bind(t.completed_by_member_id).first();
+     sdrName=clean(person?.name);
+    }catch(error){console.warn('SDR display name unavailable');}
+    const text=formatCompactSdrUpdate(row,t,sdrName);
     const posted=await postSlackMessage(env.SLACK_BOT_TOKEN,channel,text,
       {clientMsgId:await stableUuid(t.task_id)});
     await changeTwoTableFollowup(env,row.response_id,t.task_id,prior=>
