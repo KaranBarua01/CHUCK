@@ -24,7 +24,7 @@ export async function handleStorySdrFollowup(env,x,detail,ctx){
   if(Number(map?.active)!==1||clean(map?.sdr_member_id)!==x.actor)return bad(403,'Active SDR reporting identity required');
  }else if(Number(person?.active)===1&&clean(person?.role)==='ATL'&&clean(person?.team)==='SDR'){
   taskOwner=await resolveAtlFollowupOwner(env,x.id,x.actor);
-  if(!taskOwner)return bad(404,'Meeting unavailable in your verified ATL cluster');
+  if(!taskOwner)return bad(404,'Meeting has no verified active SDR follow-up owner');
   const owner=await getOrgPerson(env,taskOwner).catch(()=>null);
   if(!isAuthorizedSdrPerson(owner))return bad(404,'Active SDR owner unavailable');
   delegation={ownerName:clean(owner.name)||'Assigned SDR'};

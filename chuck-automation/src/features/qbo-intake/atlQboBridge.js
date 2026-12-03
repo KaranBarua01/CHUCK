@@ -1,31 +1,28 @@
 /** Private CHUCK ATL bridge. LYNX authenticates the browser; CHUCK independently
- * verifies its revocable OTP session, real current cluster and exact QBO owner.
+ * verifies its revocable OTP session and current role. Meeting operations are shared.
  * No public recording URLs or arbitrary external media fetches. */
 import {getMappingDb} from '../../data/db/organization/store.js';
 import {loadSlackRecordingInfo,streamRecordingToR2} from './recordingTransport.js';
 import {refreshAtlQboCards} from './approvalWorkflow.js';
 import {readRecordingReferences} from './recordingReferences.js';
 export function atlQboScopeSql(){
- // Used against qbo_records in both the preflight SELECT and the guarded
- // transactional UPDATE. The final CAS rechecks the current hierarchy.
- return "EXISTS(SELECT 1 FROM user_registry manager "+
-  "JOIN org_people mp ON mp.member_id=manager.slack_member_id "+
-  "JOIN user_reporting_lines r ON r.manager_user_id=manager.user_id AND r.relation_scope='SDR_ATL' AND r.effective_to_utc IS NULL AND r.evidence_status<>'CONFLICT_REVIEW' "+
-  "JOIN user_registry owner ON owner.user_id=r.user_id "+
-  "JOIN org_people op ON op.member_id=owner.slack_member_id "+
-  "JOIN v_canonical_qbo_evidence e ON e.response_id=qbo_records.id "+
+ // Meeting operations are shared by every active SDR ATL. NDA/RFQ corrections
+ // retain the existing verified cluster policy. No actor/ownership fields are editable.
+ return "EXISTS(SELECT 1 FROM user_registry manager JOIN org_people mp ON mp.member_id=manager.slack_member_id "+
   "WHERE manager.slack_member_id=? AND manager.operational_active=1 AND manager.primary_role_code='ATL' AND manager.operational_team='SDR' "+
   "AND mp.active=1 AND mp.role='ATL' AND mp.team='SDR' "+
-  "AND owner.operational_active=1 AND owner.primary_role_code='SDR' AND owner.operational_team='SDR' "+
-  "AND op.active=1 AND op.role='SDR' AND op.team='SDR' "+
+  "AND ((qbo_records.record_type='Meeting' AND qbo_records.qbo='Meeting') OR "+
+  "(qbo_records.record_type='NonMeeting' AND qbo_records.qbo IN ('NDA','RFQ') AND EXISTS(SELECT 1 FROM user_reporting_lines r "+
+  "JOIN user_registry owner ON owner.user_id=r.user_id JOIN org_people op ON op.member_id=owner.slack_member_id "+
+  "JOIN v_canonical_qbo_evidence e ON e.response_id=qbo_records.id "+
+  "WHERE r.manager_user_id=manager.user_id AND r.relation_scope='SDR_ATL' AND r.effective_to_utc IS NULL AND r.evidence_status<>'CONFLICT_REVIEW' "+
+  "AND owner.operational_active=1 AND owner.primary_role_code='SDR' AND owner.operational_team='SDR' AND op.active=1 AND op.role='SDR' AND op.team='SDR' "+
   "AND NOT EXISTS(SELECT 1 FROM user_reporting_lines x WHERE x.user_id=owner.user_id AND x.relation_scope='SDR_ATL' AND x.effective_to_utc IS NULL AND (x.manager_user_id<>manager.user_id OR x.evidence_status='CONFLICT_REVIEW')) "+
-  "AND e.sdr_evidence<>'DUPLICATE_INTAKE_REFERENCE' "+
-  "AND (e.historically_recorded_sdr_user_id IS NULL OR e.historically_recorded_sdr_user_id=owner.user_id) "+
+  "AND e.sdr_evidence<>'DUPLICATE_INTAKE_REFERENCE' AND (e.historically_recorded_sdr_user_id IS NULL OR e.historically_recorded_sdr_user_id=owner.user_id) "+
   "AND (qbo_records.workflow_sdr_member_id=owner.slack_member_id OR (trim(coalesce(qbo_records.workflow_sdr_member_id,''))='' AND coalesce(qbo_records.refresh_run_id,'')<>'CHUCK_SLACK' AND (e.historically_recorded_sdr_user_id=owner.user_id OR (e.current_email_candidate_user_id=owner.user_id AND EXISTS(SELECT 1 FROM sdr_reporting_mapping m WHERE m.sdr_member_id=owner.slack_member_id AND m.atl_member_id=manager.slack_member_id AND m.active=1 AND trim(coalesce(m.sdr_email,''))<>'' AND lower(trim(m.sdr_email))=lower(trim(qbo_records.email))))))) "+
-  "AND (trim(coalesce(qbo_records.workflow_atl_member_id,''))='' OR qbo_records.workflow_atl_member_id=manager.slack_member_id) "+
-  "AND ((qbo_records.record_type='Meeting' AND qbo_records.qbo='Meeting') OR (qbo_records.record_type='NonMeeting' AND qbo_records.qbo IN ('NDA','RFQ'))) "+
+  "AND (trim(coalesce(qbo_records.workflow_atl_member_id,''))='' OR qbo_records.workflow_atl_member_id=manager.slack_member_id))))) "+
   "AND lower(trim(coalesce(qbo_records.account,'')))<>'test manufacturing' AND lower(trim(coalesce(qbo_records.company_name,'')))<>'test' "+
-  "AND NOT (coalesce(qbo_records.refresh_run_id,'')='CHUCK_SLACK' AND (coalesce(qbo_records.workflow_source_channel_id,'')=? OR ?='')))"
+  "AND NOT (coalesce(qbo_records.refresh_run_id,'')='CHUCK_SLACK' AND (trim(coalesce(qbo_records.workflow_source_channel_id,''))='' OR qbo_records.workflow_source_channel_id=? OR ?=''))"
 }
 
 const clean=v=>String(v??'').trim();
@@ -122,14 +119,17 @@ async function replaceRecording(db,env,input,row,now){
  if(next===row.call_recording&&(replacement.fileId||null)===(old.call_recording_file_id||null))return fail(400,'Recording is unchanged');
  let archive=null;
  if(replacement.fileId){
-  const file=await loadSlackRecordingInfo(env.SLACK_BOT_TOKEN,replacement.fileId);
-  if(file.id!==replacement.fileId||file.is_external||!mediaType(file.mimetype,file.name)||![input.actor,row.workflow_sdr_member_id].filter(Boolean).includes(file.user))return fail(403,'Use an audio file uploaded by you or the verified submitting SDR');
-  const duplicate=await db.prepare('SELECT 1 used FROM qbo_records WHERE id<>? AND (call_recording_file_id=? OR call_recording=?) LIMIT 1').bind(input.id,replacement.fileId,replacement.fileId).first();
-  if(duplicate)return fail(409,'This recording is already attached to another QBO');
-  if(!row.workflow_submission_id)return fail(409,'Historical records can replace external links; private file replacement requires a verified CHUCK submission identity');
-  if(env.CHUCK_QBO_R2_ARCHIVE_ENABLED!=='true'||!env.CHUCK_QBO_RECORDINGS)return fail(503,'Private recording archive unavailable');
-  const saved=await streamRecordingToR2(env.SLACK_BOT_TOKEN,file,env.CHUCK_QBO_RECORDINGS,{responseId:input.id,submissionId:row.workflow_submission_id,prefix:'Recordings/Revisions/'+input.id+'/'+requestId+'/'});
-  archive={status:'SENT',object_key:saved.object_key,filename:saved.filename,size:saved.size,etag:saved.etag,source_file_id:file.id};
+   let file;
+   try{file=await loadSlackRecordingInfo(env.SLACK_BOT_TOKEN,replacement.fileId)}
+   catch{return fail(422,'CHUCK cannot access this Slack recording or its size is invalid (maximum 100 MB). Upload or share the audio with CHUCK and retry.')}
+   if(file.id!==replacement.fileId||file.is_external||!mediaType(file.mimetype,file.name))return fail(415,'Supply a supported Slack audio or video file, not an external file reference');
+   // The authenticated ATL selects the correct recording. Reuse across QBOs
+   // and a different uploader are allowed; every revision has its own private key.
+   if(env.CHUCK_QBO_R2_ARCHIVE_ENABLED!=='true'||!env.CHUCK_QBO_RECORDINGS)return fail(503,'Private recording archive unavailable');
+   let saved;
+   try{saved=await streamRecordingToR2(env.SLACK_BOT_TOKEN,file,env.CHUCK_QBO_RECORDINGS,{responseId:input.id,submissionId:row.workflow_submission_id,allowHistoricalResponseId:!clean(row.workflow_submission_id),prefix:'Recordings/Revisions/'+input.id+'/'+requestId+'/'})}
+   catch{return fail(503,'Recording could not be archived; original recording remains current. Verify the Slack file is accessible and retry.')}
+   archive={status:'SENT',object_key:saved.object_key,filename:saved.filename,size:saved.size,etag:saved.etag,source_file_id:file.id};
  }
  const at=new Date(Math.max(now,Number.isFinite(Date.parse(version))?Date.parse(version)+1:now)).toISOString();
  const marker={status:'PENDING',request_id:requestId,actor_member_id:input.actor,at};
@@ -139,7 +139,7 @@ async function replaceRecording(db,env,input,row,now){
  try{
   await db.batch([
    db.prepare("INSERT INTO qbo_admin_field_overrides(record_id,field_name,value_json,active,actor_member_id,reason,modified_at) VALUES(?,'call_recording',?,1,?,?,?) ON CONFLICT(record_id,field_name) DO UPDATE SET value_json=excluded.value_json,active=1,actor_member_id=excluded.actor_member_id,reason=excluded.reason,modified_at=excluded.modified_at").bind(input.id,JSON.stringify(next),input.actor,reason,at),
-   db.prepare("UPDATE qbo_records SET call_recording=?,call_recording_file_id=?,updated_at=?,workflow_delivery_json=json_set(coalesce(workflow_delivery_json,'{}'),'$.R2_RECORDING',json(?),'$.ATL_RECORDING_REVISION',json(?),'$.ATL_CONTENT_SYNC',json(?)) WHERE id=? AND updated_at IS ? AND qbo='Meeting' AND record_type='Meeting' AND (? IS NULL OR NOT EXISTS(SELECT 1 FROM qbo_records other WHERE other.id<>qbo_records.id AND (other.call_recording_file_id=? OR other.call_recording=?))) AND "+atlQboScopeSql()).bind(next,replacement.fileId||null,at,JSON.stringify(archive),JSON.stringify(revision),JSON.stringify(marker),input.id,version,replacement.fileId,replacement.fileId,replacement.fileId,...scopeArgs(env,input.actor)),
+   db.prepare("UPDATE qbo_records SET call_recording=?,call_recording_file_id=?,updated_at=?,workflow_delivery_json=json_set(coalesce(workflow_delivery_json,'{}'),'$.R2_RECORDING',json(?),'$.ATL_RECORDING_REVISION',json(?),'$.ATL_CONTENT_SYNC',json(?)) WHERE id=? AND updated_at IS ? AND qbo='Meeting' AND record_type='Meeting' AND "+atlQboScopeSql()).bind(next,replacement.fileId||null,at,JSON.stringify(archive),JSON.stringify(revision),JSON.stringify(marker),input.id,version,...scopeArgs(env,input.actor)),
    db.prepare("INSERT INTO qbo_admin_action_audit(event_id,request_id,record_id,action,actor_member_id,reason,before_json,after_json,recorded_at,guard) VALUES(?,?,?,'edit',?,?,?,?,?,changes())").bind(crypto.randomUUID(),requestId,input.id,input.actor,reason,JSON.stringify(previous),JSON.stringify(after),at)
   ]);
  }catch{return fail(409,'Replacement not committed; original recording remains current. Reload before retrying.')}
@@ -173,7 +173,7 @@ export async function handleAtlQboBridge(env,input,mode,range='',now=Date.now())
  const db=getMappingDb(env),actor=await currentActor(db,input,now);
  if(!actor)return fail(403,'Verified ATL session required');
  const row=await currentRow(db,env,input);
- if(!row)return fail(404,'QBO is not in your verified cluster');
+ if(!row)return fail(404,'QBO is unavailable for this ATL correction');
  if(mode==='recording')return playRecording(env,row,range);
  if(!fresh(actor,now))return fail(403,'Fresh OTP required');
  if(mode==='replace-recording')return replaceRecording(db,env,input,row,now);

@@ -106,10 +106,11 @@ const safePrefix=prefix=>{
 // Archive the source Slack file once under a stable, non-public R2 key.
 // An object with the same name but different provenance is a conflict, never
 // an invitation to overwrite another recording. The original file stays Slack-owned.
-export async function streamRecordingToR2(botToken,file,bucket,{responseId,submissionId,prefix='Recordings/'}={}){
+export async function streamRecordingToR2(botToken,file,bucket,{responseId,submissionId,prefix='Recordings/',allowHistoricalResponseId=false}={}){
   if(!botToken||!bucket?.head||!bucket?.put)
     throw Error('Private CHUCK_QBO_RECORDINGS R2 bucket binding is missing');
-  if(!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(String(submissionId||'')))
+  const historical=allowHistoricalResponseId===true&&!String(submissionId||'').trim()&&/^[1-9]\d{0,15}$/.test(String(responseId))&&Number.isSafeInteger(Number(responseId))&&String(prefix).startsWith('Recordings/Revisions/'+responseId+'/');
+  if(!historical&&!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(String(submissionId||'')))
     throw Error('QBO submission identity is invalid for R2');
   const size=Number(file?.size);
   if(!Number.isSafeInteger(size)||size<=0||size>MAX_QBO_RECORDING_BYTES)
@@ -119,8 +120,7 @@ export async function streamRecordingToR2(botToken,file,bucket,{responseId,submi
     throw Error('R2 archive requires a trusted Slack source file');
   const filename=qboRecordingFilename(responseId,file.name||'');
   const objectKey=safePrefix(prefix)+filename;
-  const meta={source_slack_file_id:String(file.id),submission_id:String(submissionId),
-    response_id:String(responseId)};
+  const meta={source_slack_file_id:String(file.id),response_id:String(responseId),...(historical?{}:{submission_id:String(submissionId)})};
   const existing=await bucket.head(objectKey);
   if(existing){
     if(existing.size!==size||
@@ -154,7 +154,7 @@ export async function streamRecordingToR2(botToken,file,bucket,{responseId,submi
   if(!stored){
     const winner=await bucket.head(objectKey);
     if(winner?.size===size&&winner.customMetadata?.source_slack_file_id===meta.source_slack_file_id&&
-       winner.customMetadata?.submission_id===meta.submission_id)
+       winner.customMetadata?.submission_id===meta.submission_id&&winner.customMetadata?.response_id===meta.response_id)
       return {object_key:objectKey,filename,size,etag:winner.etag||'',existing:true};
     throw Error('R2 recording conditional write rejected');
   }

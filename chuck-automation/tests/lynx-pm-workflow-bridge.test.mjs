@@ -137,7 +137,7 @@ test('ATL recording bridge validates range and replacement type; no arbitrary me
 });
 
 
-test('Actual SQLite: ATL delegation preserves SDR callback ownership, rechecks cluster at write, and rejects duplicate updates',async()=>{
+test('Actual SQLite: shared ATL delegation preserves SDR callback ownership, rechecks role and owner at write, and rejects duplicate updates',async()=>{
  const {DatabaseSync}=await import('node:sqlite');
  const {saveTwoTableSdrUpdate,resolveAtlFollowupOwner}=await import('../src/features/qbo-intake/twoTableSdrRuntime.js');
  const {calculateQboMeetingTime}=await import('../src/features/qbo-intake/meetingTime.js');
@@ -162,16 +162,16 @@ test('Actual SQLite: ATL delegation preserves SDR callback ownership, rechecks c
   db.exec("INSERT INTO user_reporting_lines VALUES(1,2,'SDR_ATL',NULL,'VERIFIED'); INSERT INTO v_canonical_qbo_evidence VALUES('1171','RECORDED',1,1)");
   db.prepare("INSERT INTO sdr_reporting_mapping VALUES(?,?,1,'sdr@example.test')").run(actor,atl);
   assert.equal(await resolveAtlFollowupOwner(env,id,atl),actor);
-  assert.equal(await resolveAtlFollowupOwner(env,id,other),'');
+  assert.equal(await resolveAtlFollowupOwner(env,id,other),actor);
   assert.equal(await resolveAtlFollowupOwner(env,id,actor),'');
-  const delegated={...state,actor:atl,taskOwner:actor};
+  const delegated={...state,actor:other,taskOwner:actor};
   db.exec("INSERT INTO user_reporting_lines VALUES(1,3,'SDR_ATL',NULL,'CONFLICT_REVIEW')");
   assert.equal(await resolveAtlFollowupOwner(env,id,atl),'');
   assert.equal((await saveTwoTableSdrUpdate(env,delegated,row,'NO_ANSWER','Conflict','blocked')).ok,false);
-  db.exec("DELETE FROM user_reporting_lines WHERE manager_user_id=3; UPDATE user_registry SET operational_active=0 WHERE user_id=2");
-  assert.equal(await resolveAtlFollowupOwner(env,id,atl),'');
+  db.exec("DELETE FROM user_reporting_lines WHERE manager_user_id=3; UPDATE user_registry SET operational_active=0 WHERE user_id=3");
+  assert.equal(await resolveAtlFollowupOwner(env,id,other),'');
   assert.equal((await saveTwoTableSdrUpdate(env,delegated,row,'NO_ANSWER','Inactive','blocked')).ok,false);
-  db.exec("UPDATE user_registry SET operational_active=1 WHERE user_id=2");
+  db.exec("UPDATE user_registry SET operational_active=1 WHERE user_id=3");
   assert.equal(db.prepare('SELECT sdr_followup_count FROM qbo_activity').get().sdr_followup_count,0);
   const callback=new Date(Date.now()+1800000).toISOString();
   const result=await saveTwoTableSdrUpdate(env,delegated,row,'CALLBACK_REQUESTED','Called for SDR','lynx-story-atl',callback);
@@ -179,11 +179,11 @@ test('Actual SQLite: ATL delegation preserves SDR callback ownership, rechecks c
   const after=db.prepare('SELECT * FROM qbo_activity').get(),actions=JSON.parse(after.scheduled_actions_json).map(x=>x.data);
   assert.equal(after.sdr_followup_count,1);assert.equal(after.version,2);
   const done=actions.find(x=>x.task_id==='sdr-update:lynx-story-atl');
-  assert.equal(done.assigned_member_id,actor);assert.equal(done.completed_by_member_id,atl);
+  assert.equal(done.assigned_member_id,actor);assert.equal(done.completed_by_member_id,other);
   assert.equal(actions.find(x=>x.task_id==='sdr-callback:v1:lynx-story-atl').assigned_member_id,actor);
   assert.equal(after.next_sdr_followup_owner_member_id,actor);
   assert.equal(JSON.parse(after.journey_events_json)[0].data.delegated_for_member_id,actor);
-  assert.equal(JSON.parse(after.sdr_followup_1).actor_member_id,atl);
+  assert.equal(JSON.parse(after.sdr_followup_1).actor_member_id,other);
   assert.equal((await saveTwoTableSdrUpdate(env,delegated,row,'CALLBACK_REQUESTED','Called for SDR','lynx-story-atl',callback)).already,true);
   assert.equal((await saveTwoTableSdrUpdate(env,state,row,'NO_ANSWER','SDR race','lynx-story-sdr')).ok,false);
   assert.equal((await saveTwoTableSdrUpdate(env,state,row,'NO_ANSWER','Replay wrong actor','lynx-story-atl')).ok,false);
@@ -191,4 +191,41 @@ test('Actual SQLite: ATL delegation preserves SDR callback ownership, rechecks c
   const {formatCompactSdrUpdate}=await import('../src/features/qbo-intake/compactSdrUpdate.js');
   assert.match(formatCompactSdrUpdate({response_id:id,account:'Example',company_name:'Example company'},done,'Manager','Owner'),/ATL Manager on behalf of SDR Owner/);
  }finally{db.close()}
+});
+
+test('Actual SQLite: shared ATL can reuse another uploader file on historical meetings; archive identity, stale write and audit remain guarded',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const {handleAtlQboBridge}=await import('../src/features/qbo-intake/atlQboBridge.js');
+ const {streamRecordingToR2}=await import('../src/features/qbo-intake/recordingTransport.js');
+ const s=new DatabaseSync(':memory:'),now=Date.now(),actor='UATL0000002',fileId='F1234567890',at=new Date(now-1000).toISOString();
+ const originalFetch=globalThis.fetch,objects=new Map(),file={id:fileId,user:'UOTHER00001',name:'call.wav',mimetype:'audio/wav',size:4,url_private_download:'https://files.slack.com/test/audio'};
+ try{
+  s.exec("CREATE TABLE user_registry(user_id INTEGER,slack_member_id TEXT,operational_active INTEGER,primary_role_code TEXT,operational_team TEXT); CREATE TABLE org_people(member_id TEXT,active INTEGER,role TEXT,team TEXT); CREATE TABLE user_reporting_lines(user_id INTEGER,manager_user_id INTEGER,relation_scope TEXT,effective_to_utc TEXT,evidence_status TEXT); CREATE TABLE sdr_reporting_mapping(sdr_member_id TEXT,atl_member_id TEXT,active INTEGER,sdr_email TEXT); CREATE TABLE v_canonical_qbo_evidence(response_id INTEGER,sdr_evidence TEXT,historically_recorded_sdr_user_id INTEGER,current_email_candidate_user_id INTEGER); CREATE TABLE lynx_otp_identities(public_id TEXT,slack_member_id TEXT,active INTEGER,verified_at_utc TEXT); CREATE TABLE lynx_otp_sessions(public_id TEXT,token_hash TEXT,created_ms INTEGER,idle_expires_ms INTEGER,absolute_expires_ms INTEGER,revoked_ms INTEGER); CREATE TABLE qbo_records(id INTEGER PRIMARY KEY,record_type TEXT,qbo TEXT,account TEXT,company_name TEXT,email TEXT,refresh_run_id TEXT,workflow_source_channel_id TEXT,workflow_sdr_member_id TEXT,workflow_atl_member_id TEXT,workflow_submission_id TEXT,approved TEXT,call_recording TEXT,call_recording_file_id TEXT,workflow_delivery_json TEXT,updated_at TEXT); CREATE TABLE qbo_admin_field_overrides(record_id INTEGER,field_name TEXT,value_json TEXT,active INTEGER,actor_member_id TEXT,reason TEXT,modified_at TEXT,PRIMARY KEY(record_id,field_name)); CREATE TABLE qbo_admin_action_audit(event_id TEXT,request_id TEXT UNIQUE,record_id INTEGER,action TEXT,actor_member_id TEXT,reason TEXT,before_json TEXT,after_json TEXT,recorded_at TEXT,guard INTEGER CHECK(guard=1));");
+  s.exec("INSERT INTO user_registry VALUES(1,'UATL0000001',1,'ATL','SDR'),(2,'UATL0000002',1,'ATL','SDR'); INSERT INTO org_people SELECT slack_member_id,1,primary_role_code,operational_team FROM user_registry; INSERT INTO lynx_otp_identities VALUES('public','UATL0000002',1,'verified')");
+  s.prepare("INSERT INTO lynx_otp_sessions VALUES('public','hash',?,?,?,NULL)").run(now-100,now+600000,now+600000);
+  const insert=s.prepare("INSERT INTO qbo_records VALUES(?,'Meeting','Meeting','Client',?,'legacy@example.test',?,?,'UOLD0000001','UATL0000001',NULL,NULL,?,?, '{}',?)");
+  insert.run(10,'First','QFR',null,fileId,fileId,at);
+  insert.run(11,'Second','QFR',null,'https://example.test/original.mp3',null,at);
+  insert.run(12,'Test','CHUCK_SLACK','CTEST00001',null,null,at);
+  const db={prepare(sql){const q=s.prepare(sql);return {bind(...params){return {q,params,async first(){return q.get(...params)||null},async run(){return {meta:{changes:Number(q.run(...params).changes)}}}}}}},async batch(stmts){s.exec('BEGIN');try{const out=stmts.map(x=>({meta:{changes:Number(x.q.run(...x.params).changes)}}));s.exec('COMMIT');return out}catch(e){s.exec('ROLLBACK');throw e}}};
+  const bucket={async head(key){return objects.get(key)||null},async put(key,body,options){if(objects.has(key))return null;const bytes=await new Response(body).arrayBuffer();const value={size:bytes.byteLength,etag:'etag-'+key,customMetadata:options.customMetadata,httpMetadata:options.httpMetadata,bytes};objects.set(key,value);return value},async get(key,options){const value=objects.get(key);if(!value)return null;const range=options?.range;return {...value,body:new Response(range?value.bytes.slice(range.offset,range.offset+range.length):value.bytes).body}}};
+  globalThis.fetch=async url=>String(url).includes('/api/files.info')?Response.json({ok:true,file}):new Response(new Uint8Array([1,2,3,4]),{headers:{'Content-Length':'4','Content-Type':'audio/wav'}});
+  const env={CHUCK_DATA_DB:db,CHUCK_QBO_R2_ARCHIVE_ENABLED:'true',CHUCK_QBO_RECORDINGS:bucket,CHUCK_QBO_INTAKE_TEST_CHANNEL_ID:'CTEST00001',SLACK_BOT_TOKEN:'test'};
+  const identity={actor,publicId:'public',sessionHash:'hash'};
+  const payload={...identity,id:'11',expectedUpdatedAt:at,replacement:fileId,reason:'Correct call recording manually',requestId:'a'.repeat(32),confirmation:'REPLACE_RECORDING'};
+  const response=await handleAtlQboBridge(env,payload,'replace-recording','',now);
+  assert.equal(response.status,200,JSON.stringify(await response.json()));
+  const saved=s.prepare('SELECT * FROM qbo_records WHERE id=11').get(),archive=JSON.parse(saved.workflow_delivery_json).R2_RECORDING;
+  assert.equal(saved.call_recording_file_id,fileId);assert.equal(saved.workflow_submission_id,null);assert.equal(saved.workflow_atl_member_id,'UATL0000001');
+  assert.equal(s.prepare('SELECT call_recording_file_id FROM qbo_records WHERE id=10').get().call_recording_file_id,fileId);
+  const metadata=objects.get(archive.object_key).customMetadata;assert.equal(metadata.response_id,'11');assert.equal(metadata.submission_id,undefined);
+  const audit=s.prepare('SELECT * FROM qbo_admin_action_audit').get();assert.equal(audit.actor_member_id,actor);assert.equal(JSON.parse(audit.before_json).call_recording,'https://example.test/original.mp3');
+  const audio=await handleAtlQboBridge(env,{...identity,id:'11'},'recording','bytes=0-1',now);assert.equal(audio.status,206);assert.deepEqual([...new Uint8Array(await audio.arrayBuffer())],[1,2]);
+  assert.equal((await handleAtlQboBridge(env,{...payload,requestId:'b'.repeat(32)},'replace-recording','',now)).status,409);
+  assert.equal((await handleAtlQboBridge(env,{...payload,id:'12',requestId:'c'.repeat(32)},'replace-recording','',now)).status,404);
+  assert.equal(objects.size,1);
+  await assert.rejects(streamRecordingToR2('test',file,bucket,{responseId:'12',prefix:'Recordings/'}),/submission identity/);
+  s.exec("UPDATE user_registry SET operational_active=0 WHERE user_id=2");
+  assert.equal((await handleAtlQboBridge(env,{...identity,id:'11'},'recording','',now)).status,404);
+ }finally{globalThis.fetch=originalFetch;s.close()}
 });
