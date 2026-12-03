@@ -47,7 +47,7 @@ export async function getSharedSlackFileInfo(botToken,fileId){
   const d=await res.json();
   return d?.ok?d.file:null;
 }
-export async function streamRecordingToSlack(botToken,file,{filename,channels=[],threadTs='',initialComment=''}={}){
+export async function streamRecordingToSlack(botToken,file,{filename,channels=[],threadTs='',initialComment='',beforeComplete,openArchive}={}){
   if(!botToken||!file)throw Error('Recording source or bot token missing');
   const unique=[...new Set(channels.map(String))];
   if(unique.length<1||unique.length>2||unique.some(id=>!channelId(id)))
@@ -57,12 +57,14 @@ export async function streamRecordingToSlack(botToken,file,{filename,channels=[]
   if(!Number.isSafeInteger(size)||size<=0||size>MAX_QBO_RECORDING_BYTES)
     throw Error('Recording exceeds 100 MB limit');
   const url=slackHost(file.url_private_download||file.url_private);
-  if(!url)throw Error('Refusing a non-Slack private recording URL');
+  if(!url&&!openArchive)throw Error('Refusing a non-Slack private recording URL');
   if(!/^QBO_[A-Za-z0-9_-]+(?:\.(?:mp3|wav|m4a|mp4|ogg))?$/.test(String(filename||'')))
     throw Error('Recording filename must be a canonical QBO reference');
 
-  const source=await fetch(url,{headers:{Authorization:'Bearer '+botToken}});
-  if(!source.ok||!source.body)throw Error('Slack source download HTTP '+source.status);
+  let sourceBody;
+  try{if(!url)throw Error('Slack source unavailable');const source=await fetch(url,{headers:{Authorization:'Bearer '+botToken}});
+    if(!source.ok||!source.body)throw Error('Slack source download HTTP '+source.status);sourceBody=source.body;
+  }catch(error){if(!openArchive)throw error;sourceBody=await openArchive()}
   const ticketResponse=await fetch('https://slack.com/api/files.getUploadURLExternal',{
     method:'POST',
     headers:{Authorization:'Bearer '+botToken,'Content-Type':'application/x-www-form-urlencoded'},
@@ -78,10 +80,11 @@ export async function streamRecordingToSlack(botToken,file,{filename,channels=[]
   const uploaded=await fetch(ticket.upload_url,{
     method:'POST',
     headers:{'Content-Type':'application/octet-stream'},
-    body:source.body,
+    body:sourceBody,
     duplex:'half'
   });
   if(!uploaded.ok)throw Error('Slack recording stream upload HTTP '+uploaded.status);
+  if(beforeComplete)await beforeComplete({upload_file_id:String(ticket.file_id),filename,size});
   const complete=await slackApi(botToken,'files.completeUploadExternal',{
     files:[{id:ticket.file_id,title:filename}],
     ...(unique.length===1?{channel_id:unique[0]}:{channels:unique.join(',')}),
