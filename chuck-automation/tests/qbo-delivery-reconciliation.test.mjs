@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {OPS_DUE_INDEX_SQL,SUBMISSION_LOOKUP_INDEX_SQL,OPS_EVENT_SQL} from '../src/features/qbo-intake/qboOpsRecoveryIndex.js';
+import {handleRequestPipelineQueue} from '../src/infrastructure/requestPipeline.js';
 import {claimDelivery,completeDelivery,checkpointDelivery,getDelivery,reconcileDelivery} from '../src/features/qbo-intake/twoTableApprovalStore.js';
-import {postApprovedOps} from '../src/features/qbo-intake/approvalWorkflow.js';
-import {OPS_RECOVERY_SQL,enqueueOpsRecovery,processOpsRecovery,recoverApprovedOpsQbo,opsMessageMatches,verifiedFileShare} from '../src/features/qbo-intake/qboOpsDeliveryRecovery.js';
+import {postApprovedOps,finalizeQboDecisionNotifications} from '../src/features/qbo-intake/approvalWorkflow.js';
+import {OPS_RECOVERY_SQL,enqueueOpsRecovery,enqueueOpsRecoveryForQbo,processOpsRecovery,recoverApprovedOpsQbo,opsMessageMatches,verifiedFileShare} from '../src/features/qbo-intake/qboOpsDeliveryRecovery.js';
 const channel='C0OPSHAND01',thread='1796230863.182819',source='F0SOURCE001',file='F0UPLOAD001';
 const rid='261202008',past='2026-12-02T17:01:02.801Z';
 const actor={user_id:'U0CHUCK0001',bot_id:'B0CHUCK0001'};
@@ -15,6 +18,7 @@ function fixture(delivery={},id=rid){
  const sql=new DatabaseSync(':memory:');
  const cols=['workflow_submission_id','workflow_submission_key','workflow_slack_team_id','workflow_source_channel_id','workflow_sdr_member_id','workflow_atl_member_id','workflow_tl_member_id','account','qbo','company_name','prospect_name','prospect_email','job_title','phone_number','booked_date','actual_date','meeting_time','time_zone','material','volume','commodity_offered','specific_part','urgency','call_summary','call_recording','call_recording_file_id','sdr_rating','source','os_update','updated_at','approved','refresh_run_id','record_type','workflow_last_decision_json'];
  sql.exec('CREATE TABLE qbo_records(id INTEGER PRIMARY KEY,workflow_delivery_json TEXT NOT NULL DEFAULT \'{}\','+cols.map(c=>c+' TEXT').join(',')+');CREATE TABLE qbo_activity(response_id INTEGER PRIMARY KEY,created_at_utc TEXT)');
+ sql.exec(SUBMISSION_LOOKUP_INDEX_SQL+';'+OPS_DUE_INDEX_SQL+';');
  let intercept=null;
  const db={prepare(q){return {bind(...args){return {
   async first(){return sql.prepare(q).get(...args)||null},
@@ -127,5 +131,98 @@ test('cron dispatch survives send failure, duplicate cron and duplicate jobs; ma
  f.set('OPS_RECORDING_FILE_'+'a'.repeat(32),null);assert.equal(due().length,1);
  f.set('OPS_MANUAL_RECORDING',{status:'MANUAL_ATTACHED',file_id:file,expected_source_file_id:source,revision_request_id:'a'.repeat(32),channel_id:channel,thread_ts:thread,attachment_ts:'1796230870.000001'});
  assert.equal(due().length,0);assert.equal((await recoverApprovedOpsQbo(f.env,rid)).status,'manual-attached');
+ f.sql.close();
+});
+
+test('sparse due-index matches migration, skips healthy history and opens atomically on approval and revision',async()=>{
+ const f=fixture({OPS_HANDOFF:parent,OPS_RECORDING_FILE:sent});
+ const migration=readFileSync(new URL('../migrations/qbo-indexed-delivery-recovery-20261203.sql',import.meta.url),'utf8');
+ assert.ok(migration.includes(OPS_DUE_INDEX_SQL+';'));
+ assert.ok(migration.includes(SUBMISSION_LOOKUP_INDEX_SQL+';'));
+ const now=Date.now(),stamp=new Date(now).toISOString();
+ const query=f.sql.prepare(OPS_RECOVERY_SQL);
+ const due=()=>query.all('C0TEST00001',stamp,2).map(x=>String(x.id));
+ const detail=f.sql.prepare('EXPLAIN QUERY PLAN '+OPS_RECOVERY_SQL).all('C0TEST00001',stamp,2).map(x=>x.detail).join(' ');
+ assert.match(detail,/SEARCH qbo_records USING INDEX idx_qbo_ops_pending_due_v1/);
+ const lookup=f.sql.prepare("EXPLAIN QUERY PLAN SELECT id,json_extract(workflow_delivery_json,'$.OPS_HANDOFF') FROM qbo_records WHERE workflow_submission_id=? AND refresh_run_id='CHUCK_SLACK' LIMIT 1").all(f.row.submission_id).map(x=>x.detail).join(' ');
+ assert.match(lookup,/SEARCH qbo_records USING INDEX idx_qbo_chuck_submission_id/);
+ const eventPlan=f.sql.prepare('EXPLAIN QUERY PLAN '+OPS_EVENT_SQL).all(rid,'C0TEST00001',stamp).map(x=>x.detail).join(' ');
+ assert.match(eventPlan,/INTEGER PRIMARY KEY/);
+ f.sql.exec("INSERT INTO qbo_records(id,refresh_run_id,qbo,approved) VALUES(10,'OLD','Meeting','Yes')");
+ const add=f.sql.prepare("INSERT INTO qbo_records(id,workflow_submission_id,workflow_source_channel_id,refresh_run_id,qbo,record_type,approved,workflow_last_decision_json,account,call_recording_file_id,workflow_delivery_json) VALUES(?,?,'D0SOURCE001','CHUCK_SLACK','Meeting','Meeting',?,?,'Example',?,?)");
+ for(let i=1;i<=100;i++)add.run(261201000+i,'healthy-'+i,'Yes',JSON.stringify(f.audit),source,JSON.stringify({OPS_HANDOFF:parent,OPS_RECORDING_FILE:sent}));
+ assert.deepEqual(due(),[]);
+ for(let i=10;i<=12;i++)add.run(261202000+i,'pending-'+i,null,null,source,'{}');
+ assert.deepEqual(due(),[]);
+ f.sql.prepare("UPDATE qbo_records SET approved='Yes',workflow_last_decision_json=? WHERE id>=261202010").run(JSON.stringify(f.audit));
+ assert.deepEqual(due(),['261202010','261202011']);
+ const jobs=[];
+ f.env.CHUCK_REQUEST_PIPELINE={async send(job){jobs.push(job)}};
+ assert.equal((await enqueueOpsRecovery(f.env,{now,limit:999})).queued,2);
+ assert.equal(jobs.length,2);
+ assert.deepEqual(due(),['261202012']);
+ assert.equal((await enqueueOpsRecoveryForQbo(f.env,'261202012',{now})).queued,1);
+ assert.deepEqual(due(),[]);
+ assert.equal((await enqueueOpsRecoveryForQbo(f.env,rid,{now})).queued,0);
+ f.set('ATL_RECORDING_REVISION',{request_id:'b'.repeat(32),source_file_id:source});
+ assert.deepEqual(due(),[rid]);
+ assert.equal((await enqueueOpsRecoveryForQbo(f.env,rid,{now})).queued,1);
+ assert.equal(jobs.at(-1).responseId,rid);
+ f.sql.close();
+});
+
+test('committed production approval dispatches only the approved QBO without sending an Ops card inline',async t=>{
+ const f=fixture();
+ const jobs=[],posts=[];
+ f.env.CHUCK_REQUEST_PIPELINE={async send(job,opts){jobs.push({job,opts})}};
+ t.mock.method(globalThis,'fetch',async(url,init={})=>{
+   if(String(url).endsWith('/chat.postMessage')){posts.push(JSON.parse(init.body));return Response.json({ok:true,channel,ts:thread})}
+   throw Error('Unexpected Slack operation');
+ });
+ await finalizeQboDecisionNotifications(f.env,rid);
+ assert.equal(jobs.filter(x=>x.job.type==='QBO_OPS_RECONCILE').length,1);
+ assert.equal(jobs.find(x=>x.job.type==='QBO_OPS_RECONCILE').job.responseId,rid);
+ assert.equal(posts.filter(p=>p.channel===channel&&p.text.startsWith('*Approved Meeting')).length,0);
+ assert.equal(f.read().OPS_RECONCILIATION.status,'QUEUED');
+ await finalizeQboDecisionNotifications(f.env,rid);
+ assert.equal(jobs.filter(x=>x.job.type==='QBO_OPS_RECONCILE').length,1);
+ f.sql.close();
+});
+
+test('event retry persists delayed dispatch, rejects early delivery, and watchdog recovers a lost job',async()=>{
+ const f=fixture({OPS_HANDOFF:parent}),jobs=[];
+ let fail=false;
+ f.env.CHUCK_REQUEST_PIPELINE={async send(job,opts){if(fail)throw Error('Queue down');jobs.push({job,opts})}};
+ const now=Date.now();
+ assert.equal((await enqueueOpsRecoveryForQbo(f.env,rid,{now})).queued,1);
+ const first=jobs[0].job;
+ const result=await processOpsRecovery(f.env,rid,first.dispatchId,{now,recover:async()=>({status:'retryable',reason:'slack-rate-limit',retryAfterSeconds:600})});
+ assert.equal(result.status,'retry-scheduled');
+ assert.equal(jobs.length,2);
+ assert.equal(jobs[1].opts.delaySeconds,600);
+ const delayed=jobs[1].job;
+ const queued=f.read().OPS_RECONCILIATION;
+ assert.equal(queued.dispatch_id,delayed.dispatchId);
+ assert.equal(queued.attempt,2);
+ assert.equal(Date.parse(queued.next_attempt_at)-Date.parse(queued.not_before),900000);
+ assert.equal((await processOpsRecovery(f.env,rid,first.dispatchId,{now})).status,'stale-dispatch');
+ let acked=0,retried=0;
+ await handleRequestPipelineQueue({messages:[{body:delayed,attempts:1,ack(){acked++},retry(opts){retried=opts.delaySeconds}}]},f.env,{});
+ assert.equal(acked,0);assert.ok(retried>=60);
+ assert.equal((await enqueueOpsRecovery(f.env,{now:Date.parse(queued.next_attempt_at)-1})).queued,0);
+ assert.equal((await enqueueOpsRecovery(f.env,{now:Date.parse(queued.next_attempt_at)+1})).queued,1);
+ const recovered=jobs.at(-1).job;
+ assert.notEqual(recovered.dispatchId,delayed.dispatchId);
+ assert.equal((await processOpsRecovery(f.env,rid,delayed.dispatchId,{now})).status,'stale-dispatch');
+ fail=true;
+ const failed=await processOpsRecovery(f.env,rid,recovered.dispatchId,{now:Date.parse(queued.next_attempt_at)+1,recover:async()=>({status:'retryable',reason:'slack-unavailable'})});
+ assert.equal(failed.status,'RETRY_PENDING');
+ const saved=f.read().OPS_RECONCILIATION;
+ assert.equal(saved.reason,'queue-send-unconfirmed');
+ assert.equal(saved.attempt,3);
+ fail=false;
+ assert.equal((await enqueueOpsRecovery(f.env,{now:Date.parse(saved.next_attempt_at)+1})).queued,1);
+ assert.equal((await processOpsRecovery(f.env,rid,jobs.at(-1).job.dispatchId,{now:Date.parse(saved.next_attempt_at)+1,recover:async()=>{f.set('OPS_RECORDING_FILE',sent);return {status:'delivered'}}})).status,'COMPLETE');
+ assert.equal((await enqueueOpsRecovery(f.env,{now:Date.now()+86400000})).queued,0);
  f.sql.close();
 });

@@ -9,6 +9,8 @@ import {qboNotificationTarget} from './notificationRouting.js';
 import {openSlackDM,postSlackMessage} from '../../integrations/slack/client.js';
 import {CHUCK_SUPERADMIN_SLACK_MEMBER_ID,isChuckSuperAdmin} from '../../admin/permissions.js';
 import {isQboIntakeRid} from './rid.js';
+import {OPS_RECOVERY_SQL,OPS_EVENT_SQL} from './qboOpsRecoveryIndex.js';
+export {OPS_RECOVERY_SQL} from './qboOpsRecoveryIndex.js';
 
 const key='OPS_RECONCILIATION',clean=v=>String(v??'').trim();
 const iso=(ms=Date.now())=>new Date(ms).toISOString();
@@ -153,40 +155,14 @@ export async function recoverApprovedOpsQbo(env,responseId,{now=Date.now()}={}){
   return distributeApprovedOpsRecording(env,responseId);
 }
 
-// The cron owns a separate durable dispatch receipt. It can repair a missed
-// Queue submission or Worker termination, and does not keep resending healthy
-// QBOs. Revision changes reopen an earlier review/complete state.
-export const OPS_RECOVERY_SQL=
- "WITH candidates AS (SELECT id,workflow_submission_id,workflow_delivery_json delivery,"+
- "CASE WHEN trim(coalesce(call_recording_file_id,''))<>'' THEN trim(call_recording_file_id) "+
- "WHEN length(trim(call_recording)) BETWEEN 7 AND 128 AND trim(call_recording) GLOB 'F[A-Z0-9]*' AND substr(trim(call_recording),2) NOT GLOB '*[^A-Z0-9]*' THEN trim(call_recording) ELSE '' END source_file,trim(coalesce(call_recording,'')) recording,"+
- "coalesce(json_extract(workflow_delivery_json,'$.ATL_RECORDING_REVISION.request_id'),'') revision "+
- "FROM qbo_records WHERE refresh_run_id='CHUCK_SLACK' AND record_type='Meeting' "+
- "AND qbo='Meeting' AND approved='Yes' AND workflow_submission_id IS NOT NULL "+
- "AND trim(coalesce(workflow_source_channel_id,''))<>'' AND coalesce(workflow_source_channel_id,'')<>? "+
- "AND lower(trim(coalesce(account,'')))<>'test manufacturing' "+
- "AND json_extract(workflow_last_decision_json,'$.decision')='APPROVED'), "+
- "current AS (SELECT *,CASE WHEN length(revision)=32 THEN '_'||revision ELSE '' END suffix,"+
- "source_file||':'||revision fingerprint FROM candidates) "+
- "SELECT id,workflow_submission_id,delivery,fingerprint FROM current WHERE ("+
- "coalesce(json_extract(delivery,'$.OPS_HANDOFF.status'),'')<>'SENT' OR "+
- "coalesce(json_extract(delivery,'$.OPS_HANDOFF.ts'),'')='' OR ("+
- "source_file<>'' AND (coalesce(json_extract(delivery,'$.\"OPS_RECORDING_FILE'||suffix||'\".status'),'')<>'SENT' "+
- "OR coalesce(json_extract(delivery,'$.\"OPS_RECORDING_FILE'||suffix||'\".file_id'),'')='') "+
- "AND NOT (coalesce(json_extract(delivery,'$.OPS_MANUAL_RECORDING.status'),'')='MANUAL_ATTACHED' "+
- "AND coalesce(json_extract(delivery,'$.OPS_MANUAL_RECORDING.file_id'),'')<>'' AND coalesce(json_extract(delivery,'$.OPS_MANUAL_RECORDING.attachment_ts'),'')<>'' AND coalesce(json_extract(delivery,'$.OPS_MANUAL_RECORDING.expected_source_file_id'),'')=source_file "+
- "AND coalesce(json_extract(delivery,'$.OPS_MANUAL_RECORDING.revision_request_id'),'')=revision "+
- "AND coalesce(json_extract(delivery,'$.OPS_MANUAL_RECORDING.thread_ts'),'')=coalesce(json_extract(delivery,'$.OPS_HANDOFF.ts'),'') "+
- "AND coalesce(json_extract(delivery,'$.OPS_MANUAL_RECORDING.channel_id'),'')=coalesce(json_extract(delivery,'$.OPS_HANDOFF.channel_id'),''))) OR "+
- "(source_file='' AND (recording LIKE 'https://%' OR recording LIKE 'http://%') AND coalesce(json_extract(delivery,'$.\"OPS_RECORDING_FILE'||suffix||'\".status'),'')<>'SENT' AND coalesce(json_extract(delivery,'$.\"OPS_RECORDING_REF'||suffix||'\".status'),'')<>'SENT')) "+
- "AND (coalesce(json_extract(delivery,'$.OPS_RECONCILIATION.fingerprint'),'')<>fingerprint OR "+
- "(coalesce(json_extract(delivery,'$.OPS_RECONCILIATION.status'),'')<>'NEEDS_REVIEW' "+
- "AND coalesce(json_extract(delivery,'$.OPS_RECONCILIATION.next_attempt_at'),'')<=?)) "+
- "ORDER BY id LIMIT ?";
-export async function enqueueOpsRecovery(env,{now=Date.now(),limit=8}={}){
-  if(!qboReviewEnabled(env)||env.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED!=='true'||!env.CHUCK_REQUEST_PIPELINE?.send)
-    return {status:'disabled'};
-  const db=getMappingDb(env),selected=await db.prepare(OPS_RECOVERY_SQL).bind(clean(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID),iso(now),Math.max(1,Math.min(12,Math.trunc(limit)||8))).all();
+// Queue-first delivery execution after the transactional approval commit.
+// The sparse partial index is the outbox: committing the approval or new
+// revision automatically makes unfinished work discoverable, even when the
+// immediate enqueue never runs. Healthy historical rows are NOT in the index.
+const canDispatch=env=>qboReviewEnabled(env)&&env.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED==='true'&&typeof env.CHUCK_REQUEST_PIPELINE?.send==='function';
+const job=(row,dispatchId)=>({schema:'chuck-request-pipeline-v1',type:'QBO_OPS_RECONCILE',
+ requestId:'qbo-ops-reconcile:'+dispatchId,responseId:row.response_id,dispatchId});
+async function dispatchSelected(env,selected,now){
   let queued=0,failed=0;
   for(const raw of selected.results||[]){
     const row={response_id:String(raw.id),submission_id:raw.workflow_submission_id},prior=json(raw.delivery)[key]||null;
@@ -195,15 +171,26 @@ export async function enqueueOpsRecovery(env,{now=Date.now(),limit=8}={}){
       attempt:(same?Number(prior?.attempt||0):0)+1,at:iso(now),next_attempt_at:iso(now+15*60000)};
     if(!(await reconcileDelivery(env,row,key,prior,next)).ok)continue;
     try{
-      await env.CHUCK_REQUEST_PIPELINE.send({schema:'chuck-request-pipeline-v1',type:'QBO_OPS_RECONCILE',
-        requestId:'qbo-ops-reconcile:'+dispatchId,responseId:row.response_id,dispatchId});
+      await env.CHUCK_REQUEST_PIPELINE.send(job(row,dispatchId));
       queued++;
     }catch{
       failed++;
-      await reconcileDelivery(env,row,key,next,{...next,status:'RETRY_PENDING',at:iso(now),next_attempt_at:iso(now+60000),reason:'queue-send-unconfirmed'});
+      await reconcileDelivery(env,row,key,next,{...next,status:'RETRY_PENDING',attempt:Math.max(0,next.attempt-1),at:iso(now),next_attempt_at:iso(now+60000),reason:'queue-send-unconfirmed'});
     }
   }
   return {status:'checked',queued,failed};
+}
+export async function enqueueOpsRecoveryForQbo(env,responseId,{now=Date.now()}={}){
+  if(!canDispatch(env)||!isQboIntakeRid(responseId))return {status:'disabled'};
+  const db=getMappingDb(env),selected=await db.prepare(OPS_EVENT_SQL).bind(
+    String(responseId),clean(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID),iso(now)).all();
+  return dispatchSelected(env,selected,now);
+}
+export async function enqueueOpsRecovery(env,{now=Date.now(),limit=2}={}){
+  if(!canDispatch(env))return {status:'disabled'};
+  const db=getMappingDb(env),selected=await db.prepare(OPS_RECOVERY_SQL).bind(
+    clean(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID),iso(now),Math.max(1,Math.min(2,Math.trunc(limit)||2))).all();
+  return dispatchSelected(env,selected,now);
 }
 async function alertOwner(env,row,reason){
   // Exactly one terminal transition may alert. Existing approved owner only;
@@ -220,6 +207,8 @@ export async function processOpsRecovery(env,responseId,dispatchId,{now=Date.now
   if(!row||row.approval_status!=='APPROVED'||row.qbo_type!=='Meeting')return {status:'not-eligible'};
   const prior=(await getDelivery(env,row,key)).record;
   if(prior?.status!=='QUEUED'||prior.dispatch_id!==dispatchId)return {status:'stale-dispatch'};
+  const notBefore=Date.parse(prior.not_before||'');
+  if(Number.isFinite(notBefore)&&notBefore>now)return {status:'retryable',reason:'retry-not-due',retryAfterSeconds:Math.ceil((notBefore-now)/1000)};
   const running={...prior,status:'RUNNING',at:iso(now),next_attempt_at:iso(now+15*60000)};
   if(!(await reconcileDelivery(env,row,key,prior,running)).ok)return {status:'claimed-by-other-worker'};
   let result;
@@ -228,10 +217,28 @@ export async function processOpsRecovery(env,responseId,dispatchId,{now=Date.now
   const exhausted=!complete&&running.attempt>=6;
   const delay=Math.max(300,Math.min(86400,Number(result?.retryAfterSeconds)||0),Math.min(7200,300*2**Math.max(0,running.attempt-1)));
   const reason=complete?result.status:safeReason(result?.reason);
-  const next={...running,status:complete?(result.status==='manual-attached'?'MANUAL_ATTACHED':'COMPLETE'):exhausted?'NEEDS_REVIEW':'RETRY_PENDING',
-    reason,at:iso(finished),next_attempt_at:complete||exhausted?null:iso(finished+delay*1000)};
+  // Persist the next attempt BEFORE enqueueing its delayed message. The
+  // index holds a watchdog lease until the delayed job is due + 15 minutes.
+  // A crash or queue-send error never discards the durable next attempt.
+  const schedule=!complete&&!exhausted&&canDispatch(env)&&delay<=43200;
+  const next={...running,status:complete?(result.status==='manual-attached'?'MANUAL_ATTACHED':'COMPLETE'):exhausted?'NEEDS_REVIEW':schedule?'QUEUED':'RETRY_PENDING',
+    reason,at:iso(finished),next_attempt_at:complete||exhausted?null:iso(finished+(delay+(schedule?900:0))*1000),
+    ...(schedule?{dispatch_id:crypto.randomUUID(),attempt:running.attempt+1,not_before:iso(finished+delay*1000)}:{})};
   const saved=await reconcileDelivery(env,row,key,running,next);
   if(!saved.ok)return {status:'state-changed'};
+  if(schedule){
+    try{
+      await env.CHUCK_REQUEST_PIPELINE.send(job(row,next.dispatch_id),{delaySeconds:Math.ceil(delay)});
+      return {status:'retry-scheduled',reason};
+    }catch{
+      // If the send was accepted but the acknowledgement was lost, the
+      // stale dispatch token prevents duplicate execution. The due index
+      // remains authoritative for recovery.
+      await reconcileDelivery(env,row,key,next,{...running,status:'RETRY_PENDING',at:iso(finished),
+        next_attempt_at:iso(finished+delay*1000),reason:'queue-send-unconfirmed'});
+      return {status:'RETRY_PENDING',reason:'queue-send-unconfirmed'};
+    }
+  }
   if(exhausted){
     console.warn(JSON.stringify({event:'qbo_ops_delivery_needs_review',responseId,reason,attempt:running.attempt}));
     try{await alert(env,row,reason)}catch{console.warn('QBO delivery review alert unavailable',responseId)}

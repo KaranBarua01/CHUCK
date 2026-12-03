@@ -563,12 +563,28 @@ export async function getQboDecisionEvent(env,row){
   return {actor:audit.actor_member_id,audit};
  }catch{return null;}
 }
+// Approved production meetings dispatch a single durable Ops job. The
+// approval transaction already made incomplete work visible in the sparse
+// index, so a lost enqueue or terminated request is recoverable without
+// scanning history. Preserve the explicit pilot and local compatibility path.
+async function dispatchApprovedOps(env,row,audit){
+  if(env.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED==='true'&&env.CHUCK_REQUEST_PIPELINE?.send&&
+     row.source_channel_id!==clean(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID)){
+    try{
+      const recovery=await import('./qboOpsDeliveryRecovery.js');
+      return await recovery.enqueueOpsRecoveryForQbo(env,row.response_id);
+    }catch(error){logError('Ops event dispatch',error);return {status:'retryable',reason:'ops-event-dispatch-failed'}}
+  }
+  return postApprovedOps(env,row,audit);
+}
 export async function finalizeQboDecisionNotifications(env,responseId){
   const row=await getQboIntake(env,responseId);
   if(!permitRow(env,row)||row.qbo_type!=='Meeting'||
      !['APPROVED','REJECTED'].includes(row.approval_status))return;
   const event=await getQboDecisionEvent(env,row);
   if(!event)return;
+  const opsDelivery=row.approval_status==='APPROVED'
+    ?dispatchApprovedOps(env,row,event.audit).catch(error=>{logError('Ops approval dispatch',error);return {status:'retryable'}}):null;
   await updateDecisionCards(env,row,event.audit);
   await Promise.allSettled([
     row.approval_status==='APPROVED'
@@ -577,8 +593,7 @@ export async function finalizeQboDecisionNotifications(env,responseId){
         return {planned:false};
       }):Promise.resolve(),
     postDecisionReplies(env,row,event.actor,row.approval_status,event.audit),
-    row.approval_status==='APPROVED'?postApprovedOps(env,row,event.audit):
-      notifyRejectedSdr(env,row,event.audit),
+    opsDelivery||notifyRejectedSdr(env,row,event.audit),
     row.approval_status==='APPROVED'?postQboKudos(env,row):Promise.resolve(),
     row.approval_status==='APPROVED'&&event.audit.client_invited==='PM_WILL_DECIDE'
       ?notifyQboPendingClientInvitation(env,row,event.audit):Promise.resolve()
