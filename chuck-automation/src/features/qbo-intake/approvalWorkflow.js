@@ -283,6 +283,7 @@ async function deliverRecordingToCard(env,row,card,fileKey,fallbackKey,{ops=fals
     try{
       const previous=await getDelivery(env,row,fileKey);
       if(previous.record?.status==='SENT'&&previous.record.file_id){
+        if(previous.record.channel_id!==card.channelId||previous.record.thread_ts&&previous.record.thread_ts!==(card.threadTs||card.ts)||previous.record.source_file_id&&previous.record.source_file_id!==row.call_recording_file_id)throw Error('Existing recording receipt is inconsistent');
         fileId=previous.record.file_id;
       }else{
         const {file:source,openArchive}=await recordingSource(env,row);
