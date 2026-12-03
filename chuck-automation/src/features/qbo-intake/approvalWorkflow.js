@@ -15,7 +15,7 @@ import {
 } from './approvalViews.js';
 import {
   getQboIntake,getQboRating,rateQboMeeting,decideQboMeeting,
-  getDelivery,claimDelivery,completeDelivery
+  getDelivery,claimDelivery,completeDelivery,checkpointDelivery,reconcileDelivery
 } from './approvalStore.js';
 
 import {qboIntakeOriginAllowed} from './commandAccess.js';
@@ -87,24 +87,70 @@ const uuidFor=async(row,kind)=>{
   const hex=Array.from(hash.slice(0,16),v=>v.toString(16).padStart(2,'0')).join('');
   return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20,32)].join('-');
 };
-async function sendOnce(env,row,key,destination,publish){
+const validTs=v=>/^\d{10,}\.\d{6}$/.test(clean(v));
+const validFile=v=>/^F[A-Za-z0-9_-]{4,}$/.test(clean(v));
+const definiteSlackRejection=error=>['channel_not_found','not_in_channel','invalid_auth','missing_scope','ratelimited','rate_limited','invalid_arguments','no_permission','is_archived','msg_too_long'].includes(error?.slackError)||error?.status===429;
+// An external side effect and its receipt are separate operations. A
+// successful Slack response must NEVER be treated as a failed send merely
+// because a D1 acknowledgement was lost.
+async function confirmReceipt(env,row,key,claim,receipt){
+  for(let n=0;n<3;n++){
+    try{
+      const saved=await completeDelivery(env,claim.id,{...receipt,leaseId:claim.leaseId});
+      // Non-production compatibility fixtures use the retired legacy store.
+      if(saved?.ok===true||!claim.leaseId&&saved===undefined)return true;
+      const current=(await getDelivery(env,row,key)).record;
+      if(current?.status==='SENT'&&current.channel_id===(receipt.channelId||'')&&
+         (receipt.ts?current.ts===receipt.ts:receipt.extra?.file_id?current.file_id===receipt.extra.file_id:receipt.extra?.object_key?current.object_key===receipt.extra.object_key:false))return true;
+      if(current?.lease_id!==claim.leaseId)return false;
+    }catch(error){logError('receipt '+key,error)}
+  }
+  return false;
+}
+async function sendOnce(env,row,key,destination,publish,{kind='message',threadTs='',sourceFileId=''}={}){
   if(!validChannel(destination))return {ok:false,reason:'destination-not-configured'};
-  const claim=await claimDelivery(env,row,key);
+  const clientMsgId=await uuidFor(row,key);
+  const claim=await claimDelivery(env,row,key,{destination,clientMsgId,kind,threadTs,sourceFileId});
   if(!claim.claimed){
-    if(claim.done)return {ok:true,already:true,channelId:claim.record?.channel_id,ts:claim.record?.ts};
-    return {ok:false,reason:'claimed-by-another-attempt'};
+    if(claim.done){
+      if(kind==='file'?!validFile(claim.record?.file_id):!validTs(claim.record?.ts))
+        return {ok:false,reason:'receipt-incomplete'};
+      return {ok:true,already:true,channelId:claim.record?.channel_id,ts:claim.record?.ts};
+    }
+    return {ok:false,reason:claim.reason||'claimed-by-another-attempt'};
   }
+  let value,checkpointed=false;
   try{
-    const value=await publish({clientMsgId:await uuidFor(row,key)});
-    const ts=clean(value?.ts||value?.file?.shares?.private?.[destination]?.[0]?.ts);
-    await completeDelivery(env,claim.id,{ok:true,channelId:destination,ts,
-      extra:value?.extra||{}});
-    return {ok:true,ts,channelId:destination};
+    value=await publish({clientMsgId,checkpoint:async data=>{
+      if(!claim.leaseId)return; // Legacy fixtures only.
+      // Source replacement or archival must not publish a stale attachment.
+      const latest=await getQboIntake(env,row.response_id);
+      if(!latest||latest.submission_id!==row.submission_id||
+         latest.call_recording_file_id!==sourceFileId||
+         (key.startsWith('OPS_RECORDING')&&latest.approval_status!=='APPROVED'))
+        throw Error('Recording changed before share');
+      const saved=await checkpointDelivery(env,claim.id,claim.leaseId,data);
+      if(!saved.ok)throw Error('Recording share checkpoint not confirmed');
+      checkpointed=true;
+    }});
   }catch(error){
-    await completeDelivery(env,claim.id,{ok:false,error:clean(error?.message||error)}).catch(e=>logError('audit',e));
+    const uncertain=kind==='file'?checkpointed:!definiteSlackRejection(error);
+    await completeDelivery(env,claim.id,{ok:false,leaseId:claim.leaseId,uncertain,
+      retryAfter:Math.max(60,Number(error?.retryAfter||0)),error:clean(error?.message||error)}).catch(e=>logError('audit',e));
     logError('delivery '+key,error);
-    return {ok:false,reason:clean(error?.message||error).slice(0,110)};
+    return {ok:false,reason:uncertain?'reconcile-required':clean(error?.message||error).slice(0,110)};
   }
+  const ts=clean(value?.ts||value?.file?.shares?.private?.[destination]?.[0]?.ts);
+  if((value?.channel&&value.channel!==destination)||
+     (kind==='file'?!validFile(value?.extra?.file_id):!validTs(ts))){
+    await completeDelivery(env,claim.id,{ok:false,leaseId:claim.leaseId,uncertain:true,error:'Slack returned an incomplete delivery receipt'}).catch(e=>logError('audit',e));
+    return {ok:false,reason:'receipt-incomplete'};
+  }
+  if(!await confirmReceipt(env,row,key,claim,{ok:true,channelId:destination,ts,extra:value?.extra||{}})){
+    logError('receipt '+key,Error('External send succeeded but receipt not confirmed'));
+    return {ok:false,reason:'receipt-unconfirmed'};
+  }
+  return {ok:true,ts,channelId:destination};
 }
 async function cardOnce(env,row,key,destination,approval=false){
   const card=buildQboCard(row,{approval,decision:row.approval_status,
@@ -124,8 +170,8 @@ async function enqueueRecording(env,row,type){
   const body={schema:'chuck-request-pipeline-v1',type,
     requestId:'qbo-recording:'+row.submission_id+':'+type,responseId:row.response_id};
   if(env?.CHUCK_REQUEST_PIPELINE?.send){
-    await env.CHUCK_REQUEST_PIPELINE.send(body);
-    return {status:'queued'};
+    try{await env.CHUCK_REQUEST_PIPELINE.send(body);return {status:'queued'}}
+    catch(error){logError('recording enqueue',error);return {status:'retryable',reason:'queue-send-failed'}}
   }
   // In local/test runtimes without Queue bindings, run synchronously.
   return type==='QBO_RECORDING_OPS'
@@ -182,15 +228,17 @@ async function recordingReply(env,row,card,key,shared=null,source=null,opts={}){
   if(prior.record?.status==='SENT'){
     if(prior.record.recording_file_id===(shared?.file_id||''))return {ok:true,already:true};
     await updateSlackMessage(env.SLACK_BOT_TOKEN,card.channelId,prior.record.ts,text);
-    await completeDelivery(env,prior.id,{ok:true,channelId:card.channelId,
-      ts:prior.record.ts,extra:{recording_file_id:shared?.file_id||''}});
+    if(typeof CHUCK_QBO_CANONICAL_BUILD!=='undefined'||String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED)==='true'){
+      const result=await reconcileDelivery(env,row,key,prior.record,{...prior.record,recording_file_id:shared?.file_id||'',at:new Date().toISOString()});
+      if(!result.ok)return {ok:false,reason:'receipt-changed'};
+    }else await completeDelivery(env,prior.id,{ok:true,channelId:card.channelId,ts:prior.record.ts,extra:{recording_file_id:shared?.file_id||''}});
     return {ok:true,repaired:true};
   }
   return sendOnce(env,row,key,card.channelId,({clientMsgId})=>
     postSlackMessage(env.SLACK_BOT_TOKEN,card.channelId,text,
       {threadTs:card.threadTs||card.ts,clientMsgId}).then(out=>({
         ...out,extra:{recording_file_id:shared?.file_id||''}
-      })));
+      })),{threadTs:card.threadTs||card.ts});
 }
 // Post the Slack audio attachment inside its parent Meeting-card thread. Unlike a
 // multi-channel file share, this does not create a separate channel-level post.
@@ -206,6 +254,27 @@ function recordingUploadComment(row,source,{pmNote='',revised=false}={}){
   if(pmNote)lines.push(pmNote);
   return lines.join('\n');
 }
+// Only the exact private R2 archive for this submission/source is eligible
+// as a fallback. No public object URL or arbitrary external fetch.
+async function recordingSource(env,row){
+ const archive=(await getDelivery(env,row,'R2_RECORDING')).record,bucket=env.CHUCK_QBO_RECORDINGS;
+ const eligible=archive?.status==='SENT'&&archive.source_file_id===row.call_recording_file_id&&bucket?.get&&bucket?.head&&typeof archive.object_key==='string';
+ const openArchive=eligible?async()=>{
+   const item=await bucket.get(archive.object_key);
+   if(!item?.body||item.size!==Number(archive.size)||item.customMetadata?.source_slack_file_id!==row.call_recording_file_id||
+      item.customMetadata?.submission_id!==row.submission_id||archive.etag&&item.etag!==archive.etag)
+     throw Error('Private recording archive provenance mismatch');
+   return item.body;
+ }:undefined;
+ try{return {file:await loadSlackRecordingInfo(env.SLACK_BOT_TOKEN,row.call_recording_file_id),openArchive}}
+ catch(error){
+   if(!openArchive)throw error;
+   const h=await bucket.head(archive.object_key);
+   if(!h||h.size!==Number(archive.size)||h.customMetadata?.source_slack_file_id!==row.call_recording_file_id||
+      h.customMetadata?.submission_id!==row.submission_id||archive.etag&&h.etag!==archive.etag)throw error;
+   return {file:{id:row.call_recording_file_id,size:h.size,name:archive.filename,mimetype:h.httpMetadata?.contentType},openArchive};
+ }
+}
 async function deliverRecordingToCard(env,row,card,fileKey,fallbackKey,{ops=false,pmNote='',revised=false}={}){
   if(!card?.channelId||!card?.ts)
     return {status:'retryable',reason:'meeting-card-unavailable'};
@@ -216,15 +285,15 @@ async function deliverRecordingToCard(env,row,card,fileKey,fallbackKey,{ops=fals
       if(previous.record?.status==='SENT'&&previous.record.file_id){
         fileId=previous.record.file_id;
       }else{
-        const source=await loadSlackRecordingInfo(env.SLACK_BOT_TOKEN,row.call_recording_file_id);
-        const result=await sendOnce(env,row,fileKey,card.channelId,async()=>{
+        const {file:source,openArchive}=await recordingSource(env,row);
+        const result=await sendOnce(env,row,fileKey,card.channelId,async({checkpoint})=>{
           const upload=await streamRecordingToSlack(env.SLACK_BOT_TOKEN,source,{
             filename:qboRecordingFilename(row.response_id,source.name||''),
             channels:[card.channelId],threadTs:card.threadTs||card.ts,
-            initialComment:recordingUploadComment(row,source,{pmNote,revised})
+            initialComment:recordingUploadComment(row,source,{pmNote,revised}),beforeComplete:checkpoint,openArchive
           });
-          return {extra:upload};
-        });
+          return {extra:{...upload,source_file_id:row.call_recording_file_id,thread_ts:card.threadTs||card.ts}};
+        },{kind:'file',threadTs:card.threadTs||card.ts,sourceFileId:row.call_recording_file_id});
         if(!result.ok)throw Error('Recording thread upload failed: '+String(result.reason||'unknown'));
         const delivered=await getDelivery(env,row,fileKey);
         fileId=clean(delivered.record?.file_id);
@@ -259,6 +328,7 @@ async function archiveQboRecording(env,row){
   if(!bucket?.head||!bucket?.put)
     return {status:'retryable',reason:'private-R2-binding-missing'};
   const key='R2_RECORDING';
+  let claim=null;
   try{
     const existing=await getDelivery(env,row,key);
     if(existing.record?.status==='SENT'&&existing.record.object_key){
@@ -266,7 +336,7 @@ async function archiveQboRecording(env,row){
       if(!object)return {status:'retryable',reason:'archived-R2-object-missing'};
       return {status:'delivered',object_key:existing.record.object_key,already:true};
     }
-    const claim=await claimDelivery(env,row,key);
+    claim=await claimDelivery(env,row,key,{kind:'archive',sourceFileId:row.call_recording_file_id});
     if(!claim.claimed)
       return {status:'retryable',reason:'R2-archive-in-progress-or-unverified'};
     const file=await loadSlackRecordingInfo(env.SLACK_BOT_TOKEN,row.call_recording_file_id);
@@ -274,17 +344,16 @@ async function archiveQboRecording(env,row){
       responseId:row.response_id,submissionId:row.submission_id,
       prefix:env?.CHUCK_QBO_R2_PREFIX||'Recordings/'
     });
-    await completeDelivery(env,claim.id,{ok:true,extra:{
+    if(!await confirmReceipt(env,row,key,claim,{ok:true,extra:{
       object_key:result.object_key,filename:result.filename,size:result.size,
       etag:result.etag,source_file_id:file.id
-    }});
+    }}))return {status:'retryable',reason:'R2-receipt-unconfirmed'};
     return {status:'delivered',object_key:result.object_key,already:result.existing};
   }catch(error){
     const message=clean(error?.message||error).slice(0,160);
     logError('R2 archive',error);
-    const entry=await getDelivery(env,row,key).catch(()=>null);
-    if(entry?.record?.status==='CLAIMED')
-      await completeDelivery(env,entry.id,{ok:false,error:message}).catch(err=>logError('R2 archive audit',err));
+    if(claim?.claimed)
+      await completeDelivery(env,claim.id,{ok:false,leaseId:claim.leaseId,error:message}).catch(err=>logError('R2 archive audit',err));
     return {status:'retryable',reason:message};
   }
 }
@@ -392,7 +461,7 @@ async function postDecisionReplies(env,row,actor,decision,audit){
     return sendOnce(env,row,key+'_DECISION',card.channelId,
       ({clientMsgId})=>postSlackMessage(env.SLACK_BOT_TOKEN,card.channelId,
         reviewSummary(row,actor,decision,audit,plainSdr,key==='ATL_CARD'),
-         {threadTs:card.ts,clientMsgId}));
+         {threadTs:card.ts,clientMsgId}),{threadTs:card.ts});
   }));
 }
 async function notifyRejectedSdr(env,row,audit){
@@ -405,13 +474,13 @@ async function notifyRejectedSdr(env,row,audit){
       '\nReason: '+escapeSlack(audit.reason)+'\nPlease review and correct the submission.';
     const posted=await postSlackMessage(env.SLACK_BOT_TOKEN,dest,text,
       {clientMsgId:await uuidFor(row,dmKey)});
-    await completeDelivery(env,claim.id,{ok:true,channelId:dest,ts:posted.ts});
+    if(!await confirmReceipt(env,row,dmKey,claim,{ok:true,channelId:dest,ts:posted.ts}))logError('rejection DM',Error('receipt-unconfirmed'));
   }catch(error){
-    await completeDelivery(env,claim.id,{ok:false,error:clean(error?.message||error)});
+    await completeDelivery(env,claim.id,{ok:false,leaseId:claim.leaseId,uncertain:!definiteSlackRejection(error),error:clean(error?.message||error)});
     logError('rejection DM',error);
   }
 }
-async function postApprovedOps(env,row,audit){
+export async function postApprovedOps(env,row,audit,{queueRecording=true}={}){
   const dest=qboNotificationTarget(env,'ops');
   if(!dest)return {ok:false,reason:'not-configured'};
   const card=buildQboCard(row,{decision:'APPROVED',mentionSdr:false,
@@ -424,7 +493,7 @@ async function postApprovedOps(env,row,audit){
     // use this card's own timestamp; daily SOD/EOD report threads are untouched.
     return postSlackMessage(env.SLACK_BOT_TOKEN,dest,text,{clientMsgId});
   });
-  if(result.ok){
+  if(result.ok&&queueRecording){
     const queued=await enqueueRecording(env,row,'QBO_RECORDING_OPS');
     if(queued?.status==='retryable')logError('Ops recording distribution',queued.reason);
   }
@@ -471,7 +540,7 @@ export async function notifyQboPendingClientInvitation(env,row,audit={}){
   if(!result.ok)logError('PM client invitation alert',new Error(result.reason||'delivery incomplete'));
   return result;
 }
-async function getQboDecisionEvent(env,row){
+export async function getQboDecisionEvent(env,row){
  if(typeof CHUCK_QBO_CANONICAL_BUILD==='undefined'&&
   String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()!=='true'){
   const legacy=await import('./approvalWorkflowDecision.compat.js');
