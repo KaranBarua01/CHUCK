@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {validateSyncRecord,isViktorSyncEvent,readSyncEnvelope,compareSdrViktor,readCompactSync} from '../src/features/qbo-intake/viktorSyncContract.js';
 import {reduceViktorEvidence,handleViktorSyncEvent} from '../src/features/qbo-intake/viktorSyncReceiver.js';
 import {formatCompactSdrUpdate} from '../src/features/qbo-intake/compactSdrUpdate.js';
+import {decideViktorIdentity,inboxPayload} from '../src/features/qbo-intake/viktorSyncIdentity.js';
 import {calculateQboMeetingTime} from '../src/features/qbo-intake/meetingTime.js';
 const slot=calculateQboMeetingTime('2026-12-02','11:30 AM','America/Chicago').utc_iso;
 const e={response_id:1038,event_id:'cal-1',category:'INVITATION',status:'DECLINED',party:'PROSPECT',meeting_at_utc:slot,observed_at_utc:'2026-12-02T13:00:00.000Z',source:'CALENDAR',source_ref:'event-1',summary:'Prospect declined'};
@@ -166,4 +167,123 @@ test('production flattened app_mention footer is routed as a verified event, not
  ])assert.equal(readCompactSync(bad),null);
  assert.equal(isViktorSyncEvent({...msg,user:'U_OTHER'},env),false);
  assert.equal(isViktorSyncEvent({...msg,channel:'C_OTHER'},env),false);
+});
+
+
+const v2Identity=' client="First Metals & Tool" prospect=person@example.com actor=colleague@example.com match=single';
+const v2Footer=compactFooter+' obs=2026-12-02T13:00Z'+v2Identity;
+test('v2 quoted client, actor, match method and unknown/candidate RIDs parse strictly',()=>{
+ const a=readCompactSync(message(v2Footer));
+ assert.equal(a.record.response_id,1038);
+ assert.deepEqual(a.identity,{client:'First Metals & Tool',prospect:'person@example.com',actor:'colleague@example.com',match:'single'});
+ assert.equal(readCompactSync(message(v2Footer.replace('&','&amp;'))).identity.client,'First Metals & Tool');
+ const none=v2Footer.replace('rid=1038','rid=none').replace('match=single','match=none');
+ assert.equal(readCompactSync(message(none)).record.response_id,null);
+ const ambiguous=v2Footer.replace('rid=1038','rid=? candidates=1080,1038').replace('match=single','match=ambiguous');
+ assert.deepEqual(readCompactSync(message(ambiguous)).identity.candidates,[1038,1080]);
+ for(const bad of [v2Footer.replace('match=single','match=unknown'),v2Footer.replace('client="First Metals & Tool"','client=FirstMetals'),v2Footer.replace(' actor=colleague@example.com',''),v2Footer+' candidates=1038,1080',none.replace('match=none','match=single'),ambiguous.replace('1080,1038','1038,1038'),ambiguous.replace('1080,1038','1038'),ambiguous.replace('1080,1038','1080,9007199254740992'),v2Footer+' client="Other"']){
+  assert.equal(readCompactSync(message(bad)),null,bad);
+ }
+ assert.equal(readCompactSync(message(compactFooter+' match=date_mismatch')).identity.legacy,true);
+ assert.equal(readCompactSync(message(compactFooter+' match=party_mismatch')).identity.legacy,true);
+});
+const v2Candidate={...row,id:1038,client_id:17,account:'First Metals & Tool',prospect_email:'person@example.com',is_approved:1,approval_status:'APPROVED',qbo_type:'Meeting',version:1,updated_at:'2026-12-02T12:00:00.000Z'};
+test('v2 validates the claimed RID, never guesses, and disambiguates with independent schedule evidence',()=>{
+ const {record,identity}=readCompactSync(message(v2Footer));
+ const alt={...v2Candidate,id:1080,actual_date:'2026-12-03'};
+ const same={...alt,actual_date:v2Candidate.actual_date};
+ assert.equal(decideViktorIdentity([v2Candidate],record,identity).ok,true);
+ assert.equal(decideViktorIdentity([alt],record,identity).ok,false);
+ assert.equal(decideViktorIdentity([v2Candidate,alt],record,identity).reason,'verified-unique-attempt');
+ assert.equal(decideViktorIdentity([v2Candidate,same],record,identity).ok,false);
+ assert.equal(decideViktorIdentity([v2Candidate,{...same,client_id:18}],record,identity).reason,'ambiguous-client');
+ assert.equal(decideViktorIdentity([v2Candidate,{...same,is_approved:0,approval_status:'PENDING'}],record,identity).ok,true);
+ assert.equal(decideViktorIdentity([{...v2Candidate,is_approved:0}],record,identity).ok,false);
+ assert.equal(decideViktorIdentity([v2Candidate],{...record,response_id:null},{...identity,match:'none'}).reason,'sender-unmatched');
+ assert.equal(decideViktorIdentity([v2Candidate,alt],{...record,meeting_at_utc:'2026-12-04T17:30:00.000Z'},identity).ok,false);
+});
+test('v2 verified identity on another slot is retained without changing current RSVP or authorizing a move',()=>{
+ const {record,identity}=readCompactSync(message(v2Footer));
+ const later={...record,meeting_at_utc:'2026-12-04T17:30:00.000Z'};
+ const r=reduceViktorEvidence(v2Candidate,later,{compact:true,identity});
+ assert.equal(r.historyOnly,true);
+ assert.equal(r.reason,'verified-identity-other-slot');
+ assert.equal(r.events[0].data.viktor_identity.actor,'colleague@example.com');
+ assert.equal(r.calendar,undefined);
+ assert.equal(r.events[0].data.history_only,true);
+ const stored={...v2Candidate,journey_events_json:JSON.stringify(r.events)};
+ assert.equal(reduceViktorEvidence(stored,later,{compact:true,identity}).historyOnly,true);
+});
+test('v2 durable receiver stores missing or conflicting identity without QBO writes, rejects event-id changes, acknowledges retries',async t=>{
+ const replies=[],inbox=new Map(),writes=[];
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{replies.push(JSON.parse(opts.body));return new Response(JSON.stringify({ok:true,ts:'1796318080.000001'}))});
+ const db={prepare(sql){return {bind(...args){return {
+  first:async()=>{if(sql.startsWith('SELECT')&&sql.includes('FROM viktor_sync_inbox'))return inbox.get(args[0]);throw Error('Unexpected read '+sql)},
+  all:async()=>({results:[]}),
+  run:async()=>{
+   writes.push(sql);
+   if(sql.startsWith('INSERT INTO viktor_sync_inbox')){
+    if(!inbox.has(args[0]))inbox.set(args[0],{payload_json:args[1],status:'pending',reason:'awaiting-validation',applied:0});
+    return {meta:{changes:1}};
+   }
+   if(sql.startsWith('UPDATE viktor_sync_inbox')){
+    const v=inbox.get(args[4]);Object.assign(v,{status:args[0],reason:args[1],applied:args[2]});return {meta:{changes:1}};
+   }
+   throw Error('Unexpected write '+sql);
+  }
+ }}}}};
+ const runtime={...env,CHUCK_VIKTOR_SYNC_MODE:'live',CHUCK_DATA_DB:db,SLACK_BOT_TOKEN:'synthetic-token'};
+ const none=message(v2Footer.replace('rid=1038','rid=none').replace('match=single','match=none'));
+ assert.equal(await handleViktorSyncEvent(none,runtime),true);
+ assert.equal(inbox.get('0611ce8861ae').status,'unresolved');
+ assert.match(replies[0].text,/UNRESOLVED.*sender-unmatched.*Retained for review/);
+ assert.equal(await handleViktorSyncEvent(none,runtime),true);
+ assert.equal(replies.length,2);
+ assert.equal(await handleViktorSyncEvent(message(v2Footer),runtime),true);
+ assert.match(replies[2].text,/REJECTED.*event-id-conflict/);
+ assert.ok(writes.every(sql=>/^(INSERT INTO|UPDATE) viktor_sync_inbox/.test(sql)));
+ const before=writes.length;
+ await handleViktorSyncEvent(message(v2Footer+' mode=test'),runtime);
+ assert.equal(writes.length,before);
+ assert.match(replies.at(-1).text,/TEST REJECTED/);
+});
+test('v2 receiver verifies DB identity, stores verified evidence with actor and acknowledges durable success',async t=>{
+ const replies=[],inbox=new Map(),writes=[];
+ t.mock.method(globalThis,'fetch',async(url,opts)=>{replies.push(JSON.parse(opts.body));return new Response(JSON.stringify({ok:true,ts:'1796318080.000001'}))});
+ let stored={...v2Candidate};
+ const db={prepare(sql){return {bind(...args){return {
+  first:async()=>sql.includes('FROM viktor_sync_inbox')?inbox.get(args[0]):stored,
+  all:async()=>{
+   assert.match(sql,/LOWER\(TRIM\(q.prospect_email\)\)=\?/);
+   assert.equal(args[0],'person@example.com');
+   assert.equal(args[1],'first metals & tool');
+   return {results:[stored]};
+  },
+  run:async()=>{
+   if(sql.startsWith('INSERT INTO viktor_sync_inbox')){
+    if(!inbox.has(args[0]))inbox.set(args[0],{payload_json:args[1],status:'pending',reason:'awaiting-validation',applied:0});
+   }else if(sql.startsWith('UPDATE viktor_sync_inbox')){
+    Object.assign(inbox.get(args[4]),{status:args[0],reason:args[1],applied:args[2]});
+   }else{
+    assert.match(sql,/^UPDATE qbo_activity SET /);writes.push(sql);
+    stored={...stored,journey_events_json:args[0],version:stored.version+1};
+   }
+   return {meta:{changes:1}};
+  }
+ }}}}};
+ const runtime={...env,CHUCK_VIKTOR_SYNC_MODE:'live',CHUCK_DATA_DB:db,SLACK_BOT_TOKEN:'synthetic-token'};
+ const live=message(v2Footer.replace('17:30Z','18:30Z'));
+ assert.equal(await handleViktorSyncEvent(live,runtime),true);
+ assert.equal(writes.length,1);assert.ok(!writes[0].includes('invitation_state_json='));
+ assert.equal(inbox.get('0611ce8861ae').status,'stored');
+ assert.equal(JSON.parse(stored.journey_events_json)[0].data.viktor_identity.actor,'colleague@example.com');
+ assert.match(replies[0].text,/PASS.*verified-identity-other-slot/);
+ await handleViktorSyncEvent(live,runtime);
+ assert.equal(writes.length,1);assert.equal(replies.length,2);
+});
+test('v2 inbox stable event key ignores only inferred publication time',()=>{
+ const a=readCompactSync(message(v2Footer.replace(' obs=2026-12-02T13:00Z','')));
+ const b=readCompactSync({...message(v2Footer.replace(' obs=2026-12-02T13:00Z','')),ts:'1796318078.324919'});
+ assert.equal(inboxPayload(a.record,a.identity),inboxPayload(b.record,b.identity));
+ assert.notEqual(inboxPayload(a.record,a.identity),inboxPayload(a.record,{...a.identity,actor:'other@example.com'}));
 });
