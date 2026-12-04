@@ -2,7 +2,7 @@
 // reactivation. Existing employee, numeric ID, reporting and privileges stay
 // untouched. Both the actor and recipient must confirm through their own
 // existing authentication/Slack account; the repair-only code mints no session.
-import {isChuckSuperAdmin} from '../../admin/permissions.js';
+import {isLynxSuperAdminIdentity} from '../../admin/permissions.js';
 import {verifyEmployeeSlackIdentity,prepareEmployeeLoginStatements,employeeLoginStorageRole} from './sdrLoginProvisioning.js';
 import {startSdrEnrollment,checkSdrEnrollment,consumeSdrEnrollmentStatements} from './sdrEnrollment.js';
 import {prepareAdminEventStatement} from '../../../../shared/data-access/adminEventRepository.mjs';
@@ -55,7 +55,7 @@ async function payloadHash(input,row){
  return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('');
 }
 export async function handleSdrLoginRepair(env,{input:raw,actor,publicId,requestId,code,operation,now=Date.now()}){
- if(!isChuckSuperAdmin(env,actor))return reject(403,'Only the verified owner Super Admin may repair login access.');
+ if(!isLynxSuperAdminIdentity(env,actor))return reject(403,'Only an approved verified LYNX Super Admin may repair login access.');
  if(!ready(env))return reject(503,'Login repair is disabled by deployment policy.');
  const input=parseSdrLoginRepair(raw);
  if(!input||!['preview','start','apply'].includes(operation))return reject(400,'Invalid login repair request.');

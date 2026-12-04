@@ -143,3 +143,16 @@ test('unauthorized actor cannot commit a role mutation even with valid payload',
  assert.equal(result.status,403)
  assert.equal(m.batched.length,0)
 })
+
+test('Humayun may be granted a separate LYNX Super Admin role only for the verified identity',async()=>{
+ const second='U0BGWJ4LFBM',target={...base,key:second};
+ const m=make({member:second,operational:'COE_ATL',baseAdmin:true});
+ const preview=await previewAccessRole(m.env,target);
+ assert.equal(preview.status,200);
+ assert.deepEqual(preview.body.after.roles,['COE_ATL','SUPER_ADMIN']);
+ assert.equal((await previewAccessRole(make({member:second,verified:false}).env,target)).status,409);
+ m.env.CHUCK_LYNX_ADMIN_WRITES_ENABLED='true';m.env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED='true';
+ assert.equal((await applyAccessRole(m.env,target,second,requestId,NOW)).status,403);
+ assert.equal((await applyAccessRole(m.env,target,OWNER,requestId,NOW)).status,200);
+ assert.equal(m.batched.length,1);
+});

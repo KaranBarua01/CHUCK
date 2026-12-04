@@ -12,6 +12,14 @@ const allowlist=raw=>new Set(value(raw).split(',').map(value)
 // The runtime allowlist can RESTRICT this identity, never promote anyone else.
 export const CHUCK_SUPERADMIN_SLACK_MEMBER_ID='U0AVDCE4CNB';
 export const CHUCK_APPROVED_SUPERADMINS=Object.freeze([CHUCK_SUPERADMIN_SLACK_MEMBER_ID]);
+// LYNX eligibility is separate from Slack-wide CHUCK_ADMIN. The private
+// bridge requires verified active OTP, base admin and a live full grant.
+export const LYNX_SECOND_SUPERADMIN_SLACK_MEMBER_ID='U0BGWJ4LFBM';
+export const LYNX_APPROVED_SUPERADMINS=Object.freeze([CHUCK_SUPERADMIN_SLACK_MEMBER_ID,LYNX_SECOND_SUPERADMIN_SLACK_MEMBER_ID]);
+export function isLynxSuperAdminIdentity(env,userId){
+ return LYNX_APPROVED_SUPERADMINS.includes(value(userId))&&
+  isChuckSuperAdmin(env,CHUCK_SUPERADMIN_SLACK_MEMBER_ID);
+}
 export const CHUCK_ADMIN_ROLE='CHUCK_ADMIN';
 export function isChuckSuperAdmin(env,userId){
   const id=value(userId);

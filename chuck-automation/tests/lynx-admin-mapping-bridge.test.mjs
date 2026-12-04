@@ -440,3 +440,19 @@ test('owner-only Insights override is versioned, scoped and atomically audited w
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM lynx_otp_access_grants').get().n,1)
  sql.close()
 })
+
+test('second LYNX Super Admin needs independent live grant and cannot edit reserved identities',async()=>{
+ const m=fake();
+ m.env.CHUCK_SUPERADMIN_USER_IDS=employee;
+ m.env.CHUCK_LYNX_ADMIN_WRITES_ENABLED='true';m.env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED='true';
+ const actor2={...actor,actorMemberId:second};
+ const grant=await handleLynxAdminBridge(req('apply',{...actor2,input,requestId:'abcd1234abcd1234abcd1234abcd1234'}),m.env,{now:NOW});
+ assert.equal(grant.status,200);assert.equal(m.batches.length,1);
+ const forbidden={kind:'person.update',key:employee,patch:{active:0},expectedUpdatedAt:updated,reason:'Attempt to deactivate reserved owner'};
+ assert.equal((await handleLynxAdminBridge(req('preview',{...actor2,input:forbidden}),m.env)).status,403);
+ const promote={kind:'person.access',key:second,patch:{access_role:'SUPER_ADMIN'},expectedUpdatedAt:null,reason:'Attempted self privilege grant'};
+ assert.equal((await handleLynxAdminBridge(req('preview',{...actor2,input:promote}),m.env)).status,403);
+ m.revokeFull();
+ assert.equal((await handleLynxAdminBridge(req('apply',{...actor2,input,requestId:'01230123012301230123012301230123'}),m.env,{now:NOW})).status,403);
+ assert.equal(m.batches.length,1);
+});
