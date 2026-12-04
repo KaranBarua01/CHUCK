@@ -1,6 +1,6 @@
 // MIS v1: strict, deterministic, opt-in Viktor evidence ingestion. No AI or title inference.
 // Metadata, fenced CHUCK_SYNC_V1 JSON, and the bounded Viktor compact footer are supported.
-// All timestamps are explicit UTC; every record must contain its own numeric RID.
+// All timestamps are explicit UTC. Unresolved compact observations never enter the numeric-RID record contract.
 export const SYNC_SCHEMA='CHUCK_SYNC_V1';
 export const SYNC_METADATA='chuck_meeting_sync_v1';
 const allowed=Object.freeze({
@@ -88,7 +88,51 @@ const compactTypes=Object.freeze({
  prospect_replied:['COMMUNICATION','REPLY_RECEIVED','Reply received'],
  rescheduled:['MEETING','RESCHEDULED','Same calendar event moved']
 });
-const compactKeys=new Set(['rid','evt','type','meeting','src','ref','party','mode','obs','new']);
+const compactKeys=new Set(['rid','evt','type','meeting','src','ref','party','mode','obs','new','client','prospect','actor','match','candidates']);
+const ridToken=v=>/^[1-9]\d{0,15}$/.test(v||'')&&validId(Number(v));
+const emailToken=v=>typeof v==='string'&&v.length<=254&&/^[^\s<>@,;"\x60]+@[A-Za-z0-9.-]+\.[A-Za-z0-9-]+$/.test(v);
+const decodeSlack=v=>v.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
+// Client names are JSON-quoted; all other fields are bounded, single tokens.
+// Do not allow duplicate/unknown keys, partial matches, or extra prose.
+function compactFields(body){
+ const fields=Object.create(null);
+ const tokens=/([a-z_]+)=("(?:[^"\\\x60\r\n]|\\["\\])*"|[^\s"\x60]+)(?:[ \t]+|$)/gy;
+ let index=0;
+ while(index<body.length){
+  tokens.lastIndex=index;
+  const m=tokens.exec(body);
+  if(!m||!compactKeys.has(m[1])||Object.hasOwn(fields,m[1]))return null;
+  const quoted=m[2].startsWith('"');
+  if(quoted!==(m[1]==='client'))return null;
+  try{fields[m[1]]=quoted?decodeSlack(JSON.parse(m[2])):m[2]}catch{return null}
+  index=tokens.lastIndex;
+ }
+ return fields;
+}
+function compactIdentity(fields){
+ const hasIdentity=['client','prospect','actor','candidates'].some(k=>Object.hasOwn(fields,k));
+ const match=fields.match;
+ if(!hasIdentity){
+  if(!ridToken(fields.rid))return null;
+  if(match===undefined)return {legacy:true};
+  // The earlier mismatch flags lack independent client/email evidence.
+  if(['date_mismatch','party_mismatch'].includes(match))return {legacy:true,match};
+  return null;
+ }
+ if(!string(fields.client,300)||/[\x00-\x1f\x7f<>]/.test(fields.client)||!emailToken(fields.prospect)||!emailToken(fields.actor))return null;
+ const identity={client:fields.client.trim(),prospect:fields.prospect.toLowerCase(),actor:fields.actor.toLowerCase(),match};
+ if(ridToken(fields.rid)){
+  if(!['single','history','date'].includes(match)||fields.candidates!==undefined)return null;
+ }else if(fields.rid==='?'){
+  if(match!=='ambiguous'||!fields.candidates)return null;
+  const list=fields.candidates.split(',');
+  if(list.length<2||list.length>20||!list.every(ridToken)||new Set(list).size!==list.length)return null;
+  identity.candidates=list.map(Number).sort((a,b)=>a-b);
+ }else if(fields.rid==='none'){
+  if(match!=='none'||fields.candidates!==undefined)return null;
+ }else return null;
+ return identity;
+}
 const compactToken=/^[A-Za-z0-9._~:/@+%=-]+$/;
 const compactId=/^[A-Za-z0-9._:-]{1,200}$/;
 const normalizeCompactUtc=value=>{
@@ -127,17 +171,14 @@ export function readCompactSync(event){
  if((footer.match(/chuck:/g)||[]).length!==1)return null;
  if(footer.startsWith('\x60')&&footer.endsWith('\x60'))footer=footer.slice(1,-1);
  if(!/^chuck: +/.test(footer)||footer.length>1800)return null;
- const fields=Object.create(null);
- for(const token of footer.slice(6).trim().split(/[ \t]+/)){
-  const m=/^([a-z_]+)=([^\s\x60]+)$/.exec(token);
-  if(!m||!compactKeys.has(m[1])||Object.hasOwn(fields,m[1]))return null;
-  fields[m[1]]=m[2];
- }
+ const fields=compactFields(footer.slice(6).trim());
+ if(!fields)return null;
+ const identity=compactIdentity(fields);
+ if(!identity)return null;
  // Slack may encode literal angle brackets around an RFC message ID.
  let ref=fields.ref?.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&')||'';
  if(fields.src==='email'&&/^<[^<>]+@[^<>]+>$/.test(ref))ref=ref.slice(1,-1);
- if(!/^[1-9]\d{0,15}$/.test(fields.rid||'')||!validId(Number(fields.rid))||
-    !compactId.test(fields.evt||'')||!Object.hasOwn(compactTypes,fields.type)||
+ if(!compactId.test(fields.evt||'')||!Object.hasOwn(compactTypes,fields.type)||
     !ref||ref.length>500||!compactToken.test(ref)||
     /^(unknown|none|null|n\/a|placeholder|tbd)$/i.test(ref))return null;
  const mode=fields.mode??'live';
@@ -154,12 +195,16 @@ export function readCompactSync(event){
  // reach the canonical reschedule adapter. Never infer from an accepted invite.
  if(move&&(fields.src!=='calendar'||!next||next===meeting||!fields.party))return null;
  if(!move&&fields.new!==undefined)return null;
- const record=validateSyncRecord({response_id:Number(fields.rid),event_id:fields.evt,category,status,
+ // Validate the ordinary event fields independently of unresolved identity.
+ const numericRid=ridToken(fields.rid)?Number(fields.rid):null;
+ const record=validateSyncRecord({response_id:numericRid??1,event_id:fields.evt,category,status,
   ...(fields.party?{party:fields.party.toUpperCase()}:{}),meeting_at_utc:meeting,observed_at_utc:observed,
   ...(reported?{observation_basis:'SLACK_REPORTED'}:{}),
   source:fields.src.toUpperCase(),source_ref:ref,summary,
   ...(move?{new_meeting_at_utc:next,calendar_event_id:ref,calendar_verified:true}:{})});
- return record?{mode,record}:null;
+ if(!record)return null;
+ if(identity.legacy&&!identity.match)return {mode,record};
+ return {mode,record:{...record,response_id:numericRid},identity};
 }
 export function readSyncEnvelope(event){
  let p;
