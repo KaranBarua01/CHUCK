@@ -17,6 +17,11 @@
 
   "ai": { "binding": "AI" },
 
+  // Per-project messaging abuse protection; grant secret is configured separately.
+  "ratelimits": [
+    { "name": "CHUCK_DEVELOPER_MSG_RATE_LIMIT", "namespace_id": "93062741", "simple": { "limit": 12, "period": 60 } }
+  ],
+
   // Keep shared legacy slots for independent NDA delivery recovery; QFR sync is disabled.
   "triggers": {
     "crons": ["30 9,13,17,21 * * *", "30 20 * * *", "0 22,23 * * *", "30 10 * * *", "30 14 * * *", "*/5 * * * *"]
