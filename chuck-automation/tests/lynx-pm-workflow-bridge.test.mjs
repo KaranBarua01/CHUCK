@@ -243,7 +243,7 @@ test('Actual SQLite: cancellation is atomic, preserves booking and PM history, s
  try{
  s.exec("CREATE TABLE qbo_records(id INTEGER PRIMARY KEY,qbo TEXT,record_type TEXT,is_approved INTEGER,actual_date TEXT,meeting_time TEXT,time_zone TEXT,canonical_status TEXT,verdict TEXT,event TEXT,is_show INTEGER,is_no_show INTEGER,is_cancelled INTEGER,is_confirmed INTEGER,updated_at TEXT,refresh_run_id TEXT,workflow_sdr_member_id TEXT,email TEXT); CREATE TABLE qbo_activity(response_id INTEGER PRIMARY KEY,qbo_type TEXT,approval_status TEXT,version INTEGER,pm_update_date_utc TEXT,journey_events_json TEXT,scheduled_actions_json TEXT,next_scheduled_action_due_at_utc TEXT,next_sdr_followup_task_id TEXT,next_sdr_followup_due_at_utc TEXT,next_sdr_followup_status TEXT,next_sdr_followup_owner_member_id TEXT,updated_at_utc TEXT,assigned_pm_member_id TEXT,pm_outcome_history TEXT,pm_prospect_showed INTEGER,pm_client_showed INTEGER,pm_rating INTEGER,pm_notes TEXT,pm_attempt_key TEXT,pm_actor_member_id TEXT,pm_latest_event_id TEXT,sdr_followup_count INTEGER,sdr_followup_1 TEXT,sdr_followup_2 TEXT,sdr_followup_3 TEXT,sdr_followup_4 TEXT,sdr_followup_5 TEXT,ops_stage_json TEXT); CREATE TABLE org_people(member_id TEXT,team TEXT,role TEXT,active INTEGER,email TEXT); CREATE TABLE qbo_admin_archives(record_id INTEGER,restored_at TEXT); CREATE TABLE qbo_admin_field_overrides(record_id INTEGER,active INTEGER); CREATE TABLE qbo_admin_action_audit(event_id TEXT PRIMARY KEY,request_id TEXT UNIQUE,record_id INTEGER,action TEXT,actor_member_id TEXT,reason TEXT,before_json TEXT,after_json TEXT,recorded_at TEXT,guard INTEGER CHECK(guard=1))");
  const tasks=JSON.stringify([{origin:'CHUCK_RUNTIME',data:{task_id:'planned',task_status:'PLANNED'}},{origin:'CHUCK_RUNTIME',data:{task_id:'done',task_status:'COMPLETED'}}]);
- for(const id of [1098,1099]){
+ for(const id of [1098,1099,1100]){
   s.prepare("INSERT INTO qbo_records VALUES(?,'Meeting','Meeting',1,'2027-01-01','10:00','America/New_York','Confirmed',NULL,NULL,0,0,0,1,?,'CHUCK_SLACK',?,'sdr@example.test')").run(id,at,actor);
   s.prepare("INSERT INTO qbo_activity(response_id,qbo_type,approval_status,version,journey_events_json,scheduled_actions_json,sdr_followup_count,ops_stage_json) VALUES(?,'Meeting','APPROVED',1,'[]',?,0,'{}')").run(id,tasks);
  }
@@ -276,5 +276,9 @@ test('Actual SQLite: cancellation is atomic, preserves booking and PM history, s
  assert.equal(activity(1099).sdr_followup_count,1);
  assert.ok(JSON.parse(activity(1099).journey_events_json).some(x=>x.data.event_type==='MEETING_CANCELLED'));
  assert.equal(s.prepare('SELECT COUNT(*) n FROM qbo_admin_action_audit').get().n,2);
+ const declined=await saveTwoTableSdrUpdate(env,state,read(1100),'DECLINED','','sdr-decline');
+ assert.equal(declined.ok,true,JSON.stringify(declined));assert.equal(read(1100).verdict,'Declined');assert.equal(read(1100).canonical_status,'Declined');assert.equal(read(1100).is_cancelled,0);assert.equal(read(1100).is_no_show,0);assert.equal(activity(1100).pm_update_date_utc,null);
+ assert.ok(JSON.parse(activity(1100).journey_events_json).some(x=>x.data.event_type==='MEETING_DECLINED'));
+ assert.equal(s.prepare('SELECT COUNT(*) n FROM qbo_admin_action_audit').get().n,3);
  }finally{s.close()}
 });

@@ -300,3 +300,15 @@ test('whole-meeting cancellation requires v2 identity, calendar ref and explicit
  assert.equal(readCompactSync(message(footer.replace(' obs=2026-12-02T13:00Z',''))),null);
  assert.equal((await applyVerifiedViktorCanonical({CHUCK_VIKTOR_SYNC_MODE:'live'},parsed.record,{verifiedCancellation:true,expectedMasterUpdatedAt:'rev'})).reason,'cancellation-evidence-only');
 });
+
+test('verified original prospect decline differs from cancellation; other actor and later acceptance do not close',async()=>{
+ const {verifiedProspectDecline}=await import('../src/features/qbo-intake/viktorCanonical.js');
+ const identity={client:'Example',prospect:'person@example.test',actor:'person@example.test',match:'single'};
+ const event={response_id:1038,event_id:'decline-verified',category:'INVITATION',status:'DECLINED',party:'PROSPECT',source:'EMAIL',source_ref:'message-1',meeting_at_utc:slot,observed_at_utc:'2026-12-02T13:00:00.000Z'};
+ const events=[{data:{event_type:'VIKTOR_MEETING_UPDATE',external_event_id:event.event_id,schedule_key:slot,history_only:false,viktor_identity:identity,happened_at_utc:event.observed_at_utc}}];
+ assert.equal(verifiedProspectDecline(row,event,identity,events),true);
+ assert.equal(verifiedProspectDecline(row,event,{...identity,actor:'colleague@example.test'},events),false);
+ assert.equal(verifiedProspectDecline(row,event,identity,[...events,{data:{event_type:'VIKTOR_MEETING_UPDATE',external_event_id:'newer',category:'INVITATION',status:'ACCEPTED',party:'PROSPECT',schedule_key:slot,happened_at_utc:'2026-12-02T14:00:00.000Z'}}]),false);
+ assert.equal(verifiedProspectDecline({...row,verdict:'Cancelled',is_cancelled:1},event,identity,events),false);
+ assert.equal(verifiedProspectDecline({...row,pm_update_date_utc:'2026-12-02T18:00:00Z'},event,identity,events),false);
+});

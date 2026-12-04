@@ -23,8 +23,8 @@ const schedule=r=>{
  return {key:t.utc_iso,epoch:t.epoch_ms,ct:t.meeting_datetime_ct,ist:t.meeting_datetime_ist};
 };
 const active="q.qbo='Meeting' AND q.is_approved=1 AND COALESCE(q.is_cancelled,0)=0 "+
- "AND LOWER(TRIM(COALESCE(q.verdict,''))) NOT IN ('show','no show','cancelled','canceled') "+
- "AND LOWER(TRIM(COALESCE(q.canonical_status,''))) NOT IN ('show','no show','cancelled','canceled')";
+ "AND LOWER(TRIM(COALESCE(q.verdict,''))) NOT IN ('show','no show','cancelled','canceled','declined') "+
+ "AND LOWER(TRIM(COALESCE(q.canonical_status,''))) NOT IN ('show','no show','cancelled','canceled','declined')";
 const owner=(env)=>{
  const people=env?.CHUCK_CANONICAL_OPS_READS_ENABLED==='true'?'v_canonical_org_people_current':'org_people';
  return {people,sql:"((q.refresh_run_id='CHUCK_SLACK' AND q.workflow_sdr_member_id=?) OR "+
@@ -115,7 +115,7 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
  if(status==='CALLBACK_REQUESTED'&&(!due||due<=Date.now()||due>=slot.epoch))
   return {ok:false,issues:{callback_time:'Callback must be in the future and before this Meeting.'}};
  const results=new Set(['CONFIRMED','NO_ANSWER','CALLBACK_REQUESTED','RESCHEDULE_REQUESTED','DECLINED','OTHER','CANCELLED']);
- const cancelling=status==='CANCELLED';
+ const cancelling=['CANCELLED','DECLINED'].includes(status);
  if(cancelling&&!cancellationEnabled(env))return {ok:false,issues:{call_result:'Meeting cancellation is unavailable.'}};
  if(!results.has(status))return {ok:false,issues:{call_result:'Invalid SDR result'}};
  for(let attempt=0;attempt<5;attempt++){
@@ -201,7 +201,7 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
   if(cancelling){
    const blocked=cancellationBlock({...row,...current});
    if(blocked)return {ok:false,issues:{call_result:'Cancellation blocked: '+blocked}};
-   cancellation=cancellationEvidence(row,{actor:s.actor,source:'SDR_FOLLOWUP',requestId:taskId,at,slot:slot.key,sourceRef:eventId});
+   cancellation=cancellationEvidence(row,{actor:s.actor,source:'SDR_FOLLOWUP',requestId:taskId,at,slot:slot.key,sourceRef:eventId,disposition:status==='DECLINED'?'Declined':'Cancelled'});
    events.push(wrap(cancellation));tasks=cancelPlannedMeetingTasks(tasks,at,cancellation.event_id);
   }
   const next=nextCallback(tasks);
@@ -217,7 +217,7 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
    "WHERE response_id=? AND qbo_type='Meeting' AND approval_status='APPROVED' "+
    "AND version=? AND sdr_followup_count<5 "+
    "AND EXISTS(SELECT 1 FROM qbo_records q WHERE q.id=qbo_activity.response_id "+
-    "AND q.qbo='Meeting' AND q.is_approved=1 AND COALESCE(q.is_cancelled,0)=0"+
+    "AND q.qbo='Meeting' AND q.is_approved=1 AND COALESCE(q.is_cancelled,0)=0 AND LOWER(TRIM(COALESCE(q.verdict,''))) NOT IN ('declined','cancelled','canceled') AND LOWER(TRIM(COALESCE(q.canonical_status,''))) NOT IN ('declined','cancelled','canceled')"+
     (s.storyPendingTaskId?' AND q.updated_at=? AND q.actual_date=? AND q.meeting_time=? AND q.time_zone=?':'')+
     (delegated?' AND '+atlFollowupOwnerSql()+'=?':cancelling?' AND '+owner(env).sql:'')+
     ')';
@@ -227,7 +227,7 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
    next?'PENDING':null,next?.assigned_member_id||null,at,...(misCalendar?[JSON.stringify(misCalendar)]:[]),row.id,current.version,...(s.storyPendingTaskId?[s.expectedUpdatedAt,row.actual_date,row.meeting_time,row.time_zone]:[]),...(delegated?[s.actor,taskOwner]:cancelling?[s.actor,s.actor]:[]));
   if(cancelling){
    try{const result=await d.batch([prepared,...cancellationMasterStatements(d,row,cancellation,Number(current.version)+1,at)]);
-    if(result.every(x=>affected(x)===1))return {ok:true,already:false,taskId,cancelled:true};
+    if(result.every(x=>affected(x)===1))return {ok:true,already:false,taskId,cancelled:status==='CANCELLED',declined:status==='DECLINED'};
    }catch{}
    return {ok:false,issues:{call_result:'Cancellation blocked by a changed meeting, recorded outcome, protected record or database error. Refresh and retry.'}};
   }

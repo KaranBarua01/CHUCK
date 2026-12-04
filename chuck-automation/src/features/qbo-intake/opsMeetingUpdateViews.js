@@ -1,5 +1,6 @@
 // Ops Meeting Update: attendee outcomes belong to a selected existing meeting.
 // The datepicker changes the picker scope, never the canonical meeting schedule.
+import {closedMeetingDisposition} from './meetingCancellation.js';
 import {escapeSlack} from './approvalViews.js';
 import {formatQboConvertedMeeting,QBO_TIME_ZONES} from './meetingTime.js';
 
@@ -42,7 +43,7 @@ export function buildOpsMeetingPicker(token,date,meetings=[],message=''){
         value:row.response_id,
         text:pt([String(row.response_id||'').slice(0,18)+' ('+(row.origin==='QFR'?'QFR':'CHUCK')+')',
           String(row.account||'Client').slice(0,28),
-          String(row.company_name||'OEM').slice(0,32)].join(' · '))}))
+          String(row.company_name||'OEM').slice(0,32),closedMeetingDisposition(row)].filter(Boolean).join(' · '))}))
     },true));
     if(tooMany)blocks.push(section('Only the first 95 meetings are displayed. Choose another date or narrow the selection before entering an outcome.'));
   }else blocks.push(section('_No approved meetings were found on this date. Choose another Central Time date._'));
@@ -80,6 +81,8 @@ export function buildOpsMeetingOutcomeView(token,row,prior={},history=[]){
     ...(ct?['*PM team:* '+escapeSlack(formatQboConvertedMeeting(ct,'CT'))]:[]),
     ...(ist?['*India team:* '+escapeSlack(formatQboConvertedMeeting(ist,'IST'))]:[])
   ];
+  const closed=closedMeetingDisposition(row);
+  if(closed)return {type:'modal',callback_id:OPS_OUTCOME_CALLBACK,private_metadata:token,title:pt('Meeting status'),close:pt('Close'),blocks:[section(head.join('\n')),section('*Meeting status: '+closed+'*\nPM attendance update required: No. The original booking and history are retained.')]};
   const blocks=[section(head.join('\n'))];
   blocks.push(choose('meeting_disposition','Update type',[{text:pt('Record attendance'),value:'ATTENDANCE'},{text:pt('Cancelled meeting'),value:'CANCELLED'}],'ATTENDANCE',true,'Cancelled: no attendance, rating or notes required.'));
   blocks.push(section('_For a confirmed cancellation, select Cancelled meeting and save. Leave the attendance fields blank._'));

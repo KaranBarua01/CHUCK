@@ -10,4 +10,4 @@ export function mergeDiscrepancy(previous,next,now=new Date().toISOString()){
   slack_ts:previous?.slack_ts||null,delivery_pm:null};
 }
 export const pmFinished=r=>Boolean(r.pm_update_date_utc)||Number(r.is_show)===1||Number(r.is_no_show)===1||
- /^(show|no show)$/i.test(String(r.verdict||''));
+ Number(r.is_cancelled)===1||[r.verdict,r.canonical_status].some(v=>/^(show|no show|declined|cancelled|canceled)$/i.test(String(v||'').trim()));

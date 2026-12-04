@@ -22,7 +22,7 @@ import {
   loadOpsMeeting,listOpsMeetingsByDate,ctMeetingDate,
   readOpsOutcomeAttempt,saveOpsMeetingOutcome
 } from './opsMeetingOutcomeStore.js';
-import {cancelMeeting,cancellationEnabled} from './meetingCancellation.js';
+import {cancelMeeting,cancellationEnabled,closedMeetingDisposition} from './meetingCancellation.js';
 import {loadTwoTableJourney} from './twoTableJourneyStore.js';
 import {legacyOutcomeLedgerEnabled,readLegacyOutcomeAttempt,saveLegacyMeetingOutcome} from './meetingOutcomeLedger.js';
 
@@ -239,6 +239,7 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
       row.tracker_updated_at!==state.trackerVersion)
     return errors('prospect_showed',
       'Meeting details or outcome changed since you opened this form. Reopen /ops-meeting-update.');
+  if(closedMeetingDisposition(row))return errors('prospect_showed','Meeting is '+closedMeetingDisposition(row)+'. No PM attendance update is required.');
   const legacy=isLegacyMeetingRow(env,row);
   if(legacy&&!legacyOutcomeLedgerEnabled(env))return errors('prospect_showed','Legacy outcome updates are disabled.');
   const save=legacy?saveLegacyMeetingOutcome:saveOpsMeetingOutcome;

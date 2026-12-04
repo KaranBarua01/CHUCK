@@ -226,7 +226,7 @@ export function readSyncEnvelope(event){
 export function compareSdrViktor(events,scheduleKey){
  const rows=events.map(x=>x?.data).filter(Boolean).filter(e=>e.schedule_key===scheduleKey);
  const newest=(list,key)=>list.sort((a,b)=>String(b[key]).localeCompare(String(a[key]))||String(b.event_id).localeCompare(String(a.event_id)))[0];
- const sdr=newest(rows.filter(e=>e.event_type==='SDR_FOLLOWUP_UPDATE'&&['CONFIRMED','DECLINED','RESCHEDULE_REQUESTED'].includes(e.status)),'happened_at_utc');
+ const sdr=newest(rows.filter(e=>e.event_type==='SDR_FOLLOWUP_UPDATE'&&['CONFIRMED','DECLINED','CANCELLED','RESCHEDULE_REQUESTED'].includes(e.status)),'happened_at_utc');
  const corrected=new Set(rows.filter(e=>e.event_type==='VIKTOR_MEETING_UPDATE'&&e.category==='VERIFICATION'&&['CORRECTED','RESOLVED'].includes(e.status)).map(e=>e.correction_event_id));
  const vik=newest(rows.filter(e=>e.event_type==='VIKTOR_MEETING_UPDATE'&&['PROSPECT','BOTH'].includes(e.party)&&!corrected.has(e.external_event_id)&&
     ((e.category==='INVITATION'&&['DECLINED','ACCEPTED','TENTATIVE','NO_RSVP','UNKNOWN'].includes(e.status))||
@@ -234,7 +234,7 @@ export function compareSdrViktor(events,scheduleKey){
  if(!sdr||!vik)return null;
  const negative=['DECLINED','CANNOT_ATTEND','CANCEL_REQUESTED','CANCELLED','RESCHEDULE_REQUESTED'].includes(vik.status);
  const conflict=sdr.status==='CONFIRMED'&&negative||
-   ['DECLINED','RESCHEDULE_REQUESTED'].includes(sdr.status)&&vik.category==='MEETING'&&vik.status==='CONFIRMED';
+   ['DECLINED','CANCELLED','RESCHEDULE_REQUESTED'].includes(sdr.status)&&vik.category==='MEETING'&&vik.status==='CONFIRMED';
  if(!conflict)return null;
  return {key:scheduleKey+'|'+sdr.event_id+'|'+vik.event_id,schedule_key:scheduleKey,sdr_event_id:sdr.event_id,viktor_event_id:vik.event_id,sdr_status:sdr.status,viktor_status:vik.status,status:'OPEN'};
 }
