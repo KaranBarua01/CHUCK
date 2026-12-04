@@ -9,7 +9,7 @@ import {
  getPersonDependencies,validateAccountOwnerRole,validateManagerAssignment
 } from '../../data/db/organization/store.js';
 import {teamForRole,normalizeOrgRole,incompatibleAccountOwnerships} from '../../universal/organization/roles.js';
-import {CHUCK_APPROVED_SUPERADMINS,isChuckSuperAdmin} from '../../admin/permissions.js';
+import {LYNX_APPROVED_SUPERADMINS,isChuckSuperAdmin,isLynxSuperAdminIdentity} from '../../admin/permissions.js';
 import {parseAccessRoleChange,previewAccessRole,applyAccessRole} from './accessRoles.js';
 import {sdrtlActor,validateSdrtlChange} from './sdrtlDelegation.js';
 import {verifySdrSlackIdentity,prepareSdrLoginStatements} from './sdrLoginProvisioning.js';
@@ -447,17 +447,18 @@ export async function handleLynxAdminBridge(request,env,{now=Date.now()}={}){
   if(!authorized)return output({ok:false,error:'Verified Admin permission required'},403);
   // A business Admin must never deactivate or reassign the reserved Super Admin identities.
   if(value.input?.kind==='person.update' &&
-     CHUCK_APPROVED_SUPERADMINS.includes(value.input.key) &&
+     LYNX_APPROVED_SUPERADMINS.includes(value.input.key) &&
      !isChuckSuperAdmin(env,value.actorMemberId))
-    return output({ok:false,error:'Super Admin identity changes require Super Admin authority'},403);
+    return output({ok:false,error:'Reserved Super Admin identity changes require owner authority'},403);
   const accessKind=value.input?.kind==='person.access';
+  if(accessKind&&(value.input?.patch?.access_role==='SUPER_ADMIN'||LYNX_APPROVED_SUPERADMINS.includes(value.input?.key))&&!isChuckSuperAdmin(env,value.actorMemberId))
+   return output({ok:false,error:'Reserved Super Admin grants require owner authority'},403);
   const repairKind=value.input?.kind==='person.login.repair';
   const insightsKind=value.input?.kind==='person.insights.access';
-  // Owner-only release: every mutation, not just administrative grants,
-  // requires the verified owner and an independent live Super Admin grant.
-  // Non-owner base Admins may inspect and preview but may never apply.
+  // LYNX full writes require an approved verified identity and independent
+  // live full grant. Slack-wide CHUCK_ADMIN and owner-only delegation remain separate.
   if(accessKind||repairKind||insightsKind||path.endsWith('/apply')||path.endsWith('/enrollment-start')){
-   if(!isChuckSuperAdmin(env,value.actorMemberId))
+   if(!isLynxSuperAdminIdentity(env,value.actorMemberId))
     return output({ok:false,error:'Super Admin permission required for administrative grants'},403);
    const full=await fetchOne(db,
     'SELECT 1 AS permitted FROM lynx_admin_full_grants WHERE public_id=? AND revoked_at_utc IS NULL LIMIT 1',

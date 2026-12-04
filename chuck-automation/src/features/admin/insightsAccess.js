@@ -1,6 +1,6 @@
 /** Explicit Insights-only grants; the owner may grant or revoke access without
  * changing employee identity, operational role, reporting, or admin privilege. */
-import {isChuckSuperAdmin,CHUCK_APPROVED_SUPERADMINS} from '../../admin/permissions.js';
+import {isLynxSuperAdminIdentity,LYNX_APPROVED_SUPERADMINS} from '../../admin/permissions.js';
 import {prepareAdminEventStatement} from '../../../../shared/data-access/adminEventRepository.mjs';
 const MEMBER=/^[UW][A-Z0-9]{8,16}$/;
 const REQUEST=/^[0-9a-f]{32}$/i;
@@ -34,11 +34,11 @@ export function parseInsightsAccess(input){
  return input;
 }
 export async function handleInsightsAccess(env,{input:raw,actor,publicId,requestId,operation,now=Date.now()}){
- if(!isChuckSuperAdmin(env,actor))return error(403,'Only the verified owner Super Admin may manage Insights access.');
+ if(!isLynxSuperAdminIdentity(env,actor))return error(403,'Only an approved verified LYNX Super Admin may manage Insights access.');
  if(env.CHUCK_LYNX_ADMIN_WRITES_ENABLED!=='true'||env.CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED!=='true')return error(503,'Insights access changes are disabled.');
  const input=parseInsightsAccess(raw);
  if(!input||!['preview','apply'].includes(operation))return error(400,'Invalid Insights access change.');
- if(CHUCK_APPROVED_SUPERADMINS.includes(input.key))return error(403,'Owner Insights access cannot be changed here.');
+ if(LYNX_APPROVED_SUPERADMINS.includes(input.key))return error(403,'Reserved Super Admin Insights access cannot be changed here.');
  if(operation==='apply'&&!REQUEST.test(requestId||''))return error(400,'Signed Insights access preview required.');
  const db=env.CHUCK_DATA_DB;
  if(!await first(db,ownerSql,publicId,actor))return error(403,'Live Super Admin grant required.');

@@ -5,7 +5,7 @@
  * but remains ONE role, never ADMIN+SUPER_ADMIN simultaneously.
  * All writes are transactional, auditable and restricted to Super Admin.
  */
-import {CHUCK_APPROVED_SUPERADMINS,isChuckSuperAdmin} from '../../admin/permissions.js';
+import {LYNX_APPROVED_SUPERADMINS,isLynxSuperAdminIdentity,isChuckSuperAdmin} from '../../admin/permissions.js';
 import {normalizeOrgRole} from '../../universal/organization/roles.js';
 
 import {prepareAdminEventStatement,recordedAdminRequest} from '../../../../shared/data-access/adminEventRepository.mjs';
@@ -94,9 +94,9 @@ export async function previewAccessRole(env,input){
   return error(409,'Access role changed; reload the employee first.');
  const desired=parsed.patch.access_role;
  if(before.appRole===desired)return error(409,'No administrative-role change requested.');
- if(desired==='SUPER_ADMIN'&&(!CHUCK_APPROVED_SUPERADMINS.includes(parsed.key)||
-   !isChuckSuperAdmin(env,parsed.key)))
-  return error(403,'SUPER_ADMIN is restricted to the verified CHUCK owner identity.');
+ if(desired==='SUPER_ADMIN'&&(!LYNX_APPROVED_SUPERADMINS.includes(parsed.key)||
+   !isLynxSuperAdminIdentity(env,parsed.key)))
+  return error(403,'SUPER_ADMIN is restricted to the two explicitly approved verified LYNX identities.');
  // Existing confirmed Super Admins may be revoked only by a separate emergency
  // security procedure; ordinary role editing must never accidentally demote them.
  if(before.appRole==='SUPER_ADMIN'&&desired!=='SUPER_ADMIN')
@@ -119,8 +119,10 @@ export async function applyAccessRole(env,input,actor,requestId,now=Date.now()){
   return error(503,'Administrative-role writes require the unified audit gate.');
  const parsed=parseAccessRoleChange(input);
  if(!parsed||!MEMBER.test(actor)||!REQUEST.test(requestId)||
-  !isChuckSuperAdmin(env,actor))
+  !isLynxSuperAdminIdentity(env,actor))
   return error(403,'Super Admin authorization and valid signed change required.');
+ if((parsed.patch.access_role==='SUPER_ADMIN'||LYNX_APPROVED_SUPERADMINS.includes(parsed.key))&&!isChuckSuperAdmin(env,actor))
+  return error(403,'Changing reserved Super Admin grants requires owner authorization.');
  const db=env.CHUCK_DATA_DB;
  const payloadHash=await hash(JSON.stringify({
   kind:parsed.kind,key:parsed.key,patch:parsed.patch,
