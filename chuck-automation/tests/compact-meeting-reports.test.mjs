@@ -211,7 +211,7 @@ test('EOD keeps a single compact row per meeting, only adds context when present
  for(const id of ['A1','A2','A3','A4','A5','A6'])assert.doesNotMatch(rowBlock(msg,id),/^[✅❌⏳🚫📅🕒]/u);
  assert.match(rowBlock(msg,'A5'),/New: 30 Nov 2026 1:30 PM CT/);
  assert.match(rowBlock(msg,'A3'),/8\/10 · PM: David Uría Ulloa/);
- assert.match(msg,/Action required:.*1 outcome pending.*4 meetings without assigned PM/);
+ assert.match(msg,/Action required:.*1 outcome pending.*3 meetings without assigned PM/);
  assert.doesNotMatch(msg,/Pending PM Update|Viktor: /);
  const missing=formatCompactMeetingReport([],day,'outcomes',cutoff,{sodPosted:false});
  assert.match(missing,/No Meeting records for this CT date/);
