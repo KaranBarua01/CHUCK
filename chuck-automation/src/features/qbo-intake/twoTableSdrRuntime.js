@@ -196,7 +196,7 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
   }
   const recorded=JSON.stringify({date:time,outcome:status,notes:clean(notes),
    actor_member_id:s.actor,task_id:taskId,due_at_utc:time,...(delegated?{delegated_for_member_id:taskOwner}:{})});
-  const at=iso();
+  const at=cancelling?new Date(Math.max(Date.now(),(Date.parse(row.updated_at)||0)+1)).toISOString():iso();
   let cancellation=null;
   if(cancelling){
    const blocked=cancellationBlock({...row,...current});

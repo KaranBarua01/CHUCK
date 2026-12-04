@@ -93,7 +93,7 @@ async function compactReceipt(event,env,record,result,dryRun){
  const heading=dryRun?'Viktor TEST': 'Viktor SYNC';
  const rid=Number.isSafeInteger(record?.response_id)?' | #'+record.response_id:'';
  const verdict=result.ok?'PASS':result.retained?'UNRESOLVED':'REJECTED';
- const text='*'+heading+' '+verdict+rid+'* — '+result.reason+(dryRun?'. No meeting records changed.':result.applied?'. Schedule synchronized.':result.ok?'. Evidence retained; canonical schedule/outcome unchanged.':result.retained?'. Retained for review; no QBO modified.':'. No evidence saved.');
+ const text='*'+heading+' '+verdict+rid+'* — '+result.reason+(dryRun?'. No meeting records changed.':result.applied?(record?.status==='CANCELLED'?'. Meeting cancelled.':'. Schedule synchronized.'):result.ok?'. Evidence retained; canonical schedule/outcome unchanged.':result.retained?'. Retained for review; no QBO modified.':'. No evidence saved.');
  try{await postSlackMessage(env.SLACK_BOT_TOKEN,event.channel,text,{threadTs,clientMsgId})}catch{console.warn('Viktor MIS receipt delivery failed')}
 }
 export async function handleViktorSyncEvent(event,env){
@@ -129,9 +129,11 @@ export async function handleViktorSyncEvent(event,env){
   if(!dryRun&&result.ok){
    if(input.status==='RESCHEDULED'&&!result.historyOnly)
     move=await applyVerifiedViktorCanonical(env,input,{sameEventMove:true,...(identity?{expectedMasterUpdatedAt:result.masterUpdatedAt}:{})});
+   if(input.status==='CANCELLED'&&identity&&!identity.legacy&&!result.historyOnly)
+    move=await applyVerifiedViktorCanonical(env,input,{verifiedCancellation:true,expectedMasterUpdatedAt:result.masterUpdatedAt});
    if(!result.historyOnly)await deliverMisDiscrepancy(env,input.response_id).catch(()=>{});
   }
-  let receipt=move?{...result,applied:move.applied,reason:move.applied?'rescheduled':move.reason}:result;
+  let receipt=move?{...result,applied:move.applied,reason:move.applied?(input.status==='CANCELLED'?'cancelled':'rescheduled'):move.reason}:result;
   if(identity&&!dryRun)receipt=await finishViktorInbox(db,input,receipt);
   console.info('Viktor MIS receipt',JSON.stringify({response_id:input.response_id,ok:receipt.ok,reason:receipt.reason,mode:dryRun?'dry-run':'live',format:'compact',applied:receipt.applied??false}));
   // v2 has an explicit durable receipt. Preserve legacy silent success.
