@@ -218,3 +218,14 @@ test('EOD keeps a single compact row per meeting, only adds context when present
  assert.match(missing,/Morning lineup snapshot unavailable/);
  assert.match(missing,/View full meeting details in LYNX/);
 });
+
+test('Declined and Cancelled are separate EOD dispositions, not missing PM outcomes or No Show',()=>{
+ const d=row('301',day,[],{verdict:'Declined',canonical_status:'Declined',is_cancelled:0});
+ const c=row('302',day,[],{verdict:'Cancelled',canonical_status:'Cancelled',is_cancelled:1});
+ assert.equal(classifyMeetingDay(d,day,cutoff).status,'Declined');
+ assert.equal(classifyMeetingDay(c,day,cutoff).status,'Cancelled');
+ const msg=report([d,c]);
+ assert.match(msg,/Declined: 1/);assert.match(msg,/Cancelled: 1/);
+ assert.match(msg,/Pending: 0/);assert.match(msg,/No Show: 0/);
+ assert.doesNotMatch(msg,/Action required/);
+});

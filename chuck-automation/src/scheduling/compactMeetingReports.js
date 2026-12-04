@@ -25,6 +25,7 @@ function snapshotDay(s){
 function masterStatus(r){
  const verdict=norm(r.verdict),event=norm(r.event),status=norm(r.canonical_status);
  if(Number(r.is_cancelled)===1||[verdict,event,status].some(x=>['cancelled','canceled'].includes(x)))return 'Cancelled';
+ if([verdict,event,status].includes('declined'))return 'Declined';
  if(Number(r.is_show)===1||['show','showed','attended','completed'].includes(verdict))return 'Show';
  if(Number(r.is_no_show)===1||['no show','no showed'].includes(verdict))return 'No Show';
  return '';
@@ -133,8 +134,8 @@ function viktorAnnotation(row,day,cutoff){
 }
 const base=r=>'\x60'+safe(r.id)+'\x60 | '+safe(r.account)+' | '+safe(r.company_name);
 const approval=r=>Number(r.is_approved)===1?'':' | Not approved';
-const icons={Show:'✅','No Show':'❌',Rescheduled:'📅',Cancelled:'🚫',Pending:'⏳',Upcoming:'🕒'};
-const outcomeOrder=['Pending','Show','No Show','Rescheduled','Cancelled','Upcoming'];
+const icons={Declined:'↘️',Show:'✅','No Show':'❌',Rescheduled:'📅',Cancelled:'🚫',Pending:'⏳',Upcoming:'🕒'};
+const outcomeOrder=['Pending','Show','No Show','Rescheduled','Declined','Cancelled','Upcoming'];
 // EOD presentation only. Keep full names and response IDs for traceability;
 // avoid repeating a section's outcome or per-row warning icons.
 const pmName=r=>clean(r.assigned_pm_member_id)?(clean(r.assigned_pm_name)?safe(r.assigned_pm_name):'Name unavailable'):'Unassigned';
@@ -173,10 +174,10 @@ export function classifyMeetingDay(row,day,cutoff,evidence=meetingEvidence(row,c
  // actually associated with today's schedule can serve as fallback evidence.
  if(!status&&departed&&exitMove?.observed){
    const old=masterStatus(exitMove.old);
-   if(old==='Show'||old==='No Show'||old==='Cancelled')status=old;
+   if(['Show','No Show','Declined','Cancelled'].includes(old))status=old;
  }
  if(!status&&current===day)status=masterStatus(row);
- if(!status&&!current&&sod&&masterStatus(row)==='Cancelled')status='Cancelled';
+ if(!status&&!current&&sod&&['Cancelled','Declined'].includes(masterStatus(row)))status=masterStatus(row);
  if(!status&&departed)status='Rescheduled';
  if(!status&&current===day&&row.meeting_datetime_ct){
    // CT local timestamps are converted in their own timezone, not as UTC.
@@ -192,7 +193,7 @@ export function classifyMeetingDay(row,day,cutoff,evidence=meetingEvidence(row,c
    if(ann.text)details.push(ann.text+' · '+time(row.meeting_datetime_ct));
  }
  if(attempts.length>1)details.push('Earlier attempt(s): '+attempts.slice(0,-1).map(o=>o.status+(o.rating?' '+o.rating+'/10':'')).join(', '));
- if(['Pending','Upcoming','Cancelled'].includes(status)){const ann=viktorAnnotation(row,day,cutoff);if(ann)details.push(ann);}
+ if(['Pending','Upcoming','Declined','Cancelled'].includes(status)){const ann=viktorAnnotation(row,day,cutoff);if(ann)details.push(ann);}
  if(!current&&status==='Pending')details.push('Schedule unavailable');
  if(!sod)details.push('Added Today');
  return {row,status,details,sod,attempts};
@@ -214,16 +215,16 @@ export function formatCompactMeetingReport(data,day,mode,cutoff,{sodPosted=false
  }
  if(mode!=='outcomes')throw Error('Unknown meeting report mode');
  const results=data.map(r=>classifyMeetingDay(r,day,cutoff,evidence.get(String(r.id)))).filter(Boolean);
- const totals={Show:0,'No Show':0,Rescheduled:0,Cancelled:0,Pending:0,Upcoming:0};
+ const totals={Show:0,'No Show':0,Rescheduled:0,Declined:0,Cancelled:0,Pending:0,Upcoming:0};
  for(const r of results)totals[r.status]++;
  const sod=results.filter(x=>x.sod).length;
  const late=data.flatMap(r=>evidence.get(String(r.id)).outcomes
    .filter(o=>o.recordedDay===day&&o.day<day).map(o=>({r,o})));
  const lines=[heading,'*SOD: '+sod+' | Added: '+(results.length-sod)+' | Total: '+results.length+'*',
   icons.Show+' Show: '+totals.Show+' | '+icons['No Show']+' No Show: '+totals['No Show']+' | '+icons.Rescheduled+' Rescheduled: '+totals.Rescheduled+
-  ' | '+icons.Cancelled+' Cancelled: '+totals.Cancelled+' | '+icons.Pending+' Pending: '+totals.Pending+(totals.Upcoming?' | '+icons.Upcoming+' Upcoming: '+totals.Upcoming:'')];
- const unassigned=results.filter(x=>!clean(x.row.assigned_pm_member_id)).length;
- const unresolved=results.filter(x=>clean(x.row.assigned_pm_member_id)&&!clean(x.row.assigned_pm_name)).length;
+  (totals.Declined?' | '+icons.Declined+' Declined: '+totals.Declined:'')+' | '+icons.Cancelled+' Cancelled: '+totals.Cancelled+' | '+icons.Pending+' Pending: '+totals.Pending+(totals.Upcoming?' | '+icons.Upcoming+' Upcoming: '+totals.Upcoming:'')];
+ const unassigned=results.filter(x=>!['Declined','Cancelled'].includes(x.status)&&!clean(x.row.assigned_pm_member_id)).length;
+ const unresolved=results.filter(x=>!['Declined','Cancelled'].includes(x.status)&&clean(x.row.assigned_pm_member_id)&&!clean(x.row.assigned_pm_name)).length;
  const actions=[];
  if(totals.Pending)actions.push(totals.Pending+' outcome'+(totals.Pending===1?'':'s')+' pending');
  if(unassigned)actions.push(unassigned+' meeting'+(unassigned===1?'':'s')+' without assigned PM');
