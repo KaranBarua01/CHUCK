@@ -3,6 +3,7 @@
 import {calculateQboMeetingTime, QBO_TIME_ZONES} from './meetingTime.js';
 import {compareSdrViktor,syncMode} from './viktorSyncContract.js';
 import {pmFinished} from './viktorDiscrepancyState.js';
+import {cancelMeeting} from './meetingCancellation.js';
 const changed=x=>Number(x?.meta?.changes??x?.changes??0);
 export function convertVerifiedNewSlot(utc,zone){
  if(!Object.hasOwn(QBO_TIME_ZONES,zone)||!Number.isFinite(Date.parse(utc)))return null;
@@ -24,12 +25,14 @@ export function canApplyCanonical(row,event,events){
  if(corrected.has(event.event_id)||relevant.some(e=>e.category==='VERIFICATION'&&['CONFLICT','UNVERIFIED'].includes(e.status)&&!corrected.has(e.external_event_id)))return false;
  return relevant.some(e=>e.external_event_id===event.event_id);
 }
-export async function applyVerifiedViktorCanonical(env,event,{sameEventMove=false,expectedMasterUpdatedAt=undefined}={}){
+export async function applyVerifiedViktorCanonical(env,event,{sameEventMove=false,verifiedCancellation=false,expectedMasterUpdatedAt=undefined}={}){
  // A compact move is explicitly verified by the authenticated Viktor
  // calendar watcher. This internal path enables RESCHEDULED only; the
  // independently gated rich JSON cancellation path stays disabled.
  const compactMove=sameEventMove&&event?.status==='RESCHEDULED'&&event.source==='CALENDAR'&&event.calendar_verified===true&&event.calendar_event_id===event.source_ref;
- if(syncMode(env)!=='live'||(!compactMove&&env.CHUCK_VIKTOR_CANONICAL_WRITES_ENABLED!=='true')||event?.category!=='MEETING'||!['CANCELLED','RESCHEDULED'].includes(event.status))return {applied:false,reason:'disabled-or-evidence-only'};
+ const compactCancel=verifiedCancellation&&event?.status==='CANCELLED'&&event.party==='BOTH'&&event.source==='CALENDAR'&&event.calendar_verified===true&&event.calendar_event_id===event.source_ref&&!event.observation_basis&&typeof expectedMasterUpdatedAt==='string';
+ if(verifiedCancellation&&(!compactCancel||env.CHUCK_VIKTOR_VERIFIED_CANCELLATIONS_ENABLED!=='true'))return {applied:false,reason:'cancellation-evidence-only'};
+ if(syncMode(env)!=='live'||(!compactMove&&!compactCancel&&env.CHUCK_VIKTOR_CANONICAL_WRITES_ENABLED!=='true')||event?.category!=='MEETING'||!['CANCELLED','RESCHEDULED'].includes(event.status))return {applied:false,reason:'disabled-or-evidence-only'};
  const db=env.CHUCK_DATA_DB;
  for(let n=0;n<4;n++){
   const row=await db.prepare("SELECT q.*,a.version,a.pm_update_date_utc,a.journey_events_json FROM qbo_records q JOIN qbo_activity a ON a.response_id=q.id WHERE q.id=? AND q.qbo='Meeting' AND q.record_type='Meeting' AND q.is_approved=1 AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' LIMIT 1").bind(event.response_id).first();
@@ -56,7 +59,10 @@ export async function applyVerifiedViktorCanonical(env,event,{sameEventMove=fals
   let stmt;
   if(event.status==='CANCELLED'){
    if(Number(row.is_cancelled)===1)return {applied:false,reason:'already-cancelled'};
-   stmt=db.prepare("UPDATE qbo_records SET canonical_status='Cancelled',verdict='Cancelled',event='Cancelled',is_cancelled=1,is_confirmed=0,is_show=0,is_no_show=0,updated_at=?"+guard).bind(at,...args);
+   const laterAcceptance=events.some(x=>x?.data?.event_type==='VIKTOR_MEETING_UPDATE'&&x.data.schedule_key===before.utc_iso&&x.data.category==='INVITATION'&&x.data.status==='ACCEPTED'&&String(x.data.happened_at_utc)>=event.observed_at_utc);
+   if(laterAcceptance)return {applied:false,reason:'newer-acceptance-preserved'};
+   const result=await cancelMeeting(env,{id:row.id,actor:'U0C0FJBDRGC',source:'VIKTOR',requestId:'viktor-'+event.event_id,expectedVersion:Number(row.version),expectedUpdatedAt:row.updated_at,expectedSlot:before.utc_iso,sourceRef:event.source_ref,observedAt:event.observed_at_utc});
+   return {applied:result.ok&&!result.already,reason:result.ok?(result.already?'already-cancelled':'CANCELLED'):result.reason};
   }else{
    const next=convertVerifiedNewSlot(event.new_meeting_at_utc,row.time_zone);
    if(!next||next.utc_iso===before.utc_iso)return {applied:false,reason:'invalid-new-slot'};

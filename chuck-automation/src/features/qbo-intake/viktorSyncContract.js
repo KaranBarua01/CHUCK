@@ -86,6 +86,7 @@ const compactTypes=Object.freeze({
  followup_skipped:['COMMUNICATION','SKIPPED','Follow-up skipped'],
  replied:['COMMUNICATION','REPLY_RECEIVED','Reply received'],
  prospect_replied:['COMMUNICATION','REPLY_RECEIVED','Reply received'],
+ cancelled:['MEETING','CANCELLED','Explicit whole-meeting cancellation'],
  rescheduled:['MEETING','RESCHEDULED','Same calendar event moved']
 });
 const compactKeys=new Set(['rid','evt','type','meeting','src','ref','party','mode','obs','new','client','prospect','actor','match','candidates']);
@@ -189,7 +190,8 @@ export function readCompactSync(event){
  if(!meeting||!observed||!['email','calendar','crm','slack'].includes(fields.src))return null;
  if(fields.party!==undefined&&!['client','prospect','both'].includes(fields.party))return null;
  const [category,status,summary]=compactTypes[fields.type];
- const move=status==='RESCHEDULED';
+ const move=status==='RESCHEDULED',cancelled=status==='CANCELLED';
+ if(cancelled&&(identity.legacy||reported||fields.src!=='calendar'||fields.party!=='both'))return null;
  const next=move?normalizeCompactUtc(fields.new):null;
  // Only the authenticated sender's explicit same-event calendar move can
  // reach the canonical reschedule adapter. Never infer from an accepted invite.
@@ -201,7 +203,7 @@ export function readCompactSync(event){
   ...(fields.party?{party:fields.party.toUpperCase()}:{}),meeting_at_utc:meeting,observed_at_utc:observed,
   ...(reported?{observation_basis:'SLACK_REPORTED'}:{}),
   source:fields.src.toUpperCase(),source_ref:ref,summary,
-  ...(move?{new_meeting_at_utc:next,calendar_event_id:ref,calendar_verified:true}:{})});
+  ...(move?{new_meeting_at_utc:next,calendar_event_id:ref,calendar_verified:true}:cancelled?{calendar_event_id:ref,calendar_verified:true}:{})});
  if(!record)return null;
  if(identity.legacy&&!identity.match)return {mode,record};
  return {mode,record:{...record,response_id:numericRid},identity};

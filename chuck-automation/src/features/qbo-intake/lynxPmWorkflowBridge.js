@@ -18,6 +18,7 @@ import {applyQfrMeetingReschedule} from './qfrMeetingReschedule.js';
 import {isChuckMeetingRid} from './rid.js';
 import {handleStorySdrFollowup} from './lynxSdrFollowupBridge.js';
 import {handleAtlQboBridge} from './atlQboBridge.js';
+import {cancelMeeting} from './meetingCancellation.js';
 
 const clean=x=>String(x??'').trim();
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -38,7 +39,7 @@ const common=['id','actor','requestId','expectedVersion','expectedUpdatedAt'];
 const outcomeKeys=[...common,'prospectShowed','clientShowed','rating','notes'];
 const rescheduleKeys=[...common,'newDate','newClock','newAmpm','newZone','prospectName','prospectEmail'];
 export const validPmBridgeInput=(x,mode)=>{
- const keys=mode==='outcome'?outcomeKeys:rescheduleKeys;
+ const keys=mode==='cancel'?common:mode==='outcome'?outcomeKeys:rescheduleKeys;
  return exactly(x,keys)&&(isLegacyQfrMeetingId(x.id)||isChuckMeetingRid(x.id))&&
  member.test(x.actor)&&uuid.test(x.requestId)&&
  Number.isSafeInteger(x.expectedVersion)&&x.expectedVersion>0&&
@@ -54,7 +55,7 @@ export async function handleLynxPmWorkflow(request,env,ctx){
  const url=new URL(request.url),suffix=url.pathname.slice('/internal/lynx-pm/'.length);
  const storySdr=suffix==='sdr-reschedule';
  const atlQbo=['atl-qbo-recording','atl-qbo-replace-recording','atl-qbo-sync'].includes(suffix);
- if(!atlQbo&&!['outcome','reschedule','assign','sdr-reschedule','sdr-followup-detail','sdr-followup'].includes(suffix))return answer(404,{error:'Unknown PM action'});
+ if(!atlQbo&&!['outcome','reschedule','cancel','assign','sdr-reschedule','sdr-followup-detail','sdr-followup'].includes(suffix))return answer(404,{error:'Unknown PM action'});
  if(request.method!=='POST')return answer(405,{error:'Method not allowed'});
  if(env.CHUCK_LYNX_PM_WORKFLOWS_ENABLED!=='true')return answer(404,{error:'PM integration unavailable'});
  const provided=(request.headers.get('authorization')||'').replace(/^Bearer /,'');
@@ -93,7 +94,7 @@ export async function handleLynxPmWorkflow(request,env,ctx){
  const integerIds=integerResponseIdsEnabled(env);
  if(integerIds)input.id=responseIdForStorage(env,input.id);
  const oldLegacy=isLegacyQfrMeetingId(input.id);
- const row= suffix==='outcome'?
+ const row= suffix==='outcome'||suffix==='cancel'?
   await loadOpsMeeting(env,input.id,'').catch(()=>null):
   integerIds?await (async()=>await loadTwoTableRescheduleMeeting(env,input.id)||await loadApprovedLegacyMeeting(env,input.id))().catch(()=>null):
   oldLegacy?await loadApprovedLegacyMeeting(env,input.id).catch(()=>null):
@@ -112,6 +113,12 @@ export async function handleLynxPmWorkflow(request,env,ctx){
  if(!activity||Number(activity.version)!==input.expectedVersion||
    clean(row.updated_at)!==input.expectedUpdatedAt)
   return answer(409,{error:'Meeting or outcome changed. Refresh and try again'});
+ if(suffix==='cancel'){
+  const saved=await cancelMeeting(env,{id:input.id,actor:input.actor,source:'LYNX_PM',requestId:input.requestId,expectedVersion:input.expectedVersion,expectedUpdatedAt:input.expectedUpdatedAt}).catch(()=>({ok:false,reason:'database-failure'}));
+  if(!saved.ok)return answer(409,{error:'Cancellation not saved: '+saved.reason});
+  if(!saved.already)notify(ctx,()=>legacy?postLegacyOutcomeNotification(env,row,saved):postOpsOutcomeReply(env,row,saved));
+  return answer(200,{saved:true,already:!!saved.already,verdict:'Cancelled',eventId:saved.eventId});
+ }
  if(suffix==='outcome'){
   if(!integerIds&&!legacy&&!isChuckMeetingRid(input.id))return answer(422,{error:'Unsupported meeting ID'});
   if(legacy&&!legacyOutcomeLedgerEnabled(env))

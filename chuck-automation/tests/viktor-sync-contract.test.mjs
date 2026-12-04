@@ -287,3 +287,16 @@ test('v2 inbox stable event key ignores only inferred publication time',()=>{
  assert.equal(inboxPayload(a.record,a.identity),inboxPayload(b.record,b.identity));
  assert.notEqual(inboxPayload(a.record,a.identity),inboxPayload(a.record,{...a.identity,actor:'other@example.com'}));
 });
+
+
+test('whole-meeting cancellation requires v2 identity, calendar ref and explicit observation; rollout off',async()=>{
+ const {applyVerifiedViktorCanonical}=await import('../src/features/qbo-intake/viktorCanonical.js');
+ const footer=v2Footer.replace('type=declined','type=cancelled').replace('src=email','src=calendar').replace('party=prospect','party=both');
+ const parsed=readCompactSync(message(footer));
+ assert.equal(parsed.record.status,'CANCELLED');
+ assert.equal(parsed.record.calendar_verified,true);
+ assert.equal(readCompactSync(message(footer.replace('party=both','party=prospect'))),null);
+ assert.equal(readCompactSync(message(footer.replace('src=calendar','src=email'))),null);
+ assert.equal(readCompactSync(message(footer.replace(' obs=2026-12-02T13:00Z',''))),null);
+ assert.equal((await applyVerifiedViktorCanonical({CHUCK_VIKTOR_SYNC_MODE:'live'},parsed.record,{verifiedCancellation:true,expectedMasterUpdatedAt:'rev'})).reason,'cancellation-evidence-only');
+});

@@ -46,6 +46,7 @@ export async function readTwoTableQfrOutcomeAttempt(env,row){
 export async function saveTwoTableQfrMeetingOutcome(env,{row,actor,viewId,attemptKey,form}){
  if(!isLegacyQfrMeetingId(row?.response_id)||!clean(actor)||!clean(viewId))
    return {ok:false,reason:'invalid-request'};
+ if(Number(row.is_cancelled)===1||/^(cancelled|canceled)$/i.test(String(row.verdict||row.canonical_status||'')))return {ok:false,reason:'meeting-cancelled'};
  if(Object.keys(validateOpsMeetingOutcome(form)).length)
    return {ok:false,reason:'validation'};
  if(attemptKey!==legacyAttemptKey(row))
@@ -91,7 +92,7 @@ export async function saveTwoTableQfrMeetingOutcome(env,{row,actor,viewId,attemp
     "AND version=? AND EXISTS(SELECT 1 FROM qbo_records q "+
     "WHERE q.id=qbo_activity.response_id AND q.id NOT GLOB '*[^0-9]*' "+
     "AND q.qbo='Meeting' AND q.record_type='Meeting' AND q.is_approved=1 "+
-    "AND COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' "+
+    "AND COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND COALESCE(q.is_cancelled,0)=0 AND LOWER(TRIM(COALESCE(q.verdict,''))) NOT IN ('cancelled','canceled') "+
     "AND q.updated_at=? AND COALESCE(q.actual_date,'')=? "+
     "AND COALESCE(q.meeting_time,'')=? AND COALESCE(q.time_zone,'')=?)"
   ).bind(JSON.stringify(events),JSON.stringify(oldHistory),

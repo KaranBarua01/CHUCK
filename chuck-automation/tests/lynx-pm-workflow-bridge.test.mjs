@@ -16,6 +16,8 @@ const request=(path,body,token=auth,method='POST')=>new Request('https://chuck-a
 });
 test('accept only exact original Ops outcome and reschedule form shapes',()=>{
  assert.equal(validPmBridgeInput(outcome,'outcome'),true);
+ assert.equal(validPmBridgeInput(common,'cancel'),true);
+ assert.equal(validPmBridgeInput({...common,rating:3},'cancel'),false);
  assert.equal(validPmBridgeInput(schedule,'reschedule'),true);
  assert.equal(validPmBridgeInput({...outcome,admin:true},'outcome'),false);
  assert.equal(validPmBridgeInput({...schedule,id:'1171'},'reschedule'),true);
@@ -228,4 +230,51 @@ test('Actual SQLite: shared ATL can reuse another uploader file on historical me
   s.exec("UPDATE user_registry SET operational_active=0 WHERE user_id=2");
   assert.equal((await handleAtlQboBridge(env,{...identity,id:'11'},'recording','',now)).status,404);
  }finally{globalThis.fetch=originalFetch;s.close()}
+});
+
+
+test('Actual SQLite: cancellation is atomic, preserves booking and PM history, stops reminders; explicit SDR cancellation uses the same guard',async()=>{
+ const {DatabaseSync}=await import('node:sqlite');
+ const {cancelMeeting}=await import('../src/features/qbo-intake/meetingCancellation.js');
+ const {saveTwoTableSdrUpdate}=await import('../src/features/qbo-intake/twoTableSdrRuntime.js');
+ const {calculateQboMeetingTime}=await import('../src/features/qbo-intake/meetingTime.js');
+ const s=new DatabaseSync(':memory:');
+ const actor='U000000001',at='2026-12-01T00:00:00.000Z';
+ try{
+ s.exec("CREATE TABLE qbo_records(id INTEGER PRIMARY KEY,qbo TEXT,record_type TEXT,is_approved INTEGER,actual_date TEXT,meeting_time TEXT,time_zone TEXT,canonical_status TEXT,verdict TEXT,event TEXT,is_show INTEGER,is_no_show INTEGER,is_cancelled INTEGER,is_confirmed INTEGER,updated_at TEXT,refresh_run_id TEXT,workflow_sdr_member_id TEXT,email TEXT); CREATE TABLE qbo_activity(response_id INTEGER PRIMARY KEY,qbo_type TEXT,approval_status TEXT,version INTEGER,pm_update_date_utc TEXT,journey_events_json TEXT,scheduled_actions_json TEXT,next_scheduled_action_due_at_utc TEXT,next_sdr_followup_task_id TEXT,next_sdr_followup_due_at_utc TEXT,next_sdr_followup_status TEXT,next_sdr_followup_owner_member_id TEXT,updated_at_utc TEXT,assigned_pm_member_id TEXT,pm_outcome_history TEXT,pm_prospect_showed INTEGER,pm_client_showed INTEGER,pm_rating INTEGER,pm_notes TEXT,pm_attempt_key TEXT,pm_actor_member_id TEXT,pm_latest_event_id TEXT,sdr_followup_count INTEGER,sdr_followup_1 TEXT,sdr_followup_2 TEXT,sdr_followup_3 TEXT,sdr_followup_4 TEXT,sdr_followup_5 TEXT,ops_stage_json TEXT); CREATE TABLE org_people(member_id TEXT,team TEXT,role TEXT,active INTEGER,email TEXT); CREATE TABLE qbo_admin_archives(record_id INTEGER,restored_at TEXT); CREATE TABLE qbo_admin_field_overrides(record_id INTEGER,active INTEGER); CREATE TABLE qbo_admin_action_audit(event_id TEXT PRIMARY KEY,request_id TEXT UNIQUE,record_id INTEGER,action TEXT,actor_member_id TEXT,reason TEXT,before_json TEXT,after_json TEXT,recorded_at TEXT,guard INTEGER CHECK(guard=1))");
+ const tasks=JSON.stringify([{origin:'CHUCK_RUNTIME',data:{task_id:'planned',task_status:'PLANNED'}},{origin:'CHUCK_RUNTIME',data:{task_id:'done',task_status:'COMPLETED'}}]);
+ for(const id of [1098,1099]){
+  s.prepare("INSERT INTO qbo_records VALUES(?,'Meeting','Meeting',1,'2027-01-01','10:00','America/New_York','Confirmed',NULL,NULL,0,0,0,1,?,'CHUCK_SLACK',?,'sdr@example.test')").run(id,at,actor);
+  s.prepare("INSERT INTO qbo_activity(response_id,qbo_type,approval_status,version,journey_events_json,scheduled_actions_json,sdr_followup_count,ops_stage_json) VALUES(?,'Meeting','APPROVED',1,'[]',?,0,'{}')").run(id,tasks);
+ }
+ const db={prepare(sql){const q=s.prepare(sql);return{bind(...args){return{q,args,async first(){return q.get(...args)||null},async run(){return{meta:{changes:Number(q.run(...args).changes)}}}}}}},async batch(stmts){s.exec('BEGIN');try{const res=stmts.map(x=>({meta:{changes:Number(x.q.run(...x.args).changes)}}));s.exec('COMMIT');return res}catch(e){s.exec('ROLLBACK');throw e}}};
+ const env={CHUCK_DATA_DB:db,CHUCK_QBO_DB_PRIMARY_ENABLED:'true',CHUCK_QBO_STRICT_TWO_TABLES_ENABLED:'true',CHUCK_INTEGER_RESPONSE_IDS_ENABLED:'true'};
+ const read=id=>s.prepare('SELECT * FROM qbo_records WHERE id=?').get(id);
+ const activity=id=>s.prepare('SELECT * FROM qbo_activity WHERE response_id=?').get(id);
+ const req={id:'1098',actor,source:'LYNX_PM',requestId:'cancel-1098',expectedVersion:1,expectedUpdatedAt:at};
+ assert.equal((await cancelMeeting(env,{...req,expectedVersion:2})).reason,'meeting-changed');
+ s.exec('INSERT INTO qbo_admin_field_overrides VALUES(1098,1)');
+ assert.equal((await cancelMeeting(env,req)).ok,false);
+ assert.equal(activity(1098).version,1);assert.equal(read(1098).is_cancelled,0);
+ s.exec('DELETE FROM qbo_admin_field_overrides; UPDATE qbo_activity SET pm_update_date_utc=\'2026-12-01\' WHERE response_id=1098');
+ assert.equal((await cancelMeeting(env,req)).reason,'recorded-outcome-preserved');
+ s.exec('UPDATE qbo_activity SET pm_update_date_utc=NULL WHERE response_id=1098');
+ const result=await cancelMeeting(env,req);
+ assert.equal(result.ok,true,JSON.stringify(result));assert.equal(read(1098).canonical_status,'Cancelled');
+ assert.equal(read(1098).is_approved,1);assert.equal(read(1098).actual_date,'2027-01-01');
+ assert.equal(activity(1098).assigned_pm_member_id,null);assert.equal(activity(1098).pm_update_date_utc,null);
+ assert.equal(JSON.parse(activity(1098).scheduled_actions_json)[0].data.task_status,'CANCELLED');
+ assert.equal(JSON.parse(activity(1098).scheduled_actions_json)[1].data.task_status,'COMPLETED');
+ assert.equal((await cancelMeeting(env,req)).already,true);
+ assert.equal(s.prepare('SELECT COUNT(*) n FROM qbo_admin_action_audit').get().n,1);
+ const row=read(1099),slot=calculateQboMeetingTime(row.actual_date,row.meeting_time,row.time_zone).utc_iso;
+ const state={actor,stage:'D1',scheduleKey:slot,expectedFollowupCount:0};
+ assert.equal((await saveTwoTableSdrUpdate(env,{...state,actor:'U000000002'},row,'CANCELLED','','wrong-owner')).ok,false);
+ assert.equal(activity(1099).sdr_followup_count,0);
+ const sdr=await saveTwoTableSdrUpdate(env,state,row,'CANCELLED','','sdr-cancel');
+ assert.equal(sdr.ok,true,JSON.stringify(sdr));assert.equal(read(1099).is_cancelled,1);
+ assert.equal(activity(1099).sdr_followup_count,1);
+ assert.ok(JSON.parse(activity(1099).journey_events_json).some(x=>x.data.event_type==='MEETING_CANCELLED'));
+ assert.equal(s.prepare('SELECT COUNT(*) n FROM qbo_admin_action_audit').get().n,2);
+ }finally{s.close()}
 });

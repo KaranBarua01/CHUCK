@@ -21,7 +21,7 @@ test('date math crosses months and leap years',()=>{
 });
 test('dropdown is explicit and notes length constrained',()=>{
   assert.deepEqual(FOLLOWUP_RESULTS.map(x=>x[0]),[
-    'CONFIRMED','NO_ANSWER','CALLBACK_REQUESTED','RESCHEDULE_REQUESTED','DECLINED','OTHER']);
+    'CONFIRMED','NO_ANSWER','CALLBACK_REQUESTED','RESCHEDULE_REQUESTED','DECLINED','CANCELLED','OTHER']);
   assert.deepEqual(validateSdrUpdate('NO_ANSWER','Could not reach prospect.'),{});
   assert.ok(validateSdrUpdate('not-a-status','').call_result);
   assert.ok(validateSdrUpdate('CONFIRMED','x'.repeat(2001)).notes);

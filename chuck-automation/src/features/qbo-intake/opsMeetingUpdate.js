@@ -22,6 +22,8 @@ import {
   loadOpsMeeting,listOpsMeetingsByDate,ctMeetingDate,
   readOpsOutcomeAttempt,saveOpsMeetingOutcome
 } from './opsMeetingOutcomeStore.js';
+import {cancelMeeting,cancellationEnabled} from './meetingCancellation.js';
+import {loadTwoTableJourney} from './twoTableJourneyStore.js';
 import {legacyOutcomeLedgerEnabled,readLegacyOutcomeAttempt,saveLegacyMeetingOutcome} from './meetingOutcomeLedger.js';
 
 const clean=v=>String(v??'').trim();
@@ -107,6 +109,7 @@ export async function openOpsMeetingUpdateCommand(params,env,ctx){
 }
 
 export function formatOpsOutcomeReply(row,audit,verdict,isTest=false){
+  if(verdict==='Cancelled')return [isTest?'*TEST — Meeting Cancelled*':'*Meeting Cancelled*','*Client:* '+escapeSlack(row.account),'*Response ID:* '+escapeSlack(row.response_id),'*OEM / Prospect:* '+escapeSlack(row.company_name)+' / '+escapeSlack(row.prospect_name),'*Meeting date:* '+escapeSlack(row.actual_date),'*Recorded by:* <@'+audit.recorded_by+'>','*Original QBO achievement:* Unchanged'].join('\n');
   const lines=[isTest?'*TEST — Ops Meeting Outcome Recorded*':'*Ops Meeting Outcome Recorded*',
     '*Client:* '+escapeSlack(row.account),
     '*Response ID:* '+escapeSlack(row.response_id),
@@ -216,7 +219,8 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
     if(legacy&&!legacyOutcomeLedgerEnabled(env))
       return viewUpdate(buildOpsLegacyInfoView(token,row));
     const attempt=legacy?await readLegacyOutcomeAttempt(env,row):await readOpsOutcomeAttempt(env,row);
-    const next={...state,stage:'outcome',responseId:row.response_id,
+    const cancelJourney=cancellationEnabled(env)?await loadTwoTableJourney(env,row.response_id).catch(()=>null):null;
+    const next={...state,stage:'outcome',responseId:row.response_id,cancelVersion:cancelJourney?.version,
       intakeVersion:row.updated_at,trackerVersion:row.tracker_updated_at,
       attemptKey:attempt.attemptKey};
     if(!await writeRuntimeValue(env,stateKey(token),next,TTL))
@@ -227,7 +231,7 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
       !(isLegacyQfrMeetingId(state.responseId)&&legacyOutcomeLedgerEnabled(env)))))
     return errors('prospect_showed','This meeting selection is invalid. Start again.');
   const form=parseOpsMeetingOutcome(payload);
-  const issues=validateOpsMeetingOutcome(form);
+  const issues=form.cancelled?{}:validateOpsMeetingOutcome(form);
   if(Object.keys(issues).length)return {handled:true,responseBody:{
     response_action:'errors',errors:issues}};
   const row=await loadOpsMeeting(env,state.responseId,state.channelId).catch(()=>null);
@@ -238,8 +242,8 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
   const legacy=isLegacyMeetingRow(env,row);
   if(legacy&&!legacyOutcomeLedgerEnabled(env))return errors('prospect_showed','Legacy outcome updates are disabled.');
   const save=legacy?saveLegacyMeetingOutcome:saveOpsMeetingOutcome;
-  const result=await save(env,{row,actor,
-    viewId:clean(payload?.view?.id),attemptKey:state.attemptKey,form,originChannel:state.channelId}).catch(error=>{
+  const result=await (form.cancelled?cancelMeeting(env,{id:row.response_id,actor,source:'SLACK_PM',requestId:'slack-'+clean(payload?.view?.id),expectedVersion:state.cancelVersion,expectedUpdatedAt:state.intakeVersion}):save(env,{row,actor,
+    viewId:clean(payload?.view?.id),attemptKey:state.attemptKey,form,originChannel:state.channelId})).catch(error=>{
       console.warn('Ops meeting outcome save failed',clean(error?.message).slice(0,130));
       return {ok:false,reason:'database-failure'};
     });

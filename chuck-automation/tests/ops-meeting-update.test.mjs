@@ -49,8 +49,10 @@ test('form auto-populates client/Response ID/OEM/date and keeps Ops rating separ
   const heading=form.blocks[0].text.text;
   for(const part of ['Bremer','A124','ABC Manufacturing','John Smith','2026-11-20'])
     assert.ok(heading.includes(part));
-  assert.equal(form.blocks.find(x=>x.block_id==='prospect_showed').optional,false);
-  assert.equal(form.blocks.find(x=>x.block_id==='client_showed').optional,false);
+  assert.equal(form.blocks.find(x=>x.block_id==='prospect_showed').optional,true);
+  assert.equal(form.blocks.find(x=>x.block_id==='client_showed').optional,true);
+  assert.ok(form.blocks.find(x=>x.block_id==='meeting_disposition').element.options.some(x=>x.value==='CANCELLED'));
+  assert.equal(parseOpsMeetingOutcome({view:{state:{values:selection('meeting_disposition','CANCELLED')}}}).cancelled,true);
   assert.equal(form.blocks.find(x=>x.block_id==='rating').optional,true);
   assert.deepEqual(form.blocks.find(x=>x.block_id==='rating').element.options.map(o=>o.value),
     Array.from({length:10},(_,i)=>String(i+1)));
