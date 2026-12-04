@@ -135,8 +135,28 @@ const base=r=>'\x60'+safe(r.id)+'\x60 | '+safe(r.account)+' | '+safe(r.company_n
 const approval=r=>Number(r.is_approved)===1?'':' | Not approved';
 const icons={Show:'✅','No Show':'❌',Rescheduled:'📅',Cancelled:'🚫',Pending:'⏳',Upcoming:'🕒'};
 const outcomeOrder=['Pending','Show','No Show','Rescheduled','Cancelled','Upcoming'];
-const pmName=r=>clean(r.assigned_pm_member_id)?(clean(r.assigned_pm_name)?safe(r.assigned_pm_name):'Name unavailable ⚠️'):'Not Assigned ⚠️';
-const pmLabel=r=>' | PM: '+pmName(r);
+// EOD presentation only. Keep full names and response IDs for traceability;
+// avoid repeating a section's outcome or per-row warning icons.
+const pmName=r=>clean(r.assigned_pm_member_id)?(clean(r.assigned_pm_name)?safe(r.assigned_pm_name):'Name unavailable'):'Unassigned';
+const eodBase=r=>'\x60'+safe(r.id)+'\x60 '+safe(r.account)+' × '+safe(r.company_name);
+const pmLabel=r=>'PM: '+pmName(r);
+const isExternalDetail=x=>/^Viktor(?:\/SDR discrepancy|: )/.test(x);
+function compactContext(details){
+ return details.flatMap(d=>d.split(' | ')).map(d=>{
+  const s=d.replace(/^Viktor: /,'');
+  return s.charAt(0).toUpperCase()+s.slice(1);
+ }).join(' · ');
+}
+function formatEodRow(x){
+ const regular=x.details.filter(d=>!isExternalDetail(d)).map(d=>d
+  .replace(/^Time changed \(same date\) · /,'Time changed to ')
+  .replace(/^Rescheduled for /,x.status==='Rescheduled'?'New: ':'Rescheduled for '));
+ const parts=[eodBase(x.row),...regular];
+ if(Number(x.row.is_approved)!==1)parts.push('Not approved');
+ parts.push(pmLabel(x.row));
+ const context=compactContext(x.details.filter(isExternalDetail));
+ return parts.join(' · ')+(context?'\n    ↳ '+context:'');
+}
 export function classifyMeetingDay(row,day,cutoff,evidence=meetingEvidence(row,cutoff)){
  const current=currentDay(row),sod=Boolean(row.sod_id);
  const moves=evidence.moves.filter(m=>m.day===day);
@@ -201,32 +221,27 @@ export function formatCompactMeetingReport(data,day,mode,cutoff,{sodPosted=false
    .filter(o=>o.recordedDay===day&&o.day<day).map(o=>({r,o})));
  const lines=[heading,'*SOD: '+sod+' | Added: '+(results.length-sod)+' | Total: '+results.length+'*',
   icons.Show+' Show: '+totals.Show+' | '+icons['No Show']+' No Show: '+totals['No Show']+' | '+icons.Rescheduled+' Rescheduled: '+totals.Rescheduled+
-  ' | '+icons.Cancelled+' Cancelled: '+totals.Cancelled+' | '+icons.Pending+' Pending: '+totals.Pending+(totals.Upcoming?' | '+icons.Upcoming+' Upcoming: '+totals.Upcoming:''),''];
- if(results.length)lines.push('*MEETING OUTCOMES*');
+  ' | '+icons.Cancelled+' Cancelled: '+totals.Cancelled+' | '+icons.Pending+' Pending: '+totals.Pending+(totals.Upcoming?' | '+icons.Upcoming+' Upcoming: '+totals.Upcoming:'')];
+ const unassigned=results.filter(x=>!clean(x.row.assigned_pm_member_id)).length;
+ const unresolved=results.filter(x=>clean(x.row.assigned_pm_member_id)&&!clean(x.row.assigned_pm_name)).length;
+ const actions=[];
+ if(totals.Pending)actions.push(totals.Pending+' outcome'+(totals.Pending===1?'':'s')+' pending');
+ if(unassigned)actions.push(unassigned+' meeting'+(unassigned===1?'':'s')+' without assigned PM');
+ if(unresolved)actions.push(unresolved+' assigned PM name'+(unresolved===1?'':'s')+' unavailable — verify directory');
+ if(actions.length)lines.push('⚠️ *Action required:* '+actions.join(' · '));
  for(const status of outcomeOrder){
   const group=results.filter(x=>x.status===status);
   if(!group.length)continue;
-  lines.push('', '*'+icons[status]+' '+(status==='Pending'?'Pending PM Update':status)+' ('+group.length+')*');
-  for(const x of group){
-   const desc=x.status==='Rescheduled'&&x.details[0]?.startsWith('Rescheduled for ')?x.details:
-     [x.status==='Pending'?'Pending PM Update':x.status,...x.details];
-   lines.push(icons[x.status]+' '+base(x.row)+' | '+desc.join(' | ')+approval(x.row)+pmLabel(x.row));
-  }
+  lines.push('', '*'+icons[status]+' '+status.toUpperCase()+' ('+group.length+')*');
+  for(const x of group)lines.push(formatEodRow(x));
  }
- const unassigned=results.filter(x=>!clean(x.row.assigned_pm_member_id)).length;
- const unresolved=results.filter(x=>clean(x.row.assigned_pm_member_id)&&!clean(x.row.assigned_pm_name)).length;
- if(totals.Pending||unassigned||unresolved){
-  lines.push('','*⚠️ ACTION REQUIRED*');
-  if(totals.Pending)lines.push('• '+totals.Pending+' meeting(s) awaiting PM updates.');
-  if(unassigned)lines.push('• '+unassigned+' meeting(s) without an assigned PM.');
-  if(unresolved)lines.push('• '+unresolved+' assigned PM name(s) unavailable; verify directory mapping.');
- }
- if(!results.length)lines.push('No Meeting records for this CT date.');
+ if(!results.length)lines.push('','No Meeting records for this CT date.');
  if(late.length){
    lines.push('','*Prior-day outcome updates (excluded from today’s attendance): '+late.length+'*');
-   for(const {r,o} of late)lines.push(icons[o.status]+' '+base(r)+' | '+label(o.day)+' | '+o.status+(o.rating?' | '+o.rating+'/10':'')+pmLabel(r));
+   for(const {r,o} of late)lines.push(eodBase(r)+' · '+label(o.day)+' · '+o.status+(o.rating?' · '+o.rating+'/10':'')+' · '+pmLabel(r));
  }
  if(!sodPosted)lines.push('','_Morning lineup snapshot unavailable; previously rescheduled meetings may be missing._');
+ lines.push('','<https://lynx.injindiaops.workers.dev/|View full meeting details in LYNX>');
  return lines.join('\n');
 }
 const SELECT='SELECT q.id,q.account,q.company_name,q.actual_date,q.meeting_datetime_ct,q.meeting_datetime_ist,q.meeting_time,q.time_zone,q.verdict,q.event,q.canonical_status,q.is_approved,q.is_show,q.is_no_show,q.is_cancelled,q.is_rescheduled,q.refresh_run_id,q.updated_at,a.journey_events_json,a.assigned_pm_member_id,pm.name AS assigned_pm_name,snap.meeting_id AS sod_id,snap.sdr_name '+

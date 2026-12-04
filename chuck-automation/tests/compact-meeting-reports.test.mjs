@@ -13,6 +13,11 @@ const move=(id,old,next,t='18:00:00')=>wrap({event_id:id,event_type:'RESCHEDULED
 const outcome=(id,attempt,meeting,ps,cs,t='17:00:00',rating=8)=>wrap({event_id:id,event_type:'OPS_MEETING_OUTCOME',happened_at_utc:at(t),attempt_key:attempt,meeting,prospect_showed:ps,client_showed:cs,rating});
 const row=(id,dt=day,events=[],fields={})=>({id,account:'Client '+id,company_name:'Prospect '+id,actual_date:dt,meeting_datetime_ct:dt+'T10:00:00',is_approved:1,sod_id:id,journey_events_json:JSON.stringify(events),...fields});
 const report=(data,mode='outcomes')=>formatCompactMeetingReport(data,day,mode,cutoff,{sodPosted:true});
+const rowBlock=(msg,id)=>{
+ const lines=msg.split('\n'),i=lines.findIndex(l=>l.startsWith('\x60'+id+'\x60 '));
+ assert.ok(i>=0,'missing report row '+id);
+ return lines[i]+(lines[i+1]?.trimStart().startsWith('↳ ')?' '+lines[i+1].trimStart():'');
+};
 
 test('SOD is compact and distinguishes confirmed reschedule evidence from missing prior date',()=>{
  const r=[row('A1'),row('A2',day,[move('r1',slot('2026-11-24'),slot(day),'10:00:00')]),row('A3',day,[],{is_rescheduled:1})];
@@ -28,12 +33,13 @@ test('No Show survives rescheduling to a later date, even when master verdict re
  const result=classifyMeetingDay(r,day,cutoff);
  assert.equal(result.status,'No Show');
  assert.match(report([r]),/No Show: 1.*Rescheduled: 0/);
- assert.match(report([r]),/A1.*No Show.*Rescheduled for 30 Nov 2026/);
+ assert.match(report([r]),/NO SHOW \(1\)/);
+ assert.match(rowBlock(report([r]),'A1'),/Next meeting: Rescheduled for 30 Nov 2026/);
 });
 test('newly added then moved out is retained from same-day journey, repeated moves count once',()=>{
  const r=row('A2','2026-11-30',[move('r1',slot('2026-11-26'),slot(day),'16:00:00'),move('r2',slot(day),slot('2026-11-27'),'17:00:00'),move('r3',slot('2026-11-27'),slot('2026-11-30'),'18:00:00')],{sod_id:null});
  assert.match(report([r]),/SOD: 0 \| Added: 1 \| Total: 1/);
- assert.match(report([r]),/A2.*Rescheduled for 30 Nov 2026.*Added Today/);
+ assert.match(rowBlock(report([r]),'A2'),/New: 30 Nov 2026.*Added Today/);
 });
 test('same-attempt correction wins, prior-day update not counted today, later attempt never erases earlier one',()=>{
  const a=row('A1',day,[outcome('o1','original',slot(day),1,0,'16:00:00'),outcome('o2','original',slot(day),1,1,'17:00:00',9)]);
@@ -42,7 +48,7 @@ test('same-attempt correction wins, prior-day update not counted today, later at
  const msg=report([a,b,c]);
  assert.match(msg,/SOD: 2 \| Added: 0 \| Total: 2/);
  assert.match(msg,/Show: 2 \|.*No Show: 0/);
- assert.match(msg,/A1.*Show.*9\/10/);
+ assert.match(rowBlock(msg,'A1'),/9\/10/);
  assert.match(msg,/A3.*Earlier attempt.*No Show/);
  assert.match(msg,/Prior-day outcome updates.*1/);
 });
@@ -106,14 +112,19 @@ test('EOD groups pending first, includes current PM names and preserves outcome 
  assert.match(msg,/📋 \*EOD MEETING REPORT/);
  assert.match(msg,/#261125 · 5:00 PM CT/);
  assert.match(msg,/✅ Show: 1.*❌ No Show: 0.*📅 Rescheduled: 0.*🚫 Cancelled: 0.*⏳ Pending: 3/);
- assert.match(msg,/⏳ .*A2.*Pending PM Update.*PM: Sergio/);
- assert.match(msg,/✅ .*A1.*Show.*8\/10.*PM: Pedro &amp; Co/);
- assert.match(msg,/A3.*Not approved.*PM: Not Assigned/);
- assert.match(msg,/A4.*PM: Name unavailable/);
+ assert.match(rowBlock(msg,'A2'),/PM: Sergio/);
+ assert.match(rowBlock(msg,'A1'),/8\/10.*PM: Pedro &amp; Co/);
+ assert.match(rowBlock(msg,'A3'),/Not approved.*PM: Unassigned/);
+ assert.match(rowBlock(msg,'A4'),/PM: Name unavailable/);
  assert.ok(msg.indexOf('A2')<msg.indexOf('A1'));
- assert.match(msg,/3 meeting\(s\) awaiting PM updates/);
- assert.match(msg,/1 meeting\(s\) without an assigned PM/);
- assert.match(msg,/1 assigned PM name\(s\) unavailable/);
+ assert.match(msg,/3 outcomes pending/);
+ assert.match(msg,/1 meeting without assigned PM/);
+ assert.match(msg,/1 assigned PM name unavailable/);
+ assert.ok(msg.indexOf('Action required:')<msg.indexOf('PENDING (3)'));
+ assert.match(msg,/\*⏳ PENDING \(3\)\*/);
+ assert.match(msg,/\*✅ SHOW \(1\)\*/);
+ assert.doesNotMatch(msg,/Pending PM Update|MEETING OUTCOMES/);
+ assert.ok(msg.endsWith('<https://lynx.injindiaops.workers.dev/|View full meeting details in LYNX>'));
  assert.equal(msg.split('\n').filter(x=>/\x60A[1-4]\x60/.test(x)).length,4);
 });
 
@@ -148,8 +159,9 @@ test('Viktor evidence annotates reports without manufacturing outcomes or resche
  const e=row('A5',day,[v('late','MEETING','CANCELLED','PROSPECT',{happened_at_utc:at('23:30:00')})],fields);
  const msg=report([a,b,c,d,e]);
  assert.match(msg,/Show: 1.*Rescheduled: 0.*Cancelled: 0.*Pending: 4/);
- assert.match(msg,/A1.*rebooking requested \(not rescheduled\)/);assert.match(msg,/A2.*Viktor\/SDR discrepancy/);
- assert.doesNotMatch(msg,/A3.*Viktor/);assert.doesNotMatch(msg,/A4.*Viktor/);assert.doesNotMatch(msg,/A5.*Viktor/);
+ assert.match(rowBlock(msg,'A1'),/Rebooking requested \(not rescheduled\)/);
+ assert.match(rowBlock(msg,'A2'),/Viktor\/SDR discrepancy/);
+ for(const id of ['A3','A4','A5'])assert.doesNotMatch(rowBlock(msg,id),/↳|RSVP|verification needed|verify master/);
  assert.match(report([a],'meetings'),/A1.*rebooking requested/);
  const f=row('A6',day,[s,v('decline','INVITATION','DECLINED'),v('fix','VERIFICATION','CORRECTED','PROSPECT',{correction_event_id:'decline',happened_at_utc:at('16:00:00')})],fields);
  assert.doesNotMatch(report([f]),/discrepancy — verify/);
@@ -168,13 +180,41 @@ test('EOD shows actual follow-up progress, separately from attendance and replac
  const g=row('A7',day,[v('late','COMMUNICATION','SENT','23:30:00')],fields);
  const msg=report([a,b,c,d,e,f,g]);
  assert.match(msg,/Show: 1.*Rescheduled: 1.*Cancelled: 1.*Pending: 4/);
- assert.match(msg,/A1.*prospect RSVP declined.*follow-up sent — awaiting reply/);
- assert.match(msg,/A2.*reply received — replacement not verified/);
- assert.match(msg,/A3.*prospect RSVP accepted.*follow-up sent/);
- assert.doesNotMatch(msg,/A3.*awaiting reply|A3.*reply received/);
- assert.doesNotMatch(msg,/A4.*Viktor/);
- assert.match(msg,/A5.*Cancelled.*client follow-up sent/);
- assert.doesNotMatch(msg,/A5.*awaiting reply/);
- assert.match(msg,/A6.*Rescheduled for 30 Nov 2026 1:30 PM CT/);
- assert.doesNotMatch(msg,/A7.*Viktor/);
+ assert.match(rowBlock(msg,'A1'),/↳ Prospect RSVP declined · Follow-up sent — awaiting reply/);
+ assert.match(rowBlock(msg,'A2'),/Reply received — replacement not verified/);
+ assert.match(rowBlock(msg,'A3'),/Prospect RSVP accepted · Follow-up sent/);
+ assert.doesNotMatch(rowBlock(msg,'A3'),/awaiting reply|reply received/);
+ assert.doesNotMatch(rowBlock(msg,'A4'),/↳|Follow-up|RSVP/);
+ assert.match(rowBlock(msg,'A5'),/Client follow-up sent/);
+ assert.doesNotMatch(rowBlock(msg,'A5'),/awaiting reply/);
+ assert.match(rowBlock(msg,'A6'),/New: 30 Nov 2026 1:30 PM CT/);
+ assert.doesNotMatch(rowBlock(msg,'A7'),/↳|Follow-up|RSVP/);
+ assert.equal(msg.split('\n').filter(l=>l.trimStart().startsWith('↳')).length,4);
+ assert.doesNotMatch(msg,/Viktor: /);
+});
+
+
+test('EOD keeps a single compact row per meeting, only adds context when present, and preserves every outcome total',()=>{
+ const r=[
+  row('A1',day,[],{account:'Mamco',company_name:'Norwood Industries',assigned_pm_member_id:'U1',assigned_pm_name:'Baruch Beltran'}),
+  row('A2',day,[],{is_cancelled:1,verdict:'Cancelled'}),
+  row('A3',day,[outcome('show','original',slot(day),1,1)],{assigned_pm_member_id:'U2',assigned_pm_name:'David Uría Ulloa'}),
+  row('A4',day,[outcome('no','original',slot(day),1,0)]),
+  row('A5','2026-11-30',[move('m5',slot(day),slot('2026-11-30','13:30'))],{meeting_datetime_ct:'2026-11-30T13:30:00'}),
+  row('A6',day,[],{meeting_datetime_ct:day+'T19:00:00'})
+ ];
+ const msg=report(r);
+ assert.match(msg,/Show: 1.*No Show: 1.*Rescheduled: 1.*Cancelled: 1.*Pending: 1.*Upcoming: 1/);
+ assert.equal(msg.split('\n').filter(l=>/^\x60A[1-6]\x60 /.test(l)).length,6);
+ assert.equal(msg.split('\n').filter(l=>l.trimStart().startsWith('↳')).length,0);
+ assert.equal(rowBlock(msg,'A1'),'\x60A1\x60 Mamco × Norwood Industries · PM: Baruch Beltran');
+ for(const id of ['A1','A2','A3','A4','A5','A6'])assert.doesNotMatch(rowBlock(msg,id),/^[✅❌⏳🚫📅🕒]/u);
+ assert.match(rowBlock(msg,'A5'),/New: 30 Nov 2026 1:30 PM CT/);
+ assert.match(rowBlock(msg,'A3'),/8\/10 · PM: David Uría Ulloa/);
+ assert.match(msg,/Action required:.*1 outcome pending.*4 meetings without assigned PM/);
+ assert.doesNotMatch(msg,/Pending PM Update|Viktor: /);
+ const missing=formatCompactMeetingReport([],day,'outcomes',cutoff,{sodPosted:false});
+ assert.match(missing,/No Meeting records for this CT date/);
+ assert.match(missing,/Morning lineup snapshot unavailable/);
+ assert.match(missing,/View full meeting details in LYNX/);
 });
