@@ -8,8 +8,7 @@ const slot=(date,time,zone)=>{try{return calculateQboMeetingTime(date,time,zone)
 function matchesAttempt(row,event){
  if(slot(row.actual_date,row.meeting_time,row.time_zone)===event.meeting_at_utc)return true;
  return parsedEvents(row).some(e=>
-  e.event_type==='RESCHEDULED'&&(e.old_meeting_utc===event.meeting_at_utc||slot(e.new?.date,e.new?.time,e.new?.timezone)===event.meeting_at_utc)||
-  e.event_type==='VIKTOR_MEETING_UPDATE'&&e.schedule_key===event.meeting_at_utc);
+  e.event_type==='RESCHEDULED'&&(e.old_meeting_utc===event.meeting_at_utc||slot(e.new?.date,e.new?.time,e.new?.timezone)===event.meeting_at_utc));
 }
 function knownCalendarRef(row,event){
  return event.source==='CALENDAR'&&parsedEvents(row).some(e=>
@@ -23,8 +22,8 @@ export function decideViktorIdentity(rows,event,identity){
  // A shared textual client label must not bridge distinct canonical IDs.
  const ids=new Set(rows.map(r=>r.client_id).filter(x=>x!=null));
  if(ids.size>1)return {ok:false,reason:'ambiguous-client'};
- const candidates=rows.filter(eligible);
- const target=candidates.find(r=>r.id===event.response_id);
+ const candidates=rows.filter(r=>Number(r.is_approved)===1);
+ const target=candidates.find(r=>r.id===event.response_id&&eligible(r));
  if(!target)return {ok:false,reason:'client-prospect-rid-not-approved-or-mismatch'};
  if(candidates.length===1)return {ok:true,reason:'identity-verified'};
  // Match labels are not evidence. Historical candidates require an
@@ -40,8 +39,12 @@ export async function checkViktorIdentity(db,event,identity){
  // Prefer canonical client links, including approved aliases. Exact normalized
  // card labels are a fallback for older records without a linked Client ID.
  const client=normalize(identity.client);
- const rows=await db.prepare("SELECT q.id,q.client_id,q.account,q.prospect_email,q.actual_date,q.meeting_time,q.time_zone,q.is_approved,a.approval_status,a.qbo_type,a.journey_events_json FROM qbo_records q LEFT JOIN qbo_activity a ON a.response_id=q.id WHERE q.qbo='Meeting' AND q.record_type='Meeting' AND LOWER(TRIM(q.prospect_email))=? AND (LOWER(TRIM(q.account))=? OR q.client_id IN (SELECT client_id FROM client_registry WHERE LOWER(TRIM(account_key))=? OR LOWER(TRIM(display_name))=? UNION SELECT client_id FROM client_verified_aliases WHERE normalized_alias=? UNION SELECT DISTINCT client_id FROM qbo_records WHERE LOWER(TRIM(account))=? AND client_id IS NOT NULL)) AND NOT EXISTS(SELECT 1 FROM qbo_admin_archives ar WHERE ar.record_id=q.id AND ar.restored_at IS NULL) AND LOWER(TRIM(COALESCE(q.account,'')))<>'test manufacturing' AND LOWER(TRIM(COALESCE(q.company_name,'')))<>'test' AND NOT(COALESCE(q.refresh_run_id,'')='CHUCK_SLACK' AND COALESCE(q.workflow_source_channel_id,'')='C0CGFMA9E4E')").bind(normalize(identity.prospect),client,client,client,client,client).all();
- return decideViktorIdentity(rows.results||[],event,identity);
+ const rows=await db.prepare("SELECT q.id,q.client_id,q.account,q.prospect_email,q.actual_date,q.meeting_time,q.time_zone,q.is_approved,q.updated_at,a.version,a.approval_status,a.qbo_type,a.journey_events_json FROM qbo_records q LEFT JOIN qbo_activity a ON a.response_id=q.id WHERE q.qbo='Meeting' AND q.record_type='Meeting' AND LOWER(TRIM(q.prospect_email))=? AND (LOWER(TRIM(q.account))=? OR q.client_id IN (SELECT client_id FROM client_registry WHERE LOWER(TRIM(account_key))=? OR LOWER(TRIM(display_name))=? UNION SELECT client_id FROM client_verified_aliases WHERE normalized_alias=? UNION SELECT DISTINCT client_id FROM qbo_records WHERE LOWER(TRIM(account))=? AND client_id IS NOT NULL)) AND NOT EXISTS(SELECT 1 FROM qbo_admin_archives ar WHERE ar.record_id=q.id AND ar.restored_at IS NULL) AND LOWER(TRIM(COALESCE(q.account,'')))<>'test manufacturing' AND LOWER(TRIM(COALESCE(q.company_name,'')))<>'test' AND NOT(COALESCE(q.refresh_run_id,'')='CHUCK_SLACK' AND COALESCE(q.workflow_source_channel_id,'')='C0CGFMA9E4E')").bind(normalize(identity.prospect),client,client,client,client,client).all();
+ const matches=rows.results||[];
+ const decision=decideViktorIdentity(matches,event,identity);
+ if(!decision.ok)return decision;
+ const target=matches.find(r=>r.id===event.response_id);
+ return {...decision,masterUpdatedAt:target.updated_at,activityVersion:target.version};
 }
 export function inboxPayload(record,identity){
  // Slack publication fallback changes on delivery retries, not on the event.
