@@ -4,6 +4,7 @@
 // All five displayed SDR attempt slots remain stable; full event history
 // and scheduled tasks are arrays in the corresponding Meeting Journey.
 import {calculateQboMeetingTime} from './meetingTime.js';
+import {cancellationEnabled,cancellationBlock,cancellationEvidence,cancelPlannedMeetingTasks,cancellationMasterStatements} from './meetingCancellation.js';
 import {formatCompactSdrUpdate} from './compactSdrUpdate.js';
 import {compareSdrViktor,syncMode} from './viktorSyncContract.js';
 import {mergeDiscrepancy,pmFinished} from './viktorDiscrepancyState.js';
@@ -113,13 +114,15 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
  const due=callbackDueAtUtc?Date.parse(callbackDueAtUtc):0;
  if(status==='CALLBACK_REQUESTED'&&(!due||due<=Date.now()||due>=slot.epoch))
   return {ok:false,issues:{callback_time:'Callback must be in the future and before this Meeting.'}};
- const results=new Set(['CONFIRMED','NO_ANSWER','CALLBACK_REQUESTED','RESCHEDULE_REQUESTED','DECLINED','OTHER']);
+ const results=new Set(['CONFIRMED','NO_ANSWER','CALLBACK_REQUESTED','RESCHEDULE_REQUESTED','DECLINED','OTHER','CANCELLED']);
+ const cancelling=status==='CANCELLED';
+ if(cancelling&&!cancellationEnabled(env))return {ok:false,issues:{call_result:'Meeting cancellation is unavailable.'}};
  if(!results.has(status))return {ok:false,issues:{call_result:'Invalid SDR result'}};
  for(let attempt=0;attempt<5;attempt++){
   const current=await loadTwoTableJourney(env,row.id);
   if(!current||current.approval_status!=='APPROVED')
    return {ok:false,issues:{call_result:'This Meeting is no longer approved.'}};
-  const tasks=current.tasks.map(x=>structuredClone(x));
+  let tasks=current.tasks.map(x=>structuredClone(x));
   const events=current.events.map(x=>structuredClone(x));
   const replay=tasks.find(x=>x?.data?.task_id===taskId)?.data;
   if(replay)return s.storyPendingTaskId&&(replay.completed_by_member_id!==s.actor||replay.assigned_member_id!==taskOwner)
@@ -193,7 +196,15 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
   }
   const recorded=JSON.stringify({date:time,outcome:status,notes:clean(notes),
    actor_member_id:s.actor,task_id:taskId,due_at_utc:time,...(delegated?{delegated_for_member_id:taskOwner}:{})});
-  const next=nextCallback(tasks),at=iso();
+  const at=iso();
+  let cancellation=null;
+  if(cancelling){
+   const blocked=cancellationBlock({...row,...current});
+   if(blocked)return {ok:false,issues:{call_result:'Cancellation blocked: '+blocked}};
+   cancellation=cancellationEvidence(row,{actor:s.actor,source:'SDR_FOLLOWUP',requestId:taskId,at,slot:slot.key,sourceRef:eventId});
+   events.push(wrap(cancellation));tasks=cancelPlannedMeetingTasks(tasks,at,cancellation.event_id);
+  }
+  const next=nextCallback(tasks);
   const cols=Array.from({length:5},(_,i)=>
    'sdr_followup_'+(i+1)+'=CASE WHEN sdr_followup_count='+i+
    ' THEN ? ELSE sdr_followup_'+(i+1)+' END').join(',');
@@ -208,12 +219,19 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
    "AND EXISTS(SELECT 1 FROM qbo_records q WHERE q.id=qbo_activity.response_id "+
     "AND q.qbo='Meeting' AND q.is_approved=1 AND COALESCE(q.is_cancelled,0)=0"+
     (s.storyPendingTaskId?' AND q.updated_at=? AND q.actual_date=? AND q.meeting_time=? AND q.time_zone=?':'')+
-    (delegated?' AND '+atlFollowupOwnerSql()+'=?':'')+
+    (delegated?' AND '+atlFollowupOwnerSql()+'=?':cancelling?' AND '+owner(env).sql:'')+
     ')';
-  const changed=await d.prepare(sql).bind(
+  const prepared=d.prepare(sql).bind(
    JSON.stringify(tasks),JSON.stringify(events),earliestDueUtc(tasks),
    ...Array(5).fill(recorded),next?.task_id||null,next?.due_at_utc||null,
-   next?'PENDING':null,next?.assigned_member_id||null,at,...(misCalendar?[JSON.stringify(misCalendar)]:[]),row.id,current.version,...(s.storyPendingTaskId?[s.expectedUpdatedAt,row.actual_date,row.meeting_time,row.time_zone]:[]),...(delegated?[s.actor,taskOwner]:[])).run();
+   next?'PENDING':null,next?.assigned_member_id||null,at,...(misCalendar?[JSON.stringify(misCalendar)]:[]),row.id,current.version,...(s.storyPendingTaskId?[s.expectedUpdatedAt,row.actual_date,row.meeting_time,row.time_zone]:[]),...(delegated?[s.actor,taskOwner]:cancelling?[s.actor,s.actor]:[]));
+  if(cancelling){
+   try{const result=await d.batch([prepared,...cancellationMasterStatements(d,row,cancellation,Number(current.version)+1,at)]);
+    if(result.every(x=>affected(x)===1))return {ok:true,already:false,taskId,cancelled:true};
+   }catch{}
+   return {ok:false,issues:{call_result:'Cancellation blocked by a changed meeting, recorded outcome, protected record or database error. Refresh and retry.'}};
+  }
+  const changed=await prepared.run();
   if(affected(changed)===1)return {ok:true,already:false,taskId};
  }
  return {ok:false,issues:{call_result:'Concurrent update. Please retry.'}};

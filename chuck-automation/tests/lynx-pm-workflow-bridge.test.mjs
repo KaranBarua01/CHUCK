@@ -16,6 +16,8 @@ const request=(path,body,token=auth,method='POST')=>new Request('https://chuck-a
 });
 test('accept only exact original Ops outcome and reschedule form shapes',()=>{
  assert.equal(validPmBridgeInput(outcome,'outcome'),true);
+ assert.equal(validPmBridgeInput(common,'cancel'),true);
+ assert.equal(validPmBridgeInput({...common,rating:3},'cancel'),false);
  assert.equal(validPmBridgeInput(schedule,'reschedule'),true);
  assert.equal(validPmBridgeInput({...outcome,admin:true},'outcome'),false);
  assert.equal(validPmBridgeInput({...schedule,id:'1171'},'reschedule'),true);

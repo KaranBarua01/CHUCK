@@ -66,7 +66,7 @@ export const FOLLOWUP_RESULTS=Object.freeze([
   ['CONFIRMED','Confirmed'],['NO_ANSWER','DNP / No Answer'],
   ['CALLBACK_REQUESTED','Callback Requested'],
   ['RESCHEDULE_REQUESTED','Reschedule Requested'],
-  ['DECLINED','Declined / Cannot Attend'],['OTHER','Other']
+  ['DECLINED','Declined / Cannot Attend'],['CANCELLED','Meeting cancelled (confirmed)'],['OTHER','Other']
 ]);
 export function validateSdrUpdate(status,notes){
   const issues={};
@@ -185,6 +185,7 @@ export function buildSdrFollowupEntry(token,row,stage='MANUAL',form={}){
         ...(form.callbackTime?{initial_time:form.callbackTime}:{})}));
     }
   }
+  if(status==='CANCELLED')blocks.push(section('_Use only for an explicitly cancelled meeting, not a declined invitation or a reschedule request. This closes the current meeting and stops its pending reminders._'));
   if(status==='RESCHEDULE_REQUESTED')
     blocks.push(section('_Submitting will open the existing Meeting reschedule editor with this QBO selected. No new QBO is created._'));
   if(!status)blocks.push(section('_For Callback Requested, click Send update once to choose a callback time. Nothing is recorded until you confirm the callback._'));
