@@ -21,3 +21,20 @@ The sender is still off until Chuck is deployed. Dyna Industrial RID 1140 alread
 ## Production transport and EOD presentation
 
 Slack's actual Dec 3 app_mention flattened the tag and compact code span into the end of the operational description. Both separate-line and explicit real-Chuck-tag terminal inline code span are supported; quoted, multiple, nonterminal and malformed markers still fail closed. Sender/channel/mention validation remains mandatory. Successful deliveries remain silent. EOD and SOD annotate each party's RSVP and latest current-attempt follow-up sent/replied/skipped/failed/held. A reply is not a booking, RSVP is not attendance, and confirmed new schedules include the CT time. Existing outcome totals and PM authority remain unchanged.
+
+
+## Identity-verified compact footer — Dec 4, 2026
+
+Add the exact quoted booking-card client label, original prospect email, responding actor email and match method. The existing sender/channel/mention gates, bounded footer, UTC and actual source reference requirements remain unchanged. Examples use fictional addresses and IDs:
+
+```
+chuck: rid=1159 client="Example Manufacturing" prospect=buyer@example.com actor=colleague@example.com type=declined evt=event-1 meeting=2026-12-04T16:00Z obs=2026-12-04T15:10Z src=email ref=email-1 party=prospect match=single
+chuck: rid=? candidates=1069,1180 client="Example Manufacturing" prospect=buyer@example.com actor=buyer@example.com type=declined evt=event-2 meeting=2026-12-04T16:00Z obs=2026-12-04T15:10Z src=email ref=email-2 party=prospect match=ambiguous
+chuck: rid=none client="Example Manufacturing" prospect=buyer@example.com actor=buyer@example.com type=declined evt=event-3 meeting=2026-12-04T16:00Z obs=2026-12-04T15:10Z src=email ref=email-3 party=prospect match=none
+```
+
+For numeric IDs, accepted match methods are single, history and date. Sender claims never override the database. The gate checks approved records for exact normalized email and client label / canonical registry / verified alias; archived/test rows are excluded. If several approved IDs exist, require a unique known calendar reference or a unique canonical current/historical attempt. Do not choose the newest ID, fuzzy-match the domain, or auto-link unmatched IDs. A unique approved ID may retain a changed-slot observation as journey history only. It cannot update current RSVP, schedule, outcome or discrepancies. Actor and original prospect are recorded separately in the evidence metadata. A verified same-event reschedule still requires the original guarded canonical adapter and the verified master revision.
+
+The additive migration `migrations/viktor-sync-inbox-20261204.sql` must be applied to CHUCK_DATA_DB before deploying the receiver or activating the sender. This uses the existing D1 database; no new service, bindings, schedule, external API or AI. New-format events are durably claimed by stable event ID, immutable evidence payload, source Slack location, and status (pending/stored/unresolved). Conflicting payloads with an existing event ID are rejected, preserving the original. Legacy mismatch flags without identity fields are retained as unresolved; legacy unflagged compact and JSON contracts are unchanged for compatibility. Dry runs do not write the inbox or QBO tables. If the inbox write fails, fail closed before modifying a QBO. Each new-format event gets a thread receipt after durable registration, with no bot mentions; no daily sync is required. Unresolved entries are available for authorized D1 review; no automated association, UI or automated replay is added by this release. Re-sending a changed payload under an existing ID does not resolve the earlier observation.
+
+Rollout: test both contracts, apply additive migration to the correct D1, deploy CHUCK, verify test-mode receipts, then authorize Viktor. Do not activate on a parser-only release. Historical legacy events were not backfilled into the inbox. Unresolved evidence is not reflected as a verified meeting update in LYNX or EOD.

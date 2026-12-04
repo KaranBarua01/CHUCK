@@ -24,7 +24,7 @@ export function canApplyCanonical(row,event,events){
  if(corrected.has(event.event_id)||relevant.some(e=>e.category==='VERIFICATION'&&['CONFLICT','UNVERIFIED'].includes(e.status)&&!corrected.has(e.external_event_id)))return false;
  return relevant.some(e=>e.external_event_id===event.event_id);
 }
-export async function applyVerifiedViktorCanonical(env,event,{sameEventMove=false}={}){
+export async function applyVerifiedViktorCanonical(env,event,{sameEventMove=false,expectedMasterUpdatedAt=undefined}={}){
  // A compact move is explicitly verified by the authenticated Viktor
  // calendar watcher. This internal path enables RESCHEDULED only; the
  // independently gated rich JSON cancellation path stays disabled.
@@ -34,6 +34,8 @@ export async function applyVerifiedViktorCanonical(env,event,{sameEventMove=fals
  for(let n=0;n<4;n++){
   const row=await db.prepare("SELECT q.*,a.version,a.pm_update_date_utc,a.journey_events_json FROM qbo_records q JOIN qbo_activity a ON a.response_id=q.id WHERE q.id=? AND q.qbo='Meeting' AND q.record_type='Meeting' AND q.is_approved=1 AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' LIMIT 1").bind(event.response_id).first();
   if(!row)return {applied:false,reason:'meeting-not-found'};
+  // A v2 identity check is bound to the exact master revision that was read.
+  if(expectedMasterUpdatedAt!==undefined&&row.updated_at!==expectedMasterUpdatedAt)return {applied:false,reason:'identity-snapshot-changed'};
   const events=JSON.parse(row.journey_events_json||'[]');
   if(compactMove){
    const current=calculateQboMeetingTime(row.actual_date,row.meeting_time,row.time_zone).utc_iso;
