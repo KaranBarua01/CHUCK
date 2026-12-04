@@ -211,10 +211,21 @@ test('EOD keeps a single compact row per meeting, only adds context when present
  for(const id of ['A1','A2','A3','A4','A5','A6'])assert.doesNotMatch(rowBlock(msg,id),/^[✅❌⏳🚫📅🕒]/u);
  assert.match(rowBlock(msg,'A5'),/New: 30 Nov 2026 1:30 PM CT/);
  assert.match(rowBlock(msg,'A3'),/8\/10 · PM: David Uría Ulloa/);
- assert.match(msg,/Action required:.*1 outcome pending.*4 meetings without assigned PM/);
+ assert.match(msg,/Action required:.*1 outcome pending.*3 meetings without assigned PM/);
  assert.doesNotMatch(msg,/Pending PM Update|Viktor: /);
  const missing=formatCompactMeetingReport([],day,'outcomes',cutoff,{sodPosted:false});
  assert.match(missing,/No Meeting records for this CT date/);
  assert.match(missing,/Morning lineup snapshot unavailable/);
  assert.match(missing,/View full meeting details in LYNX/);
+});
+
+test('Declined and Cancelled are separate EOD dispositions, not missing PM outcomes or No Show',()=>{
+ const d=row('301',day,[],{verdict:'Declined',canonical_status:'Declined',is_cancelled:0});
+ const c=row('302',day,[],{verdict:'Cancelled',canonical_status:'Cancelled',is_cancelled:1});
+ assert.equal(classifyMeetingDay(d,day,cutoff).status,'Declined');
+ assert.equal(classifyMeetingDay(c,day,cutoff).status,'Cancelled');
+ const msg=report([d,c]);
+ assert.match(msg,/Declined: 1/);assert.match(msg,/Cancelled: 1/);
+ assert.match(msg,/Pending: 0/);assert.match(msg,/No Show: 0/);
+ assert.doesNotMatch(msg,/Action required/);
 });

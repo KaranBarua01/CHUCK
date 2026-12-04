@@ -57,7 +57,7 @@ export async function listApprovedProductionMeetings(env,date,{
    "(COALESCE(q.refresh_run_id,'')<>'CHUCK_SLACK' AND q.id GLOB '[1-9]*' "+
    "AND q.id NOT GLOB '*[^0-9]*'))";
   const sql="SELECT q.id AS response_id,q.account,q.company_name,q.prospect_name,"
-    +"q.prospect_email,q.actual_date,q.meeting_datetime_ct,q.time_zone,"
+    +"q.prospect_email,q.actual_date,q.meeting_datetime_ct,q.time_zone,q.verdict,q.canonical_status,q.is_cancelled,"
     +"CASE WHEN q.refresh_run_id='CHUCK_SLACK' THEN 'CHUCK' ELSE 'QFR' END AS origin "
     +"FROM qbo_activity a JOIN qbo_records q ON q.id=a.response_id " +
      "AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' " +

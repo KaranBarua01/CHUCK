@@ -76,7 +76,7 @@ export async function saveTwoTableOpsMeetingOutcome(env,{row,actor,viewId,attemp
   return {ok:false,reason:'invalid-request'};
  const meeting=await loadTwoTableOpsMeeting(env,row.response_id,originChannel);
  if(!meeting)return {ok:false,reason:'not-authorized'};
- if(Number(meeting.is_cancelled)===1||/^(cancelled|canceled)$/i.test(String(meeting.verdict||meeting.canonical_status||'')))return {ok:false,reason:'meeting-cancelled'};
+ if(Number(meeting.is_cancelled)===1||/^(cancelled|canceled|declined)$/i.test(String(meeting.verdict||meeting.canonical_status||'')))return {ok:false,reason:'meeting-cancelled'};
  const eventId='ops-outcome:v1:'+meeting.submission_id+':'+clean(viewId);
  const journey=await loadTwoTableJourney(env,row.response_id);
  if(!journey)return {ok:false,reason:'meeting-not-found'};
@@ -100,7 +100,7 @@ export async function saveTwoTableOpsMeetingOutcome(env,{row,actor,viewId,attemp
   "UPDATE qbo_records SET verdict=?,canonical_status=?,is_show=?,is_no_show=?,"+
   "is_cancelled=0,workflow_last_pm_event_json=?,updated_at=? "+
   "WHERE id=? AND refresh_run_id='CHUCK_SLACK' AND qbo='Meeting' AND is_approved=1 "+
-  "AND COALESCE(is_cancelled,0)=0 AND LOWER(TRIM(COALESCE(verdict,''))) NOT IN ('cancelled','canceled') "+
+  "AND COALESCE(is_cancelled,0)=0 AND LOWER(TRIM(COALESCE(verdict,''))) NOT IN ('cancelled','canceled','declined') "+
   "AND updated_at=? AND actual_date=? AND meeting_time=? AND time_zone=? "+
   "AND EXISTS (SELECT 1 FROM qbo_activity a "+
    "WHERE a.response_id=qbo_records.id AND a.approval_status='APPROVED' "+
