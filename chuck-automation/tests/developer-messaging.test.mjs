@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {handleDeveloperMessaging,tokenHash,DEV_MESSAGING_PREFIX} from '../src/features/rfqDevMessaging.js';
+import {handleDeveloperMessaging,tokenHash,DEV_MESSAGING_PREFIX} from '../src/developer-services/router.js';
 
 const TOKEN='ab'.repeat(32);
 const BOT='mock-bot-token-for-tests';
