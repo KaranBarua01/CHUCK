@@ -108,3 +108,30 @@ test("CAN failure rolls back numeric identities even when source write fails",as
  assert.equal(sql.prepare("SELECT COUNT(*) n FROM user_role_assignments WHERE user_id=1001 AND effective_to_utc IS NULL").get().n,1);
  assert.equal(sql.prepare("SELECT COUNT(*) n FROM canonical_sync_events").get().n,0);
 });
+
+test("CAN account ATL and SDR changes preserve ownership history and rollback",async()=>{
+ const {sql,db}=fixture();
+ try{
+ const change=async(atl,sdr,stamp,fail=false)=>{
+  const cmds=prepareCanonicalClientStatements(db,{account:"Acme",after:{active:1,atl_member_id:atl,sdr_member_id:sdr},actor,at:stamp});
+  cmds.push(db.prepare("UPDATE account_team_mapping SET atl_member_id=?,sdr_member_id=?,updated_at=? WHERE account='Acme'").bind(atl,sdr,stamp));
+  if(fail)cmds.push(db.prepare("INSERT INTO org_people(member_id,name,team,role) VALUES('UTL','Duplicate','SDR','TL')"));
+  return db.batch(cmds);
+ };
+ const current=()=>sql.prepare("SELECT responsibility,user_id FROM client_team_assignments WHERE client_id=2001 AND responsibility IN ('ATL','SDR') AND effective_to_utc IS NULL ORDER BY responsibility").all().map(row=>({...row}));
+ await change("UATL",null,at);
+ assert.deepEqual(current(),[{responsibility:"ATL",user_id:1002}]);
+ const second="2026-11-19T18:01:00.000Z";
+ await change("UATL","USDR",second);
+ assert.deepEqual(current(),[{responsibility:"ATL",user_id:1002},{responsibility:"SDR",user_id:1001}]);
+ assert.deepEqual({...sql.prepare("SELECT atl_member_id,sdr_member_id FROM account_team_mapping WHERE account='Acme'").get()},{atl_member_id:"UATL",sdr_member_id:"USDR"});
+ await assert.rejects(change(null,null,"2026-11-19T18:02:00.000Z",true));
+ assert.equal(current().length,2);
+ assert.equal(sql.prepare("SELECT atl_member_id FROM account_team_mapping WHERE account='Acme'").get().atl_member_id,"UATL");
+ await change(null,null,"2026-11-19T18:03:00.000Z");
+ assert.deepEqual(current(),[]);
+ assert.equal(sql.prepare("SELECT COUNT(*) n FROM client_team_assignments WHERE client_id=2001 AND responsibility IN ('ATL','SDR') AND effective_to_utc IS NOT NULL").get().n,2);
+ assert.equal(sql.prepare("SELECT user_id FROM client_team_assignments WHERE client_id=2001 AND responsibility='COE' AND effective_to_utc IS NULL").get().user_id,1004);
+ assert.deepEqual(sql.prepare("PRAGMA foreign_key_check").all(),[]);
+ }finally{sql.close()}
+});

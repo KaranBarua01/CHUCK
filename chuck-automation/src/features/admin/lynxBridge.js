@@ -83,9 +83,9 @@ function parse(raw){
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)))return null;
    continue;
   }
-  if(field==='manager_member_id'||OWNER_FIELDS.includes(field)){
+  if(field==='manager_member_id'||field==='atl_member_id'||OWNER_FIELDS.includes(field)){
    if(raw.kind==='person.create'&&field==='manager_member_id'&&!MEMBER.test(value))return null;
-   if(value!==null&&!MEMBER.test(value))return null;
+   if(value!==null&&(typeof value!=='string'||!MEMBER.test(value)))return null;
    continue;
   }
   if(field==='sagi_workspace_label'){
