@@ -211,7 +211,7 @@ test("Step 1 physical replacement round-trips assignments and rotates five previ
   assert.throws(()=>change("ATL",1003,stamp(0)));
   assert.deepEqual(read(),before);
   sql.exec("BEGIN");
-  try{change("ATL",1003,stamp(11));change("COE",999999,stamp(11));assert.fail("expected foreign-key failure");}catch{sql.exec("ROLLBACK");}
+  try{change("ATL",1003,stamp(11));assert.throws(()=>change("COE",999999,stamp(11)));}finally{sql.exec("ROLLBACK");}
   assert.deepEqual(read(),before);
   assert.throws(()=>sql.prepare("UPDATE client_team_assignments_next SET atl_id=1003 WHERE client_id=2001").run());
   assert.deepEqual(read(),before);
