@@ -230,7 +230,7 @@ test("Step 2 same-name cutover preserves all records and routes numeric-first an
   const read=()=>sql.prepare("SELECT * FROM "+BRIDGE+" ORDER BY client_id,responsibility,effective_to_utc,client_assignment_id").all().map(x=>({...x}));
   // Use representative dependent views; exact production DDL is separately
   // captured and checked by the cutover planner before any live execution.
-  for(const name of DEPENDENT_VIEWS)sql.exec('CREATE VIEW "'+name+'" AS SELECT client_id,user_id,responsibility FROM client_team_assignments WHERE effective_to_utc IS NULL');
+  for(const name of DEPENDENT_VIEWS)sql.exec('CREATE VIEW IF NOT EXISTS "'+name+'" AS SELECT client_id,user_id,responsibility FROM client_team_assignments WHERE effective_to_utc IS NULL');
   const before=read();
   const inventory=()=>sql.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL").all();
   const migration=cutoverSql(inventory());
@@ -270,7 +270,7 @@ test("Step 2 same-name cutover preserves all records and routes numeric-first an
 test("Step 2 cutover refuses to silently discard a sixth historical assignment",()=>{
  const {sql}=fixture();
  try{
-  for(const name of DEPENDENT_VIEWS)sql.exec('CREATE VIEW "'+name+'" AS SELECT client_id FROM client_team_assignments');
+  for(const name of DEPENDENT_VIEWS)sql.exec('CREATE VIEW IF NOT EXISTS "'+name+'" AS SELECT client_id FROM client_team_assignments');
   for(let i=1;i<=6;i++)sql.prepare("INSERT INTO client_team_assignments(client_id,user_id,responsibility,effective_to_utc,source_key) VALUES(2001,1004,'COE',?,'Acme')").run("2026-11-"+String(i).padStart(2,"0")+"T00:00:00.000Z");
   const migration=cutoverSql(sql.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL").all());
   sql.exec("BEGIN");
