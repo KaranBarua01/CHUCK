@@ -312,3 +312,41 @@ test('verified original prospect decline differs from cancellation; other actor 
  assert.equal(verifiedProspectDecline({...row,verdict:'Cancelled',is_cancelled:1},event,identity,events),false);
  assert.equal(verifiedProspectDecline({...row,pm_update_date_utc:'2026-12-02T18:00:00Z'},event,identity,events),false);
 });
+
+import {isViktorDailyRsvp,parseViktorDailyRsvp,matchViktorDailyRsvp,buildViktorDailySnapshot,mergeViktorDailySnapshot,ingestViktorDailyRsvp} from '../src/features/qbo-intake/viktorDailyRsvp.js';
+const dailyText="*Today's meetings: who has accepted, Mon 12/7* (2 meetings)\n\n| Time (CT) | Meeting | ATL | Client side | Prospect side |\n| --- | --- | --- | --- | --- |\n| 9:00 AM | Sigma Corporation &lt;&gt; Victaulic | Karan H | :hourglass_flowing_sand: mr1, :white_check_mark: mr1 | :hourglass_flowing_sand: michael.reives |\n| 9:30 AM | IPC Foundry &lt;&gt; Werlatone | Bedavyas | :white_check_mark: cameron | :white_check_mark: sbutler |";
+const dailyEvent={type:'message',subtype:'bot_message',bot_id:'B0BVAHNA1C7',channel:env.CHUCK_QBO_MEETING_CONFIRMATIONS_CHANNEL_ID,ts:'1796649459.551229',text:dailyText};
+const dailyCandidate={id:696,client_id:2043,account:'Sigma',company_name:'Globe fire Sprinkler Corporation',prospect_email:'michael.reives@victaulic.com',actual_date:'2026-12-07',meeting_time:'10:00 AM',time_zone:'America/New_York',is_approved:1,is_cancelled:0,qbo_type:'Meeting',approval_status:'APPROVED',canonical_status:'Rescheduled',journey_events_json:'[]',invitation_state_json:null,version:1};
+const withDailyClock=fn=>{const orig=Date.now;Date.now=()=>Date.parse('2026-12-07T13:30:00Z');try{return fn()}finally{Date.now=orig}};
+test('authentic untagged daily report parses exact rows, preserves conflicting participant evidence',()=>{
+ const p=withDailyClock(()=>parseViktorDailyRsvp(dailyEvent,env));assert.equal(p.rows.length,2);assert.equal(p.date,'2026-12-07');assert.equal(p.rows[0].slot,'2026-12-07T15:00:00.000Z');assert.equal(p.rows[0].client_rsvp.status,'CONFLICT');assert.deepEqual(p.rows[0].client_rsvp.participants[0].states,['ACCEPTED','NO_RSVP']);assert.equal(p.rows[1].prospect_rsvp.status,'ACCEPTED');assert.equal(isViktorDailyRsvp({...dailyEvent,bot_id:'BOTHER'},env),false);assert.equal(isViktorDailyRsvp({...dailyEvent,channel:'COTHER'},env),false);
+ for(const bad of [dailyText.replace('(2 meetings)','(3 meetings)'),dailyText.replace('Mon 12/7','Mon 12/8'),dailyText.replace(':white_check_mark: sbutler','invalid text')])assert.equal(withDailyClock(()=>parseViktorDailyRsvp({...dailyEvent,text:bad},env)),null);
+});
+test('daily RSVP table block equivalent, including no RSVP and unknown',()=>{
+ const body=withDailyClock(()=>parseViktorDailyRsvp({...dailyEvent,text:dailyText.split('\n')[0],blocks:[{type:'table',rows:[['Time (CT)','Meeting','ATL','Client side','Prospect side'],['9:00 AM','Sigma Corporation <> Victaulic','Karan H','our avatar only',':hourglass_flowing_sand: michael.reives'],['9:30 AM','IPC Foundry <> Werlatone','Bedavyas',':white_check_mark: cameron',':white_check_mark: sbutler']].map(row=>row.map(text=>({type:'raw_text',text})))}]},env));assert.equal(body.rows[0].client_rsvp.status,'UNKNOWN');
+});
+test('daily report requires corroborated exact current slot, rejects unmatched participant and unapproved meeting',()=>{
+ const p=withDailyClock(()=>parseViktorDailyRsvp(dailyEvent,env));const r=p.rows[0];
+ assert.equal(matchViktorDailyRsvp(r,[dailyCandidate]).ok,true);
+ assert.equal(matchViktorDailyRsvp(r,[{...dailyCandidate,prospect_email:'other@victaulic.com'}]).reason,'prospect-not-matched');
+ assert.equal(matchViktorDailyRsvp(r,[{...dailyCandidate,is_approved:0,approval_status:'REJECTED'}]).reason,'meeting-not-open-approved');
+ assert.equal(matchViktorDailyRsvp(r,[{...dailyCandidate,meeting_time:'11:00 AM'}]).reason,'no-client-slot-match');
+ assert.equal(matchViktorDailyRsvp(r,[dailyCandidate,{...dailyCandidate,id:999}]).reason,'ambiguous-prospect');
+ assert.equal(matchViktorDailyRsvp(r,[{...dailyCandidate,prospect_email:'michael.reives@unrelated.com'}]).reason,'company-not-corroborated');
+});
+test('snapshot is evidence only, preserves verified direct events, deduplicates and does not regress latest snapshot',()=>{
+ const p=withDailyClock(()=>parseViktorDailyRsvp(dailyEvent,env)),m=matchViktorDailyRsvp(p.rows[0],[dailyCandidate]);
+ const s=buildViktorDailySnapshot(p,p.rows[0],m,'2026-12-07T13:35:00Z');
+ const direct={status:'ACCEPTED',observed_at_utc:'2026-12-07T13:10:00Z'};
+ const merged=mergeViktorDailySnapshot({...dailyCandidate,invitation_state_json:JSON.stringify({schedule_key:s.schedule_key,'invitation:PROSPECT:latest':direct})},s);
+ assert.equal(merged.state['invitation:PROSPECT:latest'].status,'ACCEPTED');
+ assert.equal(merged.events[0].data.event_type,'VIKTOR_RSVP_SNAPSHOT');assert.equal(merged.events[0].data.observation_basis,'SLACK_REPORTED');
+ const next={...dailyCandidate,journey_events_json:JSON.stringify(merged.events),invitation_state_json:JSON.stringify(merged.state)};
+ assert.equal(mergeViktorDailySnapshot(next,s).duplicate,true);
+ assert.equal(mergeViktorDailySnapshot(next,{...s,event_id:'older',observed_at_utc:'2026-12-07T12:00:00Z'}).state.latest_rsvp_snapshot.event_id,s.event_id);
+});
+test('daily report dry-run never writes or invokes canonical outcome machinery',async()=>{
+ const p=withDailyClock(()=>parseViktorDailyRsvp(dailyEvent,env));
+ const db={prepare(){return {bind(){return {all:async()=>({results:[dailyCandidate]})}}}},batch(){throw Error('unexpected write')}};
+ const result=await ingestViktorDailyRsvp(db,p,{dryRun:true});assert.equal(result[0].id,696);assert.equal(result[1].reason,'no-client-slot-match');
+});
