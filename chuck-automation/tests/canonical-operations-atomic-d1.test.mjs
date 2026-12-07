@@ -135,3 +135,39 @@ test("CAN account ATL and SDR changes preserve ownership history and rollback",a
  assert.deepEqual(sql.prepare("PRAGMA foreign_key_check").all(),[]);
  }finally{sql.close()}
 });
+
+test("Wide client team view retains five role-specific prior assignments without deleting source history",async()=>{
+ const {sql,db}=fixture();
+ try{
+  sql.exec(readFileSync(new URL("../migrations/chuck-client-team-wide-20261207.sql",import.meta.url),"utf8"));
+  const read=()=>sql.prepare("SELECT * FROM v_client_current_team WHERE client_id=2001").get();
+  assert.equal(read().coe_id,1004);
+  assert.equal(read().atl_id,null);
+  assert.equal(JSON.parse(read().current_assignment).COE.effective_from_utc,null);
+  assert.equal(read().previous_assignment_1,null);
+  for(let i=0;i<7;i++){
+   const stamp="2026-11-20T"+String(10+i).padStart(2,"0")+":00:00.000Z";
+   const owner=i%2===0?"UCOE2":"UCOE";
+   const after={active:1,coe_member_id:owner,atl_member_id:"UATL"};
+   const q=prepareCanonicalClientStatements(db,{account:"Acme",after,actor,at:stamp});
+   q.push(db.prepare("UPDATE account_team_mapping SET coe_member_id=?,atl_member_id=?,updated_at=? WHERE account='Acme'").bind(owner,"UATL",stamp));
+   await db.batch(q);
+  }
+  const v=read();
+  assert.equal(v.coe_id,1005);
+  assert.equal(v.atl_id,1002);
+  for(let slot=1;slot<=5;slot++){
+   const h=JSON.parse(v["previous_assignment_"+slot]);
+   assert.equal(h.COE.user_id,slot%2===1?1004:1005);
+   assert.equal(h.ATL,undefined);
+  }
+  assert.equal(sql.prepare("SELECT count(*) n FROM client_team_assignments WHERE client_id=2001 AND responsibility='COE' AND effective_to_utc IS NOT NULL").get().n,7);
+  sql.exec("INSERT INTO client_registry(client_id,account_key,registration_source) VALUES(2002,'Unassigned','verified_onboarding')");
+  const empty=sql.prepare("SELECT * FROM v_client_current_team WHERE client_id=2002").get();
+  assert.equal(empty.coe_id,null);
+  assert.equal(empty.current_assignment,null);
+  assert.equal(empty.previous_assignment_5,null);
+  assert.equal(sql.prepare("SELECT count(*) n FROM v_client_current_team").get().n,2);
+  assert.deepEqual(sql.prepare("PRAGMA foreign_key_check").all(),[]);
+ }finally{sql.close()}
+});
