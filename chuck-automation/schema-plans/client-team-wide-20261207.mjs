@@ -44,7 +44,7 @@ export function rotationSql(role,table=FINAL){
  if(!ROLES.includes(role)||![FINAL,NEXT].includes(table))throw Error('Unsupported role or table');
  const id=idColumn(role),p=path(role);
  const old="json_extract(current_assignment,'"+p+"')";
- const incoming="json_object('client_assignment_id',NULL,'user_id',?1,'effective_from_utc',?2,'effective_to_utc',NULL,'observed_at_utc',strftime('%Y-%m-%dT%H:%M:%fZ','now'),'evidence_status','VERIFIED_EFFECTIVE_DATE','source_table','canonical_admin_writer','source_key',?4)";
+ const incoming="json_object('client_assignment_id',NULL,'user_id',CAST(?1 AS INTEGER),'effective_from_utc',?2,'effective_to_utc',NULL,'observed_at_utc',strftime('%Y-%m-%dT%H:%M:%fZ','now'),'evidence_status','VERIFIED_EFFECTIVE_DATE','source_table','canonical_admin_writer','source_key',?4)";
  const shifts=HISTORY.map((col,i)=>{
   const dest="COALESCE("+col+",'{}')";
   const value=i===0?"json_set("+dest+",'"+p+"',json(json_set("+old+",'$.effective_to_utc',?2)))":
