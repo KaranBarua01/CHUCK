@@ -179,8 +179,9 @@ test("CAN-205: canonical client owner update uses only verified numeric referenc
   account:"Acme",after:{active:1,coe_member_id:"U4",apm_member_id:null},
   actor:"U_ADMIN",at:"2026-11-19T10:00:00Z"
  });
- assert.equal(all.filter(x=>x.sql.includes("INSERT INTO client_team_assignments")).length,1);
- assert(all.some(x=>x.sql.includes("UPDATE client_team_assignments")));
+ assert.equal(all.filter(x=>x.sql.includes("INSERT INTO v_client_team_assignment_rows")).length,2);
+ assert(all.some(x=>x.args.includes("U4")&&x.args.includes("COE")));
+ assert(all.some(x=>x.args.includes(null)&&x.args.includes("APM")));
  assert(all.every(x=>!x.sql.includes("sagi_workspace")));
 });
 test("CAN-205: invalid role/status does not generate a permission-bearing write",()=>{

@@ -270,7 +270,7 @@ test('COE to COE ATL promotion retains nine owned clients and writes only employ
  assert(rows.some(x=>/UPDATE org_people SET/.test(x.sql)))
  assert(rows.some(x=>/INSERT INTO admin_event_log_v1/.test(x.sql)))
  assert(rows.some(x=>/INSERT INTO mapping_audit_log/.test(x.sql)))
- assert(!rows.some(x=>/UPDATE account_team_mapping|UPDATE client_team_assignments/.test(x.sql)),
+ assert(!rows.some(x=>/UPDATE account_team_mapping|INSERT INTO v_client_team_assignment_rows/.test(x.sql)),
    'promotion must never reassign or delete the nine account assignments')
 })
 
@@ -500,7 +500,7 @@ test('signed department ATL assignment reaches scoped preview and guarded apply 
  assert.equal(applied.status,200);assert.equal((await applied.json()).applied,true);
  assert.equal(m.batches.length,1);
  const batch=m.batches[0];
- assert(batch.some(x=>x.sql.includes('INSERT INTO client_team_assignments')&&x.args.includes('ATL')&&x.args.includes(atl)));
+ assert(batch.some(x=>x.sql.includes('INSERT INTO v_client_team_assignment_rows')&&x.args.includes('ATL')&&x.args.includes(atl)));
  assert(batch.some(x=>x.sql.includes('UPDATE account_team_mapping SET')&&x.args.includes(atl)));
  assert(batch.some(x=>x.sql.includes('INSERT INTO admin_event_log_v1')&&x.sql.includes('changes()=1')));
  assert(batch.some(x=>x.sql.includes('INSERT INTO mapping_audit_log')));
