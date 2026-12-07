@@ -23,13 +23,14 @@ export function legacyBridgeSql(){
 // Retain original assignment IDs where known; new wide assignments have NULL IDs.
 export function wideRowsSql(table=PHYSICAL){
  checkedTable(table);
- return ['current_assignment',...HISTORY].map(slot=>{
-  const value=k=>"json_extract(j.value,'$."+k+"')";
-  return "SELECT "+value('client_assignment_id')+" AS client_assignment_id,t.client_id,"+
-   value('user_id')+" AS user_id,j.key AS responsibility,"+
-   COLS.slice(4).map(k=>value(k)+" AS "+k).join(',')+
-   " FROM "+table+" t,json_each(t."+slot+") j WHERE j.key IN ("+roleList+")";
- }).join("\nUNION ALL\n");
+ // D1 limits compound SELECT expansion in nested legacy read models.
+ // Traverse the six JSON objects through one SELECT instead of UNION ALL.
+ const slots=['current_assignment',...HISTORY].map(slot=>"json(t."+slot+")").join(',');
+ const value=k=>"json_extract(j.value,'$."+k+"')";
+ return "SELECT "+value('client_assignment_id')+" AS client_assignment_id,t.client_id,"+
+  value('user_id')+" AS user_id,j.key AS responsibility,"+
+  COLS.slice(4).map(k=>value(k)+" AS "+k).join(',')+
+  " FROM "+table+" t,json_each(json_array("+slots+")) slot,json_each(slot.value) j WHERE j.key IN ("+roleList+")";
 }
 function wideRotation(role,table){
  const id=column(role),p=jp(role),old="json_extract(current_assignment,"+p+")";
