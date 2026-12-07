@@ -90,18 +90,13 @@ export function prepareCanonicalClientStatements(db,{account,after={},actor,at}=
  for(const [field,role] of Object.entries(ownerFields)){
   if(!Object.hasOwn(after,field))continue;
   const member=nullable(after[field]);
-  q.push(db.prepare("UPDATE client_team_assignments SET effective_to_utc=? "+
-    "WHERE client_id=(SELECT client_id FROM client_registry WHERE account_key=?) "+
-    "AND responsibility=? AND effective_to_utc IS NULL AND "+
-    "(?=0 OR user_id IS NOT (SELECT user_id FROM user_registry WHERE slack_member_id=?))")
-   .bind(time,key,role,active,member));
-  if(member&&active===1)q.push(db.prepare("INSERT INTO client_team_assignments "+
-    "(client_id,user_id,responsibility,effective_from_utc,evidence_status,source_table,source_key) "+
-    "SELECT c.client_id,u.user_id,?,?,'VERIFIED_EFFECTIVE_DATE','canonical_admin_writer',? "+
-    "FROM client_registry c JOIN user_registry u ON u.slack_member_id=? "+
-    "WHERE c.account_key=? AND NOT EXISTS(SELECT 1 FROM client_team_assignments a "+
-    "WHERE a.client_id=c.client_id AND a.responsibility=? AND a.effective_to_utc IS NULL)")
-   .bind(role,time,key,member,key,role));
+  // One assignment command is routed to the physical table by the D1 schema
+  // adapter. The legacy and wide layouts use the same guarded transaction.
+  q.push(db.prepare("INSERT INTO v_client_team_assignment_rows "+
+    "(client_id,user_id,responsibility,effective_from_utc,observed_at_utc,evidence_status,source_table,source_key) "+
+    "SELECT c.client_id,CASE WHEN ?=1 THEN (SELECT user_id FROM user_registry WHERE slack_member_id=?) ELSE NULL END,"+
+    "?,?,?,'VERIFIED_EFFECTIVE_DATE','canonical_admin_writer',? FROM client_registry c WHERE c.account_key=?")
+   .bind(active,member,role,time,time,key,key));
  }
  return q;
 }

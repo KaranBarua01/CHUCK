@@ -5,6 +5,8 @@ import {readFileSync} from "node:fs";
 import {prepareCanonicalPersonStatements,prepareCanonicalClientStatements}
  from "../src/data/db/organization/canonicalWriteStatements.js";
 
+import {legacyBridgeSql,cutoverSql,DEPENDENT_VIEWS,BRIDGE} from "../schema-plans/client-team-integration-20261207.mjs";
+
 function fixture(){
  const sql=new DatabaseSync(":memory:");
  sql.exec("PRAGMA foreign_keys=ON;");
@@ -31,6 +33,7 @@ function fixture(){
   "chuck-canonical-operations-stage2-006a-history.sql",
   "chuck-canonical-operations-stage2-006b-compatibility.sql"
  ])sql.exec(readFileSync(new URL("../migrations/"+name,import.meta.url),"utf8"));
+ sql.exec(legacyBridgeSql());
  const wrap=(stmt,args=[])=>({
   bind(...values){return wrap(stmt,values)},
   async run(){const x=stmt.run(...args);return{success:true,meta:{changes:x.changes}};},
@@ -218,5 +221,61 @@ test("Step 1 physical replacement round-trips assignments and rotates five previ
   assert.deepEqual(sql.prepare("PRAGMA foreign_key_check").all(),[]);
   assert.equal(sql.prepare("PRAGMA integrity_check").get().integrity_check,"ok");
   assert.equal(ROLES.length,5);
+ }finally{sql.close()}
+});
+
+test("Step 2 same-name cutover preserves all records and routes numeric-first and legacy changes through one wide writer",async()=>{
+ const {sql,db}=fixture();
+ try{
+  const read=()=>sql.prepare("SELECT * FROM "+BRIDGE+" ORDER BY client_id,responsibility,effective_to_utc,client_assignment_id").all().map(x=>({...x}));
+  // Use representative dependent views; exact production DDL is separately
+  // captured and checked by the cutover planner before any live execution.
+  for(const name of DEPENDENT_VIEWS)sql.exec('CREATE VIEW "'+name+'" AS SELECT client_id,user_id,responsibility FROM client_team_assignments WHERE effective_to_utc IS NULL');
+  const before=read();
+  const inventory=()=>sql.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL").all();
+  const migration=cutoverSql(inventory());
+  sql.exec("BEGIN");
+  try{sql.exec(migration);sql.exec("COMMIT");}catch(error){sql.exec("ROLLBACK");throw error;}
+  assert.deepEqual(read(),before);
+  assert.equal(sql.prepare("SELECT count(*) n FROM client_team_assignments").get().n,1);
+  assert.equal(sql.prepare("SELECT count(*) n FROM sqlite_master WHERE name='client_team_assignments_next' OR name='client_team_cutover_guard' OR name='v_client_current_team'").get().n,0);
+  const stamp="2026-11-21T18:00:00.000Z";
+  const after={active:1,coe_member_id:"UCOE2",atl_member_id:"UATL",sdr_member_id:"USDR"};
+  const stmts=prepareCanonicalClientStatements(db,{account:"Acme",after,actor,at:stamp});
+  stmts.push(db.prepare("UPDATE account_team_mapping SET coe_member_id=?,atl_member_id=?,sdr_member_id=?,updated_at=? WHERE account='Acme'").bind("UCOE2","UATL","USDR",stamp));
+  await db.batch(stmts);
+  let row=sql.prepare("SELECT * FROM client_team_assignments WHERE client_id=2001").get();
+  assert.equal(row.coe_id,1005);assert.equal(row.atl_id,1002);assert.equal(row.sdr_id,1001);
+  assert.equal(JSON.parse(row.previous_assignment_1).COE.user_id,1004);
+  assert.equal(JSON.parse(row.previous_assignment_1).ATL,undefined);
+  assert.equal(JSON.parse(row.current_assignment).ATL.effective_from_utc,stamp);
+  assert.equal(sql.prepare("SELECT count(*) n FROM "+BRIDGE+" WHERE responsibility='COE' AND effective_to_utc IS NOT NULL").get().n,1);
+  // A legacy edit must preserve other roles and rotate only its former owner.
+  sql.exec("UPDATE account_team_mapping SET atl_member_id=NULL WHERE account='Acme'");
+  row=sql.prepare("SELECT * FROM client_team_assignments WHERE client_id=2001").get();
+  assert.equal(row.atl_id,null);assert.equal(row.sdr_id,1001);
+  assert.equal(JSON.parse(row.previous_assignment_1).ATL.user_id,1002);
+  const afterLegacy=read();
+  const fail=prepareCanonicalClientStatements(db,{account:"Acme",after:{active:1,coe_member_id:"UCOE"},actor,at:"2026-11-22T18:00:00.000Z"});
+  fail.push(db.prepare("INSERT INTO org_people(member_id,name,team,role) VALUES('UTL','Duplicate','SDR','TL')"));
+  await assert.rejects(db.batch(fail));assert.deepEqual(read(),afterLegacy);
+  sql.exec("INSERT INTO account_team_mapping(account,active) VALUES('New unassigned',1)");
+  assert.equal(sql.prepare("SELECT count(*) n FROM client_team_assignments").get().n,2);
+  assert.equal(sql.prepare("SELECT count(*) n FROM "+BRIDGE+" WHERE effective_to_utc IS NULL").get().n,2);
+  assert.throws(()=>sql.exec("DELETE FROM user_registry WHERE user_id=1004"));
+  assert.deepEqual(sql.prepare("PRAGMA foreign_key_check").all(),[]);
+  assert.equal(sql.prepare("PRAGMA integrity_check").get().integrity_check,"ok");
+ }finally{sql.close()}
+});
+test("Step 2 cutover refuses to silently discard a sixth historical assignment",()=>{
+ const {sql}=fixture();
+ try{
+  for(const name of DEPENDENT_VIEWS)sql.exec('CREATE VIEW "'+name+'" AS SELECT client_id FROM client_team_assignments');
+  for(let i=1;i<=6;i++)sql.prepare("INSERT INTO client_team_assignments(client_id,user_id,responsibility,effective_to_utc,source_key) VALUES(2001,1004,'COE',?,'Acme')").run("2026-11-"+String(i).padStart(2,"0")+"T00:00:00.000Z");
+  const migration=cutoverSql(sql.prepare("SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL").all());
+  sql.exec("BEGIN");
+  try{assert.throws(()=>sql.exec(migration),/CHECK constraint failed/);}finally{sql.exec("ROLLBACK");}
+  assert.equal(sql.prepare("SELECT count(*) n FROM client_team_assignments").get().n,7);
+  assert.equal(sql.prepare("SELECT count(*) n FROM sqlite_master WHERE name='client_team_assignments_next'").get().n,0);
  }finally{sql.close()}
 });

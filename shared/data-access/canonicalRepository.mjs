@@ -59,11 +59,11 @@ export function createCanonicalRepository(db) {
       const results = await rows(db,
         'SELECT a.client_assignment_id,a.client_id,a.user_id,a.responsibility,' +
         'a.evidence_status,a.source_table,a.source_key,u.slack_member_id ' +
-        'FROM client_team_assignments a JOIN user_registry u ON u.user_id=a.user_id ' +
+        'FROM v_client_team_assignment_rows a JOIN user_registry u ON u.user_id=a.user_id ' +
         'WHERE a.client_id=? AND a.effective_to_utc IS NULL ' +
         'ORDER BY a.responsibility,a.user_id', requireClientId(clientId));
       return results.map(x => Object.freeze({
-        assignmentId: Number(x.client_assignment_id),
+        assignmentId: x.client_assignment_id == null ? null : Number(x.client_assignment_id),
         clientId: requireClientId(x.client_id),
         userId: requireUserId(x.user_id),
         responsibility: String(x.responsibility),

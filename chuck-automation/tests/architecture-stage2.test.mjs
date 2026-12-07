@@ -38,7 +38,7 @@ function fixture() {
       },
       async all() {
         calls.push({kind:'all',sql,args:this.args});
-        if(sql.includes('FROM client_team_assignments'))
+        if(sql.includes('FROM v_client_team_assignment_rows'))
           return {results:[{client_assignment_id:1,client_id:2001,user_id:1001,
             responsibility:'ATL',evidence_status:'SOURCE_REFERENCE',
             source_table:'account_team_mapping',source_key:'Acro',

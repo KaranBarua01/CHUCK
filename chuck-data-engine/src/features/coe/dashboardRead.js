@@ -141,7 +141,7 @@ async function load(env,input){
   rows(clean,"SELECT command,status,created_at FROM coe_data_jobs WHERE created_at>=? AND created_at<?",from,to),
   rows(main,"SELECT completed_at,status FROM qfr_refresh_runs ORDER BY started_at DESC LIMIT 1"),
   rows(clean,"SELECT updated_at FROM coe_bridge_master_sync_state WHERE state_key='bridge_to_coe_master' LIMIT 1"),
-  rows(main,"SELECT a.client_id,a.user_id,a.evidence_status FROM client_team_assignments a JOIN user_registry u USING(user_id) JOIN client_registry c USING(client_id) WHERE c.operational_active=1 AND a.responsibility='COE' AND a.effective_to_utc IS NULL AND u.operational_team='COE' AND u.operational_active=1")
+  rows(main,"SELECT a.client_id,a.user_id,a.evidence_status FROM v_client_team_assignment_rows a JOIN user_registry u USING(user_id) JOIN client_registry c USING(client_id) WHERE c.operational_active=1 AND a.responsibility='COE' AND a.effective_to_utc IS NULL AND u.operational_team='COE' AND u.operational_active=1")
  ]);
  const source={books,domainRows,qbos,people,clients,aliases:[],shares,jobs:jobs.map(j=>({...j,n:1,day:ctDay(j.created_at)})),refresh,bridgeSync,assignments};
  const value=aggregateCoe(source,input);
