@@ -116,3 +116,16 @@ test('revoked project grant is denied',async()=>{
   assert.equal((await f.call('messages','POST',{channel:PUBLIC_A,text:'hello'})).status,404);
   assert.equal(f.calls.length,0);
 });
+
+test('Slack diagnostic logging reports only allowlisted metadata and keeps denial fail closed',async(t)=>{
+  const {slackCall}=await import('../src/developer-services/messaging/slack.js');
+  const logged=t.mock.method(console,'warn',()=>{});
+  const secretResponse={ok:false,error:'missing_scope',needed:'groups:read,private-marker',provided:'secret-marker',message:'secret-content'};
+  await assert.rejects(()=>slackCall(async()=>Response.json(secretResponse),BOT,'conversations.info',{channel:PRIVATE}),e=>e.status===403&&e.safeError==='slack_destination_unavailable');
+  assert.equal(logged.mock.callCount(),1);
+  assert.deepEqual(logged.mock.calls[0].arguments[1],{method:'conversations.info',error:'missing_scope',needed:'groups:read'});
+  await assert.rejects(()=>slackCall(async()=>Response.json({ok:false,error:'secret-content'}),BOT,'conversations.members'),e=>e.status===502);
+  assert.deepEqual(logged.mock.calls[1].arguments[1],{method:'conversations.members',error:'other_error'});
+  const safe=JSON.stringify(logged.mock.calls.map(c=>c.arguments));
+  for(const value of [BOT,PRIVATE,'private-marker','secret-marker','secret-content'])assert.equal(safe.includes(value),false);
+});
