@@ -21,6 +21,8 @@ export {
   ConversationStateDO
 } from "./memory/conversationStateDO.js";
 
+export { DeveloperServices } from './developer-services/entrypoint.js';
+
 export default {
   async fetch(request, env, ctx) {
     try {
