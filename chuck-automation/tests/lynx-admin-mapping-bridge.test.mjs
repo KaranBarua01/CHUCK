@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {handleLynxAdminBridge} from '../src/features/admin/lynxBridge.js'
+import {handleLynxAdminBridge,parseLynxBusinessInput} from '../src/features/admin/lynxBridge.js'
 import {handleInsightsAccess,parseInsightsAccess} from '../src/features/admin/insightsAccess.js'
 import {DatabaseSync} from 'node:sqlite'
 import {readFileSync} from 'node:fs'
@@ -455,4 +455,56 @@ test('second LYNX Super Admin needs independent live grant and cannot edit reser
  m.revokeFull();
  assert.equal((await handleLynxAdminBridge(req('apply',{...actor2,input,requestId:'01230123012301230123012301230123'}),m.env,{now:NOW})).status,403);
  assert.equal(m.batches.length,1);
+});
+
+test('account ATL and SDR fields pass signed parser for valid member IDs and clearing, not arbitrary values',()=>{
+ const base={kind:'account.update',key:'Mapping fixture',expectedUpdatedAt:updated,reason:'Verified departmental owner assignment'};
+ for(const field of ['atl_member_id','sdr_member_id']){
+  for(const value of ['U012345678A',null]){
+   const input={...base,patch:{[field]:value}};
+   assert.deepEqual(parseLynxBusinessInput(input),input);
+  }
+  for(const value of ['',0,'0',false,'Employee Name',['U012345678A'],{id:'U012345678A'}]){
+   assert.equal(parseLynxBusinessInput({...base,patch:{[field]:value}}),null);
+  }
+ }
+ assert.equal(parseLynxBusinessInput({...base,kind:'person.update',key:'U012345678A',patch:{atl_member_id:'U012345678B'}}),null);
+ assert.equal(parseLynxBusinessInput({...base,patch:{unknown_member_id:'U012345678A'}}),null);
+});
+
+test('signed department ATL assignment reaches scoped preview and guarded apply without changing other roles',async()=>{
+ const m=fake(),atl='U012345678A',lead='U012345678L',sdr='U012345678S';
+ Object.assign(m.account,{active:1,atl_member_id:null,atl_name:null});
+ Object.assign(m.env,{CHUCK_LYNX_ADMIN_WRITES_ENABLED:'true',CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED:'true',CHUCK_CANONICAL_OPS_WRITES_ENABLED:'true',CHUCK_SDRTL_ADMIN_WRITES_ENABLED:'true'});
+ let eligible=true,manager=atl;
+ const original=m.db.prepare.bind(m.db);
+ m.db.prepare=sql=>{
+  if(sql.includes('FROM lynx_otp_identities i')&&sql.includes('JOIN user_registry u'))return {bind(){return {async first(){return {user_id:1002,team:'SDR',role:'TL',active:1}}}}};
+  if(sql.includes("SELECT name,manager_member_id FROM org_people")&&sql.includes("role='ATL'"))return {bind(id){return {async first(){return id===atl?{name:'Fixture ATL',manager_member_id:lead}:null}}}};
+  if(sql.includes("SELECT manager_member_id FROM org_people")&&sql.includes("role='SDR'"))return {bind(id){return {async first(){return id===sdr?{manager_member_id:manager}:null}}}};
+  if(sql.includes('FROM org_people p WHERE p.member_id='))return {bind(){return {async first(){return eligible?{ok:1}:null}}}};
+  return original(sql);
+ };
+ const principal={publicId:'fixture-lead',actorMemberId:lead};
+ const input={kind:'account.update',key:'Test Account',patch:{atl_member_id:atl},expectedUpdatedAt:updated,reason:'Verified ATL account assignment'};
+ const preview=()=>handleLynxAdminBridge(req('sdrtl-preview',{...principal,input}),m.env,{now:NOW});
+ const p=await preview();assert.equal(p.status,200);const body=await p.json();
+ assert.deepEqual(body.differences,{atl_member_id:{before:null,after:atl}});
+ assert.equal(body.after.atl_name,'Fixture ATL');
+ assert.equal(m.batches.length,0);
+ eligible=false;assert.equal((await preview()).status,403);eligible=true;
+ m.account.sdr_member_id=sdr;manager='U012345678B';
+ assert.equal((await preview()).status,409);manager=atl;
+ assert.equal((await preview()).status,200);m.account.sdr_member_id=null;
+ const applied=await handleLynxAdminBridge(req('sdrtl-apply',{...principal,input,requestId:'1234567890abcdef1234567890abcdef'}),m.env,{now:NOW});
+ assert.equal(applied.status,200);assert.equal((await applied.json()).applied,true);
+ assert.equal(m.batches.length,1);
+ const batch=m.batches[0];
+ assert(batch.some(x=>x.sql.includes('INSERT INTO client_team_assignments')&&x.args.includes('ATL')&&x.args.includes(atl)));
+ assert(batch.some(x=>x.sql.includes('UPDATE account_team_mapping SET')&&x.args.includes(atl)));
+ assert(batch.some(x=>x.sql.includes('INSERT INTO admin_event_log_v1')&&x.sql.includes('changes()=1')));
+ assert(batch.some(x=>x.sql.includes('INSERT INTO mapping_audit_log')));
+ m.account.atl_member_id=atl;m.account.atl_name='Fixture ATL';
+ const clear=await handleLynxAdminBridge(req('sdrtl-preview',{...principal,input:{...input,patch:{atl_member_id:null}}}),m.env,{now:NOW});
+ assert.equal(clear.status,200);assert.equal((await clear.json()).after.atl_name,null);
 });
