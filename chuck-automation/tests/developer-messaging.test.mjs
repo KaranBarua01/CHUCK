@@ -93,3 +93,26 @@ test('private grants, unknown routes, arbitrary inputs and rate limit fail close
   assert.equal((await limited.call('messages','POST',{channel:PUBLIC_A,text:'hello'})).status,429);
   assert.equal(limited.calls.length,0);
 });
+
+test('display-only block formatting is chosen by developer, with source attribution',async()=>{
+  const f=await fixture();
+  const blocks=[{type:'header',text:{type:'plain_text',text:'RFQ review'}},{type:'section',fields:[{type:'mrkdwn',text:'*Grade:* A'},{type:'mrkdwn',text:'<@U1234567890>'}]},{type:'divider'}];
+  assert.equal((await f.call('messages','POST',{channel:PUBLIC_A,text:'review',blocks})).status,200);
+  const sent=f.calls.at(-1).body.blocks;
+  assert.equal(sent[0].elements[0].text,'[CHUCK DEV: chuck-rfq-dev]');
+  assert.equal(sent[1].text.text,'RFQ review');
+  assert.equal(sent[2].fields[0].text,'*Grade:* A');
+  assert.equal(sent[2].fields[1].text,'&lt;@U1234567890&gt;');
+});
+test('rejects unsafe interactive or unexpected block fields before Slack calls',async()=>{
+  const f=await fixture();
+  for(const block of [{type:'actions',elements:[]},{type:'section',text:{type:'mrkdwn',text:'hello'},accessory:{type:'button'}},{type:'section',fields:[]}]){
+    assert.equal((await f.call('messages','POST',{channel:PUBLIC_A,text:'review',blocks:[block]})).status,400);
+  }
+  assert.equal(f.calls.length,0);
+});
+test('revoked project grant is denied',async()=>{
+  const f=await fixture({enabled:false});
+  assert.equal((await f.call('messages','POST',{channel:PUBLIC_A,text:'hello'})).status,404);
+  assert.equal(f.calls.length,0);
+});
