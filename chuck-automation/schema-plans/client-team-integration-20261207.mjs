@@ -62,6 +62,8 @@ function legacyCommand(role,deleted=false){
 }
 export function rewriteLegacyTrigger(name,sql){
  if(!LEGACY_TRIGGERS.includes(name)||typeof sql!=='string')throw Error('Unrecognized compatibility trigger');
+ // SQLite/D1 quotes renamed references after a reverse migration.
+ sql=sql.replace(/"client_team_assignments"/g,'client_team_assignments');
  if(name.endsWith('_delete')){
   const re=/UPDATE client_team_assignments SET effective_to_utc=[^;]+;/g;
   if([...sql.matchAll(re)].length!==1)throw Error('Unexpected legacy delete trigger');
