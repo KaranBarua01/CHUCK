@@ -1,5 +1,7 @@
 # CHUCK Developer Messaging
 
+All implementation lives in `src/developer-services/` (the named entrypoint is exported from `src/worker.js`). The default `src/app.js` handler is unchanged.
+
 This is a shared, project-scoped messaging API for authorized development Workers. It is not restricted to RFQ or one Slack channel.
 
 ## Provisioning (CHUCK administrator)
@@ -34,6 +36,8 @@ const result = await env.CHUCK.fetch(base + "/messages", {
 if (!result.ok) throw new Error("CHUCK messaging failed: " + result.status);
 const sent = await result.json();
 ```
+
+For display-only Slack Block Kit formatting, add a `blocks` array. V1 accepts header, divider, section (text/fields) and context text blocks, with a plain-text or mrkdwn fallback `text` still required. Use section fields or a preformatted text table for FIVES reports. A project source label is added automatically. Buttons, interactive callbacks and file upload are deliberately excluded from V1 and require separate capability contracts.
 
 For a direct message, use `recipient` (an internal Slack member ID) instead of `channel`. For a channel thread, optionally set `thread_ts`. Use `GET /channels` to discover internal public channels. Use `GET /messages?channel=C...` to retrieve recent channel messages; append an encoded `cursor` from `next_cursor` for additional pages. The history window is seven days and each page contains at most 15 messages. Reads are optional per project. Private channels require verified project-owner membership in addition to the bot's existing Slack permissions. CHUCK cannot read direct messages through this API or send into external/shared channels. Bot capabilities depend on existing Slack scopes and channel membership; the API never adds itself to a channel.
 
