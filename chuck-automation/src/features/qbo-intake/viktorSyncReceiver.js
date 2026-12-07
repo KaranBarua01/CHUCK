@@ -1,4 +1,5 @@
 import {calculateQboMeetingTime} from './meetingTime.js';
+import {handleViktorDailyRsvp} from './viktorDailyRsvp.js';
 import {compareSdrViktor,isViktorSyncEvent,readSyncEnvelope,syncMode,validateSyncRecord,hasCompactSyncMarker,hasUnquotedCompactSyncMarker,readCompactSync,slackMessageUtc} from './viktorSyncContract.js';
 import {postSlackMessage} from '../../integrations/slack/client.js';
 import {mergeDiscrepancy,pmFinished} from './viktorDiscrepancyState.js';
@@ -97,6 +98,7 @@ async function compactReceipt(event,env,record,result,dryRun){
  try{await postSlackMessage(env.SLACK_BOT_TOKEN,event.channel,text,{threadTs,clientMsgId})}catch{console.warn('Viktor MIS receipt delivery failed')}
 }
 export async function handleViktorSyncEvent(event,env){
+ if(await handleViktorDailyRsvp(event,env))return true;
  if(!isViktorSyncEvent(event,env))return false;
  const mode=syncMode(env);
  // Consume explicitly marked messages even while disabled; never invoke AI.

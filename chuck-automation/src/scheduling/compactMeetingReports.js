@@ -97,6 +97,7 @@ function viktorAnnotation(row,day,cutoff){
  const corrected=new Set(vk.filter(e=>e.category==='VERIFICATION'&&['CORRECTED','RESOLVED'].includes(e.status)).map(e=>e.correction_event_id));
  const current=vk.filter(e=>!corrected.has(e.external_event_id));
  const last=list=>list.sort((a,b)=>Date.parse(b.happened_at_utc)-Date.parse(a.happened_at_utc)||clean(b.event_id).localeCompare(clean(a.event_id)))[0];
+ const daily=last(events.map(x=>x.data).filter(e=>e.event_type==='VIKTOR_RSVP_SNAPSHOT'&&e.source_system==='VIKTOR'&&e.actor_member_id==='U0C0FJBDRGC'));
  const meeting=last(current.filter(e=>e.category==='MEETING'&&e.status!=='LINK_UPDATED'));
  const verification=last(current.filter(e=>e.category==='VERIFICATION'));
  const discrepancy=compareSdrViktor(events,key);
@@ -115,7 +116,9 @@ function viktorAnnotation(row,day,cutoff){
  // attendance result, and an email reply is not proof of a new booking.
  for(const party of ['PROSPECT','CLIENT']){
   const invitation=last(current.filter(e=>e.category==='INVITATION'&&[party,'BOTH'].includes(e.party)));
-  if(invitation)labels.push('Viktor: '+norm(party)+' RSVP '+norm(invitation.status));
+  const snapshotStatus=daily?.[party==='CLIENT'?'client_rsvp':'prospect_rsvp']?.status;
+  if(snapshotStatus&&(!invitation||Date.parse(daily.happened_at_utc)>Date.parse(invitation.happened_at_utc)))labels.push('Viktor: '+norm(party)+' RSVP '+norm(snapshotStatus)+' (daily report)');
+  else if(invitation)labels.push('Viktor: '+norm(party)+' RSVP '+norm(invitation.status));
   const communication=last(current.filter(e=>e.category==='COMMUNICATION'&&['SENT','REPLY_RECEIVED','SKIPPED','FAILED','HELD'].includes(e.status)&&[party,'BOTH'].includes(e.party||'PROSPECT')));
   if(!communication)continue;
   const side=party==='CLIENT'?'client ':'';
