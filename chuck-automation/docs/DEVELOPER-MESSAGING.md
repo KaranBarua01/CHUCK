@@ -12,7 +12,7 @@ Grant format:
 ```
 Use the verified Slack user ID of the project's owner. Additional developers/projects get separate tokens and grant entries. Disable an entry to revoke its access. Existing grant entries must be preserved when updating the secret.
 
-Create a Worker service binding called `CHUCK` targeting the deployed CHUCK automation Worker. Use the project-specific token in the Authorization header. The service binding alone grants no access to this API. Existing CHUCK routes retain their original authentication requirements; never use this token as a production/admin credential.
+Create a Worker service binding called `CHUCK` targeting `chuck-automation`, with named entrypoint `DeveloperServices`. Do not select the default entrypoint. This API is not routed through CHUCK’s public HTTP handler. In Wrangler: `"services": [{"binding":"CHUCK","service":"chuck-automation","entrypoint":"DeveloperServices"}]`. Use the project-specific token in the Authorization header. The service binding alone grants no access to this API. Existing CHUCK routes retain their original authentication requirements; never use this token as a production/admin credential.
 
 ## Usage from a development Worker
 
