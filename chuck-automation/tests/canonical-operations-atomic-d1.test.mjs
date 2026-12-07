@@ -171,3 +171,52 @@ test("Wide client team view retains five role-specific prior assignments without
   assert.deepEqual(sql.prepare("PRAGMA foreign_key_check").all(),[]);
  }finally{sql.close()}
 });
+
+test("Step 1 physical replacement round-trips assignments and rotates five previous owners atomically",async()=>{
+ const {prepareSql,rotationSql,ROLES,HISTORY}=await import("../schema-plans/client-team-wide-20261207.mjs");
+ const {sql}=fixture();
+ try{
+  sql.exec(prepareSql());
+  const read=()=>({...sql.prepare("SELECT * FROM client_team_assignments_next WHERE client_id=2001").get()});
+  const original=sql.prepare("SELECT * FROM client_team_assignments WHERE client_id=2001 ORDER BY client_assignment_id").all().map(r=>({...r}));
+  const reconstructed=[];
+  for(const col of ["current_assignment",...HISTORY])for(const [responsibility,metadata] of Object.entries(JSON.parse(read()[col]??'{}')))reconstructed.push({client_id:2001,responsibility,...metadata});
+  assert.deepEqual(reconstructed.sort((a,b)=>a.client_assignment_id-b.client_assignment_id),original);
+  const n=sql.prepare("SELECT COUNT(*) n FROM client_team_assignments_next").get().n;
+  assert.equal(n,sql.prepare("SELECT COUNT(*) n FROM client_registry").get().n);
+  assert.equal(read().coe_id,1004);
+  assert.equal(read().atl_id,null);
+  const change=(role,id,stamp)=>sql.prepare(rotationSql(role,"client_team_assignments_next")).run({"?1":id,"?2":stamp,"?3":2001,"?4":"Acme"});
+  const stamp=i=>"2026-11-21T"+String(10+i).padStart(2,'0')+":00:00.000Z";
+  for(let i=0;i<8;i++)change("ATL",i%2===0?1002:1003,stamp(i));
+  const row=read();
+  assert.equal(row.atl_id,1003);
+  assert.equal(row.coe_id,1004);
+  for(let i=0;i<5;i++){
+   const h=JSON.parse(row[HISTORY[i]]);
+   assert.equal(h.ATL.user_id,i%2===0?1002:1003);
+   assert.equal(h.COE,undefined);
+  }
+  assert.equal(change("ATL",1003,stamp(8)).changes,0);
+  assert.deepEqual(read(),row);
+  change("ATL",null,stamp(9));
+  assert.equal(read().atl_id,null);
+  assert.equal(JSON.parse(read().previous_assignment_1).ATL.user_id,1003);
+  const history=HISTORY.map(k=>read()[k]);
+  change("ATL",1002,stamp(10));
+  assert.deepEqual(HISTORY.map(k=>read()[k]),history);
+  const before=read();
+  assert.throws(()=>change("ATL",999999,stamp(11)));
+  assert.deepEqual(read(),before);
+  assert.throws(()=>change("ATL",1003,stamp(0)));
+  assert.deepEqual(read(),before);
+  sql.exec("BEGIN");
+  try{change("ATL",1003,stamp(11));change("COE",999999,stamp(11));assert.fail("expected foreign-key failure");}catch{sql.exec("ROLLBACK");}
+  assert.deepEqual(read(),before);
+  assert.throws(()=>sql.prepare("UPDATE client_team_assignments_next SET atl_id=1003 WHERE client_id=2001").run());
+  assert.deepEqual(read(),before);
+  assert.deepEqual(sql.prepare("PRAGMA foreign_key_check").all(),[]);
+  assert.equal(sql.prepare("PRAGMA integrity_check").get().integrity_check,"ok");
+  assert.equal(ROLES.length,5);
+ }finally{sql.close()}
+});
