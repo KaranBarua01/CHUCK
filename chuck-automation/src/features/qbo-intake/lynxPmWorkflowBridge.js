@@ -89,8 +89,11 @@ export async function handleLynxPmWorkflow(request,env,ctx){
   return answer(400,{error:'Unexpected or invalid PM action fields'});
  // The browser's role is not trusted. Resolve CHUCK's own organization directory.
  const person=await getOrgPerson(env,input.actor).catch(()=>null);
- if(storySdr?!isAuthorizedSdrPerson(person):!isAuthorizedOpsPerson(person))
-  return answer(403,{error:storySdr?'An active SDR role is required':'An active PM/APM role is required'});
+ // ATL managers already have the native CHUCK reschedule authority. Expose
+ // only that operation to verified ATL actors in the LYNX bridge.
+ const atlReschedule=suffix==='reschedule'&&Number(person?.active)===1&&person?.team==='SDR'&&person?.role==='ATL';
+ if(storySdr?!isAuthorizedSdrPerson(person):!isAuthorizedOpsPerson(person)&&!atlReschedule)
+  return answer(403,{error:storySdr?'An active SDR role is required':suffix==='reschedule'?'An active PM/APM or SDR ATL role is required':'An active PM/APM role is required'});
  const integerIds=integerResponseIdsEnabled(env);
  if(integerIds)input.id=responseIdForStorage(env,input.id);
  const oldLegacy=isLegacyQfrMeetingId(input.id);
