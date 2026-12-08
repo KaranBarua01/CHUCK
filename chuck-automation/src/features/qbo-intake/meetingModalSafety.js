@@ -1,8 +1,11 @@
 // Slack option labels (75) and values (150) have stricter limits than
 // ordinary plain-text blocks. Preserve ID identity; never truncate the value.
 export function slackOptionLabel(value){
- const s=Array.from(String(value??'').trim()||'Not recorded');
- return {type:'plain_text',text:s.length<=75?s.join(''):s.slice(0,74).join('')+'…'};
+ const s=String(value??'').trim()||'Not recorded';
+ if(s.length<=75)return {type:'plain_text',text:s};
+ let text='';
+ for(const ch of s){if(text.length+ch.length>74)break;text+=ch;}
+ return {type:'plain_text',text:text+'…'};
 }
 export function safeSlackOptions(options){
  const seen=new Set(),result=[];

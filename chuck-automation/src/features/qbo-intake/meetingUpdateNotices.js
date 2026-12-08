@@ -22,7 +22,9 @@ const limitText=(v,n=250)=>escapeSlack(clean(v).slice(0,n)||'Not recorded');
 const formatSlot=s=>[s?.date,s?.time,s?.timezone].map(clean).filter(Boolean).join(' ')||'Not recorded';
 const db=env=>env.CHUCK_DATA_DB;
 const validEvent=(r,e)=>!!e&&kinds.has(e.event_type)&&clean(e.event_id)&&
-  (e.response_id==null||String(e.response_id)===String(r.response_id))&&Number.isFinite(Date.parse(eventTime(e)));
+  (e.response_id==null||String(e.response_id)===String(r.response_id))&&Number.isFinite(Date.parse(eventTime(e)))&&
+  (!['OPS_MEETING_OUTCOME','OPS_QFR_OUTCOME'].includes(e.event_type)||([0,1,true,false].includes(e.prospect_showed)&&[0,1,true,false].includes(e.client_showed)))&&
+  (e.event_type!=='RESCHEDULED'||(clean(e.old?.date)&&clean(e.new?.date)&&clean(e.new?.time)));
 export async function meetingNoticeIdentity(responseId,eventId){
   const bytes=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('meeting-notice:v1:'+responseId+':'+eventId)));
   const hex=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
@@ -133,6 +135,7 @@ export async function deliverMeetingUpdate(env,id,eventId,{now=Date.now(),recove
   const isTest=qboIsTestOrigin(env,row.workflow_source_channel_id);
   const dest=isTest?clean(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID):qboNotificationTarget(env,'ops');
   if(!validChannel(dest))throw Error('Ops notice destination is not configured');
+  if(prior?.destination&&prior.destination!==dest)return {status:'destination-changed'};
   // An uncertain network result or expired claim cannot be assumed unsent.
   if(prior&&['CLAIMED','RECONCILE'].includes(prior.status)){
     if(prior.destination!==dest)return {status:'destination-changed'};

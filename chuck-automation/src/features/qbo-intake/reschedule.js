@@ -131,11 +131,17 @@ async function pickerAccess(env,actor,channel){
   const manager=Number(person?.active)===1&&(isChuckSuperAdmin(env,actor)||
     (person.team==='SDR'&&['ATL','TL'].includes(person.role))||
     (person.team==='APM'&&['PM','APM'].includes(person.role)));
-  return {manager,allowed:manager||(isAuthorizedSdrPerson(person)&&Number(map?.active)===1&&txt(map?.sdr_member_id)===actor)||qboIsTestOrigin(env,channel)};
+  const pilot=qboIsTestOrigin(env,channel)&&actor===txt(env.CHUCK_QBO_RESCHEDULE_PILOT_TESTER_ID)&&Number(person?.active)===1&&person.role==='COE_ATL';
+  return {manager,allowed:manager||(isAuthorizedSdrPerson(person)&&Number(map?.active)===1&&txt(map?.sdr_member_id)===actor)||pilot};
 }
 async function listForDate(env,userId,date,originChannel='',access=null){
  const p=access||await pickerAccess(env,userId,originChannel);
  if(!p.allowed)throw Error('Meeting reschedule access is no longer active');
+ if(qboIsTestOrigin(env,originChannel)){
+  // A pilot modal must never display production meetings, even for an admin.
+  const result=await db(env).prepare("SELECT q.id response_id,q.account,q.company_name,q.prospect_name,'CHUCK' origin FROM qbo_records q JOIN qbo_activity a ON a.response_id=q.id WHERE q.refresh_run_id='CHUCK_SLACK' AND q.workflow_source_channel_id=? AND q.qbo='Meeting' AND q.is_approved=1 AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' AND coalesce(q.is_show,0)=0 AND substr(coalesce(nullif(q.meeting_datetime_ct,''),q.actual_date),1,10)=?"+(p.manager?'':" AND q.workflow_sdr_member_id=?")+" ORDER BY q.meeting_datetime_ct,q.id LIMIT 96").bind(originChannel,date,...(p.manager?[]:[userId])).all();
+  return (result.results||[]).map(row=>({...row,response_id:String(row.response_id)}));
+ }
  return listApprovedProductionMeetings(env,date,{limit:96,reschedulable:true,manager:p.manager,actorId:userId});
 }
 const accountsFor=meetings=>[...new Set(meetings.map(row=>txt(row.account)).filter(v=>v&&v.length<=150))]
@@ -264,7 +270,8 @@ async function refreshPicker(env,payload,token,session){
     // A stale Slack hash must not replace a newer user's selection.
     if(/hash_conflict|invalid_hash|not_found/.test(txt(error?.message)))return;
     console.warn('Reschedule filter failed',txt(error?.message).slice(0,120));
-    await slackUpdate(env,viewId,buildReschedulePicker(token,date,[],'Unable to load the list. Use manual Response ID and email lookup.'),hash).catch(()=>{});
+    if(/access is no longer active/.test(txt(error?.message)))await slackUpdate(env,viewId,modalFailureView(RS_PICK,token,'Reschedule meeting','Your reschedule permission is no longer active.'),hash).catch(()=>{});
+    else await slackUpdate(env,viewId,buildReschedulePicker(token,date,[],'Unable to load the list. Use manual Response ID and email lookup.'),hash).catch(()=>{});
   }
 }
 const rejected=payload=>{const a=payload?.actions?.[0];return a&&a.action_id===RS_IDENTITY_REJECT;};
@@ -318,11 +325,13 @@ export async function handleRescheduleInteraction(payload,env,ctx){
       if(!picked.responseId)
         return err('selected_meeting','Choose a meeting for the selected client and date.');
     }
+    const detailsStarted=Date.now();
     const chosen=await selection(env,actor,picked,session.channelId);
     if(chosen.error)return err(picked.manualId?'manual_response_id':'selected_meeting',chosen.error);
     const next={...session,stage:'edit',responseId:chosen.row.response_id};
     if(!await writeRuntimeValue(env,key(token),next,TTL))
       return err(picked.manualId?'manual_response_id':'selected_meeting','Session could not advance.');
+    modalTiming('reschedule','details_ready',detailsStarted);
     return {handled:true,responseBody:{response_action:'update',
       view:buildRescheduleEditor(token,chosen.row)}};
   }

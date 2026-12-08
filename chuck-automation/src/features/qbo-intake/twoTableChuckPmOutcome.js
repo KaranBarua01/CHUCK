@@ -51,7 +51,7 @@ export async function listTwoTableOpsMeetingsByDate(env,date,originChannel=''){
  ).bind(date,testId).all();
  return (r?.results||[]).filter(row=>integerResponseIdsEnabled(env)||isChuckMeetingRid(row.response_id)).map(row=>({...row,response_id:String(row.response_id)}));
 }
-const parse=value=>{try{return JSON.parse(value||'[]')}catch{return[]}};
+const parse=value=>{try{const x=JSON.parse(value);return Array.isArray(x)?x:null}catch{return null}};
 export async function readTwoTableOpsOutcomeAttempt(env,row,verifiedEvents=null){
  const supplied=verifiedEvents??(typeof row.journey_events_json==='string'?parse(row.journey_events_json):null);
  const events=Array.isArray(supplied)?supplied:(await loadTwoTableJourney(env,row.response_id))?.events;

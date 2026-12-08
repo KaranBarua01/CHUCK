@@ -231,13 +231,13 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
     if(!isAnyMeetingId(id))
       return errors(id?chosenField:'lookup_date',
         'Choose an approved meeting or enter its Response ID.');
+    const started=Date.now();
     const row=await loadOpsMeeting(env,id,state.channelId).catch(()=>null);
     if(!row||(!chosen.manualId&&ctMeetingDate(row)!==state.date))
       return errors(chosenField,'The meeting is unavailable or its scheduled day changed.');
     const legacy=isLegacyMeetingRow(env,row);
     if(legacy&&!legacyOutcomeLedgerEnabled(env))
       return viewUpdate(buildOpsLegacyInfoView(token,row));
-    const started=Date.now();
     const [attempt,cancelJourney]=await Promise.all([
       legacy?readLegacyOutcomeAttempt(env,row):readOpsOutcomeAttempt(env,row),
       cancellationEnabled(env)&&row.activity_version==null?loadTwoTableJourney(env,row.response_id).catch(()=>null):Promise.resolve(null)
