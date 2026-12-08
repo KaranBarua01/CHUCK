@@ -218,20 +218,27 @@ export async function saveTwoTableSdrUpdate(env,s,row,status,notes,viewId,callba
    "AND version=? AND sdr_followup_count<5 "+
    "AND EXISTS(SELECT 1 FROM qbo_records q WHERE q.id=qbo_activity.response_id "+
     "AND q.qbo='Meeting' AND q.is_approved=1 AND COALESCE(q.is_cancelled,0)=0 AND LOWER(TRIM(COALESCE(q.verdict,''))) NOT IN ('declined','cancelled','canceled') AND LOWER(TRIM(COALESCE(q.canonical_status,''))) NOT IN ('declined','cancelled','canceled')"+
-    (s.storyPendingTaskId?' AND q.updated_at=? AND q.actual_date=? AND q.meeting_time=? AND q.time_zone=?':'')+
+    " AND q.actual_date=? AND q.meeting_time=? AND q.time_zone=?"+
+     (s.storyPendingTaskId?' AND q.updated_at=?':'')+
     (delegated?' AND '+atlFollowupOwnerSql()+'=?':cancelling?' AND '+owner(env).sql:'')+
     ')';
   const prepared=d.prepare(sql).bind(
    JSON.stringify(tasks),JSON.stringify(events),earliestDueUtc(tasks),
    ...Array(5).fill(recorded),next?.task_id||null,next?.due_at_utc||null,
-   next?'PENDING':null,next?.assigned_member_id||null,at,...(misCalendar?[JSON.stringify(misCalendar)]:[]),row.id,current.version,...(s.storyPendingTaskId?[s.expectedUpdatedAt,row.actual_date,row.meeting_time,row.time_zone]:[]),...(delegated?[s.actor,taskOwner]:cancelling?[s.actor,s.actor]:[]));
+   next?'PENDING':null,next?.assigned_member_id||null,at,...(misCalendar?[JSON.stringify(misCalendar)]:[]),row.id,current.version,row.actual_date,row.meeting_time,row.time_zone,...(s.storyPendingTaskId?[s.expectedUpdatedAt]:[]),...(delegated?[s.actor,taskOwner]:cancelling?[s.actor,s.actor]:[]));
   if(cancelling){
    try{const result=await d.batch([prepared,...cancellationMasterStatements(d,row,cancellation,Number(current.version)+1,at)]);
     if(result.every(x=>affected(x)===1))return {ok:true,already:false,taskId,cancelled:status==='CANCELLED',declined:status==='DECLINED'};
    }catch{}
    return {ok:false,issues:{call_result:'Cancellation blocked by a changed meeting, recorded outcome, protected record or database error. Refresh and retry.'}};
   }
-  const changed=await prepared.run();
+  // The journey is canonical. Project only decisive, current-attempt SDR evidence.
+   // Both statements share one atomic D1 batch; a failed journey CAS cannot update the master.
+   // A no-op projection (already correct or explicit admin override) is not a failed follow-up.
+   const flag=status==='CONFIRMED'?1:status==='RESCHEDULE_REQUESTED'?0:null;
+   const changed=flag===null?await prepared.run():(await d.batch([prepared,
+    d.prepare("UPDATE qbo_records SET is_confirmed=? WHERE id=? AND qbo='Meeting' AND is_approved=1 AND is_cancelled=0 AND actual_date=? AND meeting_time=? AND time_zone=? AND is_confirmed<>? AND changes()=1 AND NOT EXISTS(SELECT 1 FROM qbo_admin_field_overrides o WHERE o.record_id=qbo_records.id AND o.field_name='is_confirmed' AND o.active=1) AND EXISTS(SELECT 1 FROM qbo_activity a JOIN json_each(a.journey_events_json) j WHERE a.response_id=qbo_records.id AND a.version=? AND a.approval_status='APPROVED' AND json_extract(j.value,'$.data.event_id')=? AND json_extract(j.value,'$.data.schedule_key')=? AND json_extract(j.value,'$.data.status')=?)").bind(flag,row.id,row.actual_date,row.meeting_time,row.time_zone,flag,Number(current.version)+1,eventId,slot.key,status)
+   ]))[0];
   if(affected(changed)===1)return {ok:true,already:false,taskId};
  }
  return {ok:false,issues:{call_result:'Concurrent update. Please retry.'}};
