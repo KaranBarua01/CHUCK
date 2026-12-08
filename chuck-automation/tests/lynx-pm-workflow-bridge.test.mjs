@@ -282,3 +282,22 @@ test('Actual SQLite: cancellation is atomic, preserves booking and PM history, s
  assert.equal(s.prepare('SELECT COUNT(*) n FROM qbo_admin_action_audit').get().n,3);
  }finally{s.close()}
 });
+
+
+test('LYNX rescheduling admits active SDR ATLs without granting outcome or cancellation authority',async()=>{
+ for(const [role,team,active,allowed] of [['ATL','SDR',1,true],['ATL','SDR',0,false],['ATL','COE',1,false],['TL','SDR',1,false],['SDR','SDR',1,false],['COE_ATL','COE',1,false],['PM','APM',1,true],['APM','APM',1,true]]){
+  let reads=0;
+  const db={prepare(sql){return {bind(){return this},async first(){if(/FROM org_people/.test(sql))return {member_id:common.actor,name:'Fixture',role,team,active};reads++;return null},async all(){reads++;return {results:[]}},async run(){throw Error('No test may change meeting records')}}}};
+  const env={CHUCK_DATA_DB:db,CHUCK_LYNX_PM_WORKFLOWS_ENABLED:'true',LYNX_ADMIN_BRIDGE_TOKEN:auth,CHUCK_QBO_INTAKE_TEST_CHANNEL_ID:'C_FIXTURE'};
+  const res=await handleLynxPmWorkflow(request('/internal/lynx-pm/reschedule',schedule),env);
+  assert.equal(res.status,allowed?404:403,role+'/'+team+'/'+active);
+  if(!allowed)assert.equal(reads,0);
+  if(role==='ATL'&&team==='SDR'&&active===1){
+   const prior=reads;
+   assert.equal((await handleLynxPmWorkflow(request('/internal/lynx-pm/outcome',outcome),env)).status,403);
+   assert.equal((await handleLynxPmWorkflow(request('/internal/lynx-pm/cancel',common),env)).status,403);
+   assert.equal((await handleLynxPmWorkflow(request('/internal/lynx-pm/sdr-reschedule',schedule),env)).status,403);
+   assert.equal(reads,prior);
+  }
+ }
+});
