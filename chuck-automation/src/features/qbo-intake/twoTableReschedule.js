@@ -124,7 +124,7 @@ export async function applyTwoTableReschedule(env,row,actor,form,viewId,requestI
    "UPDATE qbo_records SET actual_date=?,meeting_time=?,time_zone=?,"+
    "meeting_datetime_ct=?,meeting_datetime_ist=?,slot_ct=?,"+
    "canonical_status='Rescheduled',is_rescheduled=1,is_show=0,is_no_show=0,"+
-   "is_cancelled=0,verdict=NULL,workflow_last_reschedule_json=?,updated_at=? "+
+   "is_cancelled=0,is_confirmed=0,verdict=NULL,workflow_last_reschedule_json=?,updated_at=? "+
    "WHERE id=? AND refresh_run_id='CHUCK_SLACK' AND qbo='Meeting' "+
    "AND is_approved=1 AND approved='Yes' AND updated_at=? "+
    "AND actual_date=? AND meeting_time=? AND time_zone=? "+
