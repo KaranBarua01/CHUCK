@@ -2,6 +2,7 @@
 // The datepicker changes the picker scope, never the canonical meeting schedule.
 import {closedMeetingDisposition} from './meetingCancellation.js';
 import {escapeSlack} from './approvalViews.js';
+import {slackOptionLabel,safeSlackOptions} from './meetingModalSafety.js';
 import {formatQboConvertedMeeting,QBO_TIME_ZONES} from './meetingTime.js';
 
 export const OPS_PICK_CALLBACK='chuck_ops_meeting_pick_v1';
@@ -28,7 +29,7 @@ export function buildOpsMeetingLoadingView(token){
     blocks:[section('Loading scheduled meetings for today in Central Time...')]};
 }
 export function buildOpsMeetingPicker(token,date,meetings=[],message=''){
-  const list=meetings.slice(0,95),tooMany=meetings.length>95;
+  const list=meetings.filter(r=>String(r.response_id??'').trim()&&String(r.response_id).length<=150).slice(0,95),tooMany=meetings.length>95;
   const blocks=[
     section('*Choose the meeting to update.* Showing the selected day in Central Time (CT). Changing this date filters the list; it does not reschedule any meeting.'),
     ...(message?[section('*'+escapeSlack(message)+'*')]:[]),
@@ -39,11 +40,11 @@ export function buildOpsMeetingPicker(token,date,meetings=[],message=''){
   if(list.length){
     blocks.push(field('selected_meeting','Meeting to update',{
       type:'static_select',placeholder:pt('Select existing meeting'),
-      options:list.map(row=>({
-        value:row.response_id,
-        text:pt([String(row.response_id||'').slice(0,18)+' ('+(row.origin==='QFR'?'QFR':'CHUCK')+')',
+      options:safeSlackOptions(list.map(row=>({
+        value:String(row.response_id),
+        text:slackOptionLabel([String(row.response_id||'').slice(0,18)+' ('+(row.origin==='QFR'?'QFR':'CHUCK')+')',
           String(row.account||'Client').slice(0,28),
-          String(row.company_name||'OEM').slice(0,32),closedMeetingDisposition(row)].filter(Boolean).join(' · '))}))
+          String(row.company_name||'OEM').slice(0,32),closedMeetingDisposition(row)].filter(Boolean).join(' · '))})))
     },true));
     if(tooMany)blocks.push(section('Only the first 95 meetings are displayed. Choose another date or narrow the selection before entering an outcome.'));
   }else blocks.push(section('_No approved meetings were found on this date. Choose another Central Time date._'));

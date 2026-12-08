@@ -14,6 +14,7 @@ import { runSdrConfirmationCron } from "./features/qbo-intake/sdrMeetingConfirma
 import { recoverPmAssignmentNotices } from './features/qbo-intake/pmMeetingAssignment.js';
 import {recoverMisDiscrepancies} from './features/qbo-intake/viktorDiscrepancy.js';
 import {enqueueOpsRecovery} from './features/qbo-intake/qboOpsDeliveryRecovery.js';
+import {recoverMeetingUpdateNotices} from './features/qbo-intake/meetingUpdateNotices.js';
 import { recoverFailedPilotNda } from "./features/qbo-intake/recoverNda.js";
 import {withIntegerResponseIdMode} from "./features/qbo-intake/integerRid.js";
 
@@ -67,6 +68,7 @@ export default {
       if(String(event?.cron||'')==='*/5 * * * *')ctx.waitUntil(enqueueOpsRecovery(env).then(result=>{
         if(result.queued||result.failed)console.log(JSON.stringify({event:'qbo_ops_delivery_recovery',...result}));
       }).catch(()=>console.warn('QBO Ops reconciliation enqueue failed')));
+      if(String(event?.cron||'')==='*/5 * * * *')ctx.waitUntil(recoverMeetingUpdateNotices(env).then(r=>{if(r.checked)console.log(JSON.stringify({event:'meeting_notice_recovery',...r}));}).catch(e=>console.warn('Meeting notice recovery sweep failed',String(e?.message||e).slice(0,120))));
       if(String(event?.cron||'')==='*/5 * * * *')ctx.waitUntil(recoverMisDiscrepancies(env).catch(()=>console.warn('MIS discrepancy recovery failed')));
       ctx.waitUntil(runSdrConfirmationCron(event,env).catch(error=>
         console.warn('SDR SOP reminder cron failed',String(error?.message||error).slice(0,160))));
