@@ -51,15 +51,16 @@ export async function listTwoTableOpsMeetingsByDate(env,date,originChannel=''){
  ).bind(date,testId).all();
  return (r?.results||[]).filter(row=>integerResponseIdsEnabled(env)||isChuckMeetingRid(row.response_id)).map(row=>({...row,response_id:String(row.response_id)}));
 }
-const parse=value=>{try{return JSON.parse(value||'[]')}catch{return[]}};
-export async function readTwoTableOpsOutcomeAttempt(env,row){
- const journey=await loadTwoTableJourney(env,row.response_id);
- if(!journey)return {attemptKey:'original',prior:null};
- const reschedules=journey.events.map(x=>x?.data).filter(x=>
+const parse=value=>{try{const x=JSON.parse(value);return Array.isArray(x)?x:null}catch{return null}};
+export async function readTwoTableOpsOutcomeAttempt(env,row,verifiedEvents=null){
+ const supplied=verifiedEvents??(typeof row.journey_events_json==='string'?parse(row.journey_events_json):null);
+ const events=Array.isArray(supplied)?supplied:(await loadTwoTableJourney(env,row.response_id))?.events;
+ if(!Array.isArray(events))return {attemptKey:'original',prior:null};
+ const reschedules=events.map(x=>x?.data).filter(x=>
   x?.event_type==='RESCHEDULED').sort((a,b)=>
   String(b.happened_at_utc).localeCompare(String(a.happened_at_utc)));
  const attemptKey=reschedules[0]?.event_id||'original';
- const outcomes=journey.events.map(x=>x?.data).filter(x=>
+ const outcomes=events.map(x=>x?.data).filter(x=>
   x?.event_type==='OPS_MEETING_OUTCOME'&&x?.attempt_key===attemptKey);
  const prior=outcomes.sort((a,b)=>
   String(b.happened_at_utc).localeCompare(String(a.happened_at_utc)))[0]||null;
@@ -82,7 +83,7 @@ export async function saveTwoTableOpsMeetingOutcome(env,{row,actor,viewId,attemp
  if(!journey)return {ok:false,reason:'meeting-not-found'};
  if(journey.events.some(x=>x?.data?.event_id===eventId))
   return {ok:true,already:true,eventId};
- const attempt=await readTwoTableOpsOutcomeAttempt(env,row);
+ const attempt=await readTwoTableOpsOutcomeAttempt(env,meeting,journey.events);
  if(attempt.attemptKey!==attemptKey)return {ok:false,reason:'rescheduled'};
  const ps=form.prospectShowed==='YES'?1:0,cs=form.clientShowed==='YES'?1:0;
  const rating=clean(form.rating)?Number(form.rating):null,notes=clean(form.notes);

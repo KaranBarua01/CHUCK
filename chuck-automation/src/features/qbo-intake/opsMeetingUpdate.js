@@ -8,6 +8,9 @@ import {readRuntimeValue,writeRuntimeValue} from '../../infrastructure/durableRu
 import {todayKeyInZone,parseDateKey} from '../../core/dateTime.js';
 import {getDelivery,claimDelivery,completeDelivery} from './approvalStore.js';
 import {escapeSlack} from './approvalViews.js';
+import {deliverMeetingUpdate} from './meetingUpdateNotices.js';
+import {modalFailureView,modalTiming} from './meetingModalSafety.js';
+const canonical=env=>typeof CHUCK_QBO_CANONICAL_BUILD!=='undefined'||env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED==='true';
 import {qboNotificationTarget} from './notificationRouting.js';
 import {dailyOpsThreadsEnabled,dailyOpsRootOrFallback,opsBusinessDate} from '../../infrastructure/dailyOpsThreads.js';
 import {isChuckMeetingRid} from './rid.js';
@@ -87,21 +90,35 @@ export async function openOpsMeetingUpdateCommand(params,env,ctx){
   if(!actor||!channel||!trigger)return {ok:false,error:'Invalid Slack command identity.'};
   if(!opsMeetingPilotAllowed(env,actor,channel))
     return {ok:false,error:'Open /ops-meeting-update in your CHUCK DM or #ops-meetings.'};
-  if(!await opsLiveRoleAllowed(env,actor,channel))
+  if(!canonical(env)&&!await opsLiveRoleAllowed(env,actor,channel))
     return {ok:false,error:'An active PM/APM organization role is required for meeting outcomes.'};
   const date=todayKeyInZone('America/Chicago'),token=crypto.randomUUID();
   const state={userId:actor,channelId:channel,teamId,createdAt:Date.now(),
     date,stage:'pick'};
-  if(!await writeRuntimeValue(env,stateKey(token),state,TTL))
+  if(!canonical(env)&&!await writeRuntimeValue(env,stateKey(token),state,TTL))
     return {ok:false,error:'Could not create the Ops meeting update session.'};
   const opened=await openSlackModal(env.SLACK_BOT_TOKEN,trigger,buildOpsMeetingLoadingView(token));
   const id=clean(opened?.view?.id);
   if(!id)return {ok:false,error:'Slack did not return a modal ID.'};
+  modalTiming('ops','open',state.createdAt);
   const load=async()=>{
-    let view;
-    try{view=await loadPicker(env,token,date,'',channel)}
-    catch{view=buildOpsMeetingPicker(token,date,[],'Meeting lookup unavailable. Retry shortly.');}
-    await updateSlackView(env,id,view);
+    let authorized=!canonical(env),stored=!canonical(env);
+    try{
+      if(canonical(env)){
+        authorized=await opsLiveRoleAllowed(env,actor,channel);
+        if(!authorized){await updateSlackView(env,id,modalFailureView(OPS_PICK_CALLBACK,token,'Ops meeting update','An active PM/APM organization role is required.'));return;}
+        const [view,ok]=await Promise.all([loadPicker(env,token,date,'',channel),writeRuntimeValue(env,stateKey(token),state,TTL)]);
+        stored=ok;
+        if(!stored)throw Error('Session storage unavailable');
+        await updateSlackView(env,id,view);
+      }else await updateSlackView(env,id,await loadPicker(env,token,date,'',channel));
+      modalTiming('ops','picker_ready',state.createdAt);
+    }catch(error){
+      console.warn('Ops meeting picker load failed',clean(error?.message).slice(0,120));
+      if(authorized&&!stored)stored=await writeRuntimeValue(env,stateKey(token),state,TTL).catch(()=>false);
+      await updateSlackView(env,id,authorized&&stored?buildOpsMeetingPicker(token,date,[],'Meeting list unavailable. Enter the Response ID directly.'):
+        modalFailureView(OPS_PICK_CALLBACK,token,'Ops meeting update','Unable to load this session. Close and reopen the command.')).catch(()=>{});
+    }
   };
   if(ctx?.waitUntil)defer(ctx,load(),'lookup');
   else await load();
@@ -131,6 +148,7 @@ const outcomeDate=audit=>{
 };
 export async function postOpsOutcomeReply(env,row,result){
   if(!result.ok||result.already||!result.audit)return;
+  if(canonical(env))return deliverMeetingUpdate(env,row.response_id,result.eventId);
   const ops=await getDelivery(env,row,'OPS_HANDOFF');
   const isTest=qboIsTestOrigin(env,row?.source_channel_id);
   const dailyChannel=qboNotificationTarget(env,'ops');
@@ -168,6 +186,7 @@ async function outcomeMessageId(eventId){
 export async function postLegacyOutcomeNotification(env,row,result){
   if(!result?.ok||result.already||!result.audit||!isLegacyMeetingRow(env,row))
     return {sent:false,reason:'not-a-new-qfr-outcome'};
+  if(canonical(env))return deliverMeetingUpdate(env,row.response_id,result.eventId);
   const channel=qboNotificationTarget(env,'ops');
   if(!channel)throw Error('Missing configured CHUCK_QBO_OPS_CHANNEL_ID');
   const message=await postSlackMessage(env.SLACK_BOT_TOKEN,channel,
@@ -212,19 +231,23 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
     if(!isAnyMeetingId(id))
       return errors(id?chosenField:'lookup_date',
         'Choose an approved meeting or enter its Response ID.');
+    const started=Date.now();
     const row=await loadOpsMeeting(env,id,state.channelId).catch(()=>null);
     if(!row||(!chosen.manualId&&ctMeetingDate(row)!==state.date))
       return errors(chosenField,'The meeting is unavailable or its scheduled day changed.');
     const legacy=isLegacyMeetingRow(env,row);
     if(legacy&&!legacyOutcomeLedgerEnabled(env))
       return viewUpdate(buildOpsLegacyInfoView(token,row));
-    const attempt=legacy?await readLegacyOutcomeAttempt(env,row):await readOpsOutcomeAttempt(env,row);
-    const cancelJourney=cancellationEnabled(env)?await loadTwoTableJourney(env,row.response_id).catch(()=>null):null;
-    const next={...state,stage:'outcome',responseId:row.response_id,cancelVersion:cancelJourney?.version,
+    const [attempt,cancelJourney]=await Promise.all([
+      legacy?readLegacyOutcomeAttempt(env,row):readOpsOutcomeAttempt(env,row),
+      cancellationEnabled(env)&&row.activity_version==null?loadTwoTableJourney(env,row.response_id).catch(()=>null):Promise.resolve(null)
+    ]);
+    const next={...state,stage:'outcome',responseId:row.response_id,cancelVersion:row.activity_version??cancelJourney?.version,
       intakeVersion:row.updated_at,trackerVersion:row.tracker_updated_at,
       attemptKey:attempt.attemptKey};
     if(!await writeRuntimeValue(env,stateKey(token),next,TTL))
       return errors('lookup_date','Could not open the selected meeting.');
+    modalTiming('ops','details_ready',started);
     return viewUpdate(buildOpsMeetingOutcomeView(token,row,attempt.prior,attempt.history||[]));
   }
   if(state.stage!=='outcome'||(integerResponseIdsEnabled(env)?!isAnyMeetingId(state.responseId):(!isChuckMeetingRid(state.responseId)&&

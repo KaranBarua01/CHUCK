@@ -1,6 +1,7 @@
 // Slack-native /reschedule views. The requester sees only authorized meetings.
 import {normalizeQboClock,QBO_TIME_ZONES} from './meetingTime.js';
 import {escapeSlack} from './approvalViews.js';
+import {slackOptionLabel,safeSlackOptions} from './meetingModalSafety.js';
 
 export const RS_PICK='chuck_reschedule_pick_v1';
 export const RS_EDIT='chuck_reschedule_edit_v1';
@@ -38,9 +39,9 @@ function meetingActionId(date,client){
 }
 export function buildReschedulePicker(token,date,rows=[],message='',accounts=[],client=''){
   const clients=[...new Set((Array.isArray(accounts)?accounts:[])
-    .map(v=>String(v||'').trim()).filter(Boolean))].slice(0,100);
+    .map(v=>String(v||'').trim()).filter(v=>v&&v.length<=150))].slice(0,100);
   const selectedClient=clients.includes(client)?client:'';
-  const choices=(clients.length&&!selectedClient?[]:rows).slice(0,95);
+  const choices=(clients.length&&!selectedClient?[]:rows).filter(r=>String(r.response_id??'').trim()&&String(r.response_id).length<=150).slice(0,95);
   const many=rows.length>95;
   const blocks=[
     section('*Find your meeting to reschedule.* Today is selected in Central Time (CT). Only clients with your eligible meetings on the selected date appear. Changing the date or client updates the options automatically.'),
@@ -48,7 +49,7 @@ export function buildReschedulePicker(token,date,rows=[],message='',accounts=[],
     dateInput('search_date','Meeting date (Central Time)',date,true)
   ];
   if(clients.length){
-    const options=clients.map(value=>({value,text:pt(value)}));
+    const options=safeSlackOptions(clients.map(value=>({value,text:slackOptionLabel(value)})));
     const clientBlock=input('client_account','Client',{
       type:'static_select',placeholder:pt('Choose a client'),
       options,...(selectedClient?{initial_option:options.find(o=>o.value===selectedClient)}:{})
@@ -60,10 +61,9 @@ export function buildReschedulePicker(token,date,rows=[],message='',accounts=[],
     blocks.push(input('selected_meeting','Meeting on this date',{
       type:'static_select',placeholder:pt('Select a meeting'),
       action_id:meetingActionId(date,selectedClient),
-      options:choices.map(row=>({value:row.response_id,text:pt(
-        String(row.company_name||'Company').slice(0,34)+' · '+
-        String(row.prospect_name||'Prospect').slice(0,24)+' · '+
-        String(row.response_id).slice(0,20)+(row.origin==='QFR'?' (QFR)':' (CHUCK)'))}))
+      options:safeSlackOptions(choices.map(row=>({value:String(row.response_id),text:slackOptionLabel(
+        String(row.response_id)+' · '+String(row.company_name||'Company').slice(0,34)+' · '+
+        String(row.prospect_name||'Prospect').slice(0,24)+(row.origin==='QFR'?' (QFR)':' (CHUCK)'))})))
     },true));
     if(many)blocks.push(section('_More than 95 meetings match. Use the original Response ID and prospect email below._'));
   }else blocks.push(section(clients.length&&!selectedClient?
