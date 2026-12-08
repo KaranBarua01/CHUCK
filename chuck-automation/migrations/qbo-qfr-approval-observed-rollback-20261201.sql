@@ -1,1 +1,0 @@
-DROP TRIGGER IF EXISTS trg_qbo_activity_qfr_approval_observed;
