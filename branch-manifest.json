@@ -1,0 +1,5761 @@
+{
+  "repository": "KaranBarua01/CHUCK",
+  "snapshot_date": "2026-12-08",
+  "main_sha": "4e4971b86edf6eff5a5a2e094038999168bcab71",
+  "archive_ref": "archive/history-2026-12-08-do-not-merge",
+  "counts": {
+    "KEEP_UNRECONCILED": 30,
+    "ARCHIVED_CLEANUP_CANDIDATE": 309,
+    "KEEP_OPEN_PR": 15,
+    "HOLD_WORKFLOW_REFERENCE": 11,
+    "KEEP_MAIN": 1
+  },
+  "branch_count": 366,
+  "pull_request_count": 338,
+  "archived_heads": 320,
+  "branches": [
+    {
+      "branch": "architecture/stage1-deep-audit-20261119",
+      "head_sha": "3fd508997486fcfe5b36480724099747dc9c3850",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "architecture/stage2-unified-data-20261120",
+      "head_sha": "5e67fc2a57437025308d7b430ed2611a74ae7300",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        205
+      ],
+      "associated_prs": [
+        205
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "architecture/stage3-code-migration-20261120",
+      "head_sha": "27ba9699bb6af8cb9cbe68dad51d71c9ccdec72b",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        206
+      ],
+      "associated_prs": [
+        206
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "architecture/stage3-finalization-20261120",
+      "head_sha": "ac4fe30d5f1e3ee5d41a55b92215e2d70a29e378",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        208
+      ],
+      "associated_prs": [
+        208
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "architecture/stage4-close-with-history-retained-20261120",
+      "head_sha": "dee368fe80bf469ad7843665e5d263df9c31086c",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        210
+      ],
+      "associated_prs": [
+        210
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "architecture/stage4-empty-table-retirement-20261120",
+      "head_sha": "410cd5c2ff2bfcfd3a079db4a20ed384fed9107e",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        209
+      ],
+      "associated_prs": [
+        209
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "atl-qbo-recording-slack-correction",
+      "head_sha": "a3486c7710a6fd5da73c146c074f448ea1b2391e",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        326
+      ],
+      "associated_prs": [
+        326
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "audit/qbo-active-atl-tl-roster-20261112",
+      "head_sha": "89588086bafad208dd7ed9ebbec3f477840f6422",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "audit/sagi-account-mapping-20261112",
+      "head_sha": "92ad695e857d77965296acf763d7c08921c7cccb",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "build/3.9.99.8-bridge-master-daily-sync",
+      "head_sha": "e0b2e2ce7d5eded0f1a07affd22a484b4c6315ae",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        4
+      ],
+      "associated_prs": [
+        4
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "chore/inj-int-001-d1-binding",
+      "head_sha": "17213ac395165471f9af6c212cc8e9307dca0566",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        31
+      ],
+      "associated_prs": [
+        31
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "chore/qbo-r2-bucket-binding-20261112",
+      "head_sha": "7d3eb9b9d05e4015abe32354133a1ebd96dadcb8",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        110
+      ],
+      "associated_prs": [
+        110
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "chore/remove-one-shot-pm-registration-20261113",
+      "head_sha": "8dc6c86a41f181e6b322d5574ffb3d7799d2f701",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        157
+      ],
+      "associated_prs": [
+        157
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "chore/stage4-safety-gates-20261120",
+      "head_sha": "08214fae3838b80fb64bf264b52d55f47fccf415",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        212
+      ],
+      "associated_prs": [
+        212
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "chuck/mis-additive-meeting-intelligence-schema",
+      "head_sha": "c6b5a1a17bfd455da2be01ad5c3d202b0c19e022",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        325
+      ],
+      "associated_prs": [
+        325
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "chuck/mis-discrepancy-and-canonical-20261203",
+      "head_sha": "8b4dfc79720bfb9e84c9850a80a56fc5dc95fa69",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        328
+      ],
+      "associated_prs": [
+        328
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "chuck/mis-report-evidence-20261203",
+      "head_sha": "003b825a14c1b615a685aa226cb7b3fa77240773",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        329
+      ],
+      "associated_prs": [
+        329
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "chuck/mis-viktor-receiver-20261203",
+      "head_sha": "7cb7c708b13b2f37f8b6a31763836912cfebb30f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        327
+      ],
+      "associated_prs": [
+        327
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "chuck/ops-eod-pm-5pm-ct",
+      "head_sha": "f866fe17b8dde57d64b6129a3c369f07210f801a",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        321
+      ],
+      "associated_prs": [
+        321
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "ci/cloudflare-builds-parity-and-actions-reduction-20261116",
+      "head_sha": "78eeab5d5f652385014967867b7329954c22fd9c",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        165
+      ],
+      "associated_prs": [
+        165
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "cleanup/qbo-final-source-sql-boundary-20261123",
+      "head_sha": "c9f7a78f6436161a83a00c94d609df5f39f43ccf",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        276
+      ],
+      "associated_prs": [
+        276
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "cleanup/qbo-meeting-catalog-canonical-only-20261123",
+      "head_sha": "5398e878397f89b2b976dc5da81fc05300fa14ce",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        269
+      ],
+      "associated_prs": [
+        269
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "cleanup/qbo-ops-audit-compat-isolation-20261123",
+      "head_sha": "f437912d09a3a08be942ee9e6afb40dbb842415a",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        272
+      ],
+      "associated_prs": [
+        272
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "cleanup/qbo-remove-data-engine-legacy-sql-20261123",
+      "head_sha": "019e9a55a2fe33e45b1f98cdef5ae96a6e273a2c",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        265
+      ],
+      "associated_prs": [
+        265
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "cleanup/qbo-reschedule-compat-isolation-20261123",
+      "head_sha": "2db51cbf6c60fcb15a1abc67b47661878dfafea5",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        273
+      ],
+      "associated_prs": [
+        273
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "cleanup/qbo-sdr-reminders-compat-isolation-20261123",
+      "head_sha": "ce9f9a5316b3c831161bed91bac1f45337390dbe",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        274
+      ],
+      "associated_prs": [
+        274
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "cleanup/qbo-season-legacy-stage-only-20261123",
+      "head_sha": "16ccf3866226d4a648a7de6afdfcffe72840b081",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        270
+      ],
+      "associated_prs": [
+        270
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "cleanup/qbo-store-approval-test-isolation-20261123",
+      "head_sha": "78796bddc964b0ce5ad0a67dd1ebe56404434b0f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        271
+      ],
+      "associated_prs": [
+        271
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "cleanup/remove-temporary-sharepoint-upload-probe",
+      "head_sha": "afb373e8489e609cadce3f0de19105af898e8773",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        70
+      ],
+      "associated_prs": [
+        70
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "cleanup/sagi-bremer-temporary-cron-20261113",
+      "head_sha": "fcdeb38c7f7c0d39201d43c49f7d003d23d008c8",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        124
+      ],
+      "associated_prs": [
+        124
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "codex/mi06-09-gap-completion-20261029",
+      "head_sha": "359729ebd207aec470edda4a2c8e59e278420c6c",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "cqi/linkup-s2-response-guard-source-only",
+      "head_sha": "c63e896e044306b78c46b91adce270d92364b9a6",
+      "protected": false,
+      "classification": "KEEP_OPEN_PR",
+      "evidence": null,
+      "open_prs": [
+        28,
+        27
+      ],
+      "merged_prs": [],
+      "associated_prs": [
+        27
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "cqi/m10-atl-confirmed-binding-gate-source-only",
+      "head_sha": "cec0684dc35154dc21c75cb7b52e687fd6b13dd3",
+      "protected": false,
+      "classification": "KEEP_OPEN_PR",
+      "evidence": null,
+      "open_prs": [
+        28
+      ],
+      "merged_prs": [],
+      "associated_prs": [
+        28
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "cqi/slack-two-stage-review",
+      "head_sha": "0adf09a0c42f610a9ae8d0825891b61f12c89437",
+      "protected": false,
+      "classification": "KEEP_OPEN_PR",
+      "evidence": null,
+      "open_prs": [
+        27,
+        25
+      ],
+      "merged_prs": [],
+      "associated_prs": [
+        25
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "data/circleback-first-100-20261023",
+      "head_sha": "d94272d8babf34ad32d68246ed3f029e25c07f5a",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "diagnostics/qbo-active-reviewers-roster-20261112",
+      "head_sha": "a3c636acf88539c269719f3bb626127bb80ac840",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        101
+      ],
+      "associated_prs": [
+        101
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "docs/championship-step01-contract-20261117",
+      "head_sha": "25095e184be254776a5e3ba87e7ccb0a6213d433",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        167
+      ],
+      "associated_prs": [
+        167
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "email-directory-grid-v1",
+      "head_sha": "c20aad281d83828558d81c11e3d848e2bbae3a36",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "ancestor_of_main",
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "experiment/bridge-four-phase-cpu",
+      "head_sha": "1f864231835373d9ef99cb72f1e4aa99854b9958",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "experiment/bridge-indexed-staging",
+      "head_sha": "411cfcd57d27226289557e2d5500bce4e0c8edb3",
+      "protected": false,
+      "classification": "KEEP_OPEN_PR",
+      "evidence": null,
+      "open_prs": [
+        15,
+        13
+      ],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "feat/activate-qbo-canonical-meeting-operations-20261113",
+      "head_sha": "437034b07b92fd65c62afc1360b2800760337417",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        143
+      ],
+      "associated_prs": [
+        143
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/admin-control-mappings-20261111",
+      "head_sha": "69b5e969509a187621cbda473a3e0e70b61a45e4",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "ancestor_of_main",
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/canonical-final-cutover-20261119",
+      "head_sha": "5d74bb31e6c3d9de9e6f5045c8370dc211f391b0",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        201
+      ],
+      "associated_prs": [
+        201
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/canonical-operational-read-cutover-20261119",
+      "head_sha": "c3be1a7979ede3d81ecf83df6706b55f57e4fd97",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        204
+      ],
+      "associated_prs": [
+        204
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/canonical-ops-cutover-stage1-20261119",
+      "head_sha": "fe4ad79719717ecf97af6969ba9bb26f580e65ee",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        197
+      ],
+      "associated_prs": [
+        197
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/canonical-ops-cutover-stage2-20261119",
+      "head_sha": "f97b4f7c5e7d5ef2d773dc46c513248aa0d86883",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        198
+      ],
+      "associated_prs": [
+        198
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/canonical-stage3-evidence-and-cutover-20261119",
+      "head_sha": "adae420abda24e196f2923c774b027a1b3473101",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        199
+      ],
+      "associated_prs": [
+        199
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/canonical-writes-verified-20261119",
+      "head_sha": "17cde3eed52706fc3cb83cb6bfb9ce2f77e2e0b8",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        202
+      ],
+      "associated_prs": [
+        202
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/championship-step02-identity-20261117",
+      "head_sha": "719d3a503385b255f5fdd9e91fedb526d487ceea",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        168
+      ],
+      "associated_prs": [
+        168
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/championship-step03-ledger-20261117",
+      "head_sha": "21f1a49195f4f64dcb3fc3931ae1da7079d3441c",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        169
+      ],
+      "associated_prs": [
+        169
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/championship-step04-races-20261117",
+      "head_sha": "1d73fea618112237c5e0d539862a8467ca9f19e2",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        170
+      ],
+      "associated_prs": [
+        170
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/championship-step05-targets-20261117",
+      "head_sha": "46f8aa0a2deea2942b3229fb955032272ea8e224",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        171
+      ],
+      "associated_prs": [
+        171
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/championship-step06-dashboard-20261117",
+      "head_sha": "15c55cf03eb5ec629a48b8cff14a45c41fa82756",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        172
+      ],
+      "associated_prs": [
+        172
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/championship-step07-performance-sagi-20261118",
+      "head_sha": "5d972f810caf577f9f5037dde422f8fc2d0afaa3",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [
+        173
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "feat/championship-step08-client360-20261118",
+      "head_sha": "b4311df48dd99219cd26718f1f93ef5b3a295d5a",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        174
+      ],
+      "associated_prs": [
+        174
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/championship-step09-ops-control-20261118",
+      "head_sha": "231501d382a69bb47a94811acf37491281e5655d",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        175
+      ],
+      "associated_prs": [
+        175
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/championship-step10-race-control-20261118",
+      "head_sha": "55148b05f617c0d93a3e57b4f51a9c513654638e",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        176
+      ],
+      "associated_prs": [
+        176
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/chuck-lynx-otp-dm-20261113",
+      "head_sha": "dc33ecdb058ceb47bdc34fba468384b694a73f8d",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        138
+      ],
+      "associated_prs": [
+        138
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/chuck-numeric-registries-20261119",
+      "head_sha": "0986c1474cb0134ee28ffb3ce579a7ea68c30b4b",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        192
+      ],
+      "associated_prs": [
+        192
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/chuck-owner-superadmin-overlay-20261114",
+      "head_sha": "49fd4ba1f40e1a862e86ee5c7bad8f9aa9710813",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        158
+      ],
+      "associated_prs": [
+        158
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/coe-client-verification-storage-20261117",
+      "head_sha": "b313ead33a81bffa7068bce38a4dab134d2db973",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        166
+      ],
+      "associated_prs": [
+        166
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/company-wide-qfr-reschedule-20261126",
+      "head_sha": "e93e3a723ba4153c801991631dc12152da15f04b",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        297
+      ],
+      "associated_prs": [
+        297
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/data-engine-canonical-intake-read-20261123",
+      "head_sha": "68a6c7a04495c7a5d4f426edd9eacde1bbde7cac",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        236
+      ],
+      "associated_prs": [
+        236
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/dual-role-superadmin-only-write-20261116",
+      "head_sha": "ec4435808da027f651320f551b84690978cecd32",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        164
+      ],
+      "associated_prs": [
+        164
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/enable-private-qbo-insights-20261112",
+      "head_sha": "be57d0c881936bd8431166a838ee7434e399ec2d",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        94
+      ],
+      "associated_prs": [
+        94
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/general-insights-leaderboards-20261117",
+      "head_sha": "17af0d6fc091fd7893c46121f476a9e03e590b95",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "ancestor_of_main",
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/inj-int-001-circleback-ingestion",
+      "head_sha": "d4ea40157a0fce66f886d26fb6f13c2c34e45a1f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        29
+      ],
+      "associated_prs": [
+        29
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/inj-int-001-client-confirmations",
+      "head_sha": "f462cdb478e60adddc823714b8a395ece54099f3",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        38
+      ],
+      "associated_prs": [
+        38
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/inj-int-001-readonly-bridge-preflight",
+      "head_sha": "6a504aaeb3e97e09a751bc51687543c6a2188549",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        35
+      ],
+      "associated_prs": [
+        35
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/inj-int-001-shared-d1-isolation",
+      "head_sha": "85b44a6ede5337f21672d9edc925d20cddf11ac8",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        33
+      ],
+      "associated_prs": [
+        33
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/inj-int-001-slack-access-diagnostic",
+      "head_sha": "f08f4493fea044dd340e8ceb5665804ed97e9c42",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        34
+      ],
+      "associated_prs": [
+        34
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/inj-int-002-client-thread-confirmations",
+      "head_sha": "2698582b2cf63c7cddbe3dc92e9cec3bc5a0fe14",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "feat/lynx-insights-identity-access",
+      "head_sha": "0e97132f514727e67321c8eb549e190bdfe01058",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        287
+      ],
+      "associated_prs": [
+        287
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/lynx-pm-original-workflow-bridge-20261126",
+      "head_sha": "979a4be3033fa06990d63d114ad27a7bcec2d2c3",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        296
+      ],
+      "associated_prs": [
+        296
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/lynx-superadmin-mapping-adapter-20261114",
+      "head_sha": "670e818707893affb891c78d7aeea6b3d4e386e9",
+      "protected": false,
+      "classification": "HOLD_WORKFLOW_REFERENCE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        159
+      ],
+      "associated_prs": [
+        159
+      ],
+      "workflow_reference": true,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/management-qbo-live-readiness-20261112",
+      "head_sha": "a30bf8c5510f815db09a0db847377c74e2bc7a0a",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        91
+      ],
+      "associated_prs": [
+        91
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/meeting-cancellation-20261204",
+      "head_sha": "5237734cbc59de432fc18ea2a6eda8055b3ff29f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        341
+      ],
+      "associated_prs": [
+        341
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/meeting-ops-staging-20261119",
+      "head_sha": "4afaead6be3bd453c895bfe68afe58393d924977",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        186
+      ],
+      "associated_prs": [
+        186
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/meeting-outcome-ledger-20261118",
+      "head_sha": "b6d57e875716fabf2c36e7ad686f07688e56113f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        178
+      ],
+      "associated_prs": [
+        178
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/numeric-identity-stage1-readonly-20261119",
+      "head_sha": "f6724662e261168d5ddf57d4e8f718e99e2f70a0",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        194
+      ],
+      "associated_prs": [
+        194
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/numeric-identity-stage2-20261119",
+      "head_sha": "c4ce225a63c5a00fb66c9a1831b9d529344679fa",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        195
+      ],
+      "associated_prs": [
+        195
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/numeric-identity-stage3-20261119",
+      "head_sha": "2103b2ed49b3a97ad874d25d3575e9faf4eeed42",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        196
+      ],
+      "associated_prs": [
+        196
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/ops-followups-slack-pilot-20261119",
+      "head_sha": "aff83f011c30bf43bf5df90b0ca1c02fbe664b60",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        188
+      ],
+      "associated_prs": [
+        188
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/ops-meeting-update-pilot-20261113",
+      "head_sha": "4e9f99e667f40446937437591c0afb4e674c7290",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        132
+      ],
+      "associated_prs": [
+        132
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/ops-nda-rfq-cards",
+      "head_sha": "084d6b93dde5f497d1d94745e556b4fa8d4cb204",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        290
+      ],
+      "associated_prs": [
+        290
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/public-qbo-leaderboard-20261112",
+      "head_sha": "529f4cd5ac8be63e84a5c0a969ccae779022e570",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        86
+      ],
+      "associated_prs": [
+        86
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-a-series-rid-live-r2-20261112",
+      "head_sha": "8f516f04d4d6a84142f5c466cfb69e2ef8df8740",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        112
+      ],
+      "associated_prs": [
+        112
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-activate-official-d1-pilot-20261113",
+      "head_sha": "8e8ba396f5661a3c4582dd9504c3a96305e1a6ae",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        137
+      ],
+      "associated_prs": [
+        137
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-activity-journal-v1-20261123",
+      "head_sha": "e2c2164eab243c64e07d73d582e3a8df66625f31",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        222
+      ],
+      "associated_prs": [
+        222
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-activity-pm-callback-sdr-reminders-20261123",
+      "head_sha": "52e787361fda96121eac3787046fbf2736e2450a",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        224
+      ],
+      "associated_prs": [
+        224
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-admin-override-archive-guard-20261113",
+      "head_sha": "445bf55c4338bdbcb7b19cbdd5d04913450bd244",
+      "protected": false,
+      "classification": "HOLD_WORKFLOW_REFERENCE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        151
+      ],
+      "associated_prs": [
+        151
+      ],
+      "workflow_reference": true,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-atl-followup-schedule-20261123",
+      "head_sha": "56a4abc0d67eb0171187d5730946cb49cc2964ab",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        223
+      ],
+      "associated_prs": [
+        223
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-bridge-outbound-routing-20261123",
+      "head_sha": "f1265b68310d24ff97688ef198865185ffee571c",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        241
+      ],
+      "associated_prs": [
+        241
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-canonical-meeting-updates-20261113",
+      "head_sha": "91fc4ab486a0075d88e82f032ce198b62879e63f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        142
+      ],
+      "associated_prs": [
+        142
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-client-invited-pm-confirmation-20261113",
+      "head_sha": "8dee403bc8c0d33d7e8f4adf321fffef8125c565",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        118
+      ],
+      "associated_prs": [
+        118
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-company-live-access-v2-20261113",
+      "head_sha": "964d630521b4f05f4f969c20aecde2f65b74e6d8",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        141
+      ],
+      "associated_prs": [
+        141
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-company-wide-command-access-20261113",
+      "head_sha": "0119075937a9a35843112263c8050492c1924e6a",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [
+        140
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "feat/qbo-direct-two-table-runtime-20261123",
+      "head_sha": "db78cb40c61449c72ec8601c5735a097c5ee372f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        232
+      ],
+      "associated_prs": [
+        232
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-insights-freshness-readiness-20261111",
+      "head_sha": "aa3ad50316349ad5733b1ae0d6bfbc92f8c24da4",
+      "protected": false,
+      "classification": "KEEP_OPEN_PR",
+      "evidence": null,
+      "open_prs": [
+        76
+      ],
+      "merged_prs": [],
+      "associated_prs": [
+        76
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "feat/qbo-insights-private-read",
+      "head_sha": "7fcd011e2167d1dd14791d58b1ced9ab69a3f715",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        71
+      ],
+      "associated_prs": [
+        71
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-production-d1-bridge-20261113",
+      "head_sha": "aa033e5268c8f57ba04861103655d41365ff1497",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        133
+      ],
+      "associated_prs": [
+        133
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-r2-archive-approval-ops-only-20261112",
+      "head_sha": "54f054cc18cff2d7b6251b2db730b202e67becf7",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        109
+      ],
+      "associated_prs": [
+        109
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-step1-canonical-championship-sources-20261123",
+      "head_sha": "c2f1be4413d2f131a803084b46860c693f7179a0",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        237
+      ],
+      "associated_prs": [
+        237
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-strict-retirement-prep-20261123",
+      "head_sha": "6a96aa132ba84069d397f795496f249cc3ef9d9b",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        235
+      ],
+      "associated_prs": [
+        235
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-time-and-reschedule-20261113",
+      "head_sha": "dacecef7b5f37e07fd8dcd026681d60dec71700f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        128
+      ],
+      "associated_prs": [
+        128
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-two-table-cutover-stage1-20261123",
+      "head_sha": "a0028c68c722421f5b69c9d92035fb1641f079cf",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        231
+      ],
+      "associated_prs": [
+        231
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/qbo-two-table-reschedule-identity-20261123",
+      "head_sha": "6de0044bb153b14f92bb186ad44550035b09e006",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        233
+      ],
+      "associated_prs": [
+        233
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/reschedule-live-client-date-picker-20261113",
+      "head_sha": "80d45e9ac362f5e93406c3bdb3e587ab6f9157be",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        150
+      ],
+      "associated_prs": [
+        150
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/sagi-01-bremer-api-probe-20261112",
+      "head_sha": "242d5bad08e664a1d70b80c4d165e9f3d88d3912",
+      "protected": false,
+      "classification": "HOLD_WORKFLOW_REFERENCE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        107
+      ],
+      "associated_prs": [
+        107
+      ],
+      "workflow_reference": true,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/sagi-33-hourly-ist-20261113",
+      "head_sha": "e03813781972d247bfff1cb5e4b00583c5cd36f9",
+      "protected": false,
+      "classification": "HOLD_WORKFLOW_REFERENCE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        120
+      ],
+      "associated_prs": [
+        120
+      ],
+      "workflow_reference": true,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/sagi-33-workspaces-20261112",
+      "head_sha": "b2cd65f4b55db11f4555c8d82dbd1a04d9a6a4ca",
+      "protected": false,
+      "classification": "HOLD_WORKFLOW_REFERENCE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        108
+      ],
+      "associated_prs": [
+        108
+      ],
+      "workflow_reference": true,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/sagi-bremer-d1-ingestion-20261113",
+      "head_sha": "6594ad7e1b3019dc81380940617ea6a9446506b6",
+      "protected": false,
+      "classification": "HOLD_WORKFLOW_REFERENCE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        119
+      ],
+      "associated_prs": [
+        119
+      ],
+      "workflow_reference": true,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/sagi-call-logs-d1-20261112",
+      "head_sha": "6064dccb6da9987c40ae10c00f262f80191e2b79",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        98
+      ],
+      "associated_prs": [
+        98
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/sagi-desc-30-page-backfill-20261113",
+      "head_sha": "e61f95db5bc00ec8377a3a3c4c66dcb56c69c138",
+      "protected": false,
+      "classification": "HOLD_WORKFLOW_REFERENCE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        125
+      ],
+      "associated_prs": [
+        125
+      ],
+      "workflow_reference": true,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/sagi-live-api-gateway-20261112",
+      "head_sha": "cbef3e3ba21085f6a5d782e7de4c0d2c14c3c91c",
+      "protected": false,
+      "classification": "HOLD_WORKFLOW_REFERENCE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        114
+      ],
+      "associated_prs": [
+        114
+      ],
+      "workflow_reference": true,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/sdr-callback-quick-reschedule-20261123",
+      "head_sha": "ab57f49efbc14789e3959aa25efef12b55b88efc",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        244
+      ],
+      "associated_prs": [
+        244
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/sdr-enrollment-confirmation",
+      "head_sha": "6dfe61802763e8f6ceee857f9e45d061dcbd1bbe",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        284
+      ],
+      "associated_prs": [
+        284
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/sdr-login-repair",
+      "head_sha": "f729954e2970b92090516a0ffae2268327054016",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        285
+      ],
+      "associated_prs": [
+        285
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/sdrtl-joining-dates-sdr-onboarding-20261120",
+      "head_sha": "ca396c681b1ff71092b4cf927850748be61e858f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        220
+      ],
+      "associated_prs": [
+        220
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/sdrtl-management-schema-20261120",
+      "head_sha": "de672b36c1153158a2c3cc5382b39ffe3853a4af",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        218
+      ],
+      "associated_prs": [
+        218
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/sdrtl-scoped-organization-adapter-20261120",
+      "head_sha": "8a1490d923d15430a080914197734b3998c37d7b",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        219
+      ],
+      "associated_prs": [
+        219
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/sdrtl-v2-inline-schema-20261120",
+      "head_sha": "eed797b3a35d35f97a570539023cd2ebacd45511",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        221
+      ],
+      "associated_prs": [
+        221
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feat/viktor-daily-rsvp-20261207",
+      "head_sha": "bd88447ff1dc3534fe5ebe624f23980baa15fa63",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        347
+      ],
+      "associated_prs": [
+        347
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/atl-delegated-followup-20261203",
+      "head_sha": "6e66021eccf6f702777303fb517d4275ccc39fd6",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        333
+      ],
+      "associated_prs": [
+        333
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/atl-shared-meetings-20261203",
+      "head_sha": "1ede9e8dcd5ae8ac3a62312c1e0b9b58eb6cd91c",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        335
+      ],
+      "associated_prs": [
+        335
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/autopilot-5-step",
+      "head_sha": "1ce7826161ac8c45ff8d0f226bae263b10dc613f",
+      "protected": false,
+      "classification": "KEEP_OPEN_PR",
+      "evidence": null,
+      "open_prs": [
+        16
+      ],
+      "merged_prs": [],
+      "associated_prs": [
+        16
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "feature/bridge-directory-first",
+      "head_sha": "0d4bc54738edfac3e26a6d571b76dffb74f6580f",
+      "protected": false,
+      "classification": "KEEP_OPEN_PR",
+      "evidence": null,
+      "open_prs": [
+        15,
+        14
+      ],
+      "merged_prs": [],
+      "associated_prs": [
+        15,
+        14
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "feature/canonical-client-id-safe-adoption-20261201",
+      "head_sha": "95584f5b6fbf32ae519801fb78b5f5fa2a98c49c",
+      "protected": false,
+      "classification": "KEEP_OPEN_PR",
+      "evidence": null,
+      "open_prs": [
+        308
+      ],
+      "merged_prs": [],
+      "associated_prs": [
+        308
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "feature/chuck-meeting-finder-step1-20261106",
+      "head_sha": "f770656c26425b84dc933d91ea85246ffaec59a1",
+      "protected": false,
+      "classification": "KEEP_OPEN_PR",
+      "evidence": null,
+      "open_prs": [
+        61
+      ],
+      "merged_prs": [],
+      "associated_prs": [
+        61
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "feature/chuck-meeting-finder-step2-20261107",
+      "head_sha": "8c461bc6b1b93d9afe9c498a1d61e1387ab72001",
+      "protected": false,
+      "classification": "KEEP_OPEN_PR",
+      "evidence": null,
+      "open_prs": [
+        63
+      ],
+      "merged_prs": [],
+      "associated_prs": [
+        63
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "feature/chuck-qfr-scheduler-step3-20261107",
+      "head_sha": "579a9b09cc0731ec4634ea392351b246cb2beb29",
+      "protected": false,
+      "classification": "KEEP_OPEN_PR",
+      "evidence": null,
+      "open_prs": [
+        62
+      ],
+      "merged_prs": [],
+      "associated_prs": [
+        62
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "feature/chuck-steps123-release-20261107",
+      "head_sha": "b7d9c701e83f3f643263616ccca237373fc5fdb0",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        64
+      ],
+      "associated_prs": [
+        64
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/ci-101-106-universal-intelligence-contract",
+      "head_sha": "ba2767e76134821ccc06226ac544547314373131",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        43
+      ],
+      "associated_prs": [
+        43
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/ci-201-207-no-ai-extractor",
+      "head_sha": "65bd19e6541cb10ced00b7cfa21549d97f037e15",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        44
+      ],
+      "associated_prs": [
+        44
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/ci-301-306-r2-intelligence-integration",
+      "head_sha": "fef330f0de05ac8b7c3a3d8d1ed6793c4e18fa3b",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        45
+      ],
+      "associated_prs": [
+        45
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/ci-401-connected-identity",
+      "head_sha": "53e69b191556540e2440ef8665e9c8e0963ae27f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        47
+      ],
+      "associated_prs": [
+        47
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/ci-402-connected-graph",
+      "head_sha": "83921484f908037bab29d80feff9aff4a390837d",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        48
+      ],
+      "associated_prs": [
+        48
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/ci-403-connected-r2-persistence",
+      "head_sha": "e66d97c6c4596ca01c4e043e9e2dce28cc26b456",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        49
+      ],
+      "associated_prs": [
+        49
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/cleaner-ops-physical-consolidation-20261201",
+      "head_sha": "5a13b9a1070f3c28a6589e3b078e73670eedd138",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        317
+      ],
+      "associated_prs": [
+        317
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/cleaner-selected-client-id-20261201",
+      "head_sha": "ff0016203e582c90a0f48286c5c707582f8ad920",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        315
+      ],
+      "associated_prs": [
+        315
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/cloudflare-diagnostics",
+      "head_sha": "736d35ce122babfc79390482b63e5d5902cfb1fb",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        6
+      ],
+      "associated_prs": [
+        6
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/coe-dashboard-account-attribution-20261130",
+      "head_sha": "a31d54a7c8b20016e1fe7accd45288c8ffb3d8b6",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        302
+      ],
+      "associated_prs": [
+        302
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/coe-dashboard-analytics-20261130",
+      "head_sha": "dbc9f5b444d54c4b7104b5ecf0621a7362d3bf47",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        301
+      ],
+      "associated_prs": [
+        301
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/coe-executive-intelligence-20261130",
+      "head_sha": "cb6a7453394e2a6e08fb458e22ed1f25c0c74f2e",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        305
+      ],
+      "associated_prs": [
+        305
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/coe-insights-views-20261130",
+      "head_sha": "8acb36dfefae5030103b8ef26406fe3b4537b22d",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        303
+      ],
+      "associated_prs": [
+        303
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/coe-intelligence-admin-access-20261130",
+      "head_sha": "9e9b0afc2ca5794a1b41175655b186cb3718ea80",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        306
+      ],
+      "associated_prs": [
+        306
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/coe-intelligence-team-access-20261130",
+      "head_sha": "fa7757eb6e8e3349e2d5f218082cca545b1f8cf1",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        307
+      ],
+      "associated_prs": [
+        307
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/data-collection-cb-bremer-archive",
+      "head_sha": "84bf216ebbdc0c6249b375497997ef3c67f36183",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        39
+      ],
+      "associated_prs": [
+        39
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/data-collection-cb-single-thread-pilot",
+      "head_sha": "01934f9d05b770afc1fd47503d293460d1cb02ba",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        40
+      ],
+      "associated_prs": [
+        40
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/email-directory-routing",
+      "head_sha": "802ca3cd639ac1700110ff536e6c144a5d58f849",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "feature/enable-qfr-scheduled-refresh-4x-daily-20261111",
+      "head_sha": "378964a68426e04029630e66125fd97467e27db1",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        77
+      ],
+      "associated_prs": [
+        77
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/find-meeting-today-date-switch-20261111",
+      "head_sha": "57dd8ea9ab765257c38ceaca55ca14c32b27f214",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        73
+      ],
+      "associated_prs": [
+        73
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/github-deploy-client-intelligence",
+      "head_sha": "fee4dbce87c1c02f26659e03604cac6a972a2f94",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        46
+      ],
+      "associated_prs": [
+        46
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/integer-response-id-preflight-20261201",
+      "head_sha": "e08d87b0f9761de9e1022490db2abaa13dfcb34a",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        314
+      ],
+      "associated_prs": [
+        314
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/lynx-bremer-private-read",
+      "head_sha": "83c89fbed6a73c4a879097607d3e8123b611aba0",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        53
+      ],
+      "associated_prs": [
+        53
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/management-eod-operator-preview-20261125",
+      "head_sha": "265e389082f42d5cfc28d3fbd6eb6fe319cc92b6",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        292
+      ],
+      "associated_prs": [
+        292
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/management-eod-v2-20261125",
+      "head_sha": "214d4140d1780f902a5994a8bcbecbb4f30b0ab6",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        291
+      ],
+      "associated_prs": [
+        291
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/meeting-lookup-low-ai-v1-20261111",
+      "head_sha": "b7c671e33184b2d615a34d559a897d04b32c2808",
+      "protected": false,
+      "classification": "KEEP_OPEN_PR",
+      "evidence": null,
+      "open_prs": [
+        72
+      ],
+      "merged_prs": [],
+      "associated_prs": [
+        72
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "feature/pm-meeting-assignment-20261127",
+      "head_sha": "c860145d4fefe3403f390af6b9082c6bb3f057db",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        299
+      ],
+      "associated_prs": [
+        299
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/qbo-canonical-client-linkage-20261201",
+      "head_sha": "cfceb96afeca11b8e291c4b963505d4063206125",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        319
+      ],
+      "associated_prs": [
+        319
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/qbo-conditional-two-step-intake-v2",
+      "head_sha": "ff285fb1729b553b21d7b1095201bc79883e0fc1",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        95
+      ],
+      "associated_prs": [
+        95
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/qbo-intake-modal-phase1",
+      "head_sha": "65eca5bf14fc4124cec0168c2bebb28eff110797",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        75
+      ],
+      "associated_prs": [
+        75
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/qbo-meeting-approval-routing-v1",
+      "head_sha": "0a9c1d4c0f87df25db58a0f6825b728419484b79",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        97
+      ],
+      "associated_prs": [
+        97
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/qbo-tracker-test-d1",
+      "head_sha": "37b42d8d58e2a5438556cb53b239d4986e699d36",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        78
+      ],
+      "associated_prs": [
+        78
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/qbo-unified-meeting-catalog-20261113",
+      "head_sha": "f18790e9a8f87dbe057627c53b20335bc1351e3f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        149
+      ],
+      "associated_prs": [
+        149
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/qfr-retirement-d1-primary-20261201",
+      "head_sha": "84fc623a912cf4bec5e34bd34dfe9615f25dc4fc",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        313
+      ],
+      "associated_prs": [
+        313
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/sdr-meeting-confirmation-sop",
+      "head_sha": "51528d7e9852dacb2caba9bc9f14a628a254377d",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        190
+      ],
+      "associated_prs": [
+        190
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/si-501-strategic-rulebook",
+      "head_sha": "613d941ed540af37334eb1605646dfdb48f2d7cd",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        50
+      ],
+      "associated_prs": [
+        50
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/si-502-opportunity-risk-decision",
+      "head_sha": "3e5044807775206bd364cec516d2e38da7a85f49",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        51
+      ],
+      "associated_prs": [
+        51
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/si-503-strategic-memory",
+      "head_sha": "cb5d94cca0f9fa7b293946a053268aa08cc72350",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        52
+      ],
+      "associated_prs": [
+        52
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/story-followup-journey-20261202",
+      "head_sha": "206df017e9a5606fac7f47bd4b29e067c2c0324c",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        324
+      ],
+      "associated_prs": [
+        324
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/story-sdr-reschedule-20261202",
+      "head_sha": "5c66d2f9cc3f0a0e26a412c6910a3e3f3143672c",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        323
+      ],
+      "associated_prs": [
+        323
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/workbook-canonical-numeric-id-20261201",
+      "head_sha": "b73c1b99889652135fe19c955a6d926427b5194d",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        316
+      ],
+      "associated_prs": [
+        316
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "feature/workbook-integer-primary-key-20261201",
+      "head_sha": "4ddebc31f0751563c6dfbb3f0375f8c554a07198",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        318
+      ],
+      "associated_prs": [
+        318
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/active-workflow-cancel-routing",
+      "head_sha": "956a0a181f2bb92794fb245eef2ef0d4638ce36f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "ancestor_of_main",
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/active-workflow-cancel-routing-v2",
+      "head_sha": "167a21437372cb5a8d162dd43cb3836e41e4a15b",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        23
+      ],
+      "associated_prs": [
+        23
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/appearance-json-v2",
+      "head_sha": "e07e17f3e17f734764f757e0f9df31330977905d",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [
+        12,
+        11
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "fix/appearance-semicolon-v2",
+      "head_sha": "58dc87af0e06beea534c90c8124e7c8ff2d1ae2a",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "fix/canonical-atomic-sqlite-test-20261119",
+      "head_sha": "769ef1f98aeff5160b91279b6552e133f007a299",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        203
+      ],
+      "associated_prs": [
+        203
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/cb-pilot-source-fingerprint-diagnostics",
+      "head_sha": "ceec6d115f0396b4a524e78397392b7f4183db2a",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        41
+      ],
+      "associated_prs": [
+        41
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/cb-pilot-stable-source-fingerprint",
+      "head_sha": "fc84ba3c42d444fa5abae357e1fe155542e59306",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        42
+      ],
+      "associated_prs": [
+        42
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/championship-source-test-compat-isolation-20261123",
+      "head_sha": "d10fd7bd89c974dba628b461f6ade9f64a76387b",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        268
+      ],
+      "associated_prs": [
+        268
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/chuck-superadmin-owner-only-20261119",
+      "head_sha": "f6dd2f7ede94f54276e64605a06984841efa4be6",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        193
+      ],
+      "associated_prs": [
+        193
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/circleback-evidence-receipt-approved-client-20261104",
+      "head_sha": "d84d946ef94eb51428bd609789242a7ad4f1ce72",
+      "protected": false,
+      "classification": "KEEP_OPEN_PR",
+      "evidence": null,
+      "open_prs": [
+        60
+      ],
+      "merged_prs": [],
+      "associated_prs": [
+        60
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "fix/cleaner-qfr-cpu",
+      "head_sha": "9d06610f6e56275fa1f1df186f4bf9899a231a87",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        17
+      ],
+      "associated_prs": [
+        17
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/cloudflare-bridge-log-window",
+      "head_sha": "c568d6ef90af8769196efa7af30531bb09d9dda7",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        8
+      ],
+      "associated_prs": [
+        8
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/cloudflare-d1-health-query",
+      "head_sha": "70759292e00e2b8db15c66e7f714974abdec8aca",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        7
+      ],
+      "associated_prs": [
+        7
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/coe-atl-retain-accounts-20261120",
+      "head_sha": "34357d871c775eaf9ec096d73066aa33db5c4db2",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        216
+      ],
+      "associated_prs": [
+        216
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/coe-bridge-master-no-daily-cap",
+      "head_sha": "360a6b24bd8e72d7ed6de989079754e9c9fbfe64",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        281
+      ],
+      "associated_prs": [
+        281
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/coe-bridge-pending-only",
+      "head_sha": "3b8488d58d60a6f6405bb6268b0f4d66c56828ca",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        282
+      ],
+      "associated_prs": [
+        282
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/confirmed-followup-stops-planning-20261126",
+      "head_sha": "de565f42b92bb86331c027a9cacdabca8a715103",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        298
+      ],
+      "associated_prs": [
+        298
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/ct-booked-vs-aligned-reports-20261119",
+      "head_sha": "bfdd6cdbefbb0079df00f50b45751c449f04c744",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        183
+      ],
+      "associated_prs": [
+        183
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/data-engine-removal-grid",
+      "head_sha": "2242c7952a664b69b3b618464601ac8b27b30d8b",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        18
+      ],
+      "associated_prs": [
+        18
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/developer-messaging-slack-diagnostics",
+      "head_sha": "11be176764a41eafe39f9d1b7369f27e19847945",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        346
+      ],
+      "associated_prs": [
+        346
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/distinct-meeting-dispositions-20261204",
+      "head_sha": "a45f06f1b2eab557c72dea0c0866cc939e5d7731",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        342
+      ],
+      "associated_prs": [
+        342
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/employee-login-repair-20261202",
+      "head_sha": "f965f5e6eee7f8b6b434be475ad714557226f5e2",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        320
+      ],
+      "associated_prs": [
+        320
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/find-meeting-channel-members-read-20261113",
+      "head_sha": "ab2a1d165f129d5022219facbfa25d6f0d42d372",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        153
+      ],
+      "associated_prs": [
+        153
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/inj-int-001-circleback-reliability",
+      "head_sha": "94a3195879f47b292bee94df7d523b393c5d9266",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        36
+      ],
+      "associated_prs": [
+        36
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/inj-int-001-isolate-domain-engine-db",
+      "head_sha": "c5379c9a015bccb09c31896fdbe1a8155221be57",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        32
+      ],
+      "associated_prs": [
+        32
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/inj-int-001-source-reclassification",
+      "head_sha": "98e138c4827520d112cc9fcc208c4b62730a9aa7",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        37
+      ],
+      "associated_prs": [
+        37
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/insights-integer-response-id-contract-20261202",
+      "head_sha": "7469c6888a82578698f6f3480248e76b8abda35c",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        322
+      ],
+      "associated_prs": [
+        322
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/insights-sdr-cluster-access",
+      "head_sha": "e6392380d4b2f0f87bfdb23db80b310985f40c30",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        288
+      ],
+      "associated_prs": [
+        288
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/karan-pm-stale-self-sdr-20261114",
+      "head_sha": "a55a2e3b18326d538c069000a0323e1f68eebe19",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        163
+      ],
+      "associated_prs": [
+        163
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/karan-pm-transfer-validation-20261114",
+      "head_sha": "c924274450c38b0da01b77ad9ac3a0bb915a16dc",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        161
+      ],
+      "associated_prs": [
+        161
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/lynx-sdr-login-provisioning",
+      "head_sha": "16a9ab585721f3f54874eafd4109ea5d62dbf599",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        283
+      ],
+      "associated_prs": [
+        283
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/management-eod-all-qbo-ct-20261119",
+      "head_sha": "332d403335f6d590003037a500fb2354043eb281",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        184
+      ],
+      "associated_prs": [
+        184
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/management-eod-company-channel-20261125",
+      "head_sha": "3e3c5bd28a785dc5592a2683aca6aed5843b1f70",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        294
+      ],
+      "associated_prs": [
+        294
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/master-appearances-invariant",
+      "head_sha": "f88aac98a90b17589715eff959cb21e916a7af4d",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [
+        10,
+        9
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "fix/meeting-finder-detail-dropdown-20261107",
+      "head_sha": "89ff9a099af5fbaba96382cbd3791dd950ea4aa1",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        66
+      ],
+      "associated_prs": [
+        66
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/meeting-finder-directional-pairs-20261107",
+      "head_sha": "70350a25f47a594bd5bba626a0eedf4bc317cf87",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        67
+      ],
+      "associated_prs": [
+        67
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/meeting-finder-identity-selection-20261107",
+      "head_sha": "d4bdb69cc5d65d6232a8b98d95fc7eafa85416e3",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        65
+      ],
+      "associated_prs": [
+        65
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/meeting-finder-return-origin-channel-20261111",
+      "head_sha": "882d5e06813063e8caf5ad70fdfeaa8adbc1c950",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        74
+      ],
+      "associated_prs": [
+        74
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/outreach-removal-grid",
+      "head_sha": "acd49808ccd932271215887b304bdaaf1e502e15",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        20
+      ],
+      "associated_prs": [
+        20
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/phase1-final-latency-identity",
+      "head_sha": "69c45c60232f96903bfe3709fbe3ee6031c4c486",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        2
+      ],
+      "associated_prs": [
+        2
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/phase1-latency-collapse",
+      "head_sha": "8cbaf2c51ac274fad6764c68fbb2021fb0bdfc3a",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        3
+      ],
+      "associated_prs": [
+        3
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/pm-assignment-sql-authorized-actors-20261201",
+      "head_sha": "27a0c68c6a783263d7a7ec92bb561255a5c5cf39",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        309
+      ],
+      "associated_prs": [
+        309
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/pm-initial-role-reassign-leads-20261201",
+      "head_sha": "324f390a100a93772b5640c1b4519230603c2f08",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        311
+      ],
+      "associated_prs": [
+        311
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/pm-role-runner-unauthorized-test-20261113",
+      "head_sha": "e514ed12b24bf5940bf69cc82de855b4bbd871b9",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        155
+      ],
+      "associated_prs": [
+        155
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-achievement-and-booked-date-20261130",
+      "head_sha": "9ce8d60d8b664b7735ecac629a34d75a4f5e4f3c",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        304
+      ],
+      "associated_prs": [
+        304
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-activity-meetings-only-20261123",
+      "head_sha": "fd6a12aae46a638fb3ea09cda26e13827c2c6c02",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        229
+      ],
+      "associated_prs": [
+        229
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-admin-d1-safe-source-guard-20261120",
+      "head_sha": "cab320f9a3d4f9e39380131991efd03c59138c2e",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        215
+      ],
+      "associated_prs": [
+        215
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-all-atl-approval-recording-name",
+      "head_sha": "d128245b3f1d39968c2358311decf8105f6c40fe",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        102
+      ],
+      "associated_prs": [
+        102
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-archive-id-reservation-20261125",
+      "head_sha": "32fa3514879164ce71e4d8fdf347014d3f144e76",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        293
+      ],
+      "associated_prs": [
+        293
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-auto-sdr-followup-on-approval-20261123",
+      "head_sha": "aca0cb58209607899d4cf3cfe036e5a8f16407a9",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        243
+      ],
+      "associated_prs": [
+        243
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-canonical-audit-local-binding-20261113",
+      "head_sha": "0d9927e1fe6645ae6f3c2fbb106c75605753fca1",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [
+        145
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "fix/qbo-canonical-audit-local-binding-resume-20261113",
+      "head_sha": "0d9927e1fe6645ae6f3c2fbb106c75605753fca1",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        146
+      ],
+      "associated_prs": [
+        146
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-canonical-audit-query-diagnostics-20261113",
+      "head_sha": "8467dcdb0461e5ee8269c5c7053291297171f016",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        147
+      ],
+      "associated_prs": [
+        147
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-canonical-audit-sql-parens-20261113",
+      "head_sha": "797c5e309249db8f433ea934f9047691272ec261",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        148
+      ],
+      "associated_prs": [
+        148
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-canonical-plan-fixtures-activity-backed-20261123",
+      "head_sha": "9d8df40b6b07e24a5dd46aa74cf3ea32b58f7a62",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        228
+      ],
+      "associated_prs": [
+        228
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-delivery-claim-multitrigger-20261123",
+      "head_sha": "746f0c511b061227ddaa0bd9bd531d6867b7e0fb",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        240
+      ],
+      "associated_prs": [
+        240
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-deploy-approval-and-reschedule-test-fixtures-20261123",
+      "head_sha": "8ed78ffe188ece81ff8e086c05a0c55195f0ec09",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        226
+      ],
+      "associated_prs": [
+        226
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-deploy-canonical-stage2-approval-regression-20261123",
+      "head_sha": "4ce9813daf0fc355c31489b2aa2e3d1eef075ce7",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        225
+      ],
+      "associated_prs": [
+        225
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-future-meetings-yymmdd-serial-20261120",
+      "head_sha": "552481e81840b45c7147d126c6bf2f7d1337b919",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        217
+      ],
+      "associated_prs": [
+        217
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-nda-delivery-diagnostics",
+      "head_sha": "f253543b8c18f13cb56396af74e1e7c090578664",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        99
+      ],
+      "associated_prs": [
+        99
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-ops-handoff-no-approval-record-link-20261112",
+      "head_sha": "927312a2b24563022e32ce901594b61052510b92",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        115
+      ],
+      "associated_prs": [
+        115
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-ops-pm-thread-with-recording-20261113",
+      "head_sha": "4bd82ccf1372c63a2bfb0bc33e27be5bbf07a4cf",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        122
+      ],
+      "associated_prs": [
+        122
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-ops-stage-shadow-synchronization-20261123",
+      "head_sha": "da68386b63f29ac818a4ca76158035242d65f463",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        239
+      ],
+      "associated_prs": [
+        239
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-prod-bridge-nonapproved-retention-regression-20261123",
+      "head_sha": "9876324dc8719a6f867f19c9f36f92f30370d69f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        227
+      ],
+      "associated_prs": [
+        227
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-prod-live-schema-diagnostics-20261113",
+      "head_sha": "7795a8b5076547b079f6979d930735b3babf12d3",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        134
+      ],
+      "associated_prs": [
+        134
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-prod-nullable-stage-flags-20261113",
+      "head_sha": "03859c0302bd6a9d4004edfaf354204bd21818ff",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        136
+      ],
+      "associated_prs": [
+        136
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-prod-validate-live-table-contract-20261113",
+      "head_sha": "d9a2c51eb2cb34185f8133d0e999c5b560b6a116",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        135
+      ],
+      "associated_prs": [
+        135
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-recording-reference",
+      "head_sha": "009daf3f97ddbbe8d588d6c3ef0fd05267051c4c",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        289
+      ],
+      "associated_prs": [
+        289
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-recordings-thread-only",
+      "head_sha": "271ce660562e4a4a85c07c616525346d00a1e9da",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        105
+      ],
+      "associated_prs": [
+        105
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-replay-failed-nda-on-schedule",
+      "head_sha": "fcf3b128a9766d931f6a2ab291a406b290c2d5dd",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        100
+      ],
+      "associated_prs": [
+        100
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-reschedule-clients-with-meetings-by-date-20261113",
+      "head_sha": "be5acb13ac0b891e2e2d164a93011b9b93461f90",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        152
+      ],
+      "associated_prs": [
+        152
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-reschedule-slack-command-pilot-20261113",
+      "head_sha": "e7c6d6c73d675a27571394cb5334078b7e468f10",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        129
+      ],
+      "associated_prs": [
+        129
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-retirement-fk-drop-order-20261123",
+      "head_sha": "6493b1dec742ef2b7edda797955268fca9b0368d",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        278
+      ],
+      "associated_prs": [
+        278
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-rid-migration-d1-statement-batch-20261112",
+      "head_sha": "90b509ec68122f7e08d629ec5cb979a463105e45",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        113
+      ],
+      "associated_prs": [
+        113
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-sdr-mentions-private-channels-20261112",
+      "head_sha": "028f547bdbda0967fd85b8273c7053666276b29a",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        106
+      ],
+      "associated_prs": [
+        106
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-sdr-name-fallback-20261113",
+      "head_sha": "9acd743db887ab106a53bdf0149cfc7b2297367b",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        117
+      ],
+      "associated_prs": [
+        117
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-sdr-rating-after-upload",
+      "head_sha": "8b6e975d542ece0848aaafe36b67814f8402e7fc",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        96
+      ],
+      "associated_prs": [
+        96
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-single-slack-recording-100mb",
+      "head_sha": "c2fdd0814e8202869a658df973693256464dc8a6",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        103
+      ],
+      "associated_prs": [
+        103
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-slack-file-input-object-ref",
+      "head_sha": "c6078932006b2553929c51bfafe3b98552498017",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        104
+      ],
+      "associated_prs": [
+        104
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-smoke-precise-d1-error",
+      "head_sha": "f522f2ed55f80d07c4429c60b207e22b8fdf96b8",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        85
+      ],
+      "associated_prs": [
+        85
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-smoke-trigger-prepared-statements",
+      "head_sha": "56620a10610b1c9a2adc7081b902c0fb2d817dd9",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        87
+      ],
+      "associated_prs": [
+        87
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-strict-catalog-no-legacy-join-20261123",
+      "head_sha": "ef1ad7f841e7bc98f2c2a0c58dd66107cc702fce",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        259
+      ],
+      "associated_prs": [
+        259
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-strict-postapproval-and-d1-invariants-20261123",
+      "head_sha": "6b5a4f71ac8b26dc071ff688263869f99158d263",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        234
+      ],
+      "associated_prs": [
+        234
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-strict-preflight-existing-meeting-20261123",
+      "head_sha": "44eed647cfe26effd99e1fe8e559f2b133cfea32",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        250
+      ],
+      "associated_prs": [
+        250
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-tracker-dev-runtime-date",
+      "head_sha": "0e1234f3e70c0e2cc9e319f45af1709b2aee5fd8",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        81
+      ],
+      "associated_prs": [
+        81
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-tracker-exact-schema-indexes",
+      "head_sha": "7dbfe5f1db138e2700607249cca5a078bb246af5",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        83
+      ],
+      "associated_prs": [
+        83
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-tracker-inspect-after-partial-migration",
+      "head_sha": "372ba22e628c03ea0c5b1b10bb70db030a54537d",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        82
+      ],
+      "associated_prs": [
+        82
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-tracker-localhost-dev-binding",
+      "head_sha": "cab16ef34b4cf30c0ad33eae20d67f19a4547936",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        79
+      ],
+      "associated_prs": [
+        79
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-tracker-temporary-dev-diagnostics",
+      "head_sha": "b19b4fe9ccb5430553438f47b19d686b6517c1aa",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        80
+      ],
+      "associated_prs": [
+        80
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qbo-unified-dated-ids-standalone-ops-20261125",
+      "head_sha": "ae1ba57e36b37c009beebfa2cb8b380bbfd7ec79",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        295
+      ],
+      "associated_prs": [
+        295
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qfr-cron-assertion-20261119",
+      "head_sha": "3aefe0990372ba0bebccdaed3ed4cf9ccbfff676",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        182
+      ],
+      "associated_prs": [
+        182
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qfr-meeting-approval-sync-20261201",
+      "head_sha": "778eb4d62971a902cf760c7f1752f611c0a84e00",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        312
+      ],
+      "associated_prs": [
+        312
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/qfr-outcome-ops-channel-20261120",
+      "head_sha": "a1bfa379ad95ca515ef1cbbc64a2443e7189c5fa",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "fix/qfr-pm-outcome-shadow-trigger-success-20261123",
+      "head_sha": "0608a2564280389d47fa988ee7e4f2020d3446ff",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        247
+      ],
+      "associated_prs": [
+        247
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/reconcile-production-qfr-hotfix-20261201",
+      "head_sha": "04145c7f1f33fff71e672cbd29177a8270ba058f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        310
+      ],
+      "associated_prs": [
+        310
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/remove-unusable-contacts",
+      "head_sha": "b29b406471b803f1b3a1e10d101a169babbb431d",
+      "protected": false,
+      "classification": "KEEP_OPEN_PR",
+      "evidence": null,
+      "open_prs": [
+        13
+      ],
+      "merged_prs": [],
+      "associated_prs": [
+        13
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "fix/restore-ops-confirmations-20261123",
+      "head_sha": "874c01292c694fd2018e60eda22b8c8b317dfcd6",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        248
+      ],
+      "associated_prs": [
+        248
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/sagi-33-individual-cloudflare-secrets-20261112",
+      "head_sha": "05349379791930af2117eb992748f68a695609ed",
+      "protected": false,
+      "classification": "HOLD_WORKFLOW_REFERENCE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        111
+      ],
+      "associated_prs": [
+        111
+      ],
+      "workflow_reference": true,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/sagi-500x15-backfill-20261113",
+      "head_sha": "8ef5fc5fcb8eb4ff64b5ce9e3b6b78c4518da46c",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        130
+      ],
+      "associated_prs": [
+        130
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/sagi-cloudflare-manual-redirect-20261112",
+      "head_sha": "940f517b5689204b6fbf3f83a878a23911861715",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        116
+      ],
+      "associated_prs": [
+        116
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/sdr-callback-modal-dispatch-20261123",
+      "head_sha": "f6e9dd0ba6bd9a9f10373d6799a1c96a22caf11f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        245
+      ],
+      "associated_prs": [
+        245
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/sdr-callback-submit-two-step-20261123",
+      "head_sha": "e38cfaebe2ef2259d6f1036b2b762c4fbffd327f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        246
+      ],
+      "associated_prs": [
+        246
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/sdr-confirmation-final-reminder-state",
+      "head_sha": "9bac2a994940f21ad9c61b5afc33b2139dfb6a08",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        191
+      ],
+      "associated_prs": [
+        191
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/sdr-member-id-verification",
+      "head_sha": "91fb231e457133f003c39ae1b5047e36fd2f6fab",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        286
+      ],
+      "associated_prs": [
+        286
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/selective-worker-deploy",
+      "head_sha": "28bfc549f53b07876dc310834f053c7775dca6ea",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        19
+      ],
+      "associated_prs": [
+        19
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/sharepoint-probe-use-configured-site-id",
+      "head_sha": "d02e8605a7c0de4c5e51aee456dc5889e4902974",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        69
+      ],
+      "associated_prs": [
+        69
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/slack-dedup-retry-lifecycle",
+      "head_sha": "e4dddb751d92abdd223ec8365face662ca3a14a4",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        22
+      ],
+      "associated_prs": [
+        22
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/strict-qbo-trigger-counts-20261123",
+      "head_sha": "ed20547f8418418166ad0c23d81fdb798a3a1e56",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        249
+      ],
+      "associated_prs": [
+        249
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/two-worker-boundary-freeze",
+      "head_sha": "ec86e48814658f553528c70bf43afdea963e01b6",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        21
+      ],
+      "associated_prs": [
+        21
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "fix/viktor-identity-validation-20261204",
+      "head_sha": "f38b75f87f99e4613a85c9e6b4fe12c4716c1830",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        340
+      ],
+      "associated_prs": [
+        340
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "hotfix/account-owner-zero-sentinel",
+      "head_sha": "4702445978660f19e8373aa165ea75bc0ce04683",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        24
+      ],
+      "associated_prs": [
+        24
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "karan/client-team-wide-five-history-20261207",
+      "head_sha": "b5721646c2c6c2cf2ec9f59da98c0daedc03ec5f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        345
+      ],
+      "associated_prs": [
+        345
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "karan/sdrtl-account-atl-parser-20261207",
+      "head_sha": "ac21c482ceda35856a5e95e7aa5e0d99742a2aab",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        344
+      ],
+      "associated_prs": [
+        344
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "main",
+      "head_sha": "4e4971b86edf6eff5a5a2e094038999168bcab71",
+      "protected": false,
+      "classification": "KEEP_MAIN",
+      "evidence": null,
+      "open_prs": [
+        308,
+        300,
+        76,
+        72,
+        63,
+        62,
+        61,
+        60,
+        25,
+        16,
+        14
+      ],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "mi-01-bremer-live-pilot-20261022",
+      "head_sha": "eacd6021c06a5279ec9109497c0cd318fe7427b2",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        54
+      ],
+      "associated_prs": [
+        54
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "mi-01-fives-owner-control-command-20261022",
+      "head_sha": "efa7ca3b9ca24cf203798e02552c04e56324a7c9",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        56
+      ],
+      "associated_prs": [
+        56
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "mi-01-github-actions-live-pilot-20261022",
+      "head_sha": "b8d5fedfd31f3d742540d6c0cadc998120a02a61",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        55
+      ],
+      "associated_prs": [
+        55
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "mi-02-workspace-contract-v1-20261022",
+      "head_sha": "ebef70336f0954dccb6bb61efdc5e92a94a709b8",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        57
+      ],
+      "associated_prs": [
+        57
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "mi-03-published-strategy-read-20261022",
+      "head_sha": "b75e20061a112334aedb7a81eeb70b8b078722eb",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        58
+      ],
+      "associated_prs": [
+        58
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "mi-05-complete-evidence-20261023",
+      "head_sha": "23ef7760170be087947ee02d018a37431ae633c1",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "mi-05-paginated-evidence-explorer-20261023",
+      "head_sha": "3a7d354a7228f3e29e97dd27d3fdf6cf8233d589",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        59
+      ],
+      "associated_prs": [
+        59
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "mi-06-cases-feedback-source-20261023",
+      "head_sha": "20aa5ec051307b857fe246e7d874a4b673f3cef7",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "migration/admin-security-schema-20261119",
+      "head_sha": "993fce982b7b561b66d769886eeb2b1b151a8015",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        181
+      ],
+      "associated_prs": [
+        181
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "mis/compact-eod-format-20261204",
+      "head_sha": "5ec86fd8356a9958afd59afe2ab098385ff51c49",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        338
+      ],
+      "associated_prs": [
+        338
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "mis/enable-viktor-evidence-production-20261203",
+      "head_sha": "41a33ddfaf819067892e6016cc4a5ead427fadff",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        331
+      ],
+      "associated_prs": [
+        331
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "mis/eod-progress-and-inline-viktor-routing-20261204",
+      "head_sha": "c0123c7594838cb5c8cded9b3f5c17703b3d51c2",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        337
+      ],
+      "associated_prs": [
+        337
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "mis/final-viktor-live-calendar-contract-20261203",
+      "head_sha": "70c1f276c24c5b59661668d39ee1c7174613997d",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        336
+      ],
+      "associated_prs": [
+        336
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "mis/viktor-compact-footer-receiver-20261203",
+      "head_sha": "10ad7b2e02311ab1e590798df9f67cce2eeffc63",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        334
+      ],
+      "associated_prs": [
+        334
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "ops/compact-journey-reports",
+      "head_sha": "b29c861030ca96c66d0bce232726bb2999a5b3e4",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        280
+      ],
+      "associated_prs": [
+        280
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "ops/daily-meeting-threads-phase1",
+      "head_sha": "bedafd7885578aec9e0dc06655a73c5a2fe31810",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        279
+      ],
+      "associated_prs": [
+        279
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "ops/karan-coe-to-pm-transfer-20261114",
+      "head_sha": "eace15241b3865ff96b140980a93dee21985c56f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        160
+      ],
+      "associated_prs": [
+        160
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "ops/karan-role-readonly-dependency-details-20261114",
+      "head_sha": "5fe807cb0fc7e3ca1feeabdb17c760b632e03934",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        162
+      ],
+      "associated_prs": [
+        162
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "ops/lynx-otp-d1-readiness-20261113",
+      "head_sha": "2348f51d382fbd533c2f4cfa3f67a51f0cf97011",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "ops/lynx-qbo-readgrant-20261113",
+      "head_sha": "321a07a3c01f2678a862627f4956bf323a056eae",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "ops/qbo-canonical-readonly-audit-20261113",
+      "head_sha": "5a7f95073649db1513b8173f6fe696a176983921",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        144
+      ],
+      "associated_prs": [
+        144
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "ops/qbo-pilot-sdr-compatible-mapping",
+      "head_sha": "cbbdcad781c61ba5866dc91321c428aa96007e6d",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        93
+      ],
+      "associated_prs": [
+        93
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "ops/qbo-self-coe-atl-candidates",
+      "head_sha": "06c6ef3eb1ff88b979892527d7f951105fe166bd",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        92
+      ],
+      "associated_prs": [
+        92
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "ops/qbo-self-mapping-inspect",
+      "head_sha": "286fa7ea4fe5f3ceca5eacce59dbd4a4e0702fa9",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        89
+      ],
+      "associated_prs": [
+        89
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "ops/register-pedro-baruch-sergio-as-pm-20261113",
+      "head_sha": "b88fa54fab1600fa8e669ebfd8921699e8feca47",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        154
+      ],
+      "associated_prs": [
+        154
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "ops/sagi-bremer-first-page-d1-20261113",
+      "head_sha": "5143c217652253c7bd920921a9f23220dfe34af4",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "ops/sagi-bremer-one-shot-cron-20261113",
+      "head_sha": "40fbba98fb159f6d3c0684f271dcac497257e88a",
+      "protected": false,
+      "classification": "HOLD_WORKFLOW_REFERENCE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        123
+      ],
+      "associated_prs": [
+        123
+      ],
+      "workflow_reference": true,
+      "archive_anchor": true
+    },
+    {
+      "branch": "ops/sagi-immediate-accelerated-backfill-20261113",
+      "head_sha": "12522b59d8bf8bae7e12bdf2139bb8dca982c905",
+      "protected": false,
+      "classification": "HOLD_WORKFLOW_REFERENCE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        131
+      ],
+      "associated_prs": [
+        131
+      ],
+      "workflow_reference": true,
+      "archive_anchor": true
+    },
+    {
+      "branch": "ops/sagi-secret-postdeploy-audit-20261112",
+      "head_sha": "5bef3284cb35780175b9fe0e7340cd7f1a3d1b6e",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "ops/verify-pm-audit-entries-20261113",
+      "head_sha": "9f531464539107c4cab55bbeecf41d6da7265a4b",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        156
+      ],
+      "associated_prs": [
+        156
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "ops-ownership-snapshot-20261127",
+      "head_sha": "7a2d8fa4d14d8399b6fb0d1a5017f80818ccb948",
+      "protected": false,
+      "classification": "KEEP_OPEN_PR",
+      "evidence": null,
+      "open_prs": [
+        300
+      ],
+      "merged_prs": [],
+      "associated_prs": [
+        300
+      ],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "phase2/market-intelligence",
+      "head_sha": "a24df66912943591a5372315c0537d17c4d4b97a",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": true,
+      "archive_anchor": false
+    },
+    {
+      "branch": "phase2/market-intelligence-collection",
+      "head_sha": "72a986d98bfda78c0dde7c3980295c361d4af347",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "pilot/qbo-modal-test-channel-only",
+      "head_sha": "c273ad0ec66056be1c69c18cb875d5c6ef97462f",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        88
+      ],
+      "associated_prs": [
+        88
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "pilot/qbo-self-role-nondisruptive-override",
+      "head_sha": "ad3629756fa5d4727381e2ed51cbc638e1e42bb7",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        90
+      ],
+      "associated_prs": [
+        90
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "policy/admin-business-edit-20261119",
+      "head_sha": "32c437f737c85898db7b5234eabdc65ef0b280c8",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        180
+      ],
+      "associated_prs": [
+        180
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "probe/sagi-desc-999-live-20261113",
+      "head_sha": "d769f21f38e8039a374c31a698395e6893050473",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "probe/sagi-fast-d1-live-counts-20261113",
+      "head_sha": "0c8857694770108549791954ffcdca524d063a1c",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "probe/sagi-first-page-verify-20261113",
+      "head_sha": "10ba18cbf827506fc37e63130cf70a67a1f2c617",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "probe/sagi-lynx-live-diagnostics-20261113",
+      "head_sha": "9d9d649ca682c651da5d0e87d0ed52d1b2a33615",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "probe/sagi-sort-lynx-http-20261113",
+      "head_sha": "360caabdd0c59dd83f77f625e77ccb7cc57a9d95",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "probe/sagi-sorted-worker-read-20261113",
+      "head_sha": "4dfa276d15b189ce1dd78cb7a0f70ea4390b4a24",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        126
+      ],
+      "associated_prs": [
+        126
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "qbo-durable-delivery-reconciliation",
+      "head_sha": "fc60acca9fdfe59a4a3df6de3e935ab006e013e0",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        330
+      ],
+      "associated_prs": [
+        330
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "qbo-indexed-event-delivery",
+      "head_sha": "92d847f0d0058be7b17cf63cb5c0681500454ca9",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        332
+      ],
+      "associated_prs": [
+        332
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/championship-identity-readonly-20261118",
+      "head_sha": "a9c763b89db28790e6fe9c895e59434bfafe8e6b",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        177
+      ],
+      "associated_prs": [
+        177
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/chuck-parallel-report-pilot-20261119",
+      "head_sha": "bc52c6b920c2aa2bc05fb7db7ddd111aebec4021",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        179
+      ],
+      "associated_prs": [
+        179
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/data-engine-canonical-only-20261123",
+      "head_sha": "8c83977ad916e3f8f8eb34b878b186c5951b2b01",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        264
+      ],
+      "associated_prs": [
+        264
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/enable-lynx-otp-dispatch-20261113",
+      "head_sha": "77710b54e9c44eea278d22ae3709bcf4078612d1",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        139
+      ],
+      "associated_prs": [
+        139
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/lynx-owner-preview-bridge-20261120",
+      "head_sha": "e8505af29b4607e9a09cbab090ec19c6830cbe68",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        211
+      ],
+      "associated_prs": [
+        211
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/owner-only-admin-apply-20261120",
+      "head_sha": "2745f1ed978ed1b92639a2247b3ce3abc0ca12e3",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        214
+      ],
+      "associated_prs": [
+        214
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/qbo-canonical-master-trigger-20261123",
+      "head_sha": "c256357c2f045804a556a4ee54dafec4f04966e0",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        253
+      ],
+      "associated_prs": [
+        253
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/qbo-canonical-minify-20261123",
+      "head_sha": "69023c09040b384f091415d271642da1ff352c73",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        262
+      ],
+      "associated_prs": [
+        262
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/qbo-canonical-view-cutover-20261123",
+      "head_sha": "99d8a8af98b01124315feaf39ceaf73f085e6ccd",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        252
+      ],
+      "associated_prs": [
+        252
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/qbo-frozen-identity-evidence-20261123",
+      "head_sha": "1eba87fdbbbee63565d8869885011ffd75a4c3d3",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        256
+      ],
+      "associated_prs": [
+        256
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/qbo-identity-canonical-cutover-20261123",
+      "head_sha": "fcee43f5fb510287bff471e790ebf7ef0e66ca25",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        257
+      ],
+      "associated_prs": [
+        257
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/qbo-prune-dead-legacy-bundle-20261123",
+      "head_sha": "1c1479dbfc1e500b7b93a0bf5e09a63082b97b30",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        260
+      ],
+      "associated_prs": [
+        260
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/qbo-retire-data-engine-legacy-20261123",
+      "head_sha": "9dd2e5f4acc56f97521415313ab6c2bb3be3b034",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        255
+      ],
+      "associated_prs": [
+        255
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/qbo-retire-forward-sync-triggers-20261123",
+      "head_sha": "696f9ffd731158bfe7a6b6629c33c912c70bca9d",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        263
+      ],
+      "associated_prs": [
+        263
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/qbo-retire-legacy-identity-links-20261123",
+      "head_sha": "4bcaa537190301b5e8963cb6b62ef2b5d45e36c5",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        258
+      ],
+      "associated_prs": [
+        258
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/qbo-retire-legacy-shadows-20261123",
+      "head_sha": "0da738ac10d1702f2ed8c299273e7ef24cc4a229",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        254
+      ],
+      "associated_prs": [
+        254
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/qbo-strict-two-tables-20261123",
+      "head_sha": "ede86e422203dab2420c48ca57834cb2bda33bd5",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        251
+      ],
+      "associated_prs": [
+        251
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/qbo-tracker-test-canonical-view-20261123",
+      "head_sha": "f8d9a2b990b2c00a4f762e467f813b1ef9df6b53",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        261
+      ],
+      "associated_prs": [
+        261
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/sagi-30x999-backfill-20261113",
+      "head_sha": "83b324ceebfbd8a31d2972fc7afefce9da071bd5",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        127
+      ],
+      "associated_prs": [
+        127
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "release/sagi-33-activate-20261113",
+      "head_sha": "57fcf2e5d60d29fc30fde18d623b71aea1c64c10",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        121
+      ],
+      "associated_prs": [
+        121
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "retire/qbo-final-physical-tables-20261123",
+      "head_sha": "04c261cba5c11af70b82f58d52e59bd8ad8a6d19",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        275
+      ],
+      "associated_prs": [
+        275
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "retire/qbo-freeze-all-legacy-evidence-20261123",
+      "head_sha": "5c3664e0b8185cffb50ec38f398179cfe2fb5d40",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        267
+      ],
+      "associated_prs": [
+        267
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "retire/qbo-readonly-legacy-views-20261123",
+      "head_sha": "a74748d528e31347c936a54d66c790e8f903239e",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        277
+      ],
+      "associated_prs": [
+        277
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "revert/ops-followup-slack-ui-188",
+      "head_sha": "81c45f5a01147618b0e5a47d4808e65414552a9c",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        189
+      ],
+      "associated_prs": [
+        189
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "rfq-dev-scoped-chuck-messaging",
+      "head_sha": "fa76910983c0c47f39468b034275ba47adfaa0d6",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        343
+      ],
+      "associated_prs": [
+        343
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "security/lynx-humayun-superadmin-20261204",
+      "head_sha": "6ab392ceb21c32ca114b1f4362d5cdbe453c78ea",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        339
+      ],
+      "associated_prs": [
+        339
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "setup/github-actions-cloudflare",
+      "head_sha": "c46629fbf48a44186f899b43f6e5c3bca9989ead",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        1
+      ],
+      "associated_prs": [
+        1
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "test/cloudflare-builds-preview-config-v2-20261116",
+      "head_sha": "b45a4f926cdaec186d84b5af0eced51acf3520eb",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "test/cloudflare-builds-smoke-20261116",
+      "head_sha": "5273430c6a1d0a9d9092a5c7ffc59754bed15443",
+      "protected": false,
+      "classification": "KEEP_UNRECONCILED",
+      "evidence": null,
+      "open_prs": [],
+      "merged_prs": [],
+      "associated_prs": [],
+      "workflow_reference": false,
+      "archive_anchor": false
+    },
+    {
+      "branch": "test/qbo-championship-strict-only-20261123",
+      "head_sha": "b3af23421096db57725a0085fe28db8226f3da13",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        266
+      ],
+      "associated_prs": [
+        266
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "test/qbo-intake-links-smoke",
+      "head_sha": "7b9e61af425b5136909053bde2064ab50731e25e",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        84
+      ],
+      "associated_prs": [
+        84
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "test/qbo-ops-confirmation-bridge-20261123",
+      "head_sha": "bb9c587b4b6e308b819f2464764e7bf9438d5ef5",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        242
+      ],
+      "associated_prs": [
+        242
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "test/qbo-strict-release-guard-20261123",
+      "head_sha": "104aa955f4b6d4090469a759f0ea473ad1972155",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        238
+      ],
+      "associated_prs": [
+        238
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    },
+    {
+      "branch": "test/sharepoint-call-recordings-write-probe-20261110",
+      "head_sha": "f73eab801490870155d06eeeed16e5f8f09c11a1",
+      "protected": false,
+      "classification": "ARCHIVED_CLEANUP_CANDIDATE",
+      "evidence": "exact_merged_pr",
+      "open_prs": [],
+      "merged_prs": [
+        68
+      ],
+      "associated_prs": [
+        68
+      ],
+      "workflow_reference": false,
+      "archive_anchor": true
+    }
+  ]
+}
