@@ -54,8 +54,8 @@ test('Management EOD excludes inconsistent meeting approvals but preserves NDA/R
   const db={prepare(query){return {bind(...args){return {async all(){return {results:sql.prepare(query).all(...args)}}}}}}};
   const result=await buildManagementEod(db,'2026-12-01');
   assert.deepEqual(result.totals,{monthly:3,weekly:3,daily:3});
-  assert.match(result.message,/Meetings \\(1\\) \\| NDA \\(1\\) \\| RFQ \\(1\\)/);
-  assert.doesNotMatch(result.replies.join(' '),/rejected|pending|unknown|\\[no\\]/);
+  assert.ok(result.message.includes('Meetings (1) | NDA (1) | RFQ (1)'));
+  for(const id of ['rejected','pending','unknown','no'])assert.ok(!result.replies.join(' ').includes('['+id+']'));
  }finally{sql.close();}
 });
 const event={cron:'30 20 * * *',scheduledTime:Date.parse('2026-11-25T20:30:00Z')};
