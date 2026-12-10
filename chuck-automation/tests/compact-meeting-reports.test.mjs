@@ -11,7 +11,7 @@ const at=t=>day+'T'+t+'Z';
 const wrap=data=>({origin:'CHUCK_RUNTIME',data});
 const move=(id,old,next,t='18:00:00')=>wrap({event_id:id,event_type:'RESCHEDULED',happened_at_utc:at(t),old,new:next});
 const outcome=(id,attempt,meeting,ps,cs,t='17:00:00',rating=8)=>wrap({event_id:id,event_type:'OPS_MEETING_OUTCOME',happened_at_utc:at(t),attempt_key:attempt,meeting,prospect_showed:ps,client_showed:cs,rating});
-const row=(id,dt=day,events=[],fields={})=>({id,account:'Client '+id,company_name:'Prospect '+id,actual_date:dt,meeting_datetime_ct:dt+'T10:00:00',is_approved:1,sod_id:id,journey_events_json:JSON.stringify(events),...fields});
+const row=(id,dt=day,events=[],fields={})=>({id,account:'Client '+id,company_name:'Prospect '+id,actual_date:dt,meeting_datetime_ct:dt+'T10:00:00',approved:'Yes',is_approved:1,approval_status:'APPROVED',sod_id:id,journey_events_json:JSON.stringify(events),...fields});
 const report=(data,mode='outcomes')=>formatCompactMeetingReport(data,day,mode,cutoff,{sodPosted:true});
 const rowBlock=(msg,id)=>{
  const lines=msg.split('\n'),i=lines.findIndex(l=>l.startsWith('\x60'+id+'\x60 '));
@@ -106,15 +106,19 @@ test('scheduled morning lineup is silent; EOD posts directly to Ops without pare
 test('EOD groups pending first, includes current PM names and preserves outcome facts',()=>{
  const a=row('A1',day,[outcome('o1','original',slot(day),1,1)],{assigned_pm_member_id:'U1234567890',assigned_pm_name:'Pedro & Co'});
  const b=row('A2',day,[],{assigned_pm_member_id:'U1234567891',assigned_pm_name:'Sergio'});
- const c=row('A3',day,[],{is_approved:0});
+ const c=row('A3',day,[],{approved:' YeS '});
+ const pending=row('PENDING-APPROVAL',day,[],{approved:'',is_approved:0,approval_status:'PENDING'});
+ const conflict=row('REJECTED-CONFLICT',day,[outcome('bad','original',slot(day),1,1)],{approved:'yes',is_approved:0,approval_status:'REJECTED'});
+ const no=row('NO-FLAG',day,[],{approved:'No'});
  const d=row('A4',day,[],{assigned_pm_member_id:'U1234567892'});
- const msg=report([a,b,c,d]);
+ const msg=report([a,b,c,d,pending,conflict,no]);
  assert.match(msg,/📋 \*EOD MEETING REPORT/);
  assert.match(msg,/#261125 · 5:00 PM CT/);
  assert.match(msg,/✅ Show: 1.*❌ No Show: 0.*📅 Rescheduled: 0.*🚫 Cancelled: 0.*⏳ Pending: 3/);
  assert.match(rowBlock(msg,'A2'),/PM: Sergio/);
  assert.match(rowBlock(msg,'A1'),/8\/10.*PM: Pedro &amp; Co/);
- assert.match(rowBlock(msg,'A3'),/Not approved.*PM: Unassigned/);
+ assert.match(rowBlock(msg,'A3'),/PM: Unassigned/);
+ assert.doesNotMatch(msg,/PENDING-APPROVAL|REJECTED-CONFLICT|NO-FLAG|Not approved/);
  assert.match(rowBlock(msg,'A4'),/PM: Name unavailable/);
  assert.ok(msg.indexOf('A2')<msg.indexOf('A1'));
  assert.match(msg,/3 outcomes pending/);
@@ -130,17 +134,18 @@ test('EOD groups pending first, includes current PM names and preserves outcome 
 
 test('compact report SQL reads current assignment from journey and name from org directory',async()=>{
  const db=new DatabaseSync(':memory:');
- db.exec(`CREATE TABLE qbo_records(id TEXT PRIMARY KEY,account TEXT,company_name TEXT,actual_date TEXT,meeting_datetime_ct TEXT,meeting_datetime_ist TEXT,meeting_time TEXT,time_zone TEXT,verdict TEXT,event TEXT,canonical_status TEXT,is_approved INTEGER,is_show INTEGER,is_no_show INTEGER,is_cancelled INTEGER,is_rescheduled INTEGER,refresh_run_id TEXT,updated_at TEXT,qbo TEXT,workflow_source_channel_id TEXT);
- CREATE TABLE qbo_activity(response_id TEXT PRIMARY KEY,journey_events_json TEXT,assigned_pm_member_id TEXT);
+ db.exec(`CREATE TABLE qbo_records(id TEXT PRIMARY KEY,account TEXT,company_name TEXT,actual_date TEXT,meeting_datetime_ct TEXT,meeting_datetime_ist TEXT,meeting_time TEXT,time_zone TEXT,verdict TEXT,event TEXT,canonical_status TEXT,approved TEXT,is_approved INTEGER,is_show INTEGER,is_no_show INTEGER,is_cancelled INTEGER,is_rescheduled INTEGER,refresh_run_id TEXT,updated_at TEXT,qbo TEXT,workflow_source_channel_id TEXT);
+ CREATE TABLE qbo_activity(response_id TEXT PRIMARY KEY,journey_events_json TEXT,assigned_pm_member_id TEXT,approval_status TEXT);
  CREATE TABLE org_people(member_id TEXT PRIMARY KEY,name TEXT);
  CREATE TABLE chuck_report_sod_meetings(meeting_id TEXT,business_date TEXT,sdr_name TEXT);
- INSERT INTO qbo_records(id,account,company_name,actual_date,qbo,is_approved) VALUES ('A1','Client','Prospect','2026-11-25','Meeting',1),('A2','Client','Prospect 2','2026-11-25','Meeting',1);
- INSERT INTO qbo_activity VALUES ('A1','[]','U1234567890');
+ INSERT INTO qbo_records(id,account,company_name,actual_date,qbo,approved,is_approved) VALUES ('A1','Client','Prospect','2026-11-25','Meeting','Yes',1),('A2','Client','Prospect 2','2026-11-25','Meeting',' yeS ',1),('A3','Client','Pending prospect','2026-11-25','Meeting','',0),('A4','Client','Rejected conflict','2026-11-25','Meeting','yes',1),('A5','Client','No flag conflict','2026-11-25','Meeting','no',1);
+ INSERT INTO qbo_activity VALUES ('A1','[]','U1234567890','APPROVED'),('A2','[]',NULL,'APPROVED'),('A3','[]',NULL,'PENDING'),('A4','[]',NULL,'REJECTED'),('A5','[]',NULL,'APPROVED');
  INSERT INTO org_people VALUES ('U1234567890','Pedro');`);
  const d1={prepare(sql){return {bind(...args){return {async all(){return {results:db.prepare(sql).all(...args)}}}}}}};
  try{
   const rows=await loadCompactMeetingRows(d1,day,'outcomes');
-  assert.equal(rows.length,2);
+  assert.deepEqual(rows.map(r=>r.id),['A1','A2']);
+  assert.equal((await loadCompactMeetingRows(d1,day,'meetings')).length,5,'Silent SOD snapshot preserves full lineup history');
   assert.equal(rows.find(r=>r.id==='A1').assigned_pm_name,'Pedro');
   assert.equal(rows.find(r=>r.id==='A2').assigned_pm_member_id,null);
  }finally{db.close();}
