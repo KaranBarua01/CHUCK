@@ -137,6 +137,10 @@ function viktorAnnotation(row,day,cutoff){
 }
 const base=r=>'\x60'+safe(r.id)+'\x60 | '+safe(r.account)+' | '+safe(r.company_name);
 const approval=r=>Number(r.is_approved)===1?'':' | Not approved';
+// Report only explicitly approved, consistent meeting records. Approval is
+// independent of meeting outcomes (including Pending, Declined, Cancelled).
+export const approvedMeetingReportSql="lower(trim(coalesce(q.approved,'')))='yes' AND q.is_approved=1 AND a.approval_status='APPROVED'";
+const approvedForEod=r=>clean(r.approved).toLowerCase()==='yes'&&Number(r.is_approved)===1&&r.approval_status==='APPROVED';
 const icons={Declined:'↘️',Show:'✅','No Show':'❌',Rescheduled:'📅',Cancelled:'🚫',Pending:'⏳',Upcoming:'🕒'};
 const outcomeOrder=['Pending','Show','No Show','Rescheduled','Declined','Cancelled','Upcoming'];
 // EOD presentation only. Keep full names and response IDs for traceability;
@@ -202,6 +206,7 @@ export function classifyMeetingDay(row,day,cutoff,evidence=meetingEvidence(row,c
  return {row,status,details,sod,attempts};
 }
 export function formatCompactMeetingReport(data,day,mode,cutoff,{sodPosted=false}={}){
+ if(mode==='outcomes')data=data.filter(approvedForEod);
  const evidence=new Map(data.map(r=>[String(r.id),meetingEvidence(r,cutoff)]));
  const tag='#'+day.slice(2).replaceAll('-','');
  const heading=(mode==='meetings'?'🌅 *SOD MEETING REPORT':'📋 *EOD MEETING REPORT')+' — '+label(day).toUpperCase()+'*'+(mode==='meetings'?' '+tag:'\n'+tag+' · 5:00 PM CT');
@@ -248,12 +253,12 @@ export function formatCompactMeetingReport(data,day,mode,cutoff,{sodPosted=false
  lines.push('','<https://lynx.injindiaops.workers.dev/|View full meeting details in LYNX>');
  return lines.join('\n');
 }
-const SELECT='SELECT q.id,q.account,q.company_name,q.actual_date,q.meeting_datetime_ct,q.meeting_datetime_ist,q.meeting_time,q.time_zone,q.verdict,q.event,q.canonical_status,q.is_approved,q.is_show,q.is_no_show,q.is_cancelled,q.is_rescheduled,q.refresh_run_id,q.updated_at,a.journey_events_json,a.assigned_pm_member_id,pm.name AS assigned_pm_name,snap.meeting_id AS sod_id,snap.sdr_name '+
+const SELECT='SELECT q.id,q.account,q.company_name,q.actual_date,q.meeting_datetime_ct,q.meeting_datetime_ist,q.meeting_time,q.time_zone,q.verdict,q.event,q.canonical_status,q.approved,q.is_approved,a.approval_status,q.is_show,q.is_no_show,q.is_cancelled,q.is_rescheduled,q.refresh_run_id,q.updated_at,a.journey_events_json,a.assigned_pm_member_id,pm.name AS assigned_pm_name,snap.meeting_id AS sod_id,snap.sdr_name '+
  'FROM qbo_records q LEFT JOIN qbo_activity a ON a.response_id=q.id LEFT JOIN org_people pm ON pm.member_id=a.assigned_pm_member_id LEFT JOIN chuck_report_sod_meetings snap ON snap.meeting_id=q.id AND snap.business_date=? '+
  "WHERE q.qbo='Meeting' AND (?='' OR COALESCE(q.workflow_source_channel_id,'')<>?) ";
 export async function loadCompactMeetingRows(db,day,mode,testChannel=''){
  const where=mode==='meetings'?"AND substr(COALESCE(NULLIF(q.meeting_datetime_ct,''),q.actual_date),1,10)=? ":
  "AND (substr(COALESCE(NULLIF(q.meeting_datetime_ct,''),q.actual_date),1,10)=? OR snap.meeting_id IS NOT NULL OR COALESCE(a.journey_events_json,'[]')<>'[]') ";
- const r=await db.prepare(SELECT+where+"ORDER BY COALESCE(q.meeting_datetime_ct,''),q.id").bind(day,testChannel,testChannel,day).all();
+ const r=await db.prepare(SELECT+where+(mode==='outcomes'?'AND '+approvedMeetingReportSql+' ':'')+"ORDER BY COALESCE(q.meeting_datetime_ct,''),q.id").bind(day,testChannel,testChannel,day).all();
  return r.results||[];
 }
