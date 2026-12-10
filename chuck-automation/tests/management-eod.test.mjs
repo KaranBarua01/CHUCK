@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
 import {managementPeriods,formatManagementEod,buildManagementEod} from '../src/scheduling/managementEod.js';
 import {runScheduledPilotReport,runManagementEodPreview} from '../src/scheduling/parallelReports.js';
 import {handleRequestPipelineMessage} from '../src/infrastructure/requestPipeline.js';
@@ -37,8 +38,25 @@ test('snapshot query bounded by earliest period and report CT date',async()=>{
   let query,params;
   const db={prepare(sql){query=sql;return {bind(...args){params=args;return {async all(){return {results:[]};}};}};}};
   await buildManagementEod(db,'2026-12-01');
-  assert.match(query,/FROM v_qbo_eligible_production WHERE booked_date BETWEEN \? AND \?/);
+  assert.match(query,/FROM v_qbo_eligible_production v WHERE booked_date BETWEEN \? AND \?/);
   assert.deepEqual(params,['2026-11-29','2026-12-01']);
+});
+test('Management EOD excludes inconsistent meeting approvals but preserves NDA/RFQ production',async()=>{
+ const sql=new DatabaseSync(':memory:');
+ try{
+  sql.exec(`CREATE TABLE qbo_records(id TEXT PRIMARY KEY,approved TEXT,is_approved INTEGER);
+   CREATE TABLE qbo_activity(response_id TEXT PRIMARY KEY,approval_status TEXT);
+   CREATE TABLE v_qbo_eligible_production(id TEXT,booked_date TEXT,qbo TEXT,source TEXT,account TEXT,company_name TEXT,sdr_user_id INTEGER,sdr_name TEXT,coe_user_id INTEGER,coe_name TEXT);
+   INSERT INTO qbo_records VALUES('yes',' YeS ',1),('rejected','yes',1),('pending','yes',0),('no','no',1),('unknown','yes',1);
+   INSERT INTO qbo_activity VALUES('yes','APPROVED'),('rejected','REJECTED'),('pending','PENDING'),('no','APPROVED');`);
+  const put=sql.prepare("INSERT INTO v_qbo_eligible_production VALUES (?,'2026-12-01',?,'Call','Client',?,1,'SDR',2,'COE')");
+  for(const [id,kind] of [['yes','Meeting'],['rejected','Meeting'],['pending','Meeting'],['no','Meeting'],['unknown','Meeting'],['nda','NDA'],['rfq','RFQ']])put.run(id,kind,id);
+  const db={prepare(query){return {bind(...args){return {async all(){return {results:sql.prepare(query).all(...args)}}}}}}};
+  const result=await buildManagementEod(db,'2026-12-01');
+  assert.deepEqual(result.totals,{monthly:3,weekly:3,daily:3});
+  assert.ok(result.message.includes('Meetings (1) | NDA (1) | RFQ (1)'));
+  for(const id of ['rejected','pending','unknown','no'])assert.ok(!result.replies.join(' ').includes('['+id+']'));
+ }finally{sql.close();}
 });
 const event={cron:'30 20 * * *',scheduledTime:Date.parse('2026-11-25T20:30:00Z')};
 function fixture({duplicate=false,failReply=false,refreshFailed=false}={}){
