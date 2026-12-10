@@ -92,7 +92,7 @@ export function formatManagementEod(data,key){
 }
 export async function buildManagementEod(db,key){
   const {first}=managementPeriods(key);
-  const result=await db.prepare('SELECT id,booked_date,qbo,source,account,company_name,sdr_user_id,sdr_name,coe_user_id,coe_name FROM v_qbo_eligible_production WHERE booked_date BETWEEN ? AND ? ORDER BY booked_date,id').bind(first,key).all();
+  const result=await db.prepare('SELECT id,booked_date,qbo,source,account,company_name,sdr_user_id,sdr_name,coe_user_id,coe_name FROM v_qbo_eligible_production v WHERE booked_date BETWEEN ? AND ? AND (v.qbo IN (\'NDA\',\'RFQ\') OR EXISTS (SELECT 1 FROM qbo_records q JOIN qbo_activity a ON a.response_id=q.id WHERE q.id=v.id AND lower(trim(coalesce(q.approved,\'\')))=\'yes\' AND q.is_approved=1 AND a.approval_status=\'APPROVED\')) ORDER BY booked_date,id').bind(first,key).all();
   if(!Array.isArray(result?.results)||result.success===false)throw new Error('Management EOD canonical snapshot unavailable');
   return formatManagementEod(result.results,key);
 }
