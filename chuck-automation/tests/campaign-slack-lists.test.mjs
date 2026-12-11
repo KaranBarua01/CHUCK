@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {campaignListsClient,resolveCampaignListColumns,projectCampaignTaskCells,findCampaignListItem,CampaignListApiError,CAMPAIGN_LIST_SCHEMA} from '../src/integrations/slack/campaignLists.js';
+const columns=resolveCampaignListColumns([...CAMPAIGN_LIST_SCHEMA,{key:'todo_completed',type:'todo_completed'},{key:'todo_assignee',type:'todo_assignee'},{key:'todo_due_date',type:'todo_due_date'}].map((x,i)=>({...x,id:'Col'+String(i).padStart(2,'0')})));
+const task={authorized:true,simulation:false,activeClient:true,campaignStatus:'DRAFT',assigneeRole:'ATL',taskId:'2006-02-12-2026:TASK:CONTENT-02',status:'PENDING',validatedComplete:false,assigneeId:1000,listOwnerId:1000,slackUserId:'U0123456789',listOwnerSlackId:'U0123456789',title:'Prepare calling playbook',client:'Fixture client',campaign:'Fixture campaign',dueDate:'2026-12-18',cardUrl:'https://fixture.slack.com/archives/D0123456789/p1234567890123456',lynxUrl:'https://lynx.injindiaops.workers.dev/Campaigns'};
+test('projection uses native due date, assignee and evidence-only completion',()=>{
+ const cell=(s,key)=>projectCampaignTaskCells(columns,s).find(x=>x.column_id===columns[key]);
+ assert.deepEqual(cell(task,'todo_due_date').date,['2026-12-18']);
+ assert.deepEqual(cell(task,'todo_assignee').user,['U0123456789']);
+ assert.equal(cell(task,'todo_completed').checkbox,false);
+ assert.equal(cell({...task,status:'COMPLETED'},'todo_completed').checkbox,false);
+ assert.equal(cell({...task,status:'COMPLETED',validatedComplete:true},'todo_completed').checkbox,true);
+ assert.equal(cell({...task,status:'COMPLETED',validatedComplete:false},'todo_completed').checkbox,false);
+});
+test('rejects unauthorized, simulation, COE, mismatched identities and fabricated completion',()=>{
+ for(const p of [{authorized:false},{simulation:true},{activeClient:false},{assigneeRole:'COE'},{assigneeRole:'TL'},{listOwnerId:1001},{listOwnerSlackId:'U0123456788'},{campaignStatus:'ARCHIVED'},{taskId:'2006-02-12-2026:TASK:LIST-01'},{validatedComplete:true},{dueDate:'2026-02-31'},{cardUrl:'http://fixture.slack.com/archives/D0123456789/p1234567890123456'},{lynxUrl:'https://evil.example/Campaigns'}])
+  assert.throws(()=>projectCampaignTaskCells(columns,{...task,...p}));
+});
+test('duplicate reconciliation fails closed',()=>{
+ const row={id:'Rec0123456789',fields:[{column_id:columns.task_key,text:task.taskId}]};
+ assert.equal(findCampaignListItem([row],columns,task.taskId),row.id);
+ assert.equal(findCampaignListItem([],columns,task.taskId),null);
+ assert.throws(()=>findCampaignListItem([row,row],columns,task.taskId));
+});
+test('bot scopes, create/update/delete and permalink API payloads',async()=>{
+ const calls=[];
+ const client=campaignListsClient('fixture-token',async(url,init)=>{
+  calls.push({url,init});
+  const method=new URL(url).pathname.split('/').at(-1);
+  let body={ok:true};
+  if(method==='auth.test')body={ok:true,team_id:'T0123456789',bot_id:'B0123456789'};
+  if(method==='slackLists.items.create')body={ok:true,item:{id:'Rec0123456789'}};
+  if(method==='slackLists.items.list')body={ok:true,items:[],response_metadata:{next_cursor:''}};
+  if(method==='chat.getPermalink')body={ok:true,permalink:task.cardUrl};
+  return new Response(JSON.stringify(body),{headers:{'x-oauth-scopes':'chat:write,lists:read,lists:write'}});
+ });
+ assert.deepEqual(await client.probe(),{teamId:'T0123456789',botId:'B0123456789',listsRead:true,listsWrite:true});
+ await client.grantRead('F0123456789',task.slackUserId);
+ assert.equal(JSON.parse(calls.at(-1).init.body).access_level,'read');
+ assert.equal(await client.createItem('F0123456789',columns,task),'Rec0123456789');
+ await client.updateItem('F0123456789','Rec0123456789',columns,{...task,status:'COMPLETED',validatedComplete:true});
+ assert.equal(JSON.parse(calls.at(-1).init.body).cells.find(c=>c.column_id===columns.todo_completed).checkbox,true);
+ assert.deepEqual(await client.readPage('F0123456789'),{items:[],cursor:null});
+ await client.deleteItem('F0123456789','Rec0123456789');
+ assert.equal(JSON.parse(calls.at(-1).init.body).id,'Rec0123456789');
+ assert.equal(await client.getPermalink('D0123456789','1234567890.123456'),task.cardUrl);
+ assert.equal(calls.at(-1).init.method,'GET');
+ assert.equal(new URL(calls.at(-1).url).searchParams.get('channel'),'D0123456789');
+});
+test('rate limit and uncertainty do not cause duplicate retries',async()=>{
+ let calls=0;
+ const c=campaignListsClient('fixture-token',async()=>{calls++;return new Response('{"ok":false,"error":"ratelimited"}',{status:429,headers:{'retry-after':'45'}})});
+ await assert.rejects(()=>c.createItem('F0123456789',columns,task),e=>e instanceof CampaignListApiError&&e.retryAfter===45);
+ assert.equal(calls,1);
+ const uncertain=campaignListsClient('fixture-token',async()=>{throw Error('network')});
+ await assert.rejects(()=>uncertain.createItem('F0123456789',columns,task),e=>e instanceof CampaignListApiError&&e.uncertain===true);
+});
