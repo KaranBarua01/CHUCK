@@ -119,3 +119,64 @@ test('owner-only diagnostic is read-only and unavailable to channel actors',asyn
  assert.equal(probes,1);
  assert.match(messages.at(-1),/lists:read: granted/);
 });
+
+import {runCampaignProjection,handleCampaignSyncIngress,campaignTaskCard} from '../src/features/campaigns/slackCampaignProjection.js';
+import {campaignTaskModal,campaignModalSubmission,handleCampaignTaskInteraction} from '../src/features/campaigns/slackCampaignInteractions.js';
+const cid='2006-02-12-2026', bridgeToken='fixture-only-bridge-token-'.repeat(2);
+const syncEnv={...env,CHUCK_CAMPAIGN_SLACK_ENABLED:'true',CHUCK_CAMPAIGN_SLACK_ALLOWED_USERS:task.slackUserId,LYNX_CAMPAIGN_SLACK_BRIDGE_TOKEN:bridgeToken};
+const canonicalTask={...task,campaignId:cid,taskCode:'CONTENT-02',taskVersion:1,rootVersion:1,mode:'CONTENT'};
+function projectionFixture(){
+ const store=new Map(),rows=[],calls=[];
+ let snapshot={ok:true,campaignId:cid,eligible:true,rootVersion:1,tasks:[canonicalTask]};
+ const storage={get:async k=>structuredClone(store.get(k)),put:async(k,v)=>store.set(k,structuredClone(v)),delete:async k=>store.delete(k)};
+ const row=s=>({id:'Rec0123456789',fields:projectCampaignTaskCells(columns,s).map(c=>c.rich_text?{...c,text:c.rich_text[0].elements[0].elements[0].text}:c)});
+ const client={
+  probe:async()=>({teamId:'T0123456789',botId:syncEnv.CHUCK_SLACK_BOT_ID,listsRead:true,listsWrite:true}),
+  createPrivateList:async()=>{calls.push('create list');return {listId:'F0123456789',columns}},
+  grantRead:async()=>calls.push('grant read'),getPermalink:async()=>task.cardUrl,
+  readPage:async()=>({items:structuredClone(rows),cursor:null}),
+  createItem:async(id,c,s)=>{calls.push('create item');rows.push(row(s));return rows[0].id;},
+  updateItem:async(id,r,c,s)=>{calls.push('update item');rows[0]=row(s)},
+  deleteItem:async()=>{calls.push('delete item');rows.length=0}
+ };
+ const options={makeClient:()=>client,canonical:async()=>structuredClone(snapshot),openDM:async()=>channel,post:async()=>{calls.push('post card');return {channel,ts:'1234567890.123456'}},update:async(t,c,ts,msg)=>calls.push(msg.includes('no longer')?'redact':'update card')};
+ return {run:(e=syncEnv)=>runCampaignProjection(storage,e,cid,options),set:s=>snapshot=s,client,rows,calls};
+}
+test('campaign sync creates once, reuses delivery receipt, mirrors validation and retires old access',async()=>{
+ const f=projectionFixture();
+ assert.equal((await f.run()).updated,1);
+ assert.equal((await f.run()).updated,0);
+ f.set({ok:true,campaignId:cid,eligible:true,rootVersion:2,tasks:[{...canonicalTask,rootVersion:2,taskVersion:2,status:'COMPLETED',validatedComplete:true}]});
+ assert.equal((await f.run()).updated,1);
+ assert.equal(f.rows[0].fields.find(c=>c.column_id===columns.todo_completed).checkbox,true);
+ for(const k of ['create list','create item','post card'])assert.equal(f.calls.filter(x=>x===k).length,1);
+ f.set({ok:true,campaignId:cid,eligible:false,tasks:[]});
+ assert.equal((await f.run()).retired,1);
+ assert.deepEqual(f.rows,[]);assert.ok(f.calls.includes('redact'));
+});
+test('campaign sync denies unauthorized or invalid snapshots before Slack writes',async()=>{
+ const f=projectionFixture();await assert.rejects(()=>f.run({...syncEnv,CHUCK_CAMPAIGN_SLACK_ENABLED:'false'}));assert.deepEqual(f.calls,[]);
+ f.set({ok:true,campaignId:cid,eligible:true,rootVersion:1,tasks:[{...canonicalTask,slackUserId:'U0123456788'}]});
+ await assert.rejects(()=>f.run());assert.deepEqual(f.calls,[]);
+});
+test('campaign queue ingress is gated and accepts only canonical campaign ID',async()=>{
+ const jobs=[],e={...syncEnv,CHUCK_REQUEST_PIPELINE:{send:async x=>jobs.push(x)}};
+ const req=(token,body)=>new Request('https://chuck.internal/internal/lynx-campaigns/v1/enqueue',{method:'POST',headers:{'x-chuck-campaign-bridge':token},body:JSON.stringify(body)});
+ assert.equal((await handleCampaignSyncIngress(req('bad',{campaignId:cid}),e)).status,404);
+ assert.equal((await handleCampaignSyncIngress(req(bridgeToken,{campaignId:cid,role:'PM'}),e)).status,400);
+ assert.equal((await handleCampaignSyncIngress(req(bridgeToken,{campaignId:cid}),e)).status,202);
+ assert.equal(jobs.length,1);assert.equal(jobs[0].type,'CAMPAIGN_SLACK_SYNC');assert.equal(jobs[0].campaignId,cid);
+});
+test('signed interaction modal sends canonical actor and revisions, not arbitrary completion',async()=>{
+ const card=campaignTaskCard(canonicalTask,'https://app.slack.com/lists/T0123456789/F0123456789');
+ const button=card.blocks[1].elements.find(x=>x.action_id==='campaign_task_confirm_v1');
+ const m=JSON.parse(button.value),view=campaignTaskModal(m);
+ const values=Object.fromEntries(['opening','valueProposition','discoveryQuestions','callToAction'].map(k=>[k,{value:{value:'Fixture '+k}}]));
+ const submission=campaignModalSubmission(JSON.parse(view.private_metadata),values);
+ assert.equal(submission.action,'content');assert.equal(submission.slackUserId,task.slackUserId);assert.equal(submission.expectedRootVersion,1);assert.deepEqual(submission.content.discoveryQuestions,['Fixture discoveryQuestions']);
+ let opened=0;const payload={type:'block_actions',actions:[button],user:{id:'U0123456788'},trigger_id:'fixture'};
+ assert.equal((await handleCampaignTaskInteraction(payload,syncEnv,{}, {open:async()=>opened++})).handled,true);
+ assert.equal(opened,0);
+ await handleCampaignTaskInteraction({...payload,user:{id:task.slackUserId}},syncEnv,{}, {open:async()=>opened++});
+ assert.equal(opened,1);
+});
