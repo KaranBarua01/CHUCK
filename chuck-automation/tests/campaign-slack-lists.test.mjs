@@ -55,3 +55,67 @@ test('rate limit and uncertainty do not cause duplicate retries',async()=>{
  const uncertain=campaignListsClient('fixture-token',async()=>{throw Error('network')});
  await assert.rejects(()=>uncertain.createItem('F0123456789',columns,task),e=>e instanceof CampaignListApiError&&e.uncertain===true);
 });
+
+import {runPrivateListPilot,handleCampaignListCommand} from '../src/features/campaigns/slackListsPilot.js';
+const owner='U0AVDCE4CNB',channel='D0123456789';
+const env={SLACK_BOT_TOKEN:'fixture-token',CHUCK_SLACK_BOT_ID:'B0123456789',CHUCK_SUPERADMIN_USER_IDS:owner};
+function pilotFixture(){
+ const store=new Map(),list=[],calls=[];
+ const storage={get:async k=>structuredClone(store.get(k)),put:async(k,v)=>store.set(k,structuredClone(v))};
+ const row=(snapshot)=>({id:'Rec0123456789',fields:projectCampaignTaskCells(columns,snapshot).map(c=>c.rich_text?{...c,text:c.rich_text[0].elements[0].elements[0].text}:c)});
+ const client={
+  probe:async()=>({teamId:'T0123456789',botId:env.CHUCK_SLACK_BOT_ID,listsRead:true,listsWrite:true}),
+  createPrivateList:async()=>{calls.push('create list');return {listId:'F0123456789',columns}},
+  grantRead:async()=>{calls.push('grant read')},
+  getPermalink:async()=>task.cardUrl,
+  readPage:async()=>({items:structuredClone(list),cursor:null}),
+  createItem:async(id,c,s)=>{calls.push('create item');list.push(row(s));return list[0].id;},
+  updateItem:async(id,r,c,s)=>{calls.push('update item');list[0]=row(s)}
+ };
+ const post=async()=>{calls.push('post card');return {channel,ts:'1234567890.123456'}};
+ const run=(mode,who=owner)=>runPrivateListPilot(storage,env,{mode,user:who,channel},{makeClient:()=>client,post});
+ return {run,client,calls,list,store};
+}
+test('isolated private pilot creates once, repeats without duplicate and completes on readback',async()=>{
+ const f=pilotFixture();
+ const created=await f.run('pilot');
+ assert.equal(created.completed,false);
+ assert.equal(created.listId,'F0123456789');
+ await f.run('pilot');
+ const completed=await f.run('pilot complete');
+ assert.equal(completed.completed,true);
+ assert.equal(f.calls.filter(x=>x==='create list').length,1);
+ assert.equal(f.calls.filter(x=>x==='create item').length,1);
+ assert.equal(f.calls.filter(x=>x==='post card').length,1);
+ assert.equal((await f.run('pilot')).completed,true);
+});
+test('pilot fails closed for unauthorized actor and uncertain list creation',async()=>{
+ const f=pilotFixture();
+ await assert.rejects(()=>f.run('pilot','U0123456789'));
+ assert.equal(f.calls.length,0);
+ let attempts=0;
+ f.client.createPrivateList=async()=>{attempts++;throw Error('transport failed');};
+ await assert.rejects(()=>f.run('pilot'));
+ await assert.rejects(()=>f.run('pilot'));
+ assert.equal(attempts,1);
+});
+test('pilot recovers known card if only permalink lookup failed',async()=>{
+ const f=pilotFixture();let attempts=0;
+ f.client.getPermalink=async()=>{if(++attempts===1)throw Error('temporary');return task.cardUrl;};
+ await assert.rejects(()=>f.run('pilot'));
+ const result=await f.run('pilot');
+ assert.equal(result.completed,false);
+ assert.equal(f.calls.filter(x=>x==='post card').length,1);
+});
+test('owner-only diagnostic is read-only and unavailable to channel actors',async()=>{
+ const messages=[];let probes=0;
+ const send=async(ctx,msg)=>messages.push(msg);
+ const makeClient=()=>({probe:async()=>{probes++;return {botId:env.CHUCK_SLACK_BOT_ID,listsRead:true,listsWrite:true};}});
+ const base={type:'message',text:'campaign lists check',channel_type:'im',user:owner,channel};
+ await handleCampaignListCommand({env},{...base,user:'U0123456789'},{send,makeClient});
+ await handleCampaignListCommand({env},{...base,channel_type:'channel'},{send,makeClient});
+ assert.equal(probes,0);
+ await handleCampaignListCommand({env},base,{send,makeClient});
+ assert.equal(probes,1);
+ assert.match(messages.at(-1),/lists:read: granted/);
+});
