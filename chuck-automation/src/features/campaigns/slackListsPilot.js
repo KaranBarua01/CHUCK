@@ -3,10 +3,11 @@
  * Run through the signed Slack event pipeline; never accept a browser actor.
  * Persistent coordination uses one dedicated object in CONVERSATION_STATE.
  */
+import {enqueueCampaignSync} from './slackCampaignProjection.js';
 import {isChuckSuperAdmin} from '../../admin/permissions.js';
 import {campaignListsClient,projectCampaignTaskCells,findCampaignListItem} from '../../integrations/slack/campaignLists.js';
 import {reply} from '../../actions/slack/reply.js';
-const command=/^campaign lists (check|pilot|pilot complete)$/i;
+const command=/^campaign lists (check|pilot|pilot complete|sync [1-9]\d*-\d{2}-\d{2}-\d{4}(?:-\d{2})?)$/i;
 const ownerId=/^[UW][A-Z0-9]{8,16}$/;
 const KEY='campaign-lists:pilot:v1';
 const modes=['check','pilot','pilot complete'];
@@ -23,6 +24,11 @@ export async function handleCampaignListCommand(context,event,{makeClient=campai
   }
   const mode=match[1].toLowerCase();
   try{
+    if(mode.startsWith('sync ')){
+      await enqueueCampaignSync(env,mode.slice(5));
+      await send(context,'Campaign refresh queued. Check LYNX for current canonical status.');
+      return true;
+    }
     if(mode==='check'){
       const info=await makeClient(env.SLACK_BOT_TOKEN).probe();
       await send(context,'*CHUCK Campaign Lists — token diagnostic*\n'+
