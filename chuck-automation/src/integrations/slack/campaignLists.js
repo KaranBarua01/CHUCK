@@ -69,10 +69,11 @@ export function campaignListsClient(botToken,fetcher=fetch) {
     if(!methods.has(method)) throw Error("Unsupported Slack Lists method");
     let response;
     try {
-      response=await fetcher(api+method,{
-        method:"POST",redirect:"error",signal:AbortSignal.timeout(10000),
-        headers:{Authorization:"Bearer "+botToken,"Content-Type":"application/json"},
-        body:JSON.stringify(body)
+      const get=method==="chat.getPermalink";
+      response=await fetcher(api+method+(get?"?"+new URLSearchParams(body):""),{
+        method:get?"GET":"POST",redirect:"error",signal:AbortSignal.timeout(10000),
+        headers:{Authorization:"Bearer "+botToken,...(get?{}:{"Content-Type":"application/json"})},
+        ...(get?{}:{body:JSON.stringify(body)})
       });
     } catch {
       throw new CampaignListApiError(method,"transport_error",null,!["auth.test","slackLists.items.list","chat.getPermalink"].includes(method));
@@ -100,9 +101,9 @@ export function campaignListsClient(botToken,fetcher=fetch) {
         listsWrite:header===null?null:scopes.has("lists:write")};
     },
     // Provision separately from delivery. Never auto-repeat an uncertain create.
-    async createPrivateList() {
+    async createPrivateList({pilot=false}={}) {
       const {result}=await call("slackLists.create",{
-        name:"CHUCK Campaign Tasks",todo_mode:true,schema:CAMPAIGN_LIST_SCHEMA
+        name:pilot?"CHUCK Campaign Tasks - Private Test":"CHUCK Campaign Tasks",todo_mode:true,schema:CAMPAIGN_LIST_SCHEMA
       });
       const listId=requireId(result.list_id,"list");
       // Missing schema must be recovered by an operator; do not create another list.
@@ -111,7 +112,7 @@ export function campaignListsClient(botToken,fetcher=fetch) {
     },
     async getPermalink(channel,ts) {
       if(!/^[CDG][A-Z0-9]{8,32}$/.test(channel)||!/^\d{9,13}\.\d{1,9}$/.test(ts)) throw Error("Invalid Slack message identity");
-      const {result}=await call("chat.getPermalink",{conversation_id:channel,message_ts:ts});
+      const {result}=await call("chat.getPermalink",{channel,message_ts:ts});
       return safeLink(result.permalink,"slack");
     },
     async grantRead(listId,userId) {
