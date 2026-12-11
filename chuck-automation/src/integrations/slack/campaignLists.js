@@ -14,7 +14,7 @@ const idPatterns = {
 const methods = new Set([
   "auth.test", "slackLists.create", "slackLists.access.set",
   "slackLists.access.delete", "slackLists.items.create",
-  "slackLists.items.update", "slackLists.items.list"
+  "slackLists.items.update", "slackLists.items.list", "slackLists.items.delete", "chat.getPermalink"
 ]);
 export const CAMPAIGN_LIST_SCHEMA = Object.freeze([
   {key:"title",name:"Task",type:"text",is_primary_column:true},
@@ -47,6 +47,7 @@ function date(value) {
   return value;
 }
 function safeLink(value,kind) {
+  if(typeof value!=="string"||value.length>1500) throw Error("Invalid task link");
   const url=new URL(value);
   if(url.protocol!=="https:" || url.username || url.password || url.port) throw Error("Invalid task link");
   if(kind==="slack" && (!/^[a-z0-9-]+\.slack\.com$/.test(url.hostname) || !/^\/archives\/[CDG][A-Z0-9]+\/p\d+$/.test(url.pathname) || url.search || url.hash)) throw Error("Invalid Slack card permalink");
@@ -69,12 +70,12 @@ export function campaignListsClient(botToken,fetcher=fetch) {
     let response;
     try {
       response=await fetcher(api+method,{
-        method:"POST",redirect:"error",
+        method:"POST",redirect:"error",signal:AbortSignal.timeout(10000),
         headers:{Authorization:"Bearer "+botToken,"Content-Type":"application/json"},
         body:JSON.stringify(body)
       });
     } catch {
-      throw new CampaignListApiError(method,"transport_error",null,method!=="auth.test"&&method!=="slackLists.items.list");
+      throw new CampaignListApiError(method,"transport_error",null,!["auth.test","slackLists.items.list","chat.getPermalink"].includes(method));
     }
     const retry=Number(response.headers.get("retry-after"));
     if(response.status===429) throw new CampaignListApiError(method,"ratelimited",retry>0?retry:null);
@@ -108,6 +109,11 @@ export function campaignListsClient(botToken,fetcher=fetch) {
       try {return {listId,columns:resolveCampaignListColumns(result.list_metadata?.schema)};}
       catch {return {listId,columns:null};}
     },
+    async getPermalink(channel,ts) {
+      if(!/^[CDG][A-Z0-9]{8,32}$/.test(channel)||!/^\d{9,13}\.\d{1,9}$/.test(ts)) throw Error("Invalid Slack message identity");
+      const {result}=await call("chat.getPermalink",{conversation_id:channel,message_ts:ts});
+      return safeLink(result.permalink,"slack");
+    },
     async grantRead(listId,userId) {
       await call("slackLists.access.set",{list_id:requireId(listId,"list"),user_ids:[requireId(userId,"user")],access_level:"read"});
     },
@@ -118,6 +124,9 @@ export function campaignListsClient(botToken,fetcher=fetch) {
       const {result}=await call("slackLists.items.list",{list_id:requireId(listId,"list"),limit:100,...(cursor?{cursor}:{})});
       if(!Array.isArray(result.items)) throw Error("Incomplete Slack List read");
       return {items:result.items,cursor:result.response_metadata?.next_cursor||null};
+    },
+    async deleteItem(listId,rowId) {
+      await call("slackLists.items.delete",{list_id:requireId(listId,"list"),id:requireId(rowId,"row")});
     },
     async createItem(listId,columns,snapshot) {
       const {result}=await call("slackLists.items.create",{list_id:requireId(listId,"list"),initial_fields:projectCampaignTaskCells(columns,snapshot)});
@@ -150,8 +159,8 @@ const richText=value=>[{type:"rich_text",elements:[{type:"rich_text_section",ele
 export function projectCampaignTaskCells(columns,s) {
   if(!s || s.authorized!==true || s.simulation!==false || s.activeClient!==true ||
     !["DRAFT","LIVE","IN_REVIEW"].includes(s.campaignStatus) ||
-    !["PM","ATL","TL","APM"].includes(s.assigneeRole) ||
-    !taskKey.test(s.taskId) || !states.has(s.status) ||
+    !["PM","ATL"].includes(s.assigneeRole) ||
+    typeof s.taskId!=="string" || !taskKey.test(s.taskId) || !states.has(s.status) ||
     typeof s.validatedComplete!=="boolean" ||
     (s.validatedComplete&&s.status!=="COMPLETED")) throw Error("Task is not an eligible canonical campaign projection");
   if(!Number.isSafeInteger(s.assigneeId)||s.assigneeId<=0 || s.assigneeId!==s.listOwnerId) throw Error("Task recipient mismatch");
