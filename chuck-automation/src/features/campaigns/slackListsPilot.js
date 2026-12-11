@@ -77,6 +77,9 @@ export async function runPrivateListPilot(storage,env,input,{makeClient=campaign
     await save({listId:created.listId,columns:created.columns,stage:'list_created'});
   }
   must(state.listId&&state.columns,'list_creation_or_schema_uncertain');
+  if(!state.cardUrl&&state.cardTs){
+    await save({cardUrl:await client.getPermalink(state.cardChannel,state.cardTs),stage:"card_ready"});
+  }
   if(!state.cardUrl){
     must(state.stage!=='posting_card','card_post_uncertain');
     must(mode==='pilot','pilot_not_created');
