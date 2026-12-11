@@ -7,6 +7,7 @@ import {ensureDailyOpsRoots} from "../../infrastructure/dailyOpsThreads.js";
 import { sanitizeLearningText } from "../../learning/textSanitizer.js";
 import { decideRuntimeClaim, completeRuntimeClaim } from "../../infrastructure/runtimeClaimLifecycle.js";
 
+import {runCampaignProjection} from "../../features/campaigns/slackCampaignProjection.js";
 import {runPrivateListPilot} from "../../features/campaigns/slackListsPilot.js";
 import {postSlackMessage} from "../../integrations/slack/client.js";
 
@@ -22,6 +23,16 @@ export class ConversationStateDO extends DurableObject {
 
   async fetch(request) {
     const url = new URL(request.url);
+
+    if(url.pathname==="/infra/campaign-lists-project") {
+      if(request.method!=="POST")return json({ok:false},405);
+      const body=await request.json().catch(()=>null);
+      const work=(this.campaignProjectionWork||Promise.resolve()).catch(()=>{}).then(()=>
+        runCampaignProjection(this.ctx.storage,this.env,body?.campaignId));
+      this.campaignProjectionWork=work;
+      try{return json(await work);}
+      catch{return json({ok:false,error:"campaign_projection_not_confirmed"},503);}
+    }
 
     if(url.pathname==="/infra/campaign-lists-pilot") {
       if(request.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
