@@ -88,6 +88,7 @@ const recentDedupClaims = new Map();
 const fallbackTrustedBotBudgets = new Map();
 const DEDUP_TTL_MS = 10 * 60 * 1000;
 
+import {handleCampaignListCommand,isCampaignListCommand} from "../../features/campaigns/slackListsPilot.js";
 import {handleViktorSyncEvent} from "../../features/qbo-intake/viktorSyncReceiver.js";
 
 export async function handleSlackEvent(payload, env, testHooks = null, runtime = null) {
@@ -304,7 +305,9 @@ export async function handleSlackEvent(payload, env, testHooks = null, runtime =
     ? testHooks.routeIntent
     : routeIntent;
   try {
-    const routed = await executeRoute(context);
+    const routed = !testHooks?.routeIntent && !botEvent && isCampaignListCommand(event.text)
+      ? await handleCampaignListCommand(context,event)
+      : await executeRoute(context);
     const deferred = Boolean(context.__responseDeferred);
     if (deferred && Number(context.__outwardDeliveryCount || context.__replyCount || 0) === 0) {
       await writeRequestLifecycle(context, {

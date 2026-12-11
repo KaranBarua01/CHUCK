@@ -1,0 +1,194 @@
+/**
+ * Slack Lists transport for the LYNX campaign task projection.
+ * No campaign writes, public routes, token persistence or automatic retries.
+ * The caller must supply a verified, current, evidence-aware task snapshot,
+ * a bot-owned private list bound to that employee, and durable delivery state.
+ */
+const api = "https://slack.com/api/";
+const idPatterns = {
+  list: /^F[A-Z0-9]{5,32}$/,
+  row: /^Rec[A-Za-z0-9]{5,40}$/,
+  column: /^Col[A-Za-z0-9]{2,40}$/,
+  user: /^[UW][A-Z0-9]{8,16}$/
+};
+const methods = new Set([
+  "auth.test", "slackLists.create", "slackLists.access.set",
+  "slackLists.access.delete", "slackLists.items.create",
+  "slackLists.items.update", "slackLists.items.list", "slackLists.items.delete", "chat.getPermalink"
+]);
+export const CAMPAIGN_LIST_SCHEMA = Object.freeze([
+  {key:"title",name:"Task",type:"text",is_primary_column:true},
+  {key:"client",name:"Client",type:"text"},
+  {key:"campaign",name:"Campaign",type:"text"},
+  {key:"task_key",name:"LYNX task ID",type:"text"},
+  {key:"state",name:"LYNX status",type:"text"},
+  {key:"task_card",name:"CHUCK card",type:"message"},
+  {key:"lynx",name:"Open LYNX",type:"link"}
+].map(Object.freeze));
+const expectedTypes = {
+  title:"text", client:"text", campaign:"text", task_key:"text",
+  state:"text", task_card:"message", lynx:"link",
+  todo_completed:"todo_completed", todo_assignee:"todo_assignee", todo_due_date:"todo_due_date"
+};
+const states = new Set(["PENDING","IN_PROGRESS","BLOCKED","AWAITING_APPROVAL","COMPLETED"]);
+const taskKey = /^\d+-\d{2}-\d{2}-\d{4}(?:-\d{2})?:TASK:(?:PLAN-0[12]|LIST-02|CONTENT-0[12]|PREP-01|LAUNCH-01|REVIEW-0[12])$/;
+function requireId(value,type) {
+  if(typeof value!=="string" || !idPatterns[type].test(value)) throw Error("Invalid Slack "+type+" ID");
+  return value;
+}
+function text(value,max) {
+  if(typeof value!=="string" || !value.trim() || value.length>max || /[\u0000-\u001f]/.test(value)) throw Error("Invalid campaign display value");
+  return value;
+}
+function date(value) {
+  if(typeof value!=="string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw Error("Invalid due date");
+  const parsed=new Date(value+"T00:00:00Z");
+  if(!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0,10)!==value) throw Error("Invalid due date");
+  return value;
+}
+function safeLink(value,kind) {
+  if(typeof value!=="string"||value.length>1500) throw Error("Invalid task link");
+  const url=new URL(value);
+  if(url.protocol!=="https:" || url.username || url.password || url.port) throw Error("Invalid task link");
+  if(kind==="slack" && (!/^[a-z0-9-]+\.slack\.com$/.test(url.hostname) || !/^\/archives\/[CDG][A-Z0-9]+\/p\d+$/.test(url.pathname) || url.search || url.hash)) throw Error("Invalid Slack card permalink");
+  if(kind==="lynx" && (url.hostname!=="lynx.injindiaops.workers.dev" || url.searchParams.has("token") || url.searchParams.has("otp"))) throw Error("Invalid LYNX link");
+  return url.toString();
+}
+export class CampaignListApiError extends Error {
+  constructor(method,code,retryAfter=null,uncertain=false) {
+    super(method+" failed: "+code);
+    this.name="CampaignListApiError";
+    this.code=code;
+    this.retryAfter=retryAfter;
+    this.uncertain=uncertain;
+  }
+}
+export function campaignListsClient(botToken,fetcher=fetch) {
+  if(typeof botToken!=="string" || !botToken.trim()) throw Error("SLACK_BOT_TOKEN is missing");
+  async function call(method,body={}) {
+    if(!methods.has(method)) throw Error("Unsupported Slack Lists method");
+    let response;
+    try {
+      const get=method==="chat.getPermalink";
+      response=await fetcher(api+method+(get?"?"+new URLSearchParams(body):""),{
+        method:get?"GET":"POST",redirect:"error",signal:AbortSignal.timeout(10000),
+        headers:{Authorization:"Bearer "+botToken,...(get?{}:{"Content-Type":"application/json"})},
+        ...(get?{}:{body:JSON.stringify(body)})
+      });
+    } catch {
+      throw new CampaignListApiError(method,"transport_error",null,!["auth.test","slackLists.items.list","chat.getPermalink"].includes(method));
+    }
+    const retry=Number(response.headers.get("retry-after"));
+    if(response.status===429) throw new CampaignListApiError(method,"ratelimited",retry>0?retry:null);
+    let result;
+    try { result=await response.json(); } catch {
+      throw new CampaignListApiError(method,"invalid_response",null,true);
+    }
+    if(!response.ok || result?.ok!==true) {
+      const code=typeof result?.error==="string"&&/^[a-z_0-9]{1,80}$/.test(result.error)?result.error:"http_error";
+      throw new CampaignListApiError(method,code,null,response.status>=500||["fatal_error","internal_error","service_unavailable"].includes(code));
+    }
+    return {result,headers:response.headers};
+  }
+  return {
+    // The scope header may be unavailable; absence is not proof of permission.
+    async probe() {
+      const {result,headers}=await call("auth.test");
+      const header=headers.get("x-oauth-scopes");
+      const scopes=new Set((header||"").split(",").map(s=>s.trim()));
+      return {teamId:result.team_id||null,botId:result.bot_id||null,
+        listsRead:header===null?null:scopes.has("lists:read"),
+        listsWrite:header===null?null:scopes.has("lists:write")};
+    },
+    // Provision separately from delivery. Never auto-repeat an uncertain create.
+    async createPrivateList({pilot=false}={}) {
+      const {result}=await call("slackLists.create",{
+        name:pilot?"CHUCK Campaign Tasks - Private Test":"CHUCK Campaign Tasks",todo_mode:true,schema:CAMPAIGN_LIST_SCHEMA
+      });
+      const listId=requireId(result.list_id,"list");
+      // Missing schema must be recovered by an operator; do not create another list.
+      try {return {listId,columns:resolveCampaignListColumns(result.list_metadata?.schema)};}
+      catch {return {listId,columns:null};}
+    },
+    async getPermalink(channel,ts) {
+      if(!/^[CDG][A-Z0-9]{8,32}$/.test(channel)||!/^\d{9,13}\.\d{1,9}$/.test(ts)) throw Error("Invalid Slack message identity");
+      const {result}=await call("chat.getPermalink",{channel,message_ts:ts});
+      return safeLink(result.permalink,"slack");
+    },
+    async grantRead(listId,userId) {
+      await call("slackLists.access.set",{list_id:requireId(listId,"list"),user_ids:[requireId(userId,"user")],access_level:"read"});
+    },
+    async revokeRead(listId,userId) {
+      await call("slackLists.access.delete",{list_id:requireId(listId,"list"),user_ids:[requireId(userId,"user")]});
+    },
+    async readPage(listId,cursor) {
+      const {result}=await call("slackLists.items.list",{list_id:requireId(listId,"list"),limit:100,...(cursor?{cursor}:{})});
+      if(!Array.isArray(result.items)) throw Error("Incomplete Slack List read");
+      return {items:result.items,cursor:result.response_metadata?.next_cursor||null};
+    },
+    async deleteItem(listId,rowId) {
+      await call("slackLists.items.delete",{list_id:requireId(listId,"list"),id:requireId(rowId,"row")});
+    },
+    async createItem(listId,columns,snapshot) {
+      const {result}=await call("slackLists.items.create",{list_id:requireId(listId,"list"),initial_fields:projectCampaignTaskCells(columns,snapshot)});
+      return requireId(result.item?.id,"row");
+    },
+    async updateItem(listId,rowId,columns,snapshot) {
+      const row_id=requireId(rowId,"row");
+      await call("slackLists.items.update",{list_id:requireId(listId,"list"),cells:projectCampaignTaskCells(columns,snapshot).map(c=>({...c,row_id}))});
+    }
+  };
+}
+export function resolveCampaignListColumns(schema) {
+  if(!Array.isArray(schema)) throw Error("Slack List schema unavailable");
+  const columns={};
+  for(const [key,type] of Object.entries(expectedTypes)) {
+    const found=schema.filter(c=>c.key===key && c.type===type);
+    if(found.length!==1) throw Error("Missing or ambiguous Slack column: "+key);
+    columns[key]=requireId(found[0].id,"column");
+  }
+  if(new Set(Object.values(columns)).size!==Object.keys(expectedTypes).length) throw Error("Duplicate Slack column ID");
+  return columns;
+}
+const richText=value=>[{type:"rich_text",elements:[{type:"rich_text_section",elements:[{type:"text",text:value}]}]}];
+/**
+ * Deliberately excludes COE LIST-01, simulations, archived/closed campaigns,
+ * unverified recipients, and unauthorized cross-client tasks.
+ * Authorization + validatedComplete must come from the canonical server
+ * workflow, not a Slack checkbox or a client-supplied request.
+ */
+export function projectCampaignTaskCells(columns,s) {
+  if(!s || s.authorized!==true || s.simulation!==false || s.activeClient!==true ||
+    !["DRAFT","LIVE","IN_REVIEW"].includes(s.campaignStatus) ||
+    !["PM","ATL"].includes(s.assigneeRole) ||
+    typeof s.taskId!=="string" || !taskKey.test(s.taskId) || !states.has(s.status) ||
+    typeof s.validatedComplete!=="boolean" ||
+    (s.validatedComplete&&s.status!=="COMPLETED")) throw Error("Task is not an eligible canonical campaign projection");
+  if(!Number.isSafeInteger(s.assigneeId)||s.assigneeId<=0 || s.assigneeId!==s.listOwnerId) throw Error("Task recipient mismatch");
+  const user=requireId(s.slackUserId,"user");
+  if(user!==s.listOwnerSlackId) throw Error("Slack recipient mismatch");
+  const col=key=>requireId(columns?.[key],"column");
+  if(new Set(Object.keys(expectedTypes).map(col)).size!==Object.keys(expectedTypes).length) throw Error("Duplicate Slack column ID");
+  const t=(key,value)=>({column_id:col(key),rich_text:richText(value)});
+  const state=s.validatedComplete?"Validated":s.status==="COMPLETED"?"Needs revalidation":s.status;
+  return [
+    t("title",text(s.title,250)),t("client",text(s.client,160)),t("campaign",text(s.campaign,250)),
+    t("task_key",s.taskId),t("state",state),
+    {column_id:col("todo_completed"),checkbox:s.validatedComplete},
+    {column_id:col("todo_assignee"),user:[user]},
+    {column_id:col("todo_due_date"),date:[date(s.dueDate)]},
+    {column_id:col("task_card"),message:[safeLink(s.cardUrl,"slack")]},
+    {column_id:col("lynx"),link:[{original_url:safeLink(s.lynxUrl,"lynx"),display_as_url:false,display_name:"Open LYNX"}]}
+  ];
+}
+/** Recover an existing row by immutable key, never silently choose duplicates.
+ * Caller must obtain ALL pages of the employee list before attempting creation
+ * and hold a durable single-writer claim for this list/task.
+ */
+export function findCampaignListItem(items,columns,taskId) {
+  if(!Array.isArray(items)||!taskKey.test(taskId)) throw Error("Invalid reconciliation input");
+  const key=requireId(columns?.task_key,"column");
+  const matches=items.filter(row=>Array.isArray(row.fields)&&row.fields.some(f=>f.column_id===key&&f.text===taskId));
+  if(matches.length>1) throw Error("Duplicate campaign task in Slack List");
+  return matches.length?requireId(matches[0].id,"row"):null;
+}

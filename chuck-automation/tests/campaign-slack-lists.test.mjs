@@ -1,0 +1,182 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {campaignListsClient,resolveCampaignListColumns,projectCampaignTaskCells,findCampaignListItem,CampaignListApiError,CAMPAIGN_LIST_SCHEMA} from '../src/integrations/slack/campaignLists.js';
+const columns=resolveCampaignListColumns([...CAMPAIGN_LIST_SCHEMA,{key:'todo_completed',type:'todo_completed'},{key:'todo_assignee',type:'todo_assignee'},{key:'todo_due_date',type:'todo_due_date'}].map((x,i)=>({...x,id:'Col'+String(i).padStart(2,'0')})));
+const task={authorized:true,simulation:false,activeClient:true,campaignStatus:'DRAFT',assigneeRole:'ATL',taskId:'2006-02-12-2026:TASK:CONTENT-02',status:'PENDING',validatedComplete:false,assigneeId:1000,listOwnerId:1000,slackUserId:'U0123456789',listOwnerSlackId:'U0123456789',title:'Prepare calling playbook',client:'Fixture client',campaign:'Fixture campaign',dueDate:'2026-12-18',cardUrl:'https://fixture.slack.com/archives/D0123456789/p1234567890123456',lynxUrl:'https://lynx.injindiaops.workers.dev/Campaigns'};
+test('projection uses native due date, assignee and evidence-only completion',()=>{
+ const cell=(s,key)=>projectCampaignTaskCells(columns,s).find(x=>x.column_id===columns[key]);
+ assert.deepEqual(cell(task,'todo_due_date').date,['2026-12-18']);
+ assert.deepEqual(cell(task,'todo_assignee').user,['U0123456789']);
+ assert.equal(cell(task,'todo_completed').checkbox,false);
+ assert.equal(cell({...task,status:'COMPLETED'},'todo_completed').checkbox,false);
+ assert.equal(cell({...task,status:'COMPLETED',validatedComplete:true},'todo_completed').checkbox,true);
+ assert.equal(cell({...task,status:'COMPLETED',validatedComplete:false},'todo_completed').checkbox,false);
+});
+test('rejects unauthorized, simulation, COE, mismatched identities and fabricated completion',()=>{
+ for(const p of [{authorized:false},{simulation:true},{activeClient:false},{assigneeRole:'COE'},{assigneeRole:'TL'},{listOwnerId:1001},{listOwnerSlackId:'U0123456788'},{campaignStatus:'ARCHIVED'},{taskId:'2006-02-12-2026:TASK:LIST-01'},{validatedComplete:true},{dueDate:'2026-02-31'},{cardUrl:'http://fixture.slack.com/archives/D0123456789/p1234567890123456'},{lynxUrl:'https://evil.example/Campaigns'}])
+  assert.throws(()=>projectCampaignTaskCells(columns,{...task,...p}));
+});
+test('duplicate reconciliation fails closed',()=>{
+ const row={id:'Rec0123456789',fields:[{column_id:columns.task_key,text:task.taskId}]};
+ assert.equal(findCampaignListItem([row],columns,task.taskId),row.id);
+ assert.equal(findCampaignListItem([],columns,task.taskId),null);
+ assert.throws(()=>findCampaignListItem([row,row],columns,task.taskId));
+});
+test('bot scopes, create/update/delete and permalink API payloads',async()=>{
+ const calls=[];
+ const client=campaignListsClient('fixture-token',async(url,init)=>{
+  calls.push({url,init});
+  const method=new URL(url).pathname.split('/').at(-1);
+  let body={ok:true};
+  if(method==='auth.test')body={ok:true,team_id:'T0123456789',bot_id:'B0123456789'};
+  if(method==='slackLists.items.create')body={ok:true,item:{id:'Rec0123456789'}};
+  if(method==='slackLists.items.list')body={ok:true,items:[],response_metadata:{next_cursor:''}};
+  if(method==='chat.getPermalink')body={ok:true,permalink:task.cardUrl};
+  return new Response(JSON.stringify(body),{headers:{'x-oauth-scopes':'chat:write,lists:read,lists:write'}});
+ });
+ assert.deepEqual(await client.probe(),{teamId:'T0123456789',botId:'B0123456789',listsRead:true,listsWrite:true});
+ await client.grantRead('F0123456789',task.slackUserId);
+ assert.equal(JSON.parse(calls.at(-1).init.body).access_level,'read');
+ assert.equal(await client.createItem('F0123456789',columns,task),'Rec0123456789');
+ await client.updateItem('F0123456789','Rec0123456789',columns,{...task,status:'COMPLETED',validatedComplete:true});
+ assert.equal(JSON.parse(calls.at(-1).init.body).cells.find(c=>c.column_id===columns.todo_completed).checkbox,true);
+ assert.deepEqual(await client.readPage('F0123456789'),{items:[],cursor:null});
+ await client.deleteItem('F0123456789','Rec0123456789');
+ assert.equal(JSON.parse(calls.at(-1).init.body).id,'Rec0123456789');
+ assert.equal(await client.getPermalink('D0123456789','1234567890.123456'),task.cardUrl);
+ assert.equal(calls.at(-1).init.method,'GET');
+ assert.equal(new URL(calls.at(-1).url).searchParams.get('channel'),'D0123456789');
+});
+test('rate limit and uncertainty do not cause duplicate retries',async()=>{
+ let calls=0;
+ const c=campaignListsClient('fixture-token',async()=>{calls++;return new Response('{"ok":false,"error":"ratelimited"}',{status:429,headers:{'retry-after':'45'}})});
+ await assert.rejects(()=>c.createItem('F0123456789',columns,task),e=>e instanceof CampaignListApiError&&e.retryAfter===45);
+ assert.equal(calls,1);
+ const uncertain=campaignListsClient('fixture-token',async()=>{throw Error('network')});
+ await assert.rejects(()=>uncertain.createItem('F0123456789',columns,task),e=>e instanceof CampaignListApiError&&e.uncertain===true);
+});
+
+import {runPrivateListPilot,handleCampaignListCommand} from '../src/features/campaigns/slackListsPilot.js';
+const owner='U0AVDCE4CNB',channel='D0123456789';
+const env={SLACK_BOT_TOKEN:'fixture-token',CHUCK_SLACK_BOT_ID:'B0123456789',CHUCK_SUPERADMIN_USER_IDS:owner};
+function pilotFixture(){
+ const store=new Map(),list=[],calls=[];
+ const storage={get:async k=>structuredClone(store.get(k)),put:async(k,v)=>store.set(k,structuredClone(v))};
+ const row=(snapshot)=>({id:'Rec0123456789',fields:projectCampaignTaskCells(columns,snapshot).map(c=>c.rich_text?{...c,text:c.rich_text[0].elements[0].elements[0].text}:c)});
+ const client={
+  probe:async()=>({teamId:'T0123456789',botId:env.CHUCK_SLACK_BOT_ID,listsRead:true,listsWrite:true}),
+  createPrivateList:async()=>{calls.push('create list');return {listId:'F0123456789',columns}},
+  grantRead:async()=>{calls.push('grant read')},
+  getPermalink:async()=>task.cardUrl,
+  readPage:async()=>({items:structuredClone(list),cursor:null}),
+  createItem:async(id,c,s)=>{calls.push('create item');list.push(row(s));return list[0].id;},
+  updateItem:async(id,r,c,s)=>{calls.push('update item');list[0]=row(s)}
+ };
+ const post=async()=>{calls.push('post card');return {channel,ts:'1234567890.123456'}};
+ const run=(mode,who=owner)=>runPrivateListPilot(storage,env,{mode,user:who,channel},{makeClient:()=>client,post});
+ return {run,client,calls,list,store};
+}
+test('isolated private pilot creates once, repeats without duplicate and completes on readback',async()=>{
+ const f=pilotFixture();
+ const created=await f.run('pilot');
+ assert.equal(created.completed,false);
+ assert.equal(created.listId,'F0123456789');
+ await f.run('pilot');
+ const completed=await f.run('pilot complete');
+ assert.equal(completed.completed,true);
+ assert.equal(f.calls.filter(x=>x==='create list').length,1);
+ assert.equal(f.calls.filter(x=>x==='create item').length,1);
+ assert.equal(f.calls.filter(x=>x==='post card').length,1);
+ assert.equal((await f.run('pilot')).completed,true);
+});
+test('pilot fails closed for unauthorized actor and uncertain list creation',async()=>{
+ const f=pilotFixture();
+ await assert.rejects(()=>f.run('pilot','U0123456789'));
+ assert.equal(f.calls.length,0);
+ let attempts=0;
+ f.client.createPrivateList=async()=>{attempts++;throw Error('transport failed');};
+ await assert.rejects(()=>f.run('pilot'));
+ await assert.rejects(()=>f.run('pilot'));
+ assert.equal(attempts,1);
+});
+test('pilot recovers known card if only permalink lookup failed',async()=>{
+ const f=pilotFixture();let attempts=0;
+ f.client.getPermalink=async()=>{if(++attempts===1)throw Error('temporary');return task.cardUrl;};
+ await assert.rejects(()=>f.run('pilot'));
+ const result=await f.run('pilot');
+ assert.equal(result.completed,false);
+ assert.equal(f.calls.filter(x=>x==='post card').length,1);
+});
+test('owner-only diagnostic is read-only and unavailable to channel actors',async()=>{
+ const messages=[];let probes=0;
+ const send=async(ctx,msg)=>messages.push(msg);
+ const makeClient=()=>({probe:async()=>{probes++;return {botId:env.CHUCK_SLACK_BOT_ID,listsRead:true,listsWrite:true};}});
+ const base={type:'message',text:'campaign lists check',channel_type:'im',user:owner,channel};
+ await handleCampaignListCommand({env},{...base,user:'U0123456789'},{send,makeClient});
+ await handleCampaignListCommand({env},{...base,channel_type:'channel'},{send,makeClient});
+ assert.equal(probes,0);
+ await handleCampaignListCommand({env},base,{send,makeClient});
+ assert.equal(probes,1);
+ assert.match(messages.at(-1),/lists:read: granted/);
+});
+
+import {runCampaignProjection,handleCampaignSyncIngress,campaignTaskCard} from '../src/features/campaigns/slackCampaignProjection.js';
+import {campaignTaskModal,campaignModalSubmission,handleCampaignTaskInteraction} from '../src/features/campaigns/slackCampaignInteractions.js';
+const cid='2006-02-12-2026', bridgeToken='fixture-only-bridge-token-'.repeat(2);
+const syncEnv={...env,CHUCK_CAMPAIGN_SLACK_ENABLED:'true',CHUCK_CAMPAIGN_SLACK_ALLOWED_USERS:task.slackUserId,LYNX_CAMPAIGN_SLACK_BRIDGE_TOKEN:bridgeToken};
+const canonicalTask={...task,campaignId:cid,taskCode:'CONTENT-02',taskVersion:1,rootVersion:1,mode:'CONTENT'};
+function projectionFixture(){
+ const store=new Map(),rows=[],calls=[];
+ let snapshot={ok:true,campaignId:cid,eligible:true,rootVersion:1,tasks:[canonicalTask]};
+ const storage={get:async k=>structuredClone(store.get(k)),put:async(k,v)=>store.set(k,structuredClone(v)),delete:async k=>store.delete(k)};
+ const row=s=>({id:'Rec0123456789',fields:projectCampaignTaskCells(columns,s).map(c=>c.rich_text?{...c,text:c.rich_text[0].elements[0].elements[0].text}:c)});
+ const client={
+  probe:async()=>({teamId:'T0123456789',botId:syncEnv.CHUCK_SLACK_BOT_ID,listsRead:true,listsWrite:true}),
+  createPrivateList:async()=>{calls.push('create list');return {listId:'F0123456789',columns}},
+  grantRead:async()=>calls.push('grant read'),getPermalink:async()=>task.cardUrl,
+  readPage:async()=>({items:structuredClone(rows),cursor:null}),
+  createItem:async(id,c,s)=>{calls.push('create item');rows.push(row(s));return rows[0].id;},
+  updateItem:async(id,r,c,s)=>{calls.push('update item');rows[0]=row(s)},
+  deleteItem:async()=>{calls.push('delete item');rows.length=0}
+ };
+ const options={makeClient:()=>client,canonical:async()=>structuredClone(snapshot),openDM:async()=>channel,post:async()=>{calls.push('post card');return {channel,ts:'1234567890.123456'}},update:async(t,c,ts,msg)=>calls.push(msg.includes('no longer')?'redact':'update card')};
+ return {run:(e=syncEnv)=>runCampaignProjection(storage,e,cid,options),set:s=>snapshot=s,client,rows,calls};
+}
+test('campaign sync creates once, reuses delivery receipt, mirrors validation and retires old access',async()=>{
+ const f=projectionFixture();
+ assert.equal((await f.run()).updated,1);
+ assert.equal((await f.run()).updated,0);
+ f.set({ok:true,campaignId:cid,eligible:true,rootVersion:2,tasks:[{...canonicalTask,rootVersion:2,taskVersion:2,status:'COMPLETED',validatedComplete:true}]});
+ assert.equal((await f.run()).updated,1);
+ assert.equal(f.rows[0].fields.find(c=>c.column_id===columns.todo_completed).checkbox,true);
+ for(const k of ['create list','create item','post card'])assert.equal(f.calls.filter(x=>x===k).length,1);
+ f.set({ok:true,campaignId:cid,eligible:false,tasks:[]});
+ assert.equal((await f.run()).retired,1);
+ assert.deepEqual(f.rows,[]);assert.ok(f.calls.includes('redact'));
+});
+test('campaign sync denies unauthorized or invalid snapshots before Slack writes',async()=>{
+ const f=projectionFixture();await assert.rejects(()=>f.run({...syncEnv,CHUCK_CAMPAIGN_SLACK_ENABLED:'false'}));assert.deepEqual(f.calls,[]);
+ f.set({ok:true,campaignId:cid,eligible:true,rootVersion:1,tasks:[{...canonicalTask,slackUserId:'U0123456788'}]});
+ await assert.rejects(()=>f.run());assert.deepEqual(f.calls,[]);
+});
+test('campaign queue ingress is gated and accepts only canonical campaign ID',async()=>{
+ const jobs=[],e={...syncEnv,CHUCK_REQUEST_PIPELINE:{send:async x=>jobs.push(x)}};
+ const req=(token,body)=>new Request('https://chuck.internal/internal/lynx-campaigns/v1/enqueue',{method:'POST',headers:{'x-chuck-campaign-bridge':token},body:JSON.stringify(body)});
+ assert.equal((await handleCampaignSyncIngress(req('bad',{campaignId:cid}),e)).status,404);
+ assert.equal((await handleCampaignSyncIngress(req(bridgeToken,{campaignId:cid,role:'PM'}),e)).status,400);
+ assert.equal((await handleCampaignSyncIngress(req(bridgeToken,{campaignId:cid}),e)).status,202);
+ assert.equal(jobs.length,1);assert.equal(jobs[0].type,'CAMPAIGN_SLACK_SYNC');assert.equal(jobs[0].campaignId,cid);
+});
+test('signed interaction modal sends canonical actor and revisions, not arbitrary completion',async()=>{
+ const card=campaignTaskCard(canonicalTask,'https://app.slack.com/lists/T0123456789/F0123456789');
+ const button=card.blocks[1].elements.find(x=>x.action_id==='campaign_task_confirm_v1');
+ const m=JSON.parse(button.value),view=campaignTaskModal(m);
+ const values=Object.fromEntries(['opening','valueProposition','discoveryQuestions','callToAction'].map(k=>[k,{value:{value:'Fixture '+k}}]));
+ const submission=campaignModalSubmission(JSON.parse(view.private_metadata),values);
+ assert.equal(submission.action,'content');assert.equal(submission.slackUserId,task.slackUserId);assert.equal(submission.expectedRootVersion,1);assert.deepEqual(submission.content.discoveryQuestions,['Fixture discoveryQuestions']);
+ let opened=0;const payload={type:'block_actions',actions:[button],user:{id:'U0123456788'},trigger_id:'fixture'};
+ assert.equal((await handleCampaignTaskInteraction(payload,syncEnv,{}, {open:async()=>opened++})).handled,true);
+ assert.equal(opened,0);
+ await handleCampaignTaskInteraction({...payload,user:{id:task.slackUserId}},syncEnv,{}, {open:async()=>opened++});
+ assert.equal(opened,1);
+});

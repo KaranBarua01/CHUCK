@@ -90,6 +90,10 @@ export async function handleRequestPipelineMessage(body, env, ctx, hooks = {}, r
 
   let failed = false;
   try {
+    if(type==='CAMPAIGN_SLACK_SYNC'){
+      const handler=hooks.processCampaignSync||(await import('../features/campaigns/slackCampaignProjection.js')).processCampaignSync;
+      return await handler(env,body.campaignId);
+    }
     if (type === 'CIRCLEBACK_CAPTURE') {
       const handler=hooks.processCirclebackCapture || (await import('../features/intelligence/circlebackCollector.js')).processCapture;
       return await handler(body.job||{},env);
