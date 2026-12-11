@@ -64,11 +64,11 @@ export function campaignTaskCard(s,listUrl){
   const state=s.validatedComplete?'Validated complete':s.status==='COMPLETED'?'Needs revalidation':s.status;
   const text=s.title+'\n'+s.client+' | '+s.campaign+'\nDue: '+s.dueDate+' | '+state;
   const buttons=[{type:'button',action_id:'campaign_task_lynx',text:cardPlain('Open in LYNX'),url:s.lynxUrl},{type:'button',action_id:'campaign_task_list',text:cardPlain('My campaign list'),url:listUrl}];
-  if(!s.validatedComplete&&s.mode==='CONFIRM'){
+  if(!s.validatedComplete&&['CONFIRM','CONTENT'].includes(s.mode)){
     const value=JSON.stringify({campaignId:s.campaignId,taskId:s.taskId,taskCode:s.taskCode,slackUserId:s.slackUserId,taskVersion:s.taskVersion,rootVersion:s.rootVersion});
     buttons.unshift({type:'button',action_id:'campaign_task_confirm_v1',text:cardPlain('Submit evidence'),value,style:'primary'});
   }
-  return {text:'CHUCK campaign task: '+s.title,blocks:[{type:'section',text:cardPlain(text)},{type:'actions',elements:buttons},{type:'context',elements:[cardPlain('LYNX is authoritative. Only validated completion is checked off.')]}]};
+  return {text:'CHUCK campaign task update',blocks:[{type:'section',text:cardPlain(text)},{type:'actions',elements:buttons},{type:'context',elements:[cardPlain('LYNX is authoritative. Only validated completion is checked off.')]}]};
 }
 export async function runCampaignProjection(storage,env,campaignId,{makeClient=campaignListsClient,canonical=lynxCampaignCall,openDM=openSlackDM,post=postSlackMessage,update=updateSlackMessage}={}){
   must(flags(env)&&goodId(campaignId),'campaign_projection_disabled');
