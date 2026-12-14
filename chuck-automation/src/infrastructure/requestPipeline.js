@@ -72,7 +72,7 @@ export async function handleRequestPipelineQueue(batch, env, ctx, hooks = {}) {
         continue;
       }
       if (typeof message?.retry === "function") {
-        message.retry({ delaySeconds: String(body?.type||'').startsWith('QBO_') ? Math.max(60,Math.min(86400,Math.ceil(Number(error?.retryAfterSeconds)||Math.min(900,60*2**Math.max(0,Number(message?.attempts||1)-1))))) : String(body?.type||'').startsWith('CIRCLEBACK_') && Number(error?.retryAfterSeconds)>0
+        message.retry({ delaySeconds: String(body?.type||'').startsWith('QBO_') ? Math.max(60,Math.min(86400,Math.ceil(Number(error?.retryAfterSeconds)||Math.min(900,60*2**Math.max(0,Number(message?.attempts||1)-1))))) : (String(body?.type||'').startsWith('CIRCLEBACK_')||String(body?.type||'').startsWith('CAMPAIGN_SLACK_')) && Number(error?.retryAfterSeconds)>0
           ? Math.min(3600,Math.max(60,Math.ceil(Number(error.retryAfterSeconds))))
           : Math.min(30,Math.max(1,2 ** Math.min(Number(message?.attempts||1),4))) });
         continue;
