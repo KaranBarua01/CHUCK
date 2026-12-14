@@ -14,7 +14,7 @@ const idPatterns = {
 const methods = new Set([
   "auth.test", "slackLists.create", "slackLists.access.set",
   "slackLists.access.delete", "slackLists.items.create",
-  "slackLists.items.update", "slackLists.items.list", "slackLists.items.info", "slackLists.items.delete", "chat.getPermalink"
+  "slackLists.items.update", "slackLists.items.list", "slackLists.items.info", "slackLists.items.delete", "chat.getPermalink", "files.info"
 ]);
 export const CAMPAIGN_LIST_SCHEMA = Object.freeze([
   {key:"title",name:"Task",type:"text",is_primary_column:true},
@@ -35,6 +35,16 @@ const states = new Set(["PENDING","IN_PROGRESS","BLOCKED","AWAITING_APPROVAL","C
 const taskKey = /^[1-9]\d*-\d{2}-\d{2}-\d{4}(?:-\d{2})?:(?:TASK:(?:PLAN-0[12]|LIST-0[12]|CONTENT-0[12]|PREP-01|LAUNCH-01|REVIEW-0[12])|CYCLE:\d{4}:SHEET:\d{2})$/;
 export const validCampaignListTaskId=value=>typeof value==='string'&&value.length<=180&&taskKey.test(value);
 export const campaignListEditable=env=>env?.CHUCK_CAMPAIGN_SLACK_EDITABLE==='true'&&env?.CHUCK_CAMPAIGN_SLACK_OWNER_ONLY_SHARING_CONFIRMED==='true';
+// A global configuration flag is not proof of an individual List's sharing settings.
+export function campaignListSharingVerified(file,listId,botUserId){
+  return !!file&&file.id===listId&&typeof botUserId==='string'&&file.user===botUserId&&
+    file.is_restricted_sharing_enabled===true&&file.is_public===false&&file.public_url_shared!==true&&
+    file.is_deleted!==true&&file.is_archived!==true&&
+    !['channels','groups','teams_shared_with','external_workspaces_with_read_access'].some(k=>Array.isArray(file[k])&&file[k].length>0)&&
+    !(Number(file.private_external_workspaces_with_read_access_count)>0)&&!(Number(file.private_channels_with_file_access_count)>0);
+}
+export const missingCampaignRow=e=>e instanceof CampaignListApiError&&['record_not_found','record_deleted'].includes(e.code);
+export const missingCampaignList=e=>e instanceof CampaignListApiError&&['list_not_found','file_deleted'].includes(e.code);
 function requireId(value,type) {
   if(typeof value!=="string" || !idPatterns[type].test(value)) throw Error("Invalid Slack "+type+" ID");
   return value;
@@ -71,7 +81,7 @@ export function campaignListsClient(botToken,fetcher=(input,init)=>fetch(input,i
   if(typeof botToken!=="string" || !botToken.trim()) throw Error("SLACK_BOT_TOKEN is missing");
   async function call(method,body={}) {
     if(!methods.has(method)) throw Error("Unsupported Slack Lists method");
-    const readOnly=["auth.test","slackLists.items.list","slackLists.items.info","chat.getPermalink"].includes(method);
+    const readOnly=["auth.test","slackLists.items.list","slackLists.items.info","chat.getPermalink","files.info"].includes(method);
     const started=Date.now();
     const fail=(code,retryAfter=null,uncertain=!readOnly)=>{
       // Never record tokens, API bodies, list contents, or raw upstream errors.
@@ -81,7 +91,7 @@ export function campaignListsClient(botToken,fetcher=(input,init)=>fetch(input,i
     let response;
     const signal=AbortSignal.timeout(30000);
     try {
-      const get=method==="chat.getPermalink",form=method==="auth.test";
+      const get=method==="chat.getPermalink"||method==="files.info",form=method==="auth.test";
       response=await fetcher(api+method+(get?"?"+new URLSearchParams(body):""),{
         method:get?"GET":"POST",redirect:"manual",signal,
         headers:{Authorization:"Bearer "+botToken,...(get?{}:{"Content-Type":form?"application/x-www-form-urlencoded":"application/json"})},
@@ -103,7 +113,11 @@ export function campaignListsClient(botToken,fetcher=(input,init)=>fetch(input,i
     }
     if(!response.ok || result?.ok!==true) {
       const code=typeof result?.error==="string"&&/^[a-z_0-9]{1,80}$/.test(result.error)?result.error:"http_error";
-      throw fail(code,null,!readOnly&&(response.status>=500||["fatal_error","internal_error","service_unavailable","request_timeout"].includes(code)));
+      // Treat only explicit rejections as definitely not written. Unknown upstream
+      // failures may have committed a create; never blindly duplicate it.
+      if(code==="ratelimited")throw fail(code,retry>0?retry:60,false);
+      const rejected=new Set(["invalid_arg_name","invalid_arguments","invalid_array_arg","invalid_auth","invalid_charset","invalid_form_data","invalid_post_type","missing_argument","missing_post_type","missing_scope","not_allowed_token_type","not_authed","no_permission","permission_denied","restricted_action","access_denied","list_not_found","record_not_found","record_deleted","user_not_found","channel_not_found","over_column_maximum","over_list_file_maximum","over_title_length_maximum"]);
+      throw fail(code,null,!readOnly&&(response.status>=500||!rejected.has(code)));
     }
     console.info("campaign_lists_api_success",{method,elapsedMs:Date.now()-started});
     return {result,headers:response.headers};
@@ -128,6 +142,11 @@ export function campaignListsClient(botToken,fetcher=(input,init)=>fetch(input,i
       try {return {listId,columns:resolveCampaignListColumns(result.list_metadata?.schema)};}
       catch {return {listId,columns:null};}
     },
+    async readListFile(listId) {
+      const {result}=await call("files.info",{file:requireId(listId,"list")});
+      if(result.file?.id!==listId)throw Error("Slack list metadata unavailable");
+      return result.file;
+    },
     async getPermalink(channel,ts) {
       if(!/^[CDG][A-Z0-9]{8,32}$/.test(channel)||!/^\d{9,13}\.\d{1,9}$/.test(ts)) throw Error("Invalid Slack message identity");
       const {result}=await call("chat.getPermalink",{channel,message_ts:ts});
@@ -149,11 +168,14 @@ export function campaignListsClient(botToken,fetcher=(input,init)=>fetch(input,i
     },
     async readItem(listId,rowId) {
       const {result}=await call("slackLists.items.info",{list_id:requireId(listId,"list"),id:requireId(rowId,"row")});
-      if(result.item?.id!==rowId)throw Error("Slack row readback unavailable");
-      return result.item;
+      const row=result.record??result.item;
+      if(!row||row.id!==rowId||!Array.isArray(row.fields)||(row.list_id!==undefined&&row.list_id!==listId)||
+        (result.record&&result.item&&result.record.id!==result.item.id))throw Error("Slack row readback unavailable");
+      return row;
     },
     async deleteItem(listId,rowId) {
-      await call("slackLists.items.delete",{list_id:requireId(listId,"list"),id:requireId(rowId,"row")});
+      try{await call("slackLists.items.delete",{list_id:requireId(listId,"list"),id:requireId(rowId,"row")});}
+      catch(e){if(!missingCampaignRow(e))throw e;}
     },
     async createItem(listId,columns,snapshot) {
       const {result}=await call("slackLists.items.create",{list_id:requireId(listId,"list"),initial_fields:projectCampaignTaskCells(columns,snapshot)});
