@@ -5,11 +5,11 @@
  */
 import {enqueueCampaignSync} from './slackCampaignProjection.js';
 import {isChuckSuperAdmin} from '../../admin/permissions.js';
-import {campaignListsClient,projectCampaignTaskCells,findCampaignListItem} from '../../integrations/slack/campaignLists.js';
+import {campaignListsClient,projectCampaignTaskCells,findCampaignListItem,campaignListEditable} from '../../integrations/slack/campaignLists.js';
 import {reply} from '../../actions/slack/reply.js';
 const command=/^campaign lists (check|pilot|pilot complete|sync [1-9]\d*-\d{2}-\d{2}-\d{4}(?:-\d{2})?)$/i;
 const ownerId=/^[UW][A-Z0-9]{8,16}$/;
-const KEY='campaign-lists:pilot:v1';
+const KEY='campaign-lists:pilot:v2';
 const modes=['check','pilot','pilot complete'];
 export function isCampaignListCommand(text){return typeof text==='string'&&command.test(text.trim());}
 const scope=v=>v===true?'granted':v===false?'missing':'not reported';
@@ -50,7 +50,7 @@ export async function handleCampaignListCommand(context,event,{makeClient=campai
     if(!result.ok||!body.ok)throw Error('Pilot not confirmed: '+String(body.error||'unavailable').slice(0,100));
     await send(context,'*CHUCK Campaign Lists — private test*\n'+
       '<https://app.slack.com/lists/'+body.teamId+'/'+body.listId+'|Open private test list>\n'+
-      'Synthetic task: '+(body.completed?'completed and read back':'created and read back')+
+      'Access: '+(body.access||'read')+'\nSynthetic task: '+(body.completed?'completed and read back':'created and read back')+
       '\nNo real campaign records were changed.'+
       (body.completed?'':'\nSend \`campaign lists pilot complete\` in this DM to check off the test item.'));
   }catch(error){
@@ -101,9 +101,10 @@ export async function runPrivateListPilot(storage,env,input,{makeClient=campaign
     await save({cardTs:sent.ts,cardChannel:channel,stage:'card_posted'});
     await save({cardUrl:await client.getPermalink(channel,sent.ts),stage:'card_ready'});
   }
-  if(!state.shared){
-    await client.grantRead(state.listId,user);
-    await save({shared:true,stage:'shared'});
+  const access=campaignListEditable(env)?'write':'read';
+  if(state.access!==access){
+    if(access==='write')await client.grantWrite(state.listId,user);else await client.grantRead(state.listId,user);
+    await save({shared:true,access,stage:'shared'});
   }
   // Read complete bounded list. Only this dedicated test list is eligible.
   async function rows(){
@@ -141,5 +142,5 @@ export async function runPrivateListPilot(storage,env,input,{makeClient=campaign
   must(cell(actual,state.columns.todo_assignee)?.user?.length===1&&cell(actual,state.columns.todo_assignee).user[0]===user,'assignee_readback_mismatch');
   must(cell(actual,state.columns.todo_due_date)?.date?.[0]===snapshot.dueDate,'date_readback_mismatch');
   await save({completed,stage:'verified'});
-  return {ok:true,listId:state.listId,teamId:state.teamId,completed};
+  return {ok:true,listId:state.listId,teamId:state.teamId,completed,access:state.access};
 }
