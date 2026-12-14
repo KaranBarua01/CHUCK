@@ -8,6 +8,7 @@ import {
 
 
 import { handleRequestPipelineQueue } from "./infrastructure/requestPipeline.js";
+import {scheduleCampaignSweep} from "./features/campaigns/slackCampaignProjection.js";
 import { runScheduledQfrRefresh } from "./scheduling/qfrReconciliation.js";
 import { runScheduledPilotReport } from "./scheduling/parallelReports.js";
 import { runSdrConfirmationCron } from "./features/qbo-intake/sdrMeetingConfirmation.js";
@@ -70,6 +71,7 @@ export default {
       }).catch(()=>console.warn('QBO Ops reconciliation enqueue failed')));
       if(String(event?.cron||'')==='*/5 * * * *')ctx.waitUntil(recoverMeetingUpdateNotices(env).then(r=>{if(r.checked)console.log(JSON.stringify({event:'meeting_notice_recovery',...r}));}).catch(e=>console.warn('Meeting notice recovery sweep failed',String(e?.message||e).slice(0,120))));
       if(String(event?.cron||'')==='*/5 * * * *')ctx.waitUntil(recoverMisDiscrepancies(env).catch(()=>console.warn('MIS discrepancy recovery failed')));
+      if(String(event?.cron||'')==='*/5 * * * *'&&env.CHUCK_CAMPAIGN_SLACK_ENABLED==='true')ctx.waitUntil(scheduleCampaignSweep(env).catch(()=>console.warn('Campaign Slack recovery sweep failed')));
       ctx.waitUntil(runSdrConfirmationCron(event,env).catch(error=>
         console.warn('SDR SOP reminder cron failed',String(error?.message||error).slice(0,160))));
       return;
