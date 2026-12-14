@@ -61,6 +61,7 @@ export class CampaignListApiError extends Error {
   constructor(method,code,retryAfter=null,uncertain=false) {
     super(method+" failed: "+code);
     this.name="CampaignListApiError";
+    this.method=method;
     this.code=code;
     this.retryAfter=retryAfter;
     this.uncertain=uncertain;
@@ -70,27 +71,36 @@ export function campaignListsClient(botToken,fetcher=fetch) {
   if(typeof botToken!=="string" || !botToken.trim()) throw Error("SLACK_BOT_TOKEN is missing");
   async function call(method,body={}) {
     if(!methods.has(method)) throw Error("Unsupported Slack Lists method");
+    const readOnly=["auth.test","slackLists.items.list","slackLists.items.info","chat.getPermalink"].includes(method);
+    const started=Date.now();
+    const fail=(code,retryAfter=null,uncertain=!readOnly)=>{
+      // Never record tokens, API bodies, list contents, or raw upstream errors.
+      console.warn("campaign_lists_api_failure",{method,code,uncertain,elapsedMs:Date.now()-started,retryAfter});
+      return new CampaignListApiError(method,code,retryAfter,uncertain);
+    };
     let response;
+    const signal=AbortSignal.timeout(30000);
     try {
-      const get=method==="chat.getPermalink";
+      const get=method==="chat.getPermalink",form=method==="auth.test";
       response=await fetcher(api+method+(get?"?"+new URLSearchParams(body):""),{
-        method:get?"GET":"POST",redirect:"error",signal:AbortSignal.timeout(10000),
-        headers:{Authorization:"Bearer "+botToken,...(get?{}:{"Content-Type":"application/json"})},
-        ...(get?{}:{body:JSON.stringify(body)})
+        method:get?"GET":"POST",redirect:"error",signal,
+        headers:{Authorization:"Bearer "+botToken,...(get?{}:{"Content-Type":form?"application/x-www-form-urlencoded":"application/json"})},
+        ...(get?{}:{body:form?new URLSearchParams(body):JSON.stringify(body)})
       });
     } catch {
-      throw new CampaignListApiError(method,"transport_error",null,!["auth.test","slackLists.items.list","slackLists.items.info","chat.getPermalink"].includes(method));
+      throw fail(signal.aborted?"timeout":"transport_error");
     }
     const retry=Number(response.headers.get("retry-after"));
-    if(response.status===429) throw new CampaignListApiError(method,"ratelimited",retry>0?retry:null);
+    if(response.status===429) throw fail("ratelimited",retry>0?retry:null,false);
     let result;
     try { result=await response.json(); } catch {
-      throw new CampaignListApiError(method,"invalid_response",null,true);
+      throw fail(signal.aborted?"timeout":"invalid_response");
     }
     if(!response.ok || result?.ok!==true) {
       const code=typeof result?.error==="string"&&/^[a-z_0-9]{1,80}$/.test(result.error)?result.error:"http_error";
-      throw new CampaignListApiError(method,code,null,response.status>=500||["fatal_error","internal_error","service_unavailable"].includes(code));
+      throw fail(code,null,!readOnly&&(response.status>=500||["fatal_error","internal_error","service_unavailable","request_timeout"].includes(code)));
     }
+    console.info("campaign_lists_api_success",{method,elapsedMs:Date.now()-started});
     return {result,headers:response.headers};
   }
   return {
