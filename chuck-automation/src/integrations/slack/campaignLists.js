@@ -14,7 +14,7 @@ const idPatterns = {
 const methods = new Set([
   "auth.test", "slackLists.create", "slackLists.access.set",
   "slackLists.access.delete", "slackLists.items.create",
-  "slackLists.items.update", "slackLists.items.list", "slackLists.items.delete", "chat.getPermalink"
+  "slackLists.items.update", "slackLists.items.list", "slackLists.items.info", "slackLists.items.delete", "chat.getPermalink"
 ]);
 export const CAMPAIGN_LIST_SCHEMA = Object.freeze([
   {key:"title",name:"Task",type:"text",is_primary_column:true},
@@ -22,16 +22,19 @@ export const CAMPAIGN_LIST_SCHEMA = Object.freeze([
   {key:"campaign",name:"Campaign",type:"text"},
   {key:"task_key",name:"LYNX task ID",type:"text"},
   {key:"state",name:"LYNX status",type:"text"},
+  {key:"start_date",name:"Research start",type:"date"},
   {key:"task_card",name:"CHUCK card",type:"message"},
   {key:"lynx",name:"Open LYNX",type:"link"}
 ].map(Object.freeze));
 const expectedTypes = {
   title:"text", client:"text", campaign:"text", task_key:"text",
-  state:"text", task_card:"message", lynx:"link",
+  state:"text", start_date:"date", task_card:"message", lynx:"link",
   todo_completed:"todo_completed", todo_assignee:"todo_assignee", todo_due_date:"todo_due_date"
 };
 const states = new Set(["PENDING","IN_PROGRESS","BLOCKED","AWAITING_APPROVAL","COMPLETED"]);
-const taskKey = /^\d+-\d{2}-\d{2}-\d{4}(?:-\d{2})?:TASK:(?:PLAN-0[12]|LIST-02|CONTENT-0[12]|PREP-01|LAUNCH-01|REVIEW-0[12])$/;
+const taskKey = /^[1-9]\d*-\d{2}-\d{2}-\d{4}(?:-\d{2})?:(?:TASK:(?:PLAN-0[12]|LIST-0[12]|CONTENT-0[12]|PREP-01|LAUNCH-01|REVIEW-0[12])|CYCLE:\d{4}:SHEET:\d{2})$/;
+export const validCampaignListTaskId=value=>typeof value==='string'&&value.length<=180&&taskKey.test(value);
+export const campaignListEditable=env=>env?.CHUCK_CAMPAIGN_SLACK_EDITABLE==='true'&&env?.CHUCK_CAMPAIGN_SLACK_OWNER_ONLY_SHARING_CONFIRMED==='true';
 function requireId(value,type) {
   if(typeof value!=="string" || !idPatterns[type].test(value)) throw Error("Invalid Slack "+type+" ID");
   return value;
@@ -76,7 +79,7 @@ export function campaignListsClient(botToken,fetcher=fetch) {
         ...(get?{}:{body:JSON.stringify(body)})
       });
     } catch {
-      throw new CampaignListApiError(method,"transport_error",null,!["auth.test","slackLists.items.list","chat.getPermalink"].includes(method));
+      throw new CampaignListApiError(method,"transport_error",null,!["auth.test","slackLists.items.list","slackLists.items.info","chat.getPermalink"].includes(method));
     }
     const retry=Number(response.headers.get("retry-after"));
     if(response.status===429) throw new CampaignListApiError(method,"ratelimited",retry>0?retry:null);
@@ -96,7 +99,7 @@ export function campaignListsClient(botToken,fetcher=fetch) {
       const {result,headers}=await call("auth.test");
       const header=headers.get("x-oauth-scopes");
       const scopes=new Set((header||"").split(",").map(s=>s.trim()));
-      return {teamId:result.team_id||null,botId:result.bot_id||null,
+      return {teamId:result.team_id||null,botId:result.bot_id||null,botUserId:result.user_id||null,
         listsRead:header===null?null:scopes.has("lists:read"),
         listsWrite:header===null?null:scopes.has("lists:write")};
     },
@@ -118,13 +121,21 @@ export function campaignListsClient(botToken,fetcher=fetch) {
     async grantRead(listId,userId) {
       await call("slackLists.access.set",{list_id:requireId(listId,"list"),user_ids:[requireId(userId,"user")],access_level:"read"});
     },
+    async grantWrite(listId,userId) {
+      await call("slackLists.access.set",{list_id:requireId(listId,"list"),user_ids:[requireId(userId,"user")],access_level:"write"});
+    },
     async revokeRead(listId,userId) {
       await call("slackLists.access.delete",{list_id:requireId(listId,"list"),user_ids:[requireId(userId,"user")]});
     },
-    async readPage(listId,cursor) {
-      const {result}=await call("slackLists.items.list",{list_id:requireId(listId,"list"),limit:100,...(cursor?{cursor}:{})});
+    async readPage(listId,cursor,archived=false) {
+      const {result}=await call("slackLists.items.list",{list_id:requireId(listId,"list"),limit:500,...(archived?{archived:true}:{}),...(cursor?{cursor}:{})});
       if(!Array.isArray(result.items)) throw Error("Incomplete Slack List read");
       return {items:result.items,cursor:result.response_metadata?.next_cursor||null};
+    },
+    async readItem(listId,rowId) {
+      const {result}=await call("slackLists.items.info",{list_id:requireId(listId,"list"),id:requireId(rowId,"row")});
+      if(result.item?.id!==rowId)throw Error("Slack row readback unavailable");
+      return result.item;
     },
     async deleteItem(listId,rowId) {
       await call("slackLists.items.delete",{list_id:requireId(listId,"list"),id:requireId(rowId,"row")});
@@ -152,32 +163,35 @@ export function resolveCampaignListColumns(schema) {
 }
 const richText=value=>[{type:"rich_text",elements:[{type:"rich_text_section",elements:[{type:"text",text:value}]}]}];
 /**
- * Deliberately excludes COE LIST-01, simulations, archived/closed campaigns,
- * unverified recipients, and unauthorized cross-client tasks.
+ * Excludes simulations, closed campaigns, unverified recipients and
+ * unauthorized research writes. COE rows are read-only canonical projections.
  * Authorization + validatedComplete must come from the canonical server
  * workflow, not a Slack checkbox or a client-supplied request.
  */
 export function projectCampaignTaskCells(columns,s) {
   if(!s || s.authorized!==true || s.simulation!==false || s.activeClient!==true ||
-    !["DRAFT","LIVE","IN_REVIEW"].includes(s.campaignStatus) ||
-    !["PM","ATL"].includes(s.assigneeRole) ||
-    typeof s.taskId!=="string" || !taskKey.test(s.taskId) || !states.has(s.status) ||
+    !["DRAFT","PLANNING","PROSPECTING","LIVE","IN_REVIEW"].includes(s.campaignStatus) ||
+    !["PM","ATL","COE","COE_ATL","COE_TL"].includes(s.assigneeRole) ||
+    !validCampaignListTaskId(s.taskId) || !states.has(s.status) ||
     typeof s.validatedComplete!=="boolean" ||
     (s.validatedComplete&&s.status!=="COMPLETED")) throw Error("Task is not an eligible canonical campaign projection");
+  const research=s.taskId.endsWith(":TASK:LIST-01")||s.taskId.includes(":CYCLE:");
+  if(research!==["COE","COE_ATL","COE_TL"].includes(s.assigneeRole)||research&&s.mode!=="LYNX_ONLY")throw Error("Research is a LYNX-only assigned responsibility");
   if(!Number.isSafeInteger(s.assigneeId)||s.assigneeId<=0 || s.assigneeId!==s.listOwnerId) throw Error("Task recipient mismatch");
   const user=requireId(s.slackUserId,"user");
   if(user!==s.listOwnerSlackId) throw Error("Slack recipient mismatch");
   const col=key=>requireId(columns?.[key],"column");
   if(new Set(Object.keys(expectedTypes).map(col)).size!==Object.keys(expectedTypes).length) throw Error("Duplicate Slack column ID");
   const t=(key,value)=>({column_id:col(key),rich_text:richText(value)});
-  const state=s.validatedComplete?"Validated":s.status==="COMPLETED"?"Needs revalidation":s.status;
+  const state=s.statusLabel?text(s.statusLabel,160):s.validatedComplete?"Validated":s.status==="COMPLETED"?"Needs revalidation":s.status;
   return [
-    t("title",text(s.title,250)),t("client",text(s.client,160)),t("campaign",text(s.campaign,250)),
+    t("title",text(s.title,300)),t("client",text(s.client,300)),t("campaign",text(s.campaign,300)),
     t("task_key",s.taskId),t("state",state),
     {column_id:col("todo_completed"),checkbox:s.validatedComplete},
     {column_id:col("todo_assignee"),user:[user]},
     {column_id:col("todo_due_date"),date:[date(s.dueDate)]},
-    {column_id:col("task_card"),message:[safeLink(s.cardUrl,"slack")]},
+    {column_id:col("start_date"),date:s.startDate?[date(s.startDate)]:[]},
+    {column_id:col("task_card"),message:s.cardUrl?[safeLink(s.cardUrl,"slack")]:[]},
     {column_id:col("lynx"),link:[{original_url:safeLink(s.lynxUrl,"lynx"),display_as_url:false,display_name:"Open LYNX"}]}
   ];
 }
@@ -186,9 +200,26 @@ export function projectCampaignTaskCells(columns,s) {
  * and hold a durable single-writer claim for this list/task.
  */
 export function findCampaignListItem(items,columns,taskId) {
-  if(!Array.isArray(items)||!taskKey.test(taskId)) throw Error("Invalid reconciliation input");
+  if(!Array.isArray(items)||!validCampaignListTaskId(taskId)) throw Error("Invalid reconciliation input");
   const key=requireId(columns?.task_key,"column");
-  const matches=items.filter(row=>Array.isArray(row.fields)&&row.fields.some(f=>f.column_id===key&&f.text===taskId));
+  const matches=items.filter(row=>!row.parent_record_id&&Array.isArray(row.fields)&&row.fields.some(f=>f.column_id===key&&f.text===taskId));
   if(matches.length>1) throw Error("Duplicate campaign task in Slack List");
   return matches.length?requireId(matches[0].id,"row"):null;
+}
+
+/** Compare only system-managed cells. User comments, personal fields and
+ * subtasks remain untouched. Slack returns message/link objects on reads. */
+export function campaignListRowMatches(row,expected){
+ if(!row||!Array.isArray(row.fields))return false;
+ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+ return expected.every(cell=>{
+  const f=row.fields.find(x=>x.column_id===cell.column_id);
+  if(cell.rich_text)return f?.text===cell.rich_text[0].elements[0].elements[0].text;
+  if(Object.hasOwn(cell,'checkbox'))return (f?.checkbox===true)===cell.checkbox;
+  if(cell.user)return same(f?.user||[],cell.user);
+  if(cell.date)return same(f?.date||[],cell.date);
+  if(cell.message)return same((f?.message||[]).map(x=>typeof x==='string'?x:x.value),cell.message);
+  if(cell.link)return same((f?.link||[]).map(x=>x.originalUrl??x.original_url),cell.link.map(x=>x.original_url));
+  return false;
+ });
 }
