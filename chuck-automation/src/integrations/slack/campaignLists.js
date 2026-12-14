@@ -67,7 +67,7 @@ export class CampaignListApiError extends Error {
     this.uncertain=uncertain;
   }
 }
-export function campaignListsClient(botToken,fetcher=fetch) {
+export function campaignListsClient(botToken,fetcher=(input,init)=>fetch(input,init)) {
   if(typeof botToken!=="string" || !botToken.trim()) throw Error("SLACK_BOT_TOKEN is missing");
   async function call(method,body={}) {
     if(!methods.has(method)) throw Error("Unsupported Slack Lists method");
@@ -83,13 +83,18 @@ export function campaignListsClient(botToken,fetcher=fetch) {
     try {
       const get=method==="chat.getPermalink",form=method==="auth.test";
       response=await fetcher(api+method+(get?"?"+new URLSearchParams(body):""),{
-        method:get?"GET":"POST",redirect:"error",signal,
+        method:get?"GET":"POST",redirect:"manual",signal,
         headers:{Authorization:"Bearer "+botToken,...(get?{}:{"Content-Type":form?"application/x-www-form-urlencoded":"application/json"})},
         ...(get?{}:{body:form?new URLSearchParams(body):JSON.stringify(body)})
       });
-    } catch {
+    } catch(error) {
+      const kind=error?.name==="TypeError"?"type_error":error?.name==="AbortError"?"aborted":"other";
+      console.warn("campaign_lists_transport_failure",{method,kind});
       throw fail(signal.aborted?"timeout":"transport_error");
     }
+    // Older Workers reject redirect:"error" before sending the request.
+    // Never follow a redirect with bot credentials; reject the response explicitly.
+    if(response.status>=300&&response.status<400) throw fail("unexpected_redirect");
     const retry=Number(response.headers.get("retry-after"));
     if(response.status===429) throw fail("ratelimited",retry>0?retry:null,false);
     let result;

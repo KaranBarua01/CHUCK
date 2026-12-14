@@ -313,3 +313,13 @@ test('reassignment retires the old row and access before creating the new assign
  await handleCampaignListCommand({env},event,options);assert.equal(probes,1);
  assert.match(messages.at(-1),/lists:write: granted/);
 });
+
+ test('pinned Workers runtime uses manual redirect handling and never forwards credentials',async()=>{
+ let calls=0;const transport=campaignListsClient('fixture-token',async(url,init)=>{
+  calls++;assert.equal(init.redirect,'manual');assert.equal(init.headers.Authorization,'Bearer fixture-token');
+  return new Response(null,{status:302,headers:{location:'https://untrusted.example/redirect'}});
+ });
+ await assert.rejects(()=>transport.probe(),e=>e instanceof CampaignListApiError&&e.code==='unexpected_redirect'&&e.uncertain===false);
+ await assert.rejects(()=>transport.createPrivateList(),e=>e instanceof CampaignListApiError&&e.code==='unexpected_redirect'&&e.uncertain===true);
+ assert.equal(calls,2);
+});
