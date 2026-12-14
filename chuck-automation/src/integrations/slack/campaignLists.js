@@ -142,6 +142,12 @@ export function campaignListsClient(botToken,fetcher=(input,init)=>fetch(input,i
       try {return {listId,columns:resolveCampaignListColumns(result.list_metadata?.schema)};}
       catch {return {listId,columns:null};}
     },
+    async readListSchema(listId) {
+      const {result}=await call("slackLists.items.list",{list_id:requireId(listId,"list"),limit:1,include_list:true});
+      const list=result.list;
+      if(!list||(list.id??list.list_id)!==listId)throw Error("Slack list schema unavailable");
+      return resolveCampaignListColumns(list.list_metadata?.schema??list.schema);
+    },
     async readListFile(listId) {
       const {result}=await call("files.info",{file:requireId(listId,"list")});
       if(result.file?.id!==listId)throw Error("Slack list metadata unavailable");
@@ -163,7 +169,7 @@ export function campaignListsClient(botToken,fetcher=(input,init)=>fetch(input,i
     },
     async readPage(listId,cursor,archived=false) {
       const {result}=await call("slackLists.items.list",{list_id:requireId(listId,"list"),limit:500,...(archived?{archived:true}:{}),...(cursor?{cursor}:{})});
-      if(!Array.isArray(result.items)) throw Error("Incomplete Slack List read");
+      if(!Array.isArray(result.items)||result.items.some(row=>!idPatterns.row.test(row?.id||"")||(row.list_id!==undefined&&row.list_id!==listId)||!Array.isArray(row.fields))) throw Error("Incomplete Slack List read");
       return {items:result.items,cursor:result.response_metadata?.next_cursor||null};
     },
     async readItem(listId,rowId) {
