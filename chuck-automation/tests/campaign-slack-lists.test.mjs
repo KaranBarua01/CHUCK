@@ -60,7 +60,7 @@ test('rate limit and uncertainty do not cause duplicate retries',async()=>{
  await assert.rejects(()=>uncertain.createItem('F0123456789',columns,task),e=>e instanceof CampaignListApiError&&e.uncertain===true);
 });
 
-import {runPrivateListPilot,handleCampaignListCommand} from '../src/features/campaigns/slackListsPilot.js';
+import {runPrivateListPilot,handleCampaignListCommand,isCampaignListCommand} from '../src/features/campaigns/slackListsPilot.js';
 const owner='U0AVDCE4CNB',channel='D0123456789';
 const env={SLACK_BOT_TOKEN:'fixture-token',CHUCK_SLACK_BOT_ID:'B0123456789',CHUCK_SUPERADMIN_USER_IDS:owner};
 function pilotFixture(){
@@ -298,4 +298,18 @@ test('reassignment retires the old row and access before creating the new assign
  assert.ok(effects.findIndex(x=>x[0]==='revoke')<effects.findIndex(x=>x[0]==='grant'&&x[2]===newUser));
  assert.equal((await runCampaignProjection(storage,e,cid,opt)).updated,0);
  assert.equal(lists.get(second).length,1);
+});
+
+ test('connector attribution cannot grant privileges or authorize live campaign sync',async()=>{
+ const trailer='\n\n*Sent using* <@U0BHURGRXLL>';
+ assert.equal(isCampaignListCommand('campaign lists pilot status'+trailer),true);
+ assert.equal(isCampaignListCommand('campaign lists sync '+cid+trailer),false);
+ assert.equal(isCampaignListCommand('campaign lists check\nother text'+trailer),false);
+ let probes=0;const messages=[];
+ const options={send:async(ctx,msg)=>messages.push(msg),makeClient:()=>({probe:async()=>{probes++;return {botId:env.CHUCK_SLACK_BOT_ID,listsRead:true,listsWrite:true};}})};
+ const event={type:'message',text:'campaign lists check'+trailer,channel_type:'im',user:owner,channel};
+ await handleCampaignListCommand({env},{...event,user:'U0123456788'},options);assert.equal(probes,0);
+ await handleCampaignListCommand({env},{...event,bot_id:'B0123456789'},options);assert.equal(probes,0);
+ await handleCampaignListCommand({env},event,options);assert.equal(probes,1);
+ assert.match(messages.at(-1),/lists:write: granted/);
 });
