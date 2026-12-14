@@ -79,8 +79,8 @@ function validateSnapshot(result,id,env){
 const fakeColumns=Object.fromEntries(['title','client','campaign','task_key','state','start_date','task_card','lynx','todo_completed','todo_assignee','todo_due_date'].map((k,i)=>[k,'ColXX'+i]));
 function ownedSnapshot(s,cardUrl){return {...s,listOwnerId:s.assigneeId,listOwnerSlackId:s.slackUserId,cardUrl};}
 async function scan(client,listId,archived=false){
- const rows=[],seen=new Set();let cursor=null;
- for(let i=0;i<20;i++){const page=await client.readPage(listId,cursor,archived);rows.push(...page.items);if(!page.cursor)return rows;must(!seen.has(page.cursor),'list_cursor_loop');seen.add(page.cursor);cursor=page.cursor;}
+ const rows=[],seen=new Set(),rowIds=new Set();let cursor=null;
+ for(let i=0;i<20;i++){const page=await client.readPage(listId,cursor,archived);for(const row of page.items){must(!rowIds.has(row.id),'list_page_overlap');rowIds.add(row.id);rows.push(row);}if(!page.cursor)return rows;must(!seen.has(page.cursor),'list_cursor_loop');seen.add(page.cursor);cursor=page.cursor;}
  throw Error('list_scan_incomplete');
 }
 const cardPlain=text=>({type:'plain_text',text});
@@ -116,7 +116,7 @@ export async function currentListAccess(client,env,identity,list,user){
   try{
    const file=await client.readListFile(list.listId);
    verified=campaignListSharingVerified(file,list.listId,identity.botUserId);
-   knownUnsafe=file.is_public===true||file.public_url_shared===true||file.is_deleted===true||
+   knownUnsafe=file.is_public===true||file.public_url_shared===true||file.is_deleted===true||file.is_archived===true||file.is_tombstoned===true||
      (typeof file.user==='string'&&identity.botUserId&&file.user!==identity.botUserId)||
      ['channels','groups','teams_shared_with','external_workspaces_with_read_access'].some(k=>Array.isArray(file[k])&&file[k].length>0)||
      Number(file.private_channels_with_file_access_count)>0||Number(file.private_external_workspaces_with_read_access_count)>0;
@@ -128,7 +128,7 @@ export async function currentListAccess(client,env,identity,list,user){
  // Downgrade before performing business writes if a previously editable List
  // no longer has affirmative verification. Never grant access to a known unsafe List.
  const access=wantsEdit&&verified?'write':'read';
- if(knownUnsafe){
+ if(knownUnsafe||list.sharingUnsafe&&!verified){
   if(list.access)await client.revokeRead(list.listId,user);
   return {...list,access:null,sharingUnsafe:true};
  }
@@ -167,9 +167,9 @@ export async function runCampaignProjection(storage,env,campaignId,{makeClient=c
  let retired=0,updated=0;
  const pending=new Map(known),blockedTasks=new Set(),failures=[],checkedRecipients=new Set(),accessChecked=new Map();
  let pauseSlack=false;
- const noteFailure=(e,stage)=>{
+ const noteFailure=(e,stage,task=null)=>{
   if(e?.code==='ratelimited'||rateLimitedPost(e))pauseSlack=true;
-  failures.push({retry:retrySeconds(e),code:safeFailure(e)});
+  failures.push({retry:retrySeconds(e),code:safeFailure(e),stage,...(task?{taskId:task.taskId,user:task.user??task.slackUserId}:{})});
   console.warn('campaign_lists_projection_failure',{campaignId,stage,code:safeFailure(e),retryAfterSeconds:retrySeconds(e)});
  };
  // A replacement assignment must wait until the old projection is retired.
@@ -207,11 +207,11 @@ export async function runCampaignProjection(storage,env,campaignId,{makeClient=c
   }
   if(state?.posting&&!state.cardTs)throw Error('uncertain_card_requires_operator');
   if(state?.cardTs&&!state.redacted){
-   await update(env.SLACK_BOT_TOKEN,state.channel,state.cardTs,'Campaign task is no longer assigned to you.',{blocks:[{type:'section',text:cardPlain('Campaign task is no longer assigned to you.')}]});
+   try{await update(env.SLACK_BOT_TOKEN,state.channel,state.cardTs,'Campaign task is no longer assigned to you.',{blocks:[{type:'section',text:cardPlain('Campaign task is no longer assigned to you.')}]});}catch(e){if(e?.slackError!=='message_not_found')throw e;}
    state.redacted=true;await storage.put(k,state);
   }
   await storage.delete(k);pending.delete(keyOf(old));retired++;
-  }catch(e){blockedTasks.add(old.taskId);noteFailure(e,'retire');if(e?.code==='ratelimited'||rateLimitedPost(e))break;}
+  }catch(e){blockedTasks.add(old.taskId);noteFailure(e,'retire',old);if(e?.code==='ratelimited'||rateLimitedPost(e))break;}
  }
  // A rate-limited retirement stops all new exposure in this pass. Any
  // unprocessed old task remains in pending and blocks its replacement.
@@ -299,16 +299,21 @@ export async function runCampaignProjection(storage,env,campaignId,{makeClient=c
   }
   must(campaignListRowMatches(row,expected),'projection_readback_mismatch');
   replaceCached(list.listId,row);
-  if(state.cardTs&&!newCard&&state.fingerprint!==fingerprint)await update(env.SLACK_BOT_TOKEN,state.channel,state.cardTs,card.text,{blocks:card.blocks});
+  if(state.cardTs&&!newCard&&state.fingerprint!==fingerprint){
+   try{await update(env.SLACK_BOT_TOKEN,state.channel,state.cardTs,card.text,{blocks:card.blocks});}
+   catch(e){if(e?.slackError==='message_not_found')await storage.put(k,{...state,cardTs:null,cardUrl:null,clientMsgId:null,posting:false,fingerprint:null});throw e;}
+  }
   if(changed||state.fingerprint!==fingerprint)updated++;
   await storage.put(k,{...state,fingerprint});
-  }catch(e){noteFailure(e,'deliver');if(e?.message==='canonical_snapshot_changed'||e?.code==='ratelimited'||rateLimitedPost(e))break;}
+  }catch(e){noteFailure(e,'deliver',s);if(e?.message==='canonical_snapshot_changed'||e?.code==='ratelimited'||rateLimitedPost(e))break;}
  }
  await storage.put(campaignKey,[...pending.values()]);
  // Any change during network I/O requires another fresh reconciliation.
  try{await assertCurrent();}catch(e){noteFailure(e,'final_snapshot');}
  if(failures.length){
+  await storage.put(prefix+'failure:'+campaignId,{at:Date.now(),failures:failures.slice(0,150)});
   const error=Error('campaign_projection_partial');error.retryAfterSeconds=Math.max(...failures.map(x=>x.retry));throw error;
  }
+ await storage.delete(prefix+'failure:'+campaignId);
  return {ok:true,updated,retired,eligible:snapshot.eligible};
 }
