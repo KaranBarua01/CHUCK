@@ -114,6 +114,7 @@ export async function runPrivateListPilot(storage,env,input,{makeClient=campaign
     catch(error){if(error instanceof CampaignListApiError&&error.method==='slackLists.create'&&!error.uncertain)await save({stage:'list_create_rejected'});throw error;}
     await save({listId:created.listId,columns:created.columns,stage:'list_created'});
   }
+  if(state.listId&&!state.columns&&typeof client.readListSchema==='function')await save({columns:await client.readListSchema(state.listId),stage:'list_created'});
   must(state.listId&&state.columns,'list_creation_or_schema_uncertain');
   if(!state.cardUrl&&state.cardTs){
     await save({cardUrl:await client.getPermalink(state.cardChannel,state.cardTs),stage:"card_ready"});
@@ -134,7 +135,7 @@ export async function runPrivateListPilot(storage,env,input,{makeClient=campaign
     await save({cardUrl:await client.getPermalink(channel,sent.ts),stage:'card_ready'});
   }
   const accessState=await currentListAccess(client,env,identity,state,user);
-  await save({shared:!!accessState.access,access:accessState.access,everEditable:accessState.everEditable,sharingUnsafe:accessState.sharingUnsafe,stage:'shared'});
+  await save({shared:!!accessState.access,access:accessState.access,everEditable:accessState.everEditable,sharingUnsafe:accessState.sharingUnsafe,stage:state.stage==='card_ready'?'shared':state.stage});
   must(!state.sharingUnsafe,'list_sharing_unsafe');
   // Read complete bounded list. Only this dedicated test list is eligible.
   async function rows(){
