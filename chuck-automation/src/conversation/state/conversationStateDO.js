@@ -8,7 +8,7 @@ import { sanitizeLearningText } from "../../learning/textSanitizer.js";
 import { decideRuntimeClaim, completeRuntimeClaim } from "../../infrastructure/runtimeClaimLifecycle.js";
 
 import {runCampaignProjection,runCampaignSweep} from "../../features/campaigns/slackCampaignProjection.js";
-import {runPrivateListPilot} from "../../features/campaigns/slackListsPilot.js";
+import {runPrivateListPilot,safePilotError} from "../../features/campaigns/slackListsPilot.js";
 import {postSlackMessage} from "../../integrations/slack/client.js";
 
 const STORAGE_KEY = "memory";
@@ -42,7 +42,7 @@ export class ConversationStateDO extends DurableObject {
         runPrivateListPilot(this.ctx.storage,this.env,body,{post:postSlackMessage}));
       this.campaignListPilotWork=work;
       try{return json(await work);}
-      catch{return json({ok:false,error:"pilot_not_confirmed"},503);}
+      catch(error){const diagnostic=safePilotError(error);console.warn("campaign_lists_pilot_failure",diagnostic);return json({ok:false,error:"pilot_not_confirmed",diagnostic},503);}
     }
 
     if (url.pathname === "/infra/ops-daily-threads") {
