@@ -7,6 +7,10 @@ import {ensureDailyOpsRoots} from "../../infrastructure/dailyOpsThreads.js";
 import { sanitizeLearningText } from "../../learning/textSanitizer.js";
 import { decideRuntimeClaim, completeRuntimeClaim } from "../../infrastructure/runtimeClaimLifecycle.js";
 
+import {runCampaignProjection,runCampaignSweep} from "../../features/campaigns/slackCampaignProjection.js";
+import {runPrivateListPilot} from "../../features/campaigns/slackListsPilot.js";
+import {postSlackMessage} from "../../integrations/slack/client.js";
+
 const STORAGE_KEY = "memory";
 const MIN_TTL_SECONDS = 300;
 
@@ -19,6 +23,27 @@ export class ConversationStateDO extends DurableObject {
 
   async fetch(request) {
     const url = new URL(request.url);
+
+    if(["/infra/campaign-lists-project","/infra/campaign-lists-sweep"].includes(url.pathname)) {
+      if(request.method!=="POST")return json({ok:false},405);
+      const body=await request.json().catch(()=>null);
+      const work=(this.campaignProjectionWork||Promise.resolve()).catch(()=>{}).then(()=>
+        url.pathname.endsWith('-sweep')?runCampaignSweep(this.ctx.storage,this.env):runCampaignProjection(this.ctx.storage,this.env,body?.campaignId));
+      this.campaignProjectionWork=work;
+      try{return json(await work);}
+      catch(error){console.warn("Campaign Slack reconciliation failed",String(error?.code||error?.message||"unknown").slice(0,120));return json({ok:false,error:"campaign_projection_not_confirmed",retryAfterSeconds:Math.max(60,Number(error?.retryAfter||error?.retryAfterSeconds)||60)},503);}
+    }
+
+    if(url.pathname==="/infra/campaign-lists-pilot") {
+      if(request.method!=="POST")return json({ok:false,error:"method_not_allowed"},405);
+      const body=await request.json().catch(()=>null);
+      // One serialized owner-only pilot object, no TTL or conversation alarm.
+      const work=(this.campaignListPilotWork||Promise.resolve()).catch(()=>{}).then(()=>
+        runPrivateListPilot(this.ctx.storage,this.env,body,{post:postSlackMessage}));
+      this.campaignListPilotWork=work;
+      try{return json(await work);}
+      catch{return json({ok:false,error:"pilot_not_confirmed"},503);}
+    }
 
     if (url.pathname === "/infra/ops-daily-threads") {
       if(request.method!=="POST")return json({error:"Method not allowed"},405);

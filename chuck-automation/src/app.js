@@ -12,6 +12,8 @@ import {
 import {
   verifySlackRequest
 } from "./integrations/slack/security.js";
+import {handleCampaignTaskInteraction} from './features/campaigns/slackCampaignInteractions.js';
+import {handleCampaignSyncIngress} from './features/campaigns/slackCampaignProjection.js';
 import {handleLynxOtpDispatch} from './features/lynxOtpDispatch.js';
 import {handleLynxPmWorkflow} from './features/qbo-intake/lynxPmWorkflowBridge.js';
 import {handleLynxAdminBridge} from './features/admin/lynxBridge.js';
@@ -69,6 +71,9 @@ import {
 
 export async function handleRequest(request, env, ctx) {
   const url = new URL(request.url);
+
+  if(url.pathname==='/internal/lynx-campaigns/v1/enqueue')
+    return handleCampaignSyncIngress(request,env);
 
   // Dedicated service-bound OTP delivery; secret checked server side only.
   if(url.pathname==='/internal/lynx-otp/deliver')
@@ -394,6 +399,8 @@ export async function handleRequest(request, env, ctx) {
 
     // Meeting modals need Slack views.open within the three-second trigger window.
     // Handle these only after the existing verified Slack request signature.
+    const campaignImmediate=await handleCampaignTaskInteraction(payload,env,ctx);
+    if(campaignImmediate.handled)return jsonResponse(campaignImmediate.responseBody||{});
     if(await handleMisInteraction(payload,env,ctx))return jsonResponse({ok:true});
     const finderImmediate = await handleMeetingFinderImmediateInteraction(payload, env, ctx);
     if (finderImmediate.handled) {
