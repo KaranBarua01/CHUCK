@@ -336,7 +336,11 @@ export async function updateSlackMessage(botToken, channelId, ts, text, options 
 
   const data = await response.json();
   if (!response.ok || !data.ok) {
-    throw new Error(`Slack chat.update failed: ${data?.error || response.statusText || "unknown_error"}`);
+    const error=new Error(`Slack chat.update failed: ${data?.error || response.statusText || "unknown_error"}`);
+    error.status=response.status;error.slackError=data?.error||"";
+    const retryAfter=Number(response.headers.get("Retry-After")||0);
+    if(Number.isFinite(retryAfter)&&retryAfter>0)error.retryAfter=retryAfter;
+    throw error;
   }
   return data;
 }

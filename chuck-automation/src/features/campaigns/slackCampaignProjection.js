@@ -1,7 +1,7 @@
 /** One canonical campaign workflow, projected into private Slack Lists.
  * The existing queue, serialized Durable Object, and cron supply recovery.
  * No native list checkbox or edited text is an authoritative business write. */
-import {campaignListsClient,projectCampaignTaskCells,findCampaignListItem,campaignListRowMatches,validCampaignListTaskId,campaignListEditable,CampaignListApiError} from '../../integrations/slack/campaignLists.js';
+import {campaignListsClient,projectCampaignTaskCells,findCampaignListItem,campaignListRowMatches,validCampaignListTaskId,campaignListEditable,CampaignListApiError,campaignListSharingVerified,missingCampaignList} from '../../integrations/slack/campaignLists.js';
 import {openSlackDM,postSlackMessage,updateSlackMessage} from '../../integrations/slack/client.js';
 const campaignIdPattern=/^[1-9]\d*-\d{2}-\d{2}-\d{4}(?:-\d{2})?$/;
 const userPattern=/^[UW][A-Z0-9]{8,16}$/;
@@ -18,7 +18,7 @@ export async function lynxCampaignCall(env,route,body,fetcher=(input,init)=>fetc
  const r=await fetcher('https://lynx.injindiaops.workers.dev/api/internal/chuck-campaigns/v1/'+route,{method:'POST',redirect:'manual',signal:AbortSignal.timeout(20000),headers:{'content-type':'application/json','x-chuck-campaign-bridge':env.LYNX_CAMPAIGN_SLACK_BRIDGE_TOKEN},body:JSON.stringify(body)});
  if(r.status>=300&&r.status<400)throw Error('canonical_campaign_bridge_redirect');
  const result=await r.json().catch(()=>null);
- if(!r.ok||result?.ok!==true){const e=Error('canonical_campaign_bridge_'+r.status);e.status=r.status;throw e;}
+ if(!r.ok||result?.ok!==true){const e=Error('canonical_campaign_bridge_'+r.status);e.status=r.status;if(r.status===429)e.retryAfterSeconds=Math.max(60,Number(r.headers.get('retry-after'))||60);throw e;}
  return result;
 }
 export async function enqueueCampaignSync(env,campaignId){
@@ -79,8 +79,8 @@ function validateSnapshot(result,id,env){
 const fakeColumns=Object.fromEntries(['title','client','campaign','task_key','state','start_date','task_card','lynx','todo_completed','todo_assignee','todo_due_date'].map((k,i)=>[k,'ColXX'+i]));
 function ownedSnapshot(s,cardUrl){return {...s,listOwnerId:s.assigneeId,listOwnerSlackId:s.slackUserId,cardUrl};}
 async function scan(client,listId,archived=false){
- const rows=[],seen=new Set();let cursor=null;
- for(let i=0;i<20;i++){const page=await client.readPage(listId,cursor,archived);rows.push(...page.items);if(!page.cursor)return rows;must(!seen.has(page.cursor),'list_cursor_loop');seen.add(page.cursor);cursor=page.cursor;}
+ const rows=[],seen=new Set(),rowIds=new Set();let cursor=null;
+ for(let i=0;i<20;i++){const page=await client.readPage(listId,cursor,archived);for(const row of page.items){must(!rowIds.has(row.id),'list_page_overlap');rowIds.add(row.id);rows.push(row);}if(!page.cursor)return rows;must(!seen.has(page.cursor),'list_cursor_loop');seen.add(page.cursor);cursor=page.cursor;}
  throw Error('list_scan_incomplete');
 }
 const cardPlain=text=>({type:'plain_text',text});
@@ -90,7 +90,7 @@ export function campaignTaskCard(s,listUrl){
  const buttons=[{type:'button',action_id:'campaign_task_lynx',text:cardPlain('Open in LYNX'),url:s.lynxUrl},{type:'button',action_id:'campaign_task_list',text:cardPlain('My campaign list'),url:listUrl}];
  if(s.mode!=='LYNX_ONLY'){
   const value=action=>JSON.stringify({campaignId:s.campaignId,taskId:s.taskId,taskCode:s.taskCode,slackUserId:s.slackUserId,taskVersion:s.taskVersion,rootVersion:s.rootVersion,action});
-  if(!s.validatedComplete&&s.status!=='BLOCKED'&&s.status!=='COMPLETED')buttons.unshift({type:'button',action_id:'campaign_task_confirm_v1',text:cardPlain('Submit evidence'),value:value('complete'),style:'primary'});
+  if(s.notify!==false&&!s.validatedComplete&&s.status!=='BLOCKED'&&s.status!=='COMPLETED')buttons.unshift({type:'button',action_id:'campaign_task_confirm_v1',text:cardPlain('Submit evidence'),value:value('complete'),style:'primary'});
   if(['PENDING','IN_PROGRESS','AWAITING_APPROVAL'].includes(s.status))buttons.push({type:'button',action_id:'campaign_task_block_v1',text:cardPlain('Report blocker'),value:value('block')});
   if(s.status==='BLOCKED'||s.status==='PENDING'||s.status==='COMPLETED'&&!['LAUNCH-01','REVIEW-01','REVIEW-02'].includes(s.taskCode))buttons.push({type:'button',action_id:'campaign_task_resume_v1',text:cardPlain(s.status==='COMPLETED'?'Reopen':s.status==='BLOCKED'?'Resume':'Start'),value:value('resume')});
  }
@@ -98,15 +98,61 @@ export function campaignTaskCard(s,listUrl){
 }
 const definiteNoWrite=e=>e instanceof CampaignListApiError&&!e.uncertain;
 const rateLimitedPost=e=>e?.status===429||e?.slackError==='ratelimited';
+const rejectedPost=e=>rateLimitedPost(e)||['channel_not_found','not_in_channel','invalid_blocks','msg_too_long','missing_scope','invalid_auth','no_permission','restricted_action'].includes(e?.slackError);
+const signature=tasks=>JSON.stringify([...tasks].sort((a,b)=>a.taskId.localeCompare(b.taskId)));
+const retrySeconds=e=>Math.max(60,Number(e?.retryAfterSeconds||e?.retryAfter)||60);
+const safeFailure=e=>e instanceof CampaignListApiError?e.method+':'+e.code:typeof e?.message==='string'&&/^[a-z_]{1,80}$/.test(e.message)?e.message:'campaign_projection_not_confirmed';
+async function confirmedDeleted(client,listId){
+ if(typeof client.readListFile!=='function')return false;
+ try{const f=await client.readListFile(listId);return f?.id===listId&&f.is_deleted===true;}
+ catch(e){if(e instanceof CampaignListApiError&&e.code==='file_deleted')return true;if(e?.code==='ratelimited')throw e;return false;}
+}
+export async function currentListAccess(client,env,identity,list,user){
+ const wantsEdit=campaignListEditable(env);
+ let verified=false,knownUnsafe=false;
+ // A missing files:read scope, absent field, or incomplete response never
+ // permits write access. Standalone newly created Lists default to private.
+ if(typeof client.readListFile==='function'){
+  try{
+   const file=await client.readListFile(list.listId);
+   verified=campaignListSharingVerified(file,list.listId,identity.botUserId);
+   knownUnsafe=file.is_public===true||file.public_url_shared===true||file.is_deleted===true||file.is_archived===true||file.is_tombstoned===true||
+     (typeof file.user==='string'&&identity.botUserId&&file.user!==identity.botUserId)||
+     ['channels','groups','teams_shared_with','external_workspaces_with_read_access'].some(k=>Array.isArray(file[k])&&file[k].length>0)||
+     Number(file.private_channels_with_file_access_count)>0||Number(file.private_external_workspaces_with_read_access_count)>0;
+  }catch(e){
+   if(e?.code==='ratelimited'||missingCampaignList(e))throw e;
+   if(!(e instanceof CampaignListApiError&&['missing_scope','no_permission','access_denied','not_allowed_token_type'].includes(e.code)))throw e;
+  }
+ }
+ // Downgrade before performing business writes if a previously editable List
+ // no longer has affirmative verification. Never grant access to a known unsafe List.
+ const access=wantsEdit&&verified?'write':'read';
+ if(knownUnsafe||list.sharingUnsafe&&!verified){
+  if(list.access)await client.revokeRead(list.listId,user);
+  return {...list,access:null,sharingUnsafe:true};
+ }
+ if(list.access!==access||(wantsEdit&&!verified&&list.access==='write')){
+  if(access==='write')await client.grantWrite(list.listId,user);else await client.grantRead(list.listId,user);
+ }
+ return {...list,access,sharingUnsafe:false,everEditable:list.everEditable===true||list.access==='write'||access==='write'};
+}
 export async function runCampaignProjection(storage,env,campaignId,{makeClient=campaignListsClient,canonical=lynxCampaignCall,openDM=openSlackDM,post=postSlackMessage,update=updateSlackMessage}={}){
  must(flags(env)&&goodId(campaignId),'campaign_projection_disabled');
  const snapshot=await canonical(env,'snapshot',{campaignId}),tasks=validateSnapshot(snapshot,campaignId,env);
  const campaignKey=prefix+'campaign:'+campaignId,prior=(await storage.get(campaignKey))||[];
  if(!tasks.length&&!prior.length)return {ok:true,updated:0,retired:0,eligible:snapshot.eligible};
- for(const s of tasks)projectCampaignTaskCells(fakeColumns,ownedSnapshot(s,null));
  const client=makeClient(env.SLACK_BOT_TOKEN),identity=await client.probe();
  must(identity.botId===env.CHUCK_SLACK_BOT_ID&&identity.listsRead===true&&identity.listsWrite===true&&/^T[A-Z0-9]{8,32}$/.test(identity.teamId||''),'slack_identity_or_scopes');
- const editable=campaignListEditable(env),access=editable?'write':'read';
+ // All recipients are checked against a second current snapshot before
+ // external writes. This reduces (but cannot eliminate) the cross-system race.
+ const originalSignature=signature(tasks);
+ async function assertCurrent(){
+  const latest=await canonical(env,'snapshot',{campaignId});
+  const currentTasks=validateSnapshot(latest,campaignId,env);
+  must(latest.eligible===snapshot.eligible&&latest.rootVersion===snapshot.rootVersion&&signature(currentTasks)===originalSignature,'canonical_snapshot_changed');
+ }
+ await assertCurrent();
  const current=tasks.map(s=>({user:s.slackUserId,taskId:s.taskId}));
  const keyOf=x=>x.user+'|'+x.taskId;
  const known=new Map([...prior,...current].map(x=>[keyOf(x),x]));
@@ -117,19 +163,40 @@ export async function runCampaignProjection(storage,env,campaignId,{makeClient=c
  const replaceCached=(id,row)=>{const rows=cache.get(id);if(rows)cache.set(id,[...rows.filter(r=>r.id!==row.id),row]);};
  const readBack=async(listId,rowId)=>typeof client.readItem==='function'?client.readItem(listId,rowId):(await scan(client,listId)).find(r=>r.id===rowId);
  let retired=0,updated=0;
+ const pending=new Map(known),blockedTasks=new Set(),failures=[],checkedRecipients=new Set(),accessChecked=new Map();
+ let pauseSlack=false;
+ const noteFailure=(e,stage,task=null)=>{
+  if(e?.code==='ratelimited'||rateLimitedPost(e))pauseSlack=true;
+  failures.push({retry:retrySeconds(e),code:safeFailure(e),stage,...(task?{taskId:task.taskId,user:task.user??task.slackUserId}:{})});
+  console.warn('campaign_lists_projection_failure',{campaignId,stage,code:safeFailure(e),retryAfterSeconds:retrySeconds(e)});
+ };
+ // A replacement assignment must wait until the old projection is retired.
+ // Other independent task IDs may continue after a localized failure.
  for(const old of prior.filter(x=>!live.has(keyOf(x)))){
+  try{
   const k=taskKey(old.user,old.taskId),state=await storage.get(k),lkey=listKey(old.user),list=await storage.get(lkey);
-  if(list?.listId&&list.columns&&state){
-   const rows=await getRows(list.listId);
+  if(list?.listId&&list.columns&&state&&(!state.listId||state.listId===list.listId)&&!list.deletedConfirmed){
+   let rows;
+   try{rows=await getRows(list.listId);}
+   catch(e){
+    if(!missingCampaignList(e)||!await confirmedDeleted(client,list.listId))throw e;
+    list.deletedConfirmed=true;list.access=null;await storage.put(lkey,list);rows=[];
+   }
    // Stored row ID is authoritative. A user-created copy is not our row.
    let row=state.rowId?rows.find(r=>r.id===state.rowId):null;
-   if(!row&&state.rowId&&editable)row=(await scan(client,list.listId,true)).find(r=>r.id===state.rowId);
+   if(!row&&state.rowId&&!list.deletedConfirmed)row=(await scan(client,list.listId,true)).find(r=>r.id===state.rowId);
    if(!row&&state.creatingRow&&!state.rowId){
-    const recovered=findCampaignListItem(rows,list.columns,old.taskId);
-    if(recovered){row=rows.find(r=>r.id===recovered);must(identity.botUserId&&row.created_by===identity.botUserId,'untrusted_recovery_row');}
+    const candidates=list.deletedConfirmed?rows:[...rows,...await scan(client,list.listId,true)];
+    const recovered=findCampaignListItem(candidates,list.columns,old.taskId);
+    if(recovered){row=candidates.find(r=>r.id===recovered);must(identity.botUserId&&row.created_by===identity.botUserId,'untrusted_recovery_row');}
+    else must(list.deletedConfirmed,'uncertain_row_requires_operator');
    }
-   if(row){await client.deleteItem(list.listId,row.id);cache.set(list.listId,rows.filter(r=>r.id!==row.id));}
-  }else if(state)must(!state.rowId&&!state.creatingRow,'retirement_list_unavailable');
+   if(row){
+    await client.deleteItem(list.listId,row.id);
+    const remaining=await scan(client,list.listId);must(!remaining.some(r=>r.id===row.id)&&!(await scan(client,list.listId,true)).some(r=>r.id===row.id),'retirement_row_still_present');
+    cache.set(list.listId,remaining);
+   }
+  }else if(state&&!list?.deletedConfirmed&&(!list?.listId||!state.listId||state.listId===list.listId))must(!state.rowId&&!state.creatingRow,'retirement_list_unavailable');
   if(list?.listId){
    list.taskIds=(list.taskIds||[]).filter(id=>id!==old.taskId);
    // If there is no remaining managed work, remove access. Never delete
@@ -139,36 +206,67 @@ export async function runCampaignProjection(storage,env,campaignId,{makeClient=c
   }
   if(state?.posting&&!state.cardTs)throw Error('uncertain_card_requires_operator');
   if(state?.cardTs&&!state.redacted){
-   await update(env.SLACK_BOT_TOKEN,state.channel,state.cardTs,'Campaign task is no longer assigned to you.',{blocks:[{type:'section',text:cardPlain('Campaign task is no longer assigned to you.')}]});
+   try{await update(env.SLACK_BOT_TOKEN,state.channel,state.cardTs,'Campaign task is no longer assigned to you.',{blocks:[{type:'section',text:cardPlain('Campaign task is no longer assigned to you.')}]});}catch(e){if(e?.slackError!=='message_not_found')throw e;}
    state.redacted=true;await storage.put(k,state);
   }
-  await storage.delete(k);retired++;
+  await storage.delete(k);pending.delete(keyOf(old));retired++;
+  }catch(e){blockedTasks.add(old.taskId);noteFailure(e,'retire',old);if(e?.code==='ratelimited'||rateLimitedPost(e))break;}
  }
+ // A rate-limited retirement stops all new exposure in this pass. Any
+ // unprocessed old task remains in pending and blocks its replacement.
+ for(const old of prior)if(!live.has(keyOf(old))&&pending.has(keyOf(old)))blockedTasks.add(old.taskId);
  for(const s of tasks){
+  if(pauseSlack)break;
+  if(blockedTasks.has(s.taskId))continue;
+  try{
+  projectCampaignTaskCells(fakeColumns,ownedSnapshot(s,null));
   const user=s.slackUserId,lkey=listKey(user),k=taskKey(user,s.taskId);
   let list=await storage.get(lkey);
-  if(!list){
-   await storage.put(lkey,{user,assigneeId:s.assigneeId,teamId:identity.teamId,creating:true});
-   let created;
-   try{created=await client.createPrivateList();}catch(e){if(definiteNoWrite(e))await storage.delete(lkey);throw e;}
-   list={user,assigneeId:s.assigneeId,teamId:identity.teamId,...created,taskIds:[]};await storage.put(lkey,list);
+  if(!checkedRecipients.has(user)){await assertCurrent();checkedRecipients.add(user);}
+  if(list?.listId&&!list.deletedConfirmed){
+   // Detect a deleted List before granting access or posting task data.
+   try{await getRows(list.listId);}
+   catch(e){
+    if(!missingCampaignList(e)||!await confirmedDeleted(client,list.listId))throw e;
+    list={...list,deletedConfirmed:true,access:null};await storage.put(lkey,list);
+   }
   }
-  must(list.user===user&&list.assigneeId===s.assigneeId&&list.teamId===identity.teamId&&list.listId&&list.columns,'list_identity_or_create_uncertain');
-  if(list.access!==access){if(editable)await client.grantWrite(list.listId,user);else await client.grantRead(list.listId,user);list.access=access;await storage.put(lkey,list);}
+  if(!list||list.deletedConfirmed){
+   const previous=list;
+   const intent={user,assigneeId:s.assigneeId,teamId:identity.teamId,creating:true,taskIds:previous?.taskIds||[],...(previous?.listId?{replacesListId:previous.listId}:{})};
+   await storage.put(lkey,intent);
+   let created;
+   try{created=await client.createPrivateList();}catch(e){if(definiteNoWrite(e)){if(previous)await storage.put(lkey,previous);else await storage.delete(lkey);}throw e;}
+   list={user,assigneeId:s.assigneeId,teamId:identity.teamId,...created,taskIds:intent.taskIds,replacesListId:intent.replacesListId||null};await storage.put(lkey,list);
+  }
+  must(list.user===user&&list.assigneeId===s.assigneeId&&list.teamId===identity.teamId&&list.listId,'list_identity_or_create_uncertain');
+  if(!list.columns&&typeof client.readListSchema==='function'){
+   list={...list,columns:await client.readListSchema(list.listId)};await storage.put(lkey,list);
+  }
+  must(list.columns,'list_schema_recovery_required');
+  if(!accessChecked.has(list.listId)){
+   list=await currentListAccess(client,env,identity,list,user);await storage.put(lkey,list);accessChecked.set(list.listId,list.access);
+  }
+  must(!list.sharingUnsafe,'list_sharing_unsafe');
   if(!(list.taskIds||[]).includes(s.taskId)){list.taskIds=[...(list.taskIds||[]),s.taskId];await storage.put(lkey,list);}
   const listUrl='https://app.slack.com/lists/'+identity.teamId+'/'+list.listId;
   let state=(await storage.get(k))||{};
-  const fingerprint=JSON.stringify([s.taskVersion,s.rootVersion,s.status,s.validatedComplete,s.startDate,s.dueDate,s.title,s.client,s.campaign,s.mode,s.lynxUrl,s.statusLabel,s.notify]);
+  if(state.listId&&state.listId!==list.listId||!state.listId&&list.replacesListId&&state.rowId){
+   state={...state,rowId:null,creatingRow:false,fingerprint:null};
+  }
+  state={...state,listId:list.listId};
+  await storage.put(k,state);
+  const fingerprint=JSON.stringify([list.listId,s.taskVersion,s.rootVersion,s.status,s.validatedComplete,s.startDate,s.dueDate,s.title,s.client,s.campaign,s.mode,s.lynxUrl,s.statusLabel,s.notify]);
   const card=campaignTaskCard(s,listUrl),notify=s.notify!==false&&!s.validatedComplete&&s.status!=='COMPLETED';
   let newCard=false;
   // Completed imports and future COE work are silent until actionable.
   if(notify&&!state.cardTs){
    must(!state.posting,'uncertain_card_requires_operator');
    const channel=await openDM(env.SLACK_BOT_TOKEN,user);must(/^D[A-Z0-9]{8,32}$/.test(channel),'invalid_dm');
-   state={...state,channel,posting:true};await storage.put(k,state);
+   state={...state,channel,posting:true,clientMsgId:state.clientMsgId||crypto.randomUUID()};await storage.put(k,state);
    let sent;
-   try{sent=await post(env.SLACK_BOT_TOKEN,channel,card.text,{blocks:card.blocks});}
-   catch(e){if(rateLimitedPost(e)){state.posting=false;await storage.put(k,state);}throw e;}
+   try{sent=await post(env.SLACK_BOT_TOKEN,channel,card.text,{blocks:card.blocks,clientMsgId:state.clientMsgId});}
+   catch(e){if(rejectedPost(e)){state.posting=false;await storage.put(k,state);}throw e;}
    must(sent?.ts&&sent.channel===channel,'card_post_uncertain');
    state={...state,cardTs:sent.ts,posting:false};await storage.put(k,state);newCard=true;
   }
@@ -182,7 +280,7 @@ export async function runCampaignProjection(storage,env,campaignId,{makeClient=c
    else if(state.creatingRow)throw Error('uncertain_row_requires_operator');
    // A managed row deleted by its editor is recreated only after a complete scan.
    // Remove an archived copy of that exact managed row before recreating it.
-   if(!row&&state.rowId&&editable){const archived=(await scan(client,list.listId,true)).find(x=>x.id===state.rowId);if(archived)await client.deleteItem(list.listId,archived.id);}
+   if(!row&&state.rowId){const archived=(await scan(client,list.listId,true)).find(x=>x.id===state.rowId);if(archived){await client.deleteItem(list.listId,archived.id);must(!(await scan(client,list.listId,true)).some(x=>x.id===archived.id),'archived_row_still_present');}}
   }
   let changed=false;
   if(!row){
@@ -201,10 +299,21 @@ export async function runCampaignProjection(storage,env,campaignId,{makeClient=c
   }
   must(campaignListRowMatches(row,expected),'projection_readback_mismatch');
   replaceCached(list.listId,row);
-  if(state.cardTs&&!newCard&&state.fingerprint!==fingerprint)await update(env.SLACK_BOT_TOKEN,state.channel,state.cardTs,card.text,{blocks:card.blocks});
+  if(state.cardTs&&!newCard&&state.fingerprint!==fingerprint){
+   try{await update(env.SLACK_BOT_TOKEN,state.channel,state.cardTs,card.text,{blocks:card.blocks});}
+   catch(e){if(e?.slackError==='message_not_found')await storage.put(k,{...state,cardTs:null,cardUrl:null,clientMsgId:null,posting:false,fingerprint:null});throw e;}
+  }
   if(changed||state.fingerprint!==fingerprint)updated++;
   await storage.put(k,{...state,fingerprint});
+  }catch(e){noteFailure(e,'deliver',s);if(e?.message==='canonical_snapshot_changed'||e?.code==='ratelimited'||rateLimitedPost(e))break;}
  }
- await storage.put(campaignKey,current);
+ await storage.put(campaignKey,[...pending.values()]);
+ // Any change during network I/O requires another fresh reconciliation.
+ try{await assertCurrent();}catch(e){noteFailure(e,'final_snapshot');}
+ if(failures.length){
+  await storage.put(prefix+'failure:'+campaignId,{at:Date.now(),failures:failures.slice(0,150)});
+  const error=Error('campaign_projection_partial');error.retryAfterSeconds=Math.max(...failures.map(x=>x.retry));throw error;
+ }
+ await storage.delete(prefix+'failure:'+campaignId);
  return {ok:true,updated,retired,eligible:snapshot.eligible};
 }

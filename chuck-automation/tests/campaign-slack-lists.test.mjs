@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {campaignListsClient,resolveCampaignListColumns,projectCampaignTaskCells,findCampaignListItem,CampaignListApiError,CAMPAIGN_LIST_SCHEMA,campaignListEditable,campaignListRowMatches} from '../src/integrations/slack/campaignLists.js';
+import {campaignListsClient,resolveCampaignListColumns,projectCampaignTaskCells,findCampaignListItem,CampaignListApiError,CAMPAIGN_LIST_SCHEMA,campaignListEditable,campaignListRowMatches,campaignListSharingVerified} from '../src/integrations/slack/campaignLists.js';
 const columns=resolveCampaignListColumns([...CAMPAIGN_LIST_SCHEMA,{key:'todo_completed',type:'todo_completed'},{key:'todo_assignee',type:'todo_assignee'},{key:'todo_due_date',type:'todo_due_date'}].map((x,i)=>({...x,id:'Col'+String(i).padStart(2,'0')})));
 const task={authorized:true,simulation:false,activeClient:true,campaignStatus:'DRAFT',assigneeRole:'ATL',taskId:'2006-02-12-2026:TASK:CONTENT-02',status:'PENDING',validatedComplete:false,assigneeId:1000,listOwnerId:1000,slackUserId:'U0123456789',listOwnerSlackId:'U0123456789',title:'Prepare calling playbook',client:'Fixture client',campaign:'Fixture campaign',dueDate:'2026-12-18',cardUrl:'https://fixture.slack.com/archives/D0123456789/p1234567890123456',lynxUrl:'https://lynx.injindiaops.workers.dev/Campaigns'};
 test('projection uses native due date, assignee and evidence-only completion',()=>{
@@ -135,7 +135,8 @@ function projectionFixture(){
  const storage={get:async k=>structuredClone(store.get(k)),put:async(k,v)=>store.set(k,structuredClone(v)),delete:async k=>store.delete(k)};
  const row=s=>({id:'Rec0123456789',fields:projectCampaignTaskCells(columns,s).map(c=>c.rich_text?{...c,text:c.rich_text[0].elements[0].elements[0].text}:c)});
  const client={
-  probe:async()=>({teamId:'T0123456789',botId:syncEnv.CHUCK_SLACK_BOT_ID,listsRead:true,listsWrite:true}),
+  probe:async()=>({teamId:'T0123456789',botId:syncEnv.CHUCK_SLACK_BOT_ID,botUserId:'U0123456777',listsRead:true,listsWrite:true}),
+  readListFile:async id=>({id,user:'U0123456777',is_public:false,is_restricted_sharing_enabled:true}),
   createPrivateList:async()=>{calls.push('create list');return {listId:'F0123456789',columns}},
   grantRead:async()=>calls.push('grant read'),grantWrite:async()=>calls.push('grant write'),revokeRead:async()=>calls.push('revoke access'),getPermalink:async()=>task.cardUrl,
   readPage:async(id,cursor,archived)=>({items:archived?[]:structuredClone(rows),cursor:null}),
@@ -144,7 +145,7 @@ function projectionFixture(){
   deleteItem:async(id,r)=>{calls.push('delete item');const i=rows.findIndex(x=>x.id===r);if(i>=0)rows.splice(i,1);}
  };
  const options={makeClient:()=>client,canonical:async()=>structuredClone(snapshot),openDM:async()=>channel,post:async()=>{calls.push('post card');return {channel,ts:'1234567890.123456'}},update:async(t,c,ts,msg)=>calls.push(msg.includes('no longer')?'redact':'update card')};
- return {run:(e=syncEnv)=>runCampaignProjection(storage,e,cid,options),set:s=>snapshot=s,client,rows,calls,store};
+ return {run:(e=syncEnv)=>runCampaignProjection(storage,e,cid,options),set:s=>snapshot=s,client,rows,calls,store,options,storage};
 }
 test('campaign sync creates once, reuses delivery receipt, mirrors validation and retires old access',async()=>{
  const f=projectionFixture();
@@ -191,8 +192,13 @@ test('native edit gate requires explicit owner-only sharing confirmation',async(
  await f.run(editable);assert.ok(f.calls.includes('grant read'));assert.ok(!f.calls.includes('grant write'));
  const verified={...editable,CHUCK_CAMPAIGN_SLACK_OWNER_ONLY_SHARING_CONFIRMED:'true'};
  assert.equal(campaignListEditable(verified),true);
+ const metadata=f.client.readListFile;
+ f.client.readListFile=async id=>({...await metadata(id),is_restricted_sharing_enabled:false});
+ await f.run(verified);assert.ok(!f.calls.includes('grant write'));
+ f.client.readListFile=metadata;
  await f.run(verified);assert.ok(f.calls.includes('grant write'));
- await f.run(editable);assert.equal(f.calls.filter(x=>x==='grant read').length,2);
+ f.client.readListFile=async()=>{throw new CampaignListApiError('files.info','missing_scope')};
+ await f.run(verified);assert.equal(f.calls.filter(x=>x==='grant read').length,2);
 });
 test('native checkbox, title, deadline and task key drift repaired by stored row ID without overwriting personal notes',async()=>{
  const f=projectionFixture();await f.run();
@@ -322,4 +328,89 @@ test('reassignment retires the old row and access before creating the new assign
  await assert.rejects(()=>transport.probe(),e=>e instanceof CampaignListApiError&&e.code==='unexpected_redirect'&&e.uncertain===false);
  await assert.rejects(()=>transport.createPrivateList(),e=>e instanceof CampaignListApiError&&e.code==='unexpected_redirect'&&e.uncertain===true);
  assert.equal(calls,2);
+});
+
+test('items.info accepts native record envelope and rejects foreign row identity',async()=>{
+ const listId='F0123456789',id='Rec0123456789',row={id,list_id:listId,fields:[]};
+ const calls=[];
+ const c=campaignListsClient('fixture-token',async(url,init)=>{
+  calls.push({url,init});
+  if(new URL(url).pathname.endsWith('/files.info'))return Response.json({ok:true,file:{id:listId,user:'U0123456777',is_public:false,is_restricted_sharing_enabled:true}});
+  return Response.json({ok:true,record:row});
+ });
+ assert.deepEqual(await c.readItem(listId,id),row);
+ assert.equal(campaignListSharingVerified(await c.readListFile(listId),listId,'U0123456777'),true);
+ assert.equal(calls.at(-1).init.method,'GET');
+ assert.equal(new URL(calls.at(-1).url).searchParams.get('file'),listId);
+ assert.equal(campaignListSharingVerified({id:listId,user:'U0123456777',is_public:false},listId,'U0123456777'),false);
+ assert.equal(campaignListSharingVerified({id:listId,user:'U0123456777',is_public:true,is_restricted_sharing_enabled:true},listId,'U0123456777'),false);
+ await assert.rejects(()=>c.readItem('F0123456788',id));
+});
+test('unknown write response is uncertain; rate limit and already-deleted row are safe',async()=>{
+ const c=campaignListsClient('fixture-token',async()=>Response.json({ok:false,error:'unfamiliar_error'}));
+ await assert.rejects(()=>c.createPrivateList(),e=>e.uncertain===true);
+ const d=campaignListsClient('fixture-token',async()=>Response.json({ok:false,error:'record_not_found'}));
+ await d.deleteItem('F0123456789','Rec0123456789');
+ const e=campaignListsClient('fixture-token',async()=>Response.json({ok:false,error:'ratelimited'},{headers:{'Retry-After':'75'}}));
+ await assert.rejects(()=>e.createPrivateList(),e=>e.uncertain===false&&e.retryAfter===75);
+});
+test('localized task failure does not starve unrelated task; receipt is retained',async()=>{
+ const f=projectionFixture(),other={...canonicalTask,taskId:cid+':TASK:PREP-01',taskCode:'PREP-01',mode:'CONFIRM'};
+ f.set({ok:true,campaignId:cid,eligible:true,rootVersion:1,tasks:[canonicalTask,other]});
+ const create=f.client.createItem;let fail=true;
+ f.client.createItem=async(id,c,s)=>{if(fail&&s.taskId===canonicalTask.taskId)throw new CampaignListApiError('slackLists.items.create','invalid_arguments');return create(id,c,s)};
+ await assert.rejects(()=>f.run(),/campaign_projection_partial/);
+ assert.equal(f.rows.length,1);
+ assert.equal(f.rows[0].fields.find(x=>x.column_id===columns.task_key).text,other.taskId);
+ assert.ok([...f.store.keys()].some(k=>k.includes('failure:')));
+ fail=false;await f.run();assert.equal(f.rows.length,2);
+ assert.equal((await f.run()).updated,0);
+ assert.ok(![...f.store.keys()].some(k=>k.includes('failure:')));
+});
+test('canonical assignment change before delivery is rejected without Slack writes',async()=>{
+ const f=projectionFixture();let n=0;
+ f.options.canonical=async()=>++n===1?{ok:true,campaignId:cid,eligible:true,rootVersion:1,tasks:[canonicalTask]}:{ok:true,campaignId:cid,eligible:true,rootVersion:2,tasks:[]};
+ await assert.rejects(()=>f.run(),/canonical_snapshot_changed/);
+ assert.deepEqual(f.calls,[]);
+});
+test('confirmed deleted List is replaced once; ambiguous missing List is quarantined',async()=>{
+ const f=projectionFixture();await f.run();const old='F0123456789',replacement='F0123456788';
+ const read=f.client.readPage,meta=f.client.readListFile;let confirmed=false;
+ f.client.readPage=async(id,...args)=>{if(id===old)throw new CampaignListApiError('slackLists.items.list','list_not_found');return read(id,...args)};
+ f.client.readListFile=async id=>id===old?{...await meta(id),is_deleted:confirmed}:meta(id);
+ f.client.createPrivateList=async()=>{f.calls.push('create list');f.rows.length=0;return {listId:replacement,columns}};
+ await assert.rejects(()=>f.run());assert.equal(f.calls.filter(x=>x==='create list').length,1);
+ confirmed=true;await f.run();await f.run();
+ assert.equal(f.calls.filter(x=>x==='create list').length,2);
+ assert.equal(f.rows.length,1);
+ assert.equal(f.calls.filter(x=>x==='post card').length,1);
+});
+test('failed retirement blocks the replacement assignee until old projection is removed',async()=>{
+ const f=projectionFixture();await f.run();
+ const recipient='U0123456788',newTask={...canonicalTask,assigneeId:1001,listOwnerId:1001,slackUserId:recipient,listOwnerSlackId:recipient,taskVersion:2,rootVersion:2};
+ f.set({ok:true,campaignId:cid,eligible:true,rootVersion:2,tasks:[newTask]});
+ f.client.deleteItem=async()=>{throw new CampaignListApiError('slackLists.items.delete','internal_error',null,true)};
+ await assert.rejects(()=>f.run({...syncEnv,CHUCK_CAMPAIGN_SLACK_ALLOWED_USERS:task.slackUserId+','+recipient}));
+ assert.equal(f.rows.length,1);assert.equal(f.calls.filter(x=>x==='create list').length,1);
+});
+test('unsafe file metadata quarantines the List and blocks new delivery',async()=>{
+ const f=projectionFixture();f.client.readListFile=async id=>({id,user:'U0123456777',is_public:true,is_restricted_sharing_enabled:true});
+ await assert.rejects(()=>f.run());assert.ok(!f.calls.includes('grant read'));assert.ok(!f.calls.includes('post card'));assert.equal(f.rows.length,0);
+});
+test('waiting evidence and future review cards do not offer completion',()=>{
+ const card=campaignTaskCard({...canonicalTask,notify:false},'https://app.slack.com/lists/T0123456789/F0123456789');
+ assert.ok(!card.blocks[1].elements.some(b=>b.action_id==='campaign_task_confirm_v1'));
+});
+
+test('pilot never loses uncertain item creation checkpoint during access verification',async()=>{
+ const f=pilotFixture();let creates=0;
+ f.client.createItem=async()=>{creates++;throw new CampaignListApiError('slackLists.items.create','timeout',null,true)};
+ await assert.rejects(()=>f.run('pilot'));assert.equal((await f.run('pilot status')).stage,'creating_item');
+ await assert.rejects(()=>f.run('pilot'));assert.equal(creates,1);
+});
+test('malformed display data isolates one task without blocking valid tasks',async()=>{
+ const f=projectionFixture(),other={...canonicalTask,taskId:cid+':TASK:PREP-01',taskCode:'PREP-01',mode:'CONFIRM',title:''};
+ f.set({ok:true,campaignId:cid,eligible:true,rootVersion:1,tasks:[other,canonicalTask]});
+ await assert.rejects(()=>f.run(),/campaign_projection_partial/);
+ assert.equal(f.rows.length,1);assert.equal(f.rows[0].fields.find(x=>x.column_id===columns.task_key).text,canonicalTask.taskId);
 });
