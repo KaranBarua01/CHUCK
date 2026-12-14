@@ -35,6 +35,8 @@ test('bot scopes, create/update/delete and permalink API payloads',async()=>{
   return new Response(JSON.stringify(body),{headers:{'x-oauth-scopes':'chat:write,lists:read,lists:write'}});
  });
  assert.deepEqual(await client.probe(),{teamId:'T0123456789',botId:'B0123456789',botUserId:null,listsRead:true,listsWrite:true});
+ assert.equal(calls[0].init.headers['Content-Type'],'application/x-www-form-urlencoded');
+ assert.ok(calls[0].init.body instanceof URLSearchParams);
  await client.grantRead('F0123456789',task.slackUserId);
  assert.equal(JSON.parse(calls.at(-1).init.body).access_level,'read');
  await client.grantWrite('F0123456789',task.slackUserId);
@@ -253,4 +255,47 @@ test('block and resume forms queue exact signed actor and preserve modal on enqu
  const payload={type:'view_submission',user:{id:task.slackUserId},view:{...view,state:{values}}};
  const failed=await handleCampaignTaskInteraction(payload,syncEnv,{}, {submit:async()=>{throw Error('queue')}});
  assert.equal(failed.responseBody.response_action,'errors');
+});
+
+
+test('pilot status is read-only, and definitive rejection can be retried without duplicating an uncertain list',async()=>{
+ const f=pilotFixture();let probes=0;
+ const probe=f.client.probe;f.client.probe=async()=>{probes++;return probe();};
+ assert.deepEqual(await f.run('pilot status'),{ok:true,stage:'not_started',hasList:false,hasRow:false});assert.equal(probes,0);
+ const create=f.client.createPrivateList;let attempts=0;
+ f.client.createPrivateList=async()=>{if(++attempts===1)throw new CampaignListApiError('slackLists.create','ratelimited',60,false);return create();};
+ await assert.rejects(()=>f.run('pilot'),e=>e.method==='slackLists.create');
+ assert.deepEqual(await f.run('pilot status'),{ok:true,stage:'list_create_rejected',hasList:false,hasRow:false});
+ await f.run('pilot');assert.equal(attempts,2);
+ assert.deepEqual(await f.run('pilot status'),{ok:true,stage:'verified',hasList:true,hasRow:true});
+ const g=pilotFixture();let uncertain=0;g.client.createPrivateList=async()=>{uncertain++;throw new CampaignListApiError('slackLists.create','timeout',null,true);};
+ await assert.rejects(()=>g.run('pilot'));assert.equal((await g.run('pilot status')).stage,'creating_list');
+ await assert.rejects(()=>g.run('pilot'));assert.equal(uncertain,1);
+});
+test('reassignment retires the old row and access before creating the new assignee projection',async()=>{
+ const storageMap=new Map(),lists=new Map(),grants=new Map(),effects=[];
+ const storage={get:async k=>structuredClone(storageMap.get(k)),put:async(k,v)=>storageMap.set(k,structuredClone(v)),delete:async k=>storageMap.delete(k)};
+ const newUser='U0123456788',newAssignee=1001;
+ const e={...syncEnv,CHUCK_CAMPAIGN_SLACK_ALLOWED_USERS:task.slackUserId+','+newUser};
+ let snapshot={ok:true,campaignId:cid,eligible:true,rootVersion:1,tasks:[canonicalTask]};
+ const mock={
+  probe:async()=>({teamId:'T0123456789',botId:e.CHUCK_SLACK_BOT_ID,botUserId:'U0123456777',listsRead:true,listsWrite:true}),
+  createPrivateList:async()=>{const id='F'+String(lists.size+1).padStart(10,'0');lists.set(id,[]);return {listId:id,columns};},
+  grantRead:async(id,user)=>{grants.set(id,user);effects.push(['grant',id,user]);},
+  revokeRead:async(id,user)=>{assert.equal(grants.get(id),user);grants.delete(id);effects.push(['revoke',id,user]);},
+  readPage:async(id,cursor,archived)=>({items:archived?[]:structuredClone(lists.get(id)),cursor:null}),
+  createItem:async(id,c,s)=>{const row={id:'Rec'+String(effects.length+1).padStart(10,'0'),fields:projectCampaignTaskCells(c,s).map(f=>f.rich_text?{...f,text:f.rich_text[0].elements[0].elements[0].text}:f)};lists.get(id).push(row);effects.push(['create',id,s.slackUserId]);return row.id;},
+  deleteItem:async(id,rowId)=>{lists.set(id,lists.get(id).filter(r=>r.id!==rowId));effects.push(['delete',id]);},
+  getPermalink:async()=>task.cardUrl
+ };
+ const opt={makeClient:()=>mock,canonical:async()=>structuredClone(snapshot),openDM:async()=>channel,post:async()=>({channel,ts:'1234567890.123456'}),update:async()=>effects.push(['redact'])};
+ await runCampaignProjection(storage,e,cid,opt);const first=[...lists.keys()][0];
+ snapshot={ok:true,campaignId:cid,eligible:true,rootVersion:2,tasks:[{...canonicalTask,taskVersion:2,rootVersion:2,slackUserId:newUser,assigneeId:newAssignee,listOwnerId:newAssignee,listOwnerSlackId:newUser}]};
+ const result=await runCampaignProjection(storage,e,cid,opt);const second=[...lists.keys()][1];
+ assert.equal(result.retired,1);assert.equal(result.updated,1);
+ assert.equal(lists.get(first).length,0);assert.equal(grants.has(first),false);assert.equal(grants.get(second),newUser);
+ assert.deepEqual(lists.get(second)[0].fields.find(f=>f.column_id===columns.todo_assignee).user,[newUser]);
+ assert.ok(effects.findIndex(x=>x[0]==='revoke')<effects.findIndex(x=>x[0]==='grant'&&x[2]===newUser));
+ assert.equal((await runCampaignProjection(storage,e,cid,opt)).updated,0);
+ assert.equal(lists.get(second).length,1);
 });
