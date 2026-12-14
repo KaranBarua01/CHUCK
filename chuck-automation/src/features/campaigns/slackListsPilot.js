@@ -5,16 +5,31 @@
  */
 import {enqueueCampaignSync} from './slackCampaignProjection.js';
 import {isChuckSuperAdmin} from '../../admin/permissions.js';
-import {campaignListsClient,projectCampaignTaskCells,findCampaignListItem,campaignListEditable} from '../../integrations/slack/campaignLists.js';
+import {campaignListsClient,projectCampaignTaskCells,findCampaignListItem,campaignListEditable,CampaignListApiError} from '../../integrations/slack/campaignLists.js';
 import {reply} from '../../actions/slack/reply.js';
-const command=/^campaign lists (check|pilot|pilot complete|sync [1-9]\d*-\d{2}-\d{2}-\d{4}(?:-\d{2})?)$/i;
+const command=/^campaign lists (check|pilot|pilot status|pilot complete|sync [1-9]\d*-\d{2}-\d{2}-\d{4}(?:-\d{2})?)$/i;
 const ownerId=/^[UW][A-Z0-9]{8,16}$/;
 const KEY='campaign-lists:pilot:v2';
-const modes=['check','pilot','pilot complete'];
-export function isCampaignListCommand(text){return typeof text==='string'&&command.test(text.trim());}
+const modes=['pilot','pilot status','pilot complete'];
+const stages=new Set(['creating_list','list_created','posting_card','card_posted','card_ready','shared','creating_item','item_created','item_known','verified','list_create_rejected','item_create_rejected']);
+export function safePilotError(error){
+  if(error instanceof CampaignListApiError&&/^(?:auth\.test|slackLists\.[a-zA-Z.]+|chat\.getPermalink)$/.test(error.method)&&/^[a-z_0-9]{1,80}$/.test(error.code))return {method:error.method,code:error.code,uncertain:error.uncertain===true};
+  const known=new Set(['pilot_denied','bot_identity_mismatch','lists_scopes_not_confirmed','team_not_confirmed','pilot_identity_mismatch','pilot_not_created','list_creation_or_schema_uncertain','card_post_uncertain','list_cursor_loop','list_scan_incomplete','pilot_row_missing_or_changed','item_creation_uncertain','completion_readback_mismatch','assignee_readback_mismatch','date_readback_mismatch']);
+  return {code:known.has(error?.message)?error.message:'pilot_not_confirmed'};
+}
+// The connected Slack client appends this observed attribution footer. Strip it
+// only on synthetic diagnostics. Authentication still comes from the signed
+// Slack event's verified owner user, never from a mention or the footer.
+function parseCommand(text){
+  if(typeof text!=='string')return null;
+  const direct=command.exec(text.trim());if(direct)return direct;
+  const synthetic=/^campaign lists (check|pilot|pilot status|pilot complete)\s+\*Sent using\*\s+<@U0BHURGRXLL>$/i.exec(text.trim());
+  return synthetic;
+}
+export function isCampaignListCommand(text){return !!parseCommand(text);}
 const scope=v=>v===true?'granted':v===false?'missing':'not reported';
 export async function handleCampaignListCommand(context,event,{makeClient=campaignListsClient,send=reply}={}){
-  const match=typeof event?.text==='string'&&command.exec(event.text.trim());
+  const match=parseCommand(event?.text);
   if(!match)return false;
   const env=context.env,user=event.user;
   if(event.type!=='message'||event.channel_type!=='im'||event.bot_id||event.subtype||
@@ -47,15 +62,27 @@ export async function handleCampaignListCommand(context,event,{makeClient=campai
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode,user,channel:event.channel})
     });
     const body=await result.json();
-    if(!result.ok||!body.ok)throw Error('Pilot not confirmed: '+String(body.error||'unavailable').slice(0,100));
+    if(!result.ok||!body.ok){
+      const detail=body?.diagnostic;
+      if(detail?.method&&/^(?:auth\.test|slackLists\.[a-zA-Z.]+|chat\.getPermalink)$/.test(detail.method)&&/^[a-z_0-9]{1,80}$/.test(detail.code)){
+        await send(context,'Campaign Lists private test stopped at '+detail.method+': '+detail.code+'. No live campaign write was attempted.'+(detail.uncertain?' Do not recreate an uncertain list or item.':''));
+        return true;
+      }
+      throw Error('Pilot not confirmed');
+    }
+    if(mode==='pilot status'){
+      await send(context,'*CHUCK Campaign Lists — saved private test receipt*\nStage: '+(stages.has(body.stage)?body.stage:'not started')+'\nList ID recorded: '+(body.hasList?'yes':'no')+'\nRow ID recorded: '+(body.hasRow?'yes':'no')+'\nNo Slack or LYNX data was changed.');
+      return true;
+    }
     await send(context,'*CHUCK Campaign Lists — private test*\n'+
       '<https://app.slack.com/lists/'+body.teamId+'/'+body.listId+'|Open private test list>\n'+
       'Access: '+(body.access||'read')+'\nSynthetic task: '+(body.completed?'completed and read back':'created and read back')+
       '\nNo real campaign records were changed.'+
       (body.completed?'':'\nSend \`campaign lists pilot complete\` in this DM to check off the test item.'));
   }catch(error){
-    // Error messages may include an external response: never echo them to Slack.
-    await send(context,'Campaign Lists diagnostic or private test could not be confirmed. No live campaign write was attempted. Check the pilot receipt before retrying an uncertain create.');
+    const detail=safePilotError(error);
+    console.warn('campaign_lists_command_failure',{mode,...detail});
+    await send(context,'Campaign Lists diagnostic or private test could not be confirmed. '+(detail.method?detail.method+': '+detail.code+'. ':'')+'No live campaign write was attempted. Check the pilot receipt before retrying an uncertain create.');
   }
   return true;
 }
@@ -67,19 +94,24 @@ const pilotTaskId='999999-01-12-2026:TASK:CONTENT-02';
  */
 export async function runPrivateListPilot(storage,env,input,{makeClient=campaignListsClient,post}={}){
   const {mode,user,channel}=input||{};
-  must(modes.includes(mode)&&mode!=='check'&&isChuckSuperAdmin(env,user)&&/^D[A-Z0-9]{8,32}$/.test(channel||''),'pilot_denied');
+  must(modes.includes(mode)&&isChuckSuperAdmin(env,user)&&/^D[A-Z0-9]{8,32}$/.test(channel||''),'pilot_denied');
+  let state=await storage.get(KEY);
+  if(state)must(state.user===user,'pilot_identity_mismatch');
+  if(mode==='pilot status')return {ok:true,stage:stages.has(state?.stage)?state.stage:'not_started',hasList:!!state?.listId,hasRow:!!state?.rowId};
+  console.info('campaign_lists_pilot_checkpoint',{stage:stages.has(state?.stage)?state.stage:'not_started'});
   const client=makeClient(env.SLACK_BOT_TOKEN);
   const identity=await client.probe();
   must(identity.botId&&identity.botId===env.CHUCK_SLACK_BOT_ID,'bot_identity_mismatch');
   must(identity.listsRead===true&&identity.listsWrite===true,'lists_scopes_not_confirmed');
   must(/^T[A-Z0-9]{8,32}$/.test(identity.teamId||''),'team_not_confirmed');
-  let state=await storage.get(KEY);
-  const save=async(patch)=>{state={...state,...patch};await storage.put(KEY,state);};
+  const save=async(patch)=>{state={...state,...patch};await storage.put(KEY,state);console.info('campaign_lists_pilot_checkpoint',{stage:state.stage,hasList:!!state.listId,hasRow:!!state.rowId});};
   if(state)must(state.user===user&&state.teamId===identity.teamId,'pilot_identity_mismatch');
-  else{
+  if(!state||state.stage==='list_create_rejected'){
     must(mode==='pilot','pilot_not_created');
     await save({user,teamId:identity.teamId,stage:'creating_list'});
-    const created=await client.createPrivateList({pilot:true});
+    let created;
+    try{created=await client.createPrivateList({pilot:true});}
+    catch(error){if(error instanceof CampaignListApiError&&error.method==='slackLists.create'&&!error.uncertain)await save({stage:'list_create_rejected'});throw error;}
     await save({listId:created.listId,columns:created.columns,stage:'list_created'});
   }
   must(state.listId&&state.columns,'list_creation_or_schema_uncertain');
@@ -131,9 +163,12 @@ export async function runPrivateListPilot(storage,env,input,{makeClient=campaign
   if(!rowId){
     must(mode==='pilot'&&state.stage!=='creating_item','item_creation_uncertain');
     await save({stage:'creating_item'});
-    const created=await client.createItem(state.listId,state.columns,snapshot);
+    let created;
+    try{created=await client.createItem(state.listId,state.columns,snapshot);}
+    catch(error){if(error instanceof CampaignListApiError&&error.method==='slackLists.items.create'&&!error.uncertain)await save({stage:'item_create_rejected'});throw error;}
     await save({rowId:created,stage:'item_created'});
   }else{
+    if(!state.rowId)must(state.stage==='creating_item'&&identity.botUserId&&existing.find(r=>r.id===rowId)?.created_by===identity.botUserId,'item_creation_uncertain');
     await save({rowId,stage:'item_known'});
     await client.updateItem(state.listId,rowId,state.columns,snapshot);
   }
