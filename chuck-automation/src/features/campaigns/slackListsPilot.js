@@ -17,10 +17,19 @@ export function safePilotError(error){
   const known=new Set(['pilot_denied','bot_identity_mismatch','lists_scopes_not_confirmed','team_not_confirmed','pilot_identity_mismatch','pilot_not_created','list_creation_or_schema_uncertain','card_post_uncertain','list_cursor_loop','list_scan_incomplete','pilot_row_missing_or_changed','item_creation_uncertain','completion_readback_mismatch','assignee_readback_mismatch','date_readback_mismatch']);
   return {code:known.has(error?.message)?error.message:'pilot_not_confirmed'};
 }
-export function isCampaignListCommand(text){return typeof text==='string'&&command.test(text.trim());}
+// The connected Slack client appends this observed attribution footer. Strip it
+// only on synthetic diagnostics. Authentication still comes from the signed
+// Slack event's verified owner user, never from a mention or the footer.
+function parseCommand(text){
+  if(typeof text!=='string')return null;
+  const direct=command.exec(text.trim());if(direct)return direct;
+  const synthetic=/^campaign lists (check|pilot|pilot status|pilot complete)\s+\*Sent using\*\s+<@U0BHURGRXLL>$/i.exec(text.trim());
+  return synthetic;
+}
+export function isCampaignListCommand(text){return !!parseCommand(text);}
 const scope=v=>v===true?'granted':v===false?'missing':'not reported';
 export async function handleCampaignListCommand(context,event,{makeClient=campaignListsClient,send=reply}={}){
-  const match=typeof event?.text==='string'&&command.exec(event.text.trim());
+  const match=parseCommand(event?.text);
   if(!match)return false;
   const env=context.env,user=event.user;
   if(event.type!=='message'||event.channel_type!=='im'||event.bot_id||event.subtype||
