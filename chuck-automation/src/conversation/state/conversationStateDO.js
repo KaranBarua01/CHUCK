@@ -7,7 +7,7 @@ import {ensureDailyOpsRoots} from "../../infrastructure/dailyOpsThreads.js";
 import { sanitizeLearningText } from "../../learning/textSanitizer.js";
 import { decideRuntimeClaim, completeRuntimeClaim } from "../../infrastructure/runtimeClaimLifecycle.js";
 
-import {runCampaignProjection} from "../../features/campaigns/slackCampaignProjection.js";
+import {runCampaignProjection,runCampaignSweep} from "../../features/campaigns/slackCampaignProjection.js";
 import {runPrivateListPilot} from "../../features/campaigns/slackListsPilot.js";
 import {postSlackMessage} from "../../integrations/slack/client.js";
 
@@ -24,14 +24,14 @@ export class ConversationStateDO extends DurableObject {
   async fetch(request) {
     const url = new URL(request.url);
 
-    if(url.pathname==="/infra/campaign-lists-project") {
+    if(["/infra/campaign-lists-project","/infra/campaign-lists-sweep"].includes(url.pathname)) {
       if(request.method!=="POST")return json({ok:false},405);
       const body=await request.json().catch(()=>null);
       const work=(this.campaignProjectionWork||Promise.resolve()).catch(()=>{}).then(()=>
-        runCampaignProjection(this.ctx.storage,this.env,body?.campaignId));
+        url.pathname.endsWith('-sweep')?runCampaignSweep(this.ctx.storage,this.env):runCampaignProjection(this.ctx.storage,this.env,body?.campaignId));
       this.campaignProjectionWork=work;
       try{return json(await work);}
-      catch{return json({ok:false,error:"campaign_projection_not_confirmed"},503);}
+      catch(error){console.warn("Campaign Slack reconciliation failed",String(error?.code||error?.message||"unknown").slice(0,120));return json({ok:false,error:"campaign_projection_not_confirmed",retryAfterSeconds:Math.max(60,Number(error?.retryAfter||error?.retryAfterSeconds)||60)},503);}
     }
 
     if(url.pathname==="/infra/campaign-lists-pilot") {
