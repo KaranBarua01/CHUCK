@@ -3,9 +3,9 @@
  * Run through the signed Slack event pipeline; never accept a browser actor.
  * Persistent coordination uses one dedicated object in CONVERSATION_STATE.
  */
-import {enqueueCampaignSync} from './slackCampaignProjection.js';
+import {enqueueCampaignSync,currentListAccess} from './slackCampaignProjection.js';
 import {isChuckSuperAdmin} from '../../admin/permissions.js';
-import {campaignListsClient,projectCampaignTaskCells,findCampaignListItem,campaignListEditable,CampaignListApiError} from '../../integrations/slack/campaignLists.js';
+import {campaignListsClient,projectCampaignTaskCells,findCampaignListItem,campaignListRowMatches,CampaignListApiError} from '../../integrations/slack/campaignLists.js';
 import {reply} from '../../actions/slack/reply.js';
 const command=/^campaign lists (check|pilot|pilot status|pilot complete|sync [1-9]\d*-\d{2}-\d{2}-\d{4}(?:-\d{2})?)$/i;
 const ownerId=/^[UW][A-Z0-9]{8,16}$/;
@@ -14,7 +14,7 @@ const modes=['pilot','pilot status','pilot complete'];
 const stages=new Set(['creating_list','list_created','posting_card','card_posted','card_ready','shared','creating_item','item_created','item_known','verified','list_create_rejected','item_create_rejected']);
 export function safePilotError(error){
   if(error instanceof CampaignListApiError&&/^(?:auth\.test|slackLists\.[a-zA-Z.]+|chat\.getPermalink)$/.test(error.method)&&/^[a-z_0-9]{1,80}$/.test(error.code))return {method:error.method,code:error.code,uncertain:error.uncertain===true};
-  const known=new Set(['pilot_denied','bot_identity_mismatch','lists_scopes_not_confirmed','team_not_confirmed','pilot_identity_mismatch','pilot_not_created','list_creation_or_schema_uncertain','card_post_uncertain','list_cursor_loop','list_scan_incomplete','pilot_row_missing_or_changed','item_creation_uncertain','completion_readback_mismatch','assignee_readback_mismatch','date_readback_mismatch']);
+  const known=new Set(['pilot_denied','bot_identity_mismatch','lists_scopes_not_confirmed','team_not_confirmed','pilot_identity_mismatch','pilot_not_created','list_creation_or_schema_uncertain','card_post_uncertain','list_cursor_loop','list_scan_incomplete','pilot_row_missing_or_changed','item_creation_uncertain','completion_readback_mismatch','assignee_readback_mismatch','date_readback_mismatch','list_sharing_unsafe','projection_readback_mismatch']);
   return {code:known.has(error?.message)?error.message:'pilot_not_confirmed'};
 }
 // The connected Slack client appends this observed attribution footer. Strip it
@@ -133,11 +133,9 @@ export async function runPrivateListPilot(storage,env,input,{makeClient=campaign
     await save({cardTs:sent.ts,cardChannel:channel,stage:'card_posted'});
     await save({cardUrl:await client.getPermalink(channel,sent.ts),stage:'card_ready'});
   }
-  const access=campaignListEditable(env)?'write':'read';
-  if(state.access!==access){
-    if(access==='write')await client.grantWrite(state.listId,user);else await client.grantRead(state.listId,user);
-    await save({shared:true,access,stage:'shared'});
-  }
+  const accessState=await currentListAccess(client,env,identity,state,user);
+  await save({shared:!!accessState.access,access:accessState.access,everEditable:accessState.everEditable,sharingUnsafe:accessState.sharingUnsafe,stage:'shared'});
+  must(!state.sharingUnsafe,'list_sharing_unsafe');
   // Read complete bounded list. Only this dedicated test list is eligible.
   async function rows(){
     const result=[];let cursor=null;const seen=new Set();
@@ -172,7 +170,8 @@ export async function runPrivateListPilot(storage,env,input,{makeClient=campaign
     await save({rowId,stage:'item_known'});
     await client.updateItem(state.listId,rowId,state.columns,snapshot);
   }
-  const actual=(await rows()).find(r=>r.id===state.rowId);
+  const actual=typeof client.readItem==='function'?await client.readItem(state.listId,state.rowId):(await rows()).find(r=>r.id===state.rowId);
+  must(campaignListRowMatches(actual,projectCampaignTaskCells(state.columns,snapshot)),'projection_readback_mismatch');
   must(cell(actual,state.columns.todo_completed)?.checkbox===completed,'completion_readback_mismatch');
   must(cell(actual,state.columns.todo_assignee)?.user?.length===1&&cell(actual,state.columns.todo_assignee).user[0]===user,'assignee_readback_mismatch');
   must(cell(actual,state.columns.todo_due_date)?.date?.[0]===snapshot.dueDate,'date_readback_mismatch');
