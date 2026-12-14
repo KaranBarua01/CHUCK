@@ -75,7 +75,7 @@ export async function submitAndNotify(env,m,submission,{call=lynxCampaignCall,en
   catch(e){if(!e.status||e.status===429||e.status>=500)throw e;message=e.status===409?'Campaign or task changed. Open the refreshed card or LYNX and review before resubmitting.':'LYNX did not confirm this submission. Check the task in LYNX before retrying.';}
   try{await enqueue(env,m.campaignId);}catch{message+=' Slack refresh could not be queued; use LYNX for current status.';}
   const channel=await openDM(env.SLACK_BOT_TOKEN,m.slackUserId);
-  await post(env.SLACK_BOT_TOKEN,channel,message);
+  await post(env.SLACK_BOT_TOKEN,channel,message,{clientMsgId:submission.requestId});
 }
 export async function enqueueCampaignSubmission(env,m,submission){
  if(!gate(env,m.slackUserId)||typeof env.CHUCK_REQUEST_PIPELINE?.send!=='function')throw Error('Campaign submission queue unavailable');
