@@ -1,7 +1,7 @@
 /** One canonical campaign workflow, projected into private Slack Lists.
  * The existing queue, serialized Durable Object, and cron supply recovery.
  * No native list checkbox or edited text is an authoritative business write. */
-import {campaignListsClient,projectCampaignTaskCells,findCampaignListItem,campaignListRowMatches,validCampaignListTaskId,campaignListEditable,CampaignListApiError,campaignListSharingVerified,missingCampaignList,missingCampaignRow,resolveCampaignListColumns} from '../../integrations/slack/campaignLists.js';
+import {campaignListsClient,projectCampaignTaskCells,findCampaignListItem,campaignListRowMatches,validCampaignListTaskId,campaignListEditable,CampaignListApiError,campaignListSharingVerified,missingCampaignList} from '../../integrations/slack/campaignLists.js';
 import {openSlackDM,postSlackMessage,updateSlackMessage} from '../../integrations/slack/client.js';
 const campaignIdPattern=/^[1-9]\d*-\d{2}-\d{2}-\d{4}(?:-\d{2})?$/;
 const userPattern=/^[UW][A-Z0-9]{8,16}$/;
@@ -18,7 +18,7 @@ export async function lynxCampaignCall(env,route,body,fetcher=(input,init)=>fetc
  const r=await fetcher('https://lynx.injindiaops.workers.dev/api/internal/chuck-campaigns/v1/'+route,{method:'POST',redirect:'manual',signal:AbortSignal.timeout(20000),headers:{'content-type':'application/json','x-chuck-campaign-bridge':env.LYNX_CAMPAIGN_SLACK_BRIDGE_TOKEN},body:JSON.stringify(body)});
  if(r.status>=300&&r.status<400)throw Error('canonical_campaign_bridge_redirect');
  const result=await r.json().catch(()=>null);
- if(!r.ok||result?.ok!==true){const e=Error('canonical_campaign_bridge_'+r.status);e.status=r.status;throw e;}
+ if(!r.ok||result?.ok!==true){const e=Error('canonical_campaign_bridge_'+r.status);e.status=r.status;if(r.status===429)e.retryAfterSeconds=Math.max(60,Number(r.headers.get('retry-after'))||60);throw e;}
  return result;
 }
 export async function enqueueCampaignSync(env,campaignId){
@@ -90,7 +90,7 @@ export function campaignTaskCard(s,listUrl){
  const buttons=[{type:'button',action_id:'campaign_task_lynx',text:cardPlain('Open in LYNX'),url:s.lynxUrl},{type:'button',action_id:'campaign_task_list',text:cardPlain('My campaign list'),url:listUrl}];
  if(s.mode!=='LYNX_ONLY'){
   const value=action=>JSON.stringify({campaignId:s.campaignId,taskId:s.taskId,taskCode:s.taskCode,slackUserId:s.slackUserId,taskVersion:s.taskVersion,rootVersion:s.rootVersion,action});
-  if(!s.validatedComplete&&s.status!=='BLOCKED'&&s.status!=='COMPLETED')buttons.unshift({type:'button',action_id:'campaign_task_confirm_v1',text:cardPlain('Submit evidence'),value:value('complete'),style:'primary'});
+  if(s.notify!==false&&!s.validatedComplete&&s.status!=='BLOCKED'&&s.status!=='COMPLETED')buttons.unshift({type:'button',action_id:'campaign_task_confirm_v1',text:cardPlain('Submit evidence'),value:value('complete'),style:'primary'});
   if(['PENDING','IN_PROGRESS','AWAITING_APPROVAL'].includes(s.status))buttons.push({type:'button',action_id:'campaign_task_block_v1',text:cardPlain('Report blocker'),value:value('block')});
   if(s.status==='BLOCKED'||s.status==='PENDING'||s.status==='COMPLETED'&&!['LAUNCH-01','REVIEW-01','REVIEW-02'].includes(s.taskCode))buttons.push({type:'button',action_id:'campaign_task_resume_v1',text:cardPlain(s.status==='COMPLETED'?'Reopen':s.status==='BLOCKED'?'Resume':'Start'),value:value('resume')});
  }
@@ -107,7 +107,7 @@ async function confirmedDeleted(client,listId){
  try{const f=await client.readListFile(listId);return f?.id===listId&&f.is_deleted===true;}
  catch(e){if(e instanceof CampaignListApiError&&e.code==='file_deleted')return true;if(e?.code==='ratelimited')throw e;return false;}
 }
-async function currentListAccess(client,env,identity,list,user){
+export async function currentListAccess(client,env,identity,list,user){
  const wantsEdit=campaignListEditable(env);
  let verified=false,knownUnsafe=false;
  // A missing files:read scope, absent field, or incomplete response never
@@ -130,12 +130,12 @@ async function currentListAccess(client,env,identity,list,user){
  const access=wantsEdit&&verified?'write':'read';
  if(knownUnsafe){
   if(list.access)await client.revokeRead(list.listId,user);
-  throw Error('list_sharing_unsafe');
+  return {...list,access:null,sharingUnsafe:true};
  }
  if(list.access!==access||(wantsEdit&&!verified&&list.access==='write')){
   if(access==='write')await client.grantWrite(list.listId,user);else await client.grantRead(list.listId,user);
  }
- return {...list,access,everEditable:list.everEditable===true||list.access==='write'||access==='write'};
+ return {...list,access,sharingUnsafe:false,everEditable:list.everEditable===true||list.access==='write'||access==='write'};
 }
 export async function runCampaignProjection(storage,env,campaignId,{makeClient=campaignListsClient,canonical=lynxCampaignCall,openDM=openSlackDM,post=postSlackMessage,update=updateSlackMessage}={}){
  must(flags(env)&&goodId(campaignId),'campaign_projection_disabled');
@@ -165,10 +165,12 @@ export async function runCampaignProjection(storage,env,campaignId,{makeClient=c
  const replaceCached=(id,row)=>{const rows=cache.get(id);if(rows)cache.set(id,[...rows.filter(r=>r.id!==row.id),row]);};
  const readBack=async(listId,rowId)=>typeof client.readItem==='function'?client.readItem(listId,rowId):(await scan(client,listId)).find(r=>r.id===rowId);
  let retired=0,updated=0;
- const pending=new Map(known),blockedTasks=new Set(),failures=[],checkedRecipients=new Set();
+ const pending=new Map(known),blockedTasks=new Set(),failures=[],checkedRecipients=new Set(),accessChecked=new Map();
+ let pauseSlack=false;
  const noteFailure=(e,stage)=>{
+  if(e?.code==='ratelimited'||rateLimitedPost(e))pauseSlack=true;
   failures.push({retry:retrySeconds(e),code:safeFailure(e)});
-  console.warn('campaign_lists_projection_failure',{stage,code:safeFailure(e),retryAfterSeconds:retrySeconds(e)});
+  console.warn('campaign_lists_projection_failure',{campaignId,stage,code:safeFailure(e),retryAfterSeconds:retrySeconds(e)});
  };
  // A replacement assignment must wait until the old projection is retired.
  // Other independent task IDs may continue after a localized failure.
@@ -215,6 +217,7 @@ export async function runCampaignProjection(storage,env,campaignId,{makeClient=c
  // unprocessed old task remains in pending and blocks its replacement.
  for(const old of prior)if(!live.has(keyOf(old))&&pending.has(keyOf(old)))blockedTasks.add(old.taskId);
  for(const s of tasks){
+  if(pauseSlack)break;
   if(blockedTasks.has(s.taskId))continue;
   try{
   const user=s.slackUserId,lkey=listKey(user),k=taskKey(user,s.taskId);
@@ -237,12 +240,14 @@ export async function runCampaignProjection(storage,env,campaignId,{makeClient=c
    list={user,assigneeId:s.assigneeId,teamId:identity.teamId,...created,taskIds:intent.taskIds,replacesListId:intent.replacesListId||null};await storage.put(lkey,list);
   }
   must(list.user===user&&list.assigneeId===s.assigneeId&&list.teamId===identity.teamId&&list.listId,'list_identity_or_create_uncertain');
-  if(!list.columns&&typeof client.readListFile==='function'){
-   const file=await client.readListFile(list.listId);
-   list={...list,columns:resolveCampaignListColumns(file.list_metadata?.schema)};await storage.put(lkey,list);
+  if(!list.columns&&typeof client.readListSchema==='function'){
+   list={...list,columns:await client.readListSchema(list.listId)};await storage.put(lkey,list);
   }
   must(list.columns,'list_schema_recovery_required');
-  list=await currentListAccess(client,env,identity,list,user);await storage.put(lkey,list);
+  if(!accessChecked.has(list.listId)){
+   list=await currentListAccess(client,env,identity,list,user);await storage.put(lkey,list);accessChecked.set(list.listId,list.access);
+  }
+  must(!list.sharingUnsafe,'list_sharing_unsafe');
   if(!(list.taskIds||[]).includes(s.taskId)){list.taskIds=[...(list.taskIds||[]),s.taskId];await storage.put(lkey,list);}
   const listUrl='https://app.slack.com/lists/'+identity.teamId+'/'+list.listId;
   let state=(await storage.get(k))||{};
