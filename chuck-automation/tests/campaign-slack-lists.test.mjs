@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {campaignListsClient,resolveCampaignListColumns,projectCampaignTaskCells,findCampaignListItem,CampaignListApiError,CAMPAIGN_LIST_SCHEMA} from '../src/integrations/slack/campaignLists.js';
+import {campaignListsClient,resolveCampaignListColumns,projectCampaignTaskCells,findCampaignListItem,CampaignListApiError,CAMPAIGN_LIST_SCHEMA,campaignListEditable,campaignListRowMatches} from '../src/integrations/slack/campaignLists.js';
 const columns=resolveCampaignListColumns([...CAMPAIGN_LIST_SCHEMA,{key:'todo_completed',type:'todo_completed'},{key:'todo_assignee',type:'todo_assignee'},{key:'todo_due_date',type:'todo_due_date'}].map((x,i)=>({...x,id:'Col'+String(i).padStart(2,'0')})));
 const task={authorized:true,simulation:false,activeClient:true,campaignStatus:'DRAFT',assigneeRole:'ATL',taskId:'2006-02-12-2026:TASK:CONTENT-02',status:'PENDING',validatedComplete:false,assigneeId:1000,listOwnerId:1000,slackUserId:'U0123456789',listOwnerSlackId:'U0123456789',title:'Prepare calling playbook',client:'Fixture client',campaign:'Fixture campaign',dueDate:'2026-12-18',cardUrl:'https://fixture.slack.com/archives/D0123456789/p1234567890123456',lynxUrl:'https://lynx.injindiaops.workers.dev/Campaigns'};
 test('projection uses native due date, assignee and evidence-only completion',()=>{
@@ -34,9 +34,11 @@ test('bot scopes, create/update/delete and permalink API payloads',async()=>{
   if(method==='chat.getPermalink')body={ok:true,permalink:task.cardUrl};
   return new Response(JSON.stringify(body),{headers:{'x-oauth-scopes':'chat:write,lists:read,lists:write'}});
  });
- assert.deepEqual(await client.probe(),{teamId:'T0123456789',botId:'B0123456789',listsRead:true,listsWrite:true});
+ assert.deepEqual(await client.probe(),{teamId:'T0123456789',botId:'B0123456789',botUserId:null,listsRead:true,listsWrite:true});
  await client.grantRead('F0123456789',task.slackUserId);
  assert.equal(JSON.parse(calls.at(-1).init.body).access_level,'read');
+ await client.grantWrite('F0123456789',task.slackUserId);
+ assert.equal(JSON.parse(calls.at(-1).init.body).access_level,'write');
  assert.equal(await client.createItem('F0123456789',columns,task),'Rec0123456789');
  await client.updateItem('F0123456789','Rec0123456789',columns,{...task,status:'COMPLETED',validatedComplete:true});
  assert.equal(JSON.parse(calls.at(-1).init.body).cells.find(c=>c.column_id===columns.todo_completed).checkbox,true);
@@ -120,8 +122,8 @@ test('owner-only diagnostic is read-only and unavailable to channel actors',asyn
  assert.match(messages.at(-1),/lists:read: granted/);
 });
 
-import {runCampaignProjection,handleCampaignSyncIngress,campaignTaskCard} from '../src/features/campaigns/slackCampaignProjection.js';
-import {campaignTaskModal,campaignModalSubmission,handleCampaignTaskInteraction} from '../src/features/campaigns/slackCampaignInteractions.js';
+import {runCampaignProjection,runCampaignSweep,handleCampaignSyncIngress,campaignTaskCard} from '../src/features/campaigns/slackCampaignProjection.js';
+import {campaignTaskModal,campaignModalSubmission,handleCampaignTaskInteraction,enqueueCampaignSubmission} from '../src/features/campaigns/slackCampaignInteractions.js';
 const cid='2006-02-12-2026', bridgeToken='fixture-only-bridge-token-'.repeat(2);
 const syncEnv={...env,CHUCK_CAMPAIGN_SLACK_ENABLED:'true',CHUCK_CAMPAIGN_SLACK_ALLOWED_USERS:task.slackUserId,LYNX_CAMPAIGN_SLACK_BRIDGE_TOKEN:bridgeToken};
 const canonicalTask={...task,campaignId:cid,taskCode:'CONTENT-02',taskVersion:1,rootVersion:1,mode:'CONTENT'};
@@ -133,14 +135,14 @@ function projectionFixture(){
  const client={
   probe:async()=>({teamId:'T0123456789',botId:syncEnv.CHUCK_SLACK_BOT_ID,listsRead:true,listsWrite:true}),
   createPrivateList:async()=>{calls.push('create list');return {listId:'F0123456789',columns}},
-  grantRead:async()=>calls.push('grant read'),getPermalink:async()=>task.cardUrl,
-  readPage:async()=>({items:structuredClone(rows),cursor:null}),
-  createItem:async(id,c,s)=>{calls.push('create item');rows.push(row(s));return rows[0].id;},
-  updateItem:async(id,r,c,s)=>{calls.push('update item');rows[0]=row(s)},
-  deleteItem:async()=>{calls.push('delete item');rows.length=0}
+  grantRead:async()=>calls.push('grant read'),grantWrite:async()=>calls.push('grant write'),revokeRead:async()=>calls.push('revoke access'),getPermalink:async()=>task.cardUrl,
+  readPage:async(id,cursor,archived)=>({items:archived?[]:structuredClone(rows),cursor:null}),
+  createItem:async(id,c,s)=>{calls.push('create item');const item={...row(s),id:'Rec'+String(calls.length).padStart(10,'0')};rows.push(item);return item.id;},
+  updateItem:async(id,r,c,s)=>{calls.push('update item');const index=rows.findIndex(x=>x.id===r);const previous=rows[index];rows[index]={...row(s),id:r,fields:[...row(s).fields,...previous.fields.filter(f=>!Object.values(columns).includes(f.column_id))]};},
+  deleteItem:async(id,r)=>{calls.push('delete item');const i=rows.findIndex(x=>x.id===r);if(i>=0)rows.splice(i,1);}
  };
  const options={makeClient:()=>client,canonical:async()=>structuredClone(snapshot),openDM:async()=>channel,post:async()=>{calls.push('post card');return {channel,ts:'1234567890.123456'}},update:async(t,c,ts,msg)=>calls.push(msg.includes('no longer')?'redact':'update card')};
- return {run:(e=syncEnv)=>runCampaignProjection(storage,e,cid,options),set:s=>snapshot=s,client,rows,calls};
+ return {run:(e=syncEnv)=>runCampaignProjection(storage,e,cid,options),set:s=>snapshot=s,client,rows,calls,store};
 }
 test('campaign sync creates once, reuses delivery receipt, mirrors validation and retires old access',async()=>{
  const f=projectionFixture();
@@ -179,4 +181,76 @@ test('signed interaction modal sends canonical actor and revisions, not arbitrar
  assert.equal(opened,0);
  await handleCampaignTaskInteraction({...payload,user:{id:task.slackUserId}},syncEnv,{}, {open:async()=>opened++});
  assert.equal(opened,1);
+});
+
+test('native edit gate requires explicit owner-only sharing confirmation',async()=>{
+ const f=projectionFixture(),editable={...syncEnv,CHUCK_CAMPAIGN_SLACK_EDITABLE:'true'};
+ assert.equal(campaignListEditable(editable),false);
+ await f.run(editable);assert.ok(f.calls.includes('grant read'));assert.ok(!f.calls.includes('grant write'));
+ const verified={...editable,CHUCK_CAMPAIGN_SLACK_OWNER_ONLY_SHARING_CONFIRMED:'true'};
+ assert.equal(campaignListEditable(verified),true);
+ await f.run(verified);assert.ok(f.calls.includes('grant write'));
+ await f.run(editable);assert.equal(f.calls.filter(x=>x==='grant read').length,2);
+});
+test('native checkbox, title, deadline and task key drift repaired by stored row ID without overwriting personal notes',async()=>{
+ const f=projectionFixture();await f.run();
+ const row=f.rows[0],id=row.id,field=k=>row.fields.find(x=>x.column_id===columns[k]);
+ field('todo_completed').checkbox=true;field('task_key').text='edited key';field('title').text='edited title';field('todo_due_date').date=['2026-12-30'];
+ row.fields.push({column_id:'ColPersonal',text:'My personal note'});
+ assert.equal((await f.run()).updated,1);
+ assert.equal(f.rows[0].id,id);assert.equal(f.rows[0].fields.find(x=>x.column_id===columns.todo_completed).checkbox,false);
+ assert.equal(f.rows[0].fields.find(x=>x.column_id===columns.task_key).text,task.taskId);
+ assert.equal(f.rows[0].fields.find(x=>x.column_id===columns.title).text,task.title);
+ assert.deepEqual(f.rows[0].fields.find(x=>x.column_id===columns.todo_due_date).date,[task.dueDate]);
+ assert.equal(f.rows[0].fields.find(x=>x.column_id==='ColPersonal').text,'My personal note');
+ assert.equal(f.calls.filter(x=>x==='create item').length,1);
+});
+test('deleted managed row repaired once and unowned personal rows retained',async()=>{
+ const f=projectionFixture();await f.run();const old=f.rows[0].id;
+ f.rows.splice(0,1,{id:'RecPersonal0001',fields:[{column_id:columns.title,text:'Personal task'}]});
+ await f.run();await f.run();
+ assert.equal(f.calls.filter(x=>x==='create item').length,2);
+ assert.ok(f.rows.some(r=>r.id==='RecPersonal0001'));
+ assert.ok(!f.rows.some(r=>r.id===old));
+});
+test('confirmed rate limit allows retry but uncertain creates do not blindly repeat',async()=>{
+ const f=projectionFixture(),original=f.client.createItem;
+ let attempts=0;f.client.createItem=async(...a)=>{if(++attempts===1)throw new CampaignListApiError('slackLists.items.create','ratelimited',60,false);return original(...a);};
+ await assert.rejects(()=>f.run());await f.run();assert.equal(attempts,2);
+ const g=projectionFixture();let uncertain=0;g.client.createItem=async()=>{uncertain++;throw new CampaignListApiError('slackLists.items.create','transport_error',null,true)};
+ await assert.rejects(()=>g.run());await assert.rejects(()=>g.run());assert.equal(uncertain,1);
+});
+test('COE schedule uses canonical start and due dates, stays silent until eligible and has no Slack write form',async()=>{
+ const f=projectionFixture(),research={...canonicalTask,taskId:cid+':CYCLE:0001:SHEET:01',taskCode:'LIST-01',assigneeRole:'COE',mode:'LYNX_ONLY',startDate:'2026-12-14',dueDate:'2026-12-20',notify:false,statusLabel:'Waiting for targeting',cardUrl:null};
+ f.set({ok:true,campaignId:cid,eligible:true,rootVersion:1,tasks:[research]});
+ await f.run();assert.equal(f.calls.filter(x=>x==='post card').length,0);
+ assert.deepEqual(f.rows[0].fields.find(x=>x.column_id===columns.start_date).date,[research.startDate]);
+ assert.ok(!campaignTaskCard(research,'https://app.slack.com/lists/T0123456789/F0123456789').blocks[1].elements.some(x=>x.action_id==='campaign_task_confirm_v1'));
+ f.set({ok:true,campaignId:cid,eligible:true,rootVersion:1,tasks:[{...research,notify:true,statusLabel:'PENDING'}]});await f.run();await f.run();
+ assert.equal(f.calls.filter(x=>x==='post card').length,1);
+ assert.throws(()=>projectCampaignTaskCells(columns,{...research,mode:'CONFIRM'}));
+});
+test('completed imports produce a managed list row without a new DM',async()=>{
+ const f=projectionFixture();f.set({ok:true,campaignId:cid,eligible:true,rootVersion:1,tasks:[{...canonicalTask,status:'COMPLETED',validatedComplete:true}]});await f.run();
+ assert.equal(f.calls.filter(x=>x==='post card').length,0);
+ assert.equal(f.rows[0].fields.find(x=>x.column_id===columns.todo_completed).checkbox,true);
+});
+test('catalog cursor survives queue failures and resets after last page',async()=>{
+ const store=new Map(),queued=[],storage={get:async k=>store.get(k),put:async(k,v)=>store.set(k,v)};
+ const ids=['1-01-12-2026','2-01-12-2026'];
+ const canonical=async(e,r,b)=>({ok:true,campaignIds:b.after?[]:ids,next:b.after?null:ids.at(-1)});
+ await assert.rejects(()=>runCampaignSweep(storage,syncEnv,{canonical,enqueue:async()=>{throw Error('queue unavailable')}}));assert.equal(store.size,0);
+ await runCampaignSweep(storage,syncEnv,{canonical,enqueue:async(e,id)=>queued.push(id)});assert.deepEqual(queued,ids);
+ await runCampaignSweep(storage,syncEnv,{canonical,enqueue:async(e,id)=>queued.push(id)});assert.equal([...store.values()][0],'');
+});
+test('block and resume forms queue exact signed actor and preserve modal on enqueue failure',async()=>{
+ const card=campaignTaskCard(canonicalTask,'https://app.slack.com/lists/T0123456789/F0123456789'),button=card.blocks[1].elements.find(x=>x.action_id==='campaign_task_block_v1');
+ const view=campaignTaskModal(JSON.parse(button.value)),m=JSON.parse(view.private_metadata);
+ const values={reason:{value:{value:'Waiting for the approved targeting brief'}}},submission=campaignModalSubmission(m,values);
+ assert.equal(submission.action,'block');assert.equal(submission.slackUserId,task.slackUserId);
+ const jobs=[];await enqueueCampaignSubmission({...syncEnv,CHUCK_REQUEST_PIPELINE:{send:async j=>jobs.push(j)}},m,submission);
+ assert.equal(jobs[0].type,'CAMPAIGN_SLACK_SUBMIT');assert.deepEqual(jobs[0].submission,submission);
+ const payload={type:'view_submission',user:{id:task.slackUserId},view:{...view,state:{values}}};
+ const failed=await handleCampaignTaskInteraction(payload,syncEnv,{}, {submit:async()=>{throw Error('queue')}});
+ assert.equal(failed.responseBody.response_action,'errors');
 });
