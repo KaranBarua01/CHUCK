@@ -142,7 +142,6 @@ export async function runCampaignProjection(storage,env,campaignId,{makeClient=c
  const snapshot=await canonical(env,'snapshot',{campaignId}),tasks=validateSnapshot(snapshot,campaignId,env);
  const campaignKey=prefix+'campaign:'+campaignId,prior=(await storage.get(campaignKey))||[];
  if(!tasks.length&&!prior.length)return {ok:true,updated:0,retired:0,eligible:snapshot.eligible};
- for(const s of tasks)projectCampaignTaskCells(fakeColumns,ownedSnapshot(s,null));
  const client=makeClient(env.SLACK_BOT_TOKEN),identity=await client.probe();
  must(identity.botId===env.CHUCK_SLACK_BOT_ID&&identity.listsRead===true&&identity.listsWrite===true&&/^T[A-Z0-9]{8,32}$/.test(identity.teamId||''),'slack_identity_or_scopes');
  // All recipients are checked against a second current snapshot before
@@ -154,7 +153,6 @@ export async function runCampaignProjection(storage,env,campaignId,{makeClient=c
   must(latest.eligible===snapshot.eligible&&latest.rootVersion===snapshot.rootVersion&&signature(currentTasks)===originalSignature,'canonical_snapshot_changed');
  }
  await assertCurrent();
- const requestedEditable=campaignListEditable(env);
  const current=tasks.map(s=>({user:s.slackUserId,taskId:s.taskId}));
  const keyOf=x=>x.user+'|'+x.taskId;
  const known=new Map([...prior,...current].map(x=>[keyOf(x),x]));
@@ -186,15 +184,16 @@ export async function runCampaignProjection(storage,env,campaignId,{makeClient=c
    }
    // Stored row ID is authoritative. A user-created copy is not our row.
    let row=state.rowId?rows.find(r=>r.id===state.rowId):null;
-   if(!row&&state.rowId&&!list.deletedConfirmed&&(list.everEditable||list.access==='write'||requestedEditable))row=(await scan(client,list.listId,true)).find(r=>r.id===state.rowId);
+   if(!row&&state.rowId&&!list.deletedConfirmed)row=(await scan(client,list.listId,true)).find(r=>r.id===state.rowId);
    if(!row&&state.creatingRow&&!state.rowId){
-    const recovered=findCampaignListItem(rows,list.columns,old.taskId);
-    if(recovered){row=rows.find(r=>r.id===recovered);must(identity.botUserId&&row.created_by===identity.botUserId,'untrusted_recovery_row');}
+    const candidates=list.deletedConfirmed?rows:[...rows,...await scan(client,list.listId,true)];
+    const recovered=findCampaignListItem(candidates,list.columns,old.taskId);
+    if(recovered){row=candidates.find(r=>r.id===recovered);must(identity.botUserId&&row.created_by===identity.botUserId,'untrusted_recovery_row');}
     else must(list.deletedConfirmed,'uncertain_row_requires_operator');
    }
    if(row){
     await client.deleteItem(list.listId,row.id);
-    const remaining=await scan(client,list.listId);must(!remaining.some(r=>r.id===row.id),'retirement_row_still_present');
+    const remaining=await scan(client,list.listId);must(!remaining.some(r=>r.id===row.id)&&!(await scan(client,list.listId,true)).some(r=>r.id===row.id),'retirement_row_still_present');
     cache.set(list.listId,remaining);
    }
   }else if(state&&!list?.deletedConfirmed&&(!list?.listId||!state.listId||state.listId===list.listId))must(!state.rowId&&!state.creatingRow,'retirement_list_unavailable');
@@ -220,6 +219,7 @@ export async function runCampaignProjection(storage,env,campaignId,{makeClient=c
   if(pauseSlack)break;
   if(blockedTasks.has(s.taskId))continue;
   try{
+  projectCampaignTaskCells(fakeColumns,ownedSnapshot(s,null));
   const user=s.slackUserId,lkey=listKey(user),k=taskKey(user,s.taskId);
   let list=await storage.get(lkey);
   if(!checkedRecipients.has(user)){await assertCurrent();checkedRecipients.add(user);}
@@ -280,7 +280,7 @@ export async function runCampaignProjection(storage,env,campaignId,{makeClient=c
    else if(state.creatingRow)throw Error('uncertain_row_requires_operator');
    // A managed row deleted by its editor is recreated only after a complete scan.
    // Remove an archived copy of that exact managed row before recreating it.
-   if(!row&&state.rowId&&(list.everEditable||list.access==='write')){const archived=(await scan(client,list.listId,true)).find(x=>x.id===state.rowId);if(archived)await client.deleteItem(list.listId,archived.id);}
+   if(!row&&state.rowId){const archived=(await scan(client,list.listId,true)).find(x=>x.id===state.rowId);if(archived){await client.deleteItem(list.listId,archived.id);must(!(await scan(client,list.listId,true)).some(x=>x.id===archived.id),'archived_row_still_present');}}
   }
   let changed=false;
   if(!row){
