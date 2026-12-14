@@ -401,3 +401,16 @@ test('waiting evidence and future review cards do not offer completion',()=>{
  const card=campaignTaskCard({...canonicalTask,notify:false},'https://app.slack.com/lists/T0123456789/F0123456789');
  assert.ok(!card.blocks[1].elements.some(b=>b.action_id==='campaign_task_confirm_v1'));
 });
+
+test('pilot never loses uncertain item creation checkpoint during access verification',async()=>{
+ const f=pilotFixture();let creates=0;
+ f.client.createItem=async()=>{creates++;throw new CampaignListApiError('slackLists.items.create','timeout',null,true)};
+ await assert.rejects(()=>f.run('pilot'));assert.equal((await f.run('pilot status')).stage,'creating_item');
+ await assert.rejects(()=>f.run('pilot'));assert.equal(creates,1);
+});
+test('malformed display data isolates one task without blocking valid tasks',async()=>{
+ const f=projectionFixture(),other={...canonicalTask,taskId:cid+':TASK:PREP-01',taskCode:'PREP-01',mode:'CONFIRM',title:''};
+ f.set({ok:true,campaignId:cid,eligible:true,rootVersion:1,tasks:[other,canonicalTask]});
+ await assert.rejects(()=>f.run(),/campaign_projection_partial/);
+ assert.equal(f.rows.length,1);assert.equal(f.rows[0].fields.find(x=>x.column_id===columns.task_key).text,canonicalTask.taskId);
+});
