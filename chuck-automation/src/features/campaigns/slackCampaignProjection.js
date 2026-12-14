@@ -13,9 +13,10 @@ const respond=(data,status=200)=>Response.json(data,{status,headers:{'cache-cont
 const prefix='campaign-slack:v2:';
 function must(value,message){if(!value)throw Error(message);}
 function secretMatches(a,b){if(typeof a!=='string'||a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;}
-export async function lynxCampaignCall(env,route,body,fetcher=fetch){
+export async function lynxCampaignCall(env,route,body,fetcher=(input,init)=>fetch(input,init)){
  must(flags(env)&&['snapshot','submit','catalog'].includes(route),'campaign_slack_disabled');
- const r=await fetcher('https://lynx.injindiaops.workers.dev/api/internal/chuck-campaigns/v1/'+route,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{'content-type':'application/json','x-chuck-campaign-bridge':env.LYNX_CAMPAIGN_SLACK_BRIDGE_TOKEN},body:JSON.stringify(body)});
+ const r=await fetcher('https://lynx.injindiaops.workers.dev/api/internal/chuck-campaigns/v1/'+route,{method:'POST',redirect:'manual',signal:AbortSignal.timeout(20000),headers:{'content-type':'application/json','x-chuck-campaign-bridge':env.LYNX_CAMPAIGN_SLACK_BRIDGE_TOKEN},body:JSON.stringify(body)});
+ if(r.status>=300&&r.status<400)throw Error('canonical_campaign_bridge_redirect');
  const result=await r.json().catch(()=>null);
  if(!r.ok||result?.ok!==true){const e=Error('canonical_campaign_bridge_'+r.status);e.status=r.status;throw e;}
  return result;
