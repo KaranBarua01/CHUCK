@@ -63,7 +63,7 @@ export async function runCampaignSweep(storage,env,{canonical=lynxCampaignCall,e
  await storage.put(key,page.next||'');
  return {ok:true,queued:page.campaignIds.length};
 }
-function validateSnapshot(result,id,env){
+export function validateSnapshot(result,id,env){
  must(result?.ok===true&&result.campaignId===id&&typeof result.eligible==='boolean'&&Array.isArray(result.tasks)&&result.tasks.length<=150,'invalid_canonical_snapshot');
  if(!result.eligible)must(!result.tasks.length,'ineligible_campaign_tasks');
  const seen=new Set();
