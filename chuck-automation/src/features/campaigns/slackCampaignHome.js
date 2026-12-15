@@ -75,7 +75,7 @@ export function campaignHomeView(model,{filter='OPEN',page=0,now=new Date()}={})
  const selected=state(filter,page);filter=selected.filter;page=selected.page;
  const count=n=>String(n);
  const blocks=[header('CHUCK | My Workspace'),section('Welcome, '+textValue(model.employee.display_name,100)+'  |  '+roleNames[model.employee.primary_role_code]),
- {type:'section',fields:[plain('Pending / open\n'+count(open.length)),plain('Due today\n'+count(open.filter(t=>t.dueDate===today).length)),plain('Overdue\n'+count(open.filter(t=>t.dueDate<today).length)),plain('Validated complete\n'+count(complete.length)),plain('Awaiting verification / approval\n'+count(open.filter(t=>t.status==='AWAITING_APPROVAL').length))]},
+ {type:'section',fields:[plain('Pending / open\n'+count(open.length)),plain('Due today\n'+count(open.filter(t=>t.dueDate===today).length)),plain('Overdue\n'+count(open.filter(t=>t.dueDate<today).length)),plain('Validated complete\n'+count(complete.length)),plain('Awaiting verification / approval\n'+count(tasks.filter(t=>t.status==='AWAITING_APPROVAL'||t.taskCode==='LIST-01'&&t.statusLabel==='Submitted - review pending').length))]},
  {type:'context',elements:[plain('Current open campaigns only. '+(model.limited?'Partial portfolio: first 12 assigned campaigns. Open LYNX for the full register. ':'')+'IST dates. Refreshed '+now.toISOString().slice(0,16).replace('T',' ')+' UTC.')]},
  {type:'actions',elements:[refresh(filter,page),button('campaign_task_lynx','Open LYNX',{url:'https://lynx.injindiaops.workers.dev/'})]},divider(),
  header('My Tasks'),
@@ -131,10 +131,19 @@ export async function enqueueCampaignHome(env,user,options={}){
 export async function processCampaignHome(env,job,{read=readCampaignHome,publish=publishCampaignHome}={}){
  if(!enabled(env)||!userPattern.test(job?.user||'')||job?.type!=='CAMPAIGN_SLACK_HOME')return {status:'disabled_or_invalid'};
  const options=state(job.filter,job.page);
- let view;
- try{view=campaignHomeView(await read(env,job.user),options);}
+ let view,readStatus='unavailable',taskCount=0;
+ try{
+  const model=await read(env,job.user);
+  readStatus=model.disabled?'disabled':model.employee?'ready':'denied';
+  taskCount=model.employee?model.tasks.length:0;
+  view=campaignHomeView(model,options);
+ }
  catch{view=top('Current tasks could not be verified. Refresh to try again, or open LYNX. No task status has been changed.');}
- return publish(env,job.user,view,{hash:job.hash});
+ const result=await publish(env,job.user,view,{hash:job.hash});
+ // A queue acknowledgment alone cannot distinguish a real task view from
+ // a safe error view. Log only counts and a correlation ID, never task data.
+ console.log(JSON.stringify({event:'campaign_home_projection',request_id:job.requestId,read_status:readStatus,task_count:taskCount,publish_status:result.status}));
+ return result;
 }
 /** Called only after the existing signed Slack event/interaction verification. */
 export async function handleCampaignHomeEvent(payload,env,{enqueue=enqueueCampaignHome}={}){
