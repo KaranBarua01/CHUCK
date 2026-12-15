@@ -93,3 +93,45 @@ test('Workers-compatible manual transport never follows credential-bearing redir
  await assert.rejects(()=>publishCampaignHome(env,user,{type:'home',blocks:[]},{fetcher:async(_,init)=>{calls++;assert.equal(init.redirect,'manual');return new Response('',{status:302,headers:{location:'https://example.invalid'}})}}),/campaign_home_publish_redirect/);
  assert.equal(calls,1);
 });
+
+import {refreshChangedCampaignHomes,validateSnapshot} from '../src/features/campaigns/slackCampaignProjection.js';
+import {validCampaignListTaskId,projectCampaignTaskCells} from '../src/integrations/slack/campaignLists.js';
+const weeklyReview={...task,taskId:campaignId+':CYCLE:0001:SHEET:01:VERIFY',taskCode:'LIST-02',mode:'LYNX_ONLY',status:'AWAITING_APPROVAL',statusLabel:'Ready for ATL verification',notify:true};
+test('weekly ATL review has a distinct read-only task ID and never opens a research write modal',async()=>{
+ const f=fixture({tasks:[weeklyReview]}),m=await readCampaignHome(f.env,user,{call:f.call});
+ const view=campaignHomeView(m,{now});assert.equal(m.tasks.length,1);
+ assert.ok(JSON.stringify(view).includes('Ready for ATL verification'));assert.ok(JSON.stringify(view).includes('Awaiting verification / approval\\n1'));
+ assert.ok(actions(view).some(a=>a.text.text==='Review workbook'));assert.ok(!actions(view).some(a=>a.action_id==='campaign_task_confirm_v1'));
+ assert.equal(validCampaignListTaskId(weeklyReview.taskId),true);
+ const snapshot=t=>({ok:true,campaignId,eligible:true,rootVersion:2,tasks:[t]});
+ for(const bad of [{assigneeRole:'COE'},{taskCode:'LIST-01'},{mode:'CONFIRM'}])assert.throws(()=>validateSnapshot(snapshot({...weeklyReview,...bad}),campaignId,env));
+});
+test('Home refreshes affected recipients only, including removal and reassignment',async()=>{
+ const saved=new Map(),storage={get:async k=>structuredClone(saved.get(k)),put:async(k,v)=>saved.set(k,structuredClone(v))},sent=[];
+ const options={enqueue:async(_,u)=>{sent.push(u);return {queued:true}}};
+ const refresh=(items,prior=[])=>refreshChangedCampaignHomes(storage,env,campaignId,items,prior,options);
+ assert.equal(await refresh([task]),1);assert.deepEqual(sent,[user]);
+ assert.equal(await refresh([task]),0);assert.equal(sent.length,1);
+ const moved={...task,taskVersion:2,slackUserId:other,assigneeId:1002};
+ assert.equal(await refresh([moved]),2);assert.deepEqual(sent.slice(1).sort(),[other,user].sort());
+ assert.equal(await refresh([moved]),0);
+ assert.equal(await refresh([]),1);assert.equal(sent.at(-1),other);
+ assert.equal(await refresh([], [{user:other,taskId:moved.taskId}]),0,'retired List state does not cause repeated Home refresh');
+});
+test('failed Home enqueue retains the pending change and retries only that recipient',async()=>{
+ const saved=new Map(),storage={get:async k=>structuredClone(saved.get(k)),put:async(k,v)=>saved.set(k,structuredClone(v))},sent=[];
+ let fail=true;
+ const enqueue=async(_,u)=>{sent.push(u);if(u===user&&fail)throw Error('queue unavailable');return {queued:true}};
+ const items=[task,unrelated];
+ await assert.rejects(()=>refreshChangedCampaignHomes(storage,env,campaignId,items,[],{enqueue}),/queue unavailable/);
+ assert.deepEqual(sent,[other,user]);fail=false;
+ assert.equal(await refreshChangedCampaignHomes(storage,env,campaignId,items,[],{enqueue}),1);
+ assert.deepEqual(sent,[other,user,user]);
+});
+test('Home offers blocker and resume controls without completing waiting tasks',()=>{
+ const blocked={...task,status:'BLOCKED',notify:false};
+ const view=campaignHomeView({employee,tasks:[blocked]},{now});
+ assert.ok(actions(view).some(a=>a.action_id==='campaign_task_resume_v1'));
+ assert.ok(!actions(view).some(a=>a.action_id==='campaign_task_confirm_v1'));
+ const open=campaignHomeView({employee,tasks:[task]},{now});assert.ok(actions(open).some(a=>a.action_id==='campaign_task_block_v1'));
+});
