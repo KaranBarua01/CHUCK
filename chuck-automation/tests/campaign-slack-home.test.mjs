@@ -80,10 +80,16 @@ test('only signed ingress caller-selected Slack identity is queued; Messages tab
 });
 test('publishes only a personal Slack Home; read failure renders safe refresh state, no credentials in errors',async()=>{
  const r=await publishCampaignHome(env,user,{type:'home',blocks:[]},{hash:'123.45',fetcher:async(url,init)=>{
-  assert.equal(url,'https://slack.com/api/views.publish');assert.equal(init.headers.Authorization,'Bearer fixture-token');assert.equal(JSON.parse(init.body).user_id,user);assert.equal(JSON.parse(init.body).hash,'123.45');return new Response('{"ok":true}');
+  assert.equal(url,'https://slack.com/api/views.publish');assert.equal(init.redirect,'manual');assert.equal(init.headers.Authorization,'Bearer fixture-token');assert.equal(JSON.parse(init.body).user_id,user);assert.equal(JSON.parse(init.body).hash,'123.45');return new Response('{"ok":true}');
  }});assert.equal(r.status,'published');
  const stale=await publishCampaignHome(env,user,{type:'home',blocks:[]},{fetcher:async()=>new Response('{"ok":false,"error":"hash_conflict"}')});assert.equal(stale.status,'superseded');
  let view;
  await processCampaignHome(env,{type:'CAMPAIGN_SLACK_HOME',user},{read:async()=>{throw Error('private-data')},publish:async(_,u,v)=>{assert.equal(u,user);view=v;return {status:'published'}}});
  assert.ok(JSON.stringify(view).includes('could not be verified'));assert.ok(!JSON.stringify(view).includes('private-data'));
+});
+
+test('Workers-compatible manual transport never follows credential-bearing redirects',async()=>{
+ let calls=0;
+ await assert.rejects(()=>publishCampaignHome(env,user,{type:'home',blocks:[]},{fetcher:async(_,init)=>{calls++;assert.equal(init.redirect,'manual');return new Response('',{status:302,headers:{location:'https://example.invalid'}})}}),/campaign_home_publish_redirect/);
+ assert.equal(calls,1);
 });
