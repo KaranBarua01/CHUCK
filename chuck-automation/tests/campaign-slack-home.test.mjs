@@ -135,3 +135,11 @@ test('Home offers blocker and resume controls without completing waiting tasks',
  assert.ok(!actions(view).some(a=>a.action_id==='campaign_task_confirm_v1'));
  const open=campaignHomeView({employee,tasks:[task]},{now});assert.ok(actions(open).some(a=>a.action_id==='campaign_task_block_v1'));
 });
+
+test('COE earns submission completion credit while outstanding ATL verification stays visible',()=>{
+ const coe={...employee,primary_role_code:'COE'};
+ const submitted={...task,assigneeRole:'COE',taskId:campaignId+':CYCLE:0001:SHEET:01',taskCode:'LIST-01',mode:'LYNX_ONLY',status:'COMPLETED',validatedComplete:true,statusLabel:'Submitted - review pending',notify:false};
+ const view=campaignHomeView({employee:coe,tasks:[submitted]},{now,filter:'COMPLETED'});
+ assert.ok(JSON.stringify(view).includes('Validated complete\\n1'));assert.ok(JSON.stringify(view).includes('Awaiting verification / approval\\n1'));
+ assert.ok(JSON.stringify(view).includes('Submitted - review pending'));
+});
