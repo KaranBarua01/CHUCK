@@ -70,7 +70,7 @@ export function validateSnapshot(result,id,env){
  return result.tasks.map(s=>{
   const taskId=s?.taskId,delivery=typeof taskId==='string'&&taskId.includes(':CYCLE:');
   must(s?.campaignId===id&&validCampaignListTaskId(taskId)&&taskId.startsWith(id+':')&&taskCodePattern.test(s.taskCode)&&!seen.has(taskId)&&
-   (delivery?s.taskCode==='LIST-01'&&s.mode==='LYNX_ONLY':taskId===id+':TASK:'+s.taskCode),'invalid_snapshot_task');
+   (delivery?s.mode==='LYNX_ONLY'&&(taskId.endsWith(':VERIFY')?s.taskCode==='LIST-02'&&s.assigneeRole==='ATL':s.taskCode==='LIST-01'&&['COE','COE_ATL','COE_TL'].includes(s.assigneeRole)):taskId===id+':TASK:'+s.taskCode),'invalid_snapshot_task');
   seen.add(taskId);
   must(pilotUser(env,s.slackUserId)&&['CONTENT','CONFIRM','LYNX_ONLY'].includes(s.mode)&&Number.isSafeInteger(s.taskVersion)&&s.taskVersion>=0&&Number.isSafeInteger(s.rootVersion)&&s.rootVersion===result.rootVersion,'snapshot_scope_or_revision');
   return s;
@@ -137,10 +137,44 @@ export async function currentListAccess(client,env,identity,list,user){
  }
  return {...list,access,sharingUnsafe:false,everEditable:list.everEditable===true||list.access==='write'||access==='write'};
 }
-export async function runCampaignProjection(storage,env,campaignId,{makeClient=campaignListsClient,canonical=lynxCampaignCall,openDM=openSlackDM,post=postSlackMessage,update=updateSlackMessage}={}){
+/** Publish Home only for employees whose authoritative snapshot changed.
+ * Store per-recipient fingerprints in the existing serialized coordinator,
+ * not in a second task database. A successful queue receipt is the checkpoint.
+ * Prior List recipients seed the first pass so removed owners are refreshed. */
+export async function refreshChangedCampaignHomes(storage,env,campaignId,tasks,prior,{enqueue}={}){
+ if(env.CHUCK_CAMPAIGN_HOME_ENABLED!=='true')return 0;
+ const key=prefix+'home:'+campaignId,saved=await storage.get(key);
+ const previous=new Map(saved===undefined?[...new Set(prior.map(x=>x.user))].map(user=>[user,null]):saved);
+ const groups=new Map();
+ for(const task of tasks){
+  const items=groups.get(task.slackUserId)||[];
+  items.push(task);groups.set(task.slackUserId,items);
+ }
+ const next=new Map();
+ for(const [user,items] of groups){
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(signature(items)));
+  next.set(user,Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join(''));
+ }
+ const send=enqueue||((await import('./slackCampaignHome.js')).enqueueCampaignHome);
+ let count=0;
+ for(const user of [...new Set([...previous.keys(),...next.keys()])].sort()){
+  if(previous.has(user)===next.has(user)&&previous.get(user)===next.get(user))continue;
+  must(userPattern.test(user),'invalid_home_recipient');
+  const receipt=await send(env,user);
+  must(receipt?.queued===true,'campaign_home_refresh_not_queued');
+  if(next.has(user))previous.set(user,next.get(user));else previous.delete(user);
+  await storage.put(key,[...previous]);
+  count++;
+ }
+ if(saved===undefined&&count===0)await storage.put(key,[]);
+ return count;
+}
+export async function runCampaignProjection(storage,env,campaignId,{makeClient=campaignListsClient,canonical=lynxCampaignCall,openDM=openSlackDM,post=postSlackMessage,update=updateSlackMessage,enqueueHome}={}){
  must(flags(env)&&goodId(campaignId),'campaign_projection_disabled');
  const snapshot=await canonical(env,'snapshot',{campaignId}),tasks=validateSnapshot(snapshot,campaignId,env);
  const campaignKey=prefix+'campaign:'+campaignId,prior=(await storage.get(campaignKey))||[];
+ // Home is independent of Slack List delivery; queue only changed recipients.
+ await refreshChangedCampaignHomes(storage,env,campaignId,tasks,prior,{enqueue:enqueueHome});
  if(!tasks.length&&!prior.length)return {ok:true,updated:0,retired:0,eligible:snapshot.eligible};
  const client=makeClient(env.SLACK_BOT_TOKEN),identity=await client.probe();
  must(identity.botId===env.CHUCK_SLACK_BOT_ID&&identity.listsRead===true&&identity.listsWrite===true&&/^T[A-Z0-9]{8,32}$/.test(identity.teamId||''),'slack_identity_or_scopes');
