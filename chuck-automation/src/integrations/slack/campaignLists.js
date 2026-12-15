@@ -32,7 +32,7 @@ const expectedTypes = {
   todo_completed:"todo_completed", todo_assignee:"todo_assignee", todo_due_date:"todo_due_date"
 };
 const states = new Set(["PENDING","IN_PROGRESS","BLOCKED","AWAITING_APPROVAL","COMPLETED"]);
-const taskKey = /^[1-9]\d*-\d{2}-\d{2}-\d{4}(?:-\d{2})?:(?:TASK:(?:PLAN-0[12]|LIST-0[12]|CONTENT-0[12]|PREP-01|LAUNCH-01|REVIEW-0[12])|CYCLE:\d{4}:SHEET:\d{2})$/;
+const taskKey = /^[1-9]\d*-\d{2}-\d{2}-\d{4}(?:-\d{2})?:(?:TASK:(?:PLAN-0[12]|LIST-0[12]|CONTENT-0[12]|PREP-01|LAUNCH-01|REVIEW-0[12])|CYCLE:\d{4}:SHEET:\d{2}(?::VERIFY)?)$/;
 export const validCampaignListTaskId=value=>typeof value==='string'&&value.length<=180&&taskKey.test(value);
 export const campaignListEditable=env=>env?.CHUCK_CAMPAIGN_SLACK_EDITABLE==='true'&&env?.CHUCK_CAMPAIGN_SLACK_OWNER_ONLY_SHARING_CONFIRMED==='true';
 // A global configuration flag is not proof of an individual List's sharing settings.
@@ -218,7 +218,9 @@ export function projectCampaignTaskCells(columns,s) {
     !validCampaignListTaskId(s.taskId) || !states.has(s.status) ||
     typeof s.validatedComplete!=="boolean" ||
     (s.validatedComplete&&s.status!=="COMPLETED")) throw Error("Task is not an eligible canonical campaign projection");
-  const research=s.taskId.endsWith(":TASK:LIST-01")||s.taskId.includes(":CYCLE:");
+  const verification=s.taskId.endsWith(':VERIFY');
+  const research=s.taskId.endsWith(":TASK:LIST-01")||s.taskId.includes(":CYCLE:")&&!verification;
+  if(verification&&(s.assigneeRole!=='ATL'||s.mode!=='LYNX_ONLY'))throw Error('Weekly verification requires an assigned ATL and native LYNX');
   if(research!==["COE","COE_ATL","COE_TL"].includes(s.assigneeRole)||research&&s.mode!=="LYNX_ONLY")throw Error("Research is a LYNX-only assigned responsibility");
   if(!Number.isSafeInteger(s.assigneeId)||s.assigneeId<=0 || s.assigneeId!==s.listOwnerId) throw Error("Task recipient mismatch");
   const user=requireId(s.slackUserId,"user");
