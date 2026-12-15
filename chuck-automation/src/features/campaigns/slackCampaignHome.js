@@ -105,7 +105,8 @@ export function campaignHomeView(model,{filter='OPEN',page=0,now=new Date()}={})
 /** Slack views.publish uses the existing bot credential. Never log its token,
  * response view contents, or private task data. */
 export async function publishCampaignHome(env,user,view,{hash,fetcher=fetch}={}){
- const response=await fetcher('https://slack.com/api/views.publish',{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+env.SLACK_BOT_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({user_id:user,view,...(typeof hash==='string'&&hash.length<=100&&hash?{hash}:{})})});
+ const response=await fetcher('https://slack.com/api/views.publish',{method:'POST',redirect:'manual',headers:{Authorization:'Bearer '+env.SLACK_BOT_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({user_id:user,view,...(typeof hash==='string'&&hash.length<=100&&hash?{hash}:{})})});
+ if(response.status>=300&&response.status<400)throw Error('campaign_home_publish_redirect');
  const data=await response.json().catch(()=>null);
  if(data?.ok===true&&response.ok)return {status:'published'};
  if(data?.error==='hash_conflict')return {status:'superseded'};
