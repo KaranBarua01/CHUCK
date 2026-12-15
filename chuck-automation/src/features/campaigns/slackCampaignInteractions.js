@@ -2,6 +2,7 @@
  * not authority. LYNX resolves the live employee and revalidates every write. */
 import {openSlackModal,postSlackMessage,openSlackDM} from '../../integrations/slack/client.js';
 import {lynxCampaignCall,enqueueCampaignSync} from './slackCampaignProjection.js';
+import {enqueueCampaignHome} from './slackCampaignHome.js';
 const confirmCodes=new Set(['LIST-02','PREP-01','LAUNCH-01','REVIEW-01','REVIEW-02']);
 const contentCodes=new Set(['PLAN-01','PLAN-02','CONTENT-01','CONTENT-02']);
 const callback='campaign_task_submit_v1';
@@ -71,9 +72,12 @@ export function campaignModalSubmission(m,values){
 }
 export async function submitAndNotify(env,m,submission,{call=lynxCampaignCall,enqueue=enqueueCampaignSync,openDM=openSlackDM,post=postSlackMessage}={}){
   let message;
-  try{await call(env,'submit',submission);message='Campaign submission accepted by LYNX. The list checkbox will reflect the canonical validation receipt, not merely this submission.';}
+  try{await call(env,'submit',submission);message='Campaign submission accepted by LYNX. Your task status reflects the canonical validation receipt, not merely this submission.';}
   catch(e){if(!e.status||e.status===429||e.status>=500)throw e;message=e.status===409?'Campaign or task changed. Open the refreshed card or LYNX and review before resubmitting.':'LYNX did not confirm this submission. Check the task in LYNX before retrying.';}
   try{await enqueue(env,m.campaignId);}catch{message+=' Slack refresh could not be queued; use LYNX for current status.';}
+  // Refresh the personal Home only after canonical validation. This is a
+  // separate queued read; a failed Home publish cannot replay a business write.
+  try{await enqueueCampaignHome(env,m.slackUserId);}catch{message+=' Open CHUCK Home and select Refresh for current status.';}
   const channel=await openDM(env.SLACK_BOT_TOKEN,m.slackUserId);
   await post(env.SLACK_BOT_TOKEN,channel,message,{clientMsgId:submission.requestId});
 }

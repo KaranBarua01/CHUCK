@@ -13,6 +13,7 @@ import {
   verifySlackRequest
 } from "./integrations/slack/security.js";
 import {handleCampaignTaskInteraction} from './features/campaigns/slackCampaignInteractions.js';
+import {handleCampaignHomeEvent,handleCampaignHomeInteraction} from './features/campaigns/slackCampaignHome.js';
 import {handleCampaignSyncIngress} from './features/campaigns/slackCampaignProjection.js';
 import {handleLynxOtpDispatch} from './features/lynxOtpDispatch.js';
 import {handleLynxPmWorkflow} from './features/qbo-intake/lynxPmWorkflowBridge.js';
@@ -399,6 +400,7 @@ export async function handleRequest(request, env, ctx) {
 
     // Meeting modals need Slack views.open within the three-second trigger window.
     // Handle these only after the existing verified Slack request signature.
+    if(await handleCampaignHomeInteraction(payload,env))return jsonResponse({ok:true});
     const campaignImmediate=await handleCampaignTaskInteraction(payload,env,ctx);
     if(campaignImmediate.handled)return jsonResponse(campaignImmediate.responseBody||{});
     if(await handleMisInteraction(payload,env,ctx))return jsonResponse({ok:true});
@@ -610,6 +612,9 @@ export async function handleRequest(request, env, ctx) {
     }
 
     const payload = JSON.parse(rawBody);
+
+    // Signed Home visits are private task reads, never routed as chat messages.
+    if(await handleCampaignHomeEvent(payload,env))return jsonResponse({ok:true});
 
     // Passive collector uses an independent queue path, never the bot reply path.
     // Identity-only queue bodies; feature disabled until expressly configured.
