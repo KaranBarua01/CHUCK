@@ -90,6 +90,10 @@ export async function handleRequestPipelineMessage(body, env, ctx, hooks = {}, r
 
   let failed = false;
   try {
+    if(type==='CAMPAIGN_SLACK_HOME'){
+      const handler=hooks.processCampaignHome||(await import('../features/campaigns/slackCampaignHome.js')).processCampaignHome;
+      return await handler(env,body);
+    }
     if(type==='CAMPAIGN_SLACK_SUBMIT'){
       const handler=hooks.processCampaignSubmission||(await import('../features/campaigns/slackCampaignInteractions.js')).processCampaignSubmission;
       return await handler(env,body);
