@@ -1,12 +1,10 @@
 // ======================================================
-// CHUCK AUTOMATION 3.9.7 - CANONICAL TRUTH + INTELLIGENCE CORE APPLICATION
+// CHUCK AUTOMATION - HTTP ROUTER
 // ======================================================
 
 import {
   CHUCK_VERSION,
-  CHUCK_PHASE,
-  BRIDGE_CHANNEL_ID,
-  getQfrConfig
+  CHUCK_PHASE
 } from "./config.js";
 
 import {
@@ -47,31 +45,38 @@ import {
   getTruthDiagnostics
 } from "./brains/truth/reader.js";
 
-import {
-  TRUTH_CACHE_SCHEMA
-} from "./brains/truth/cache.js";
+// LYNX reaches these bridges only through its service binding, whose request
+// URLs use a private *.internal hostname. The public workers.dev hostname must
+// never serve them, even when the caller presents a valid bridge token.
+const SERVICE_BINDING_ONLY_PREFIXES = Object.freeze(["/internal/lynx-"]);
 
-import {
-  CANONICAL_RECORD_SCHEMA
-} from "./brains/truth/canonicalRecord.js";
+export function isServiceBindingHost(hostname) {
+  return /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.internal$/i.test(String(hostname || ""));
+}
 
-import {
-  getCleanerGlobalControl
-} from "./features/coe-cleaner/control.js";
+export function isServiceBindingOnlyPath(pathname) {
+  return SERVICE_BINDING_ONLY_PREFIXES.some(prefix => String(pathname || "").startsWith(prefix));
+}
 
+function equalSecret(expected, provided) {
+  if (typeof expected !== "string" || expected.length < 32 || typeof provided !== "string") return false;
+  const a = new TextEncoder().encode(expected), b = new TextEncoder().encode(provided);
+  let different = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) different |= (a[i] || 0) ^ (b[i] || 0);
+  return different === 0;
+}
 
-import {
-  getTrustedBotRateLimits,
-  getTrustedBotTurnLimit
-} from "./integrations/slack/trustedBots.js";
-
-import {
-  getLearningRegistry,
-  learningSummary
-} from "./learning/registry.js";
+export function hasOperatorToken(request, env) {
+  const supplied = String(request.headers.get("authorization") || "");
+  return supplied.startsWith("Bearer ") &&
+    equalSecret(env?.CHUCK_INTEL_ADMIN_TOKEN, supplied.slice("Bearer ".length));
+}
 
 export async function handleRequest(request, env, ctx) {
   const url = new URL(request.url);
+
+  if (isServiceBindingOnlyPath(url.pathname) && !isServiceBindingHost(url.hostname))
+    return jsonResponse({ error: "Not found" }, 404);
 
   if(url.pathname==='/internal/lynx-campaigns/v1/enqueue')
     return handleCampaignSyncIngress(request,env);
@@ -89,246 +94,22 @@ export async function handleRequest(request, env, ctx) {
   if(url.pathname.startsWith('/internal/lynx-pm/'))
     return handleLynxPmWorkflow(request,env,ctx);
 
-
+  // Public liveness only. Configuration and business detail stay private.
   if (request.method === "GET" && url.pathname === "/") {
-    const config = getQfrConfig(env);
-    const cleanerControl = await getCleanerGlobalControl(env).catch(() => ({ paused: false, changedAt: "", changedBy: "" }));
-    const learning = await getLearningRegistry(env).catch(() => ({ aliases: [], candidates: [], commandPatterns: [], updatedAt: 0 }));
-    const learningStats = learningSummary(learning);
-    const trustedRateLimits = getTrustedBotRateLimits(env);
-
     return jsonResponse({
       status: "online",
       name: "Chuck",
       version: CHUCK_VERSION,
-      phase: CHUCK_PHASE,
-      architecture: "deterministic-body-plus-intelligence-core-d1-operational-v1",
-      mode: "mentions-and-dm",
-      bridgeChannel: env.BRIDGE_CHANNEL_ID || BRIDGE_CHANNEL_ID,
-      qfr: {
-        configured: Boolean(
-          env.MS_TENANT_ID &&
-          env.MS_CLIENT_ID &&
-          env.MS_CLIENT_SECRET
-        ),
-        authentication: "application",
-        permission: "Sites.Selected",
-        filePath: config.filePath,
-        truthLayer: {
-          modelVersion: 6,
-          cacheSchema: TRUTH_CACHE_SCHEMA,
-          canonicalRecordSchema: CANONICAL_RECORD_SCHEMA,
-          recordIdentity: "response-id"
-        },
-        phase: CHUCK_PHASE.number
-      },
-      slack: {
-        threadReplies: true,
-        trustedBotMentions: true,
-        trustedAgents: ["Claude", "Viktor"],
-        trustedAgentWorkbookAccess: "read-only",
-        interactivity: { enabled: true, requestPath: "/slack/interactions" },
-        trustedBotTurnLimit: getTrustedBotTurnLimit(env),
-        trustedBotTurnLimitMeaning: getTrustedBotTurnLimit(env) === 0 ? "unlimited-normal-conversation" : "configured-thread-cap",
-        trustedBotRateLimits: trustedRateLimits
-      },
-      intelligence: {
-        deterministicTools: true,
-        conversationMemory: Boolean(env.CONVERSATION_STATE || env.CHUCK_CACHE || env.MICROSOFT_AUTH),
-        conversationState: env.CONVERSATION_STATE ? "durable-object-strong" : "legacy-degraded-fallback",
-        conversationEngine: "v2.5.2-core-kv-continuation-metric-isolation",
-        coeCleaner: {
-          enabled: true,
-          command: "COE_Cleaner",
-          sessionStore: "durable-object-runtime-value",
-          outputs: ["CALL_DATA+EMAIL_DATA.xlsx", "CALL_DATA.csv"],
-          domainSource: "RAW Website only; no email-domain rescue",
-          mappingQualityGate: ["website-exact", "preserve-unmapped", "zero-mapping-failure-deletion"],
-          timezoneMapping: {
-            filePath: env.CLEANER_TIMEZONE_FILE_PATH || "1_General/Timezone_Mapping.xlsx",
-            sheet: env.CLEANER_TIMEZONE_SHEET || "Timezone Mapping",
-            authorityFallback: "bundled InsideJob chart",
-            finalFallback: "CST",
-            trace: true
-          },
-          removalGate: {
-            placement: "after candidate XLSX/CSV generation, before Slack file upload",
-            qbo: "qbo_records.prospect_email only -> remove CALL_DATA + EMAIL_DATA",
-            wrongNumbers: "dedicated wrong_numbers -> remove CALL_DATA only",
-            undeliveredEmails: "dedicated undelivered_emails -> replacement email or remove EMAIL_DATA",
-            reviewMetrics: ["QBOs Removed", "Wrong Numbers Removed", "Undelivered Emails Removed"]
-          },
-          ownerReview: {
-            requiredBeforeDatabase: true,
-            buttons: ["Send Notification to Team", "Clean again"],
-            databaseOnlyAfterApproval: true,
-            removalMetricsAlsoInTeamNotification: true
-          },
-          database: {
-            serviceBinding: "DATA_ENGINE",
-            downstreamWorker: "chuck-data-engine",
-            writePath: "Slack/Chuck -> DATA_ENGINE -> D1 append -> email dedupe -> appearances merge",
-            excelBridgeInCleanerPath: false
-          },
-          manualDatabaseUpsertCommand: "DB_Upsert",
-          legacyDatabaseUpsertAlias: "Bridge_Upsert",
-          coeDataOperations: {
-            commands: ["DB_Upsert", "COE_Reuse", "Outreach_Update", "Bridge_To_COE_Master"],
-            authorization: "DB_Upsert / COE_Reuse / Bridge_To_COE_Master: Preview -> Apply; Outreach_Update: Preview -> password modal -> Commit",
-            passwordSource: "CHUCK_ADMIN_PASSWORD secret (Outreach_Update only)",
-            maxRowsPerBridgeMasterJob: 10000,
-            logicalBatchSize: 1000,
-            writeBudget: { warning: 40000, hardStop: 50000 },
-            readBudget: { target: "<3000000/day", warning: 3000000, highWarning: 3500000, engineeringCeiling: 4000000 },
-            lookupStrategy: "candidate-only chunked indexed identities; no production full-table Cleaner suppression scans"
-          },
-          globalControl: {
-            paused: cleanerControl.paused,
-            changedAt: cleanerControl.changedAt,
-            changedBy: cleanerControl.changedBy,
-            adminUserId: "U0AVDCE4CNB",
-            commands: ["pause the cleaning", "Resume Cleaning"]
-          },
-        },
-        agentContract: {
-          enabled: true,
-          trustedAgents: ["Claude", "Viktor"],
-          readOnlyBusinessSystems: true,
-          commands: [
-            "full record <response_id>",
-            "QBOs <period> detail",
-            "daily qbo post <date>",
-            "account team for <account>",
-            "show/no show for <response_id>",
-            "show rate by SDR|account|ATL|slot <period>"
-          ],
-          machineSchema: "chuck-agent-record-v2",
-          untruncatedCallSummary: true,
-          noSilentFallback: true
-        },
-        learning: {
-          store: "ConversationStateDO durable learning registry",
-          workbookWrites: false,
-          safeAliasAutoActivation: true,
-          coreRuleAutoPromotion: false,
-          activeAliases: learningStats.activeAliases,
-          candidates: learningStats.candidates,
-          commandPatterns: learningStats.commandPatterns
-        },
-        qboPost: {
-          previewCommand: "Preview QBO Update <date>",
-          postCommand: "Post QBO Update <date>",
-          destination: env.QBO_POST_CHANNEL_ID || "current channel when invoked outside DM",
-          qfrWorkbookWrites: false,
-          commandIdempotency: "Durable Object posted-ID registry",
-          dailySignoff: "deterministic date-based Chuck shop-floor line",
-          agentPushEnabled: String(env.CHUCK_AGENT_PUSH_ON_QBO_POST || "false").toLowerCase() === "true"
-        },
-        mappingDatabase: {
-          binding: "CHUCK_DATA_DB",
-          configured: Boolean(env.CHUCK_DATA_DB),
-          tables: ["account_team_mapping", "sdr_reporting_mapping", "mapping_audit_log"],
-          authority: "D1 account/team mapping authority",
-          adminWrites: "password-authenticated Slack modal -> queued D1 mutation"
-        },
-        operationalAnalytics: {
-          binding: "CHUCK_DATA_DB",
-          configured: Boolean(env.CHUCK_DATA_DB),
-          authority: "D1 operational truth",
-          qboTable: "qbo_records",
-          mappingTables: ["account_team_mapping", "sdr_reporting_mapping"],
-          freshnessTable: "qfr_refresh_runs",
-          qfrRole: "QFR ingestion/diagnostics only",
-          planningSource: "D1 directory + latest refresh",
-          executionSource: "plan-scoped qbo_records SQL",
-          evidenceSource: "exact Response-ID D1 reads",
-          truthSnapshotFallback: false
-        },
-        intelligenceCore: {
-          enabled: true,
-          route: "AD_HOC_ANALYSIS",
-          semanticLayer: "InsideJob semantic schema v2 / D1 canonical operational records",
-          typedQueryPlan: "chuck-query-plan-v1",
-          planner: config.aiEnabled && env.AI ? "Workers AI semantic planner + deterministic semantic fallback" : "deterministic semantic fallback",
-          executor: "allowlisted deterministic analytical primitives",
-          resultValidation: true,
-          boundedReplanning: true,
-          maxReplans: config.intelligenceMaxReplans,
-          maxDataRows: config.intelligenceMaxDataRows,
-          maxPipelines: config.intelligenceMaxPipelines,
-          maxToolCalls: config.intelligenceMaxToolCalls,
-          crossSourceRegistry: true,
-          specialists: ["QBO_ANALYST", "MEETING_ANALYST", "RATING_ANALYST", "ACCOUNT_ANALYST", "CLIENT_INTELLIGENCE", "ORGANIZATION_RESOLVER"],
-          outputModes: ["aggregate", "records"],
-          primitives: ["filter", "dedupe", "join", "count", "count_distinct", "sum", "average", "median", "min", "max", "percentage", "ratio", "rate", "correlation", "presence_bucket", "date_bucket", "rating_band", "difference", "sum_fields", "ratio_fields", "outlier_flag"],
-          readOnly: true,
-          conversationState: "persistent typed plan in existing ConversationStateDO",
-          provenance: true,
-          fastPathPreserved: true
-        },
-        actorRoleContext: true,
-        universalAnalysis: true,
-        conversationUnderstanding: {
-          questionFunctions: ["what", "who", "which", "when", "where", "why", "how"],
-          corrections: true,
-          pronounReferences: true,
-          ordinalReferences: true,
-          topicStack: true,
-          lastResponseState: true,
-          responseBaseState: true,
-          responseTransformations: true,
-          dialogueManager: true,
-          subjectiveRankingClarification: true,
-          socialConversation: true,
-          socialContextIsolation: true,
-          personalityModes: ["business-casual", "celebratory", "supportive", "playful", "flirty"],
-          flirtyWhitelist: true,
-          coreStabilization: {
-            correctionScopeGuard: true,
-            compoundThresholds: true,
-            completeListSemantics: true,
-            methodologyFollowUps: true,
-            qboSignalIsolation: true,
-            socialRecencyGuard: true,
-            responseEntityGrounding: true,
-            selfContainedQueryIsolation: true,
-            freshRankingDefaults: true,
-            continuationMetricSortIsolation: true
-          },
-          infrastructureStabilization: {
-            slackRelevanceBeforeDedup: true,
-            slackDedupStore: "durable-object",
-            slackDedupKvWrites: 0,
-            trustedBotCounterStore: "durable-object",
-            trustedBotKvWrites: 0,
-            requestPipeline: env.CHUCK_REQUEST_PIPELINE ? "cloudflare-queue-route-inline-business" : "legacy-inline-fallback",
-            requestPipelineStages: ["SLACK_EVENT_ROUTE", "inline business PLAN+ANALYZE+PRESENT", "legacy BUSINESS_* replay compatibility"],
-            truthPersistentCache: "memory + durable-object-small + workers-kv-large",
-            truthKvLargeSnapshotFallback: true,
-            truthDurableObjectMaxBytes: 700000,
-            answerEnvelopeEvidenceActions: "direct-no-replan",
-            stageCpuTelemetry: true
-          }
-        },
-        diagnostics: ["fast", "medium", "detailed"],
-        workersAIConfigured: Boolean(env.AI),
-        workersAIEnabled: Boolean(config.aiEnabled && env.AI),
-        model: config.aiEnabled && env.AI ? config.aiModel : "disabled"
-      },
-      googleDrive: Boolean(
-        env.GOOGLE_DRIVE_FOLDER_ID &&
-        env.GOOGLE_CLIENT_EMAIL &&
-        env.GOOGLE_PRIVATE_KEY
-      ),
-      powerAutomate: false
+      phase: CHUCK_PHASE.number
     });
   }
 
-
+  // Legacy QFR diagnostics can force a Microsoft Graph download; operators only.
   if (
     request.method === "GET" &&
     ["/test/qfr", "/diagnostics/qfr", "/diagnostics/truth"].includes(url.pathname)
   ) {
+    if (!hasOperatorToken(request, env)) return jsonResponse({ error: "Not found" }, 404);
     return jsonResponse(
       await getTruthDiagnostics(env, {
         forceRefresh:
