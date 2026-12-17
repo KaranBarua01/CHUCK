@@ -1,7 +1,9 @@
 /**
  * SAGI-001: additive storage in CHUCK_DATA_DB (injcoedb).
- * No API secrets, phone numbers, prospect identities, transcripts or recordings.
- * Never add a public D1 or SAGI-key binding to LYNX.
+ * SAGI-003 adds provider fields to sagi_call_logs, including prospect contact
+ * details, notes and recording links (owner-approved 2026-12-18). Never store
+ * API secrets, user_email or transcripts, never return these columns from a
+ * public or aggregate route, and never add a public D1 or SAGI-key binding to LYNX.
  */
 export const SAGI_SCHEMA_OBJECT_NAMES = Object.freeze([
  'sagi_call_logs',
@@ -67,6 +69,23 @@ export const SAGI_SCHEMA_STATEMENTS = Object.freeze([
     updated_at_utc TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
   ) WITHOUT ROWID`
 ]);
+
+/** SAGI-003 columns, in migration order. Keep in step with migrations/sagi-003-*.sql. */
+export const SAGI_CALL_PROVIDER_FIELD_COLUMNS = Object.freeze([
+ ['provider_user_id','TEXT'],
+ ['provider_workspace_id','TEXT'],
+ ['superagi_number','TEXT'],
+ ['superagi_number_name','TEXT'],
+ ['cost_incurred','REAL'],
+ ['contact_number','TEXT'],
+ ['contact_email','TEXT'],
+ ['contact_name','TEXT'],
+ ['call_notes','TEXT'],
+ ['call_recording_url','TEXT']
+].map(entry=>Object.freeze(entry)));
+export const SAGI_CALL_PROVIDER_FIELD_NAMES = Object.freeze(SAGI_CALL_PROVIDER_FIELD_COLUMNS.map(([name])=>name));
+export const SAGI_CALL_PROVIDER_FIELD_MIGRATION = Object.freeze(SAGI_CALL_PROVIDER_FIELD_COLUMNS
+ .map(([name,type])=>`ALTER TABLE sagi_call_logs ADD COLUMN ${name} ${type}`));
 
 export const SAGI_EXPECTED_TABLE_COLUMNS = Object.freeze({
  sagi_call_logs: [

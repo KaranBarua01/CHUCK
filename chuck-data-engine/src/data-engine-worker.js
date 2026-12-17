@@ -33,8 +33,9 @@ import {serveOpsControlRead,serveOpsControlWrite} from './features/championship/
 import {serveRaceControlRead,serveRaceControlAction} from './features/championship/challengeGateway.js';
 import {servePublicLeaderboard} from './features/management/publicLeaderboard.js';
 import {handleSagiRead} from './features/sagi/gateway.js';
-import {SAGI_HOURLY_CRON,runScheduledSagi} from './features/sagi/hourlySync.js';
+import {SAGI_SYNC_CRONS,runScheduledSagi} from './features/sagi/hourlySync.js';
 import {SAGI_FAST_BACKFILL_CRON,runFastSagiBackfill} from './features/sagi/fastBackfill.js';
+import {runSagiFieldsBackfill} from './features/sagi/fieldBackfill.js';
 
 export default {
   async fetch(request, env) {
@@ -442,9 +443,25 @@ export default {
       }
       if(result.status==='partial_failure'||result.status==='rate_limited')
         console.warn('SAGI_FAST_BACKFILL_WARNING='+result.status);
+      // SAGI-003 field backfill shares this existing trigger; off unless enabled.
+      try{
+        const fields=await runSagiFieldsBackfill(env);
+        if(fields.status!=='disabled'){
+          const {results,...counts}=fields;
+          // Counts, labels and status codes only; never call values or keys.
+          console.log('SAGI_FIELDS_BACKFILL',JSON.stringify({...counts,
+            workspaces:(results||[]).map(r=>'ascHonored' in r
+              ?{workspace:r.workspace,sourceTotal:r.sourceTotal,descHonored:r.descHonored,ascHonored:r.ascHonored,
+                dateWindowHonored:r.dateWindowHonored,unreachableEstimate:r.unreachableEstimate}
+              :{workspace:r.workspace,pass:r.pass,status:r.status,code:r.code||null,pages:r.pages,
+                inserts:r.inserts,fills:r.fills,sourceTotal:r.sourceTotal})}));
+        }
+      }catch(e){
+        console.warn('SAGI_FIELDS_BACKFILL_ERROR='+(/^SAGI_[A-Z0-9_]+$/.test(e?.message||'')?e.message:'UNKNOWN'));
+      }
       return;
     }
-    if(event?.cron===SAGI_HOURLY_CRON){
+    if(SAGI_SYNC_CRONS.has(event?.cron)){
       const report=await runScheduledSagi(event,env);
       if(report.status==='disabled')return;
       // Only bounded counts and phase, never SAGI contact rows or keys.
@@ -452,12 +469,18 @@ export default {
         phase:report.status,attempted:report.attempted,
         total:report.total??report.totalWorkspaces,
         completed:report.completed,success:report.success,
-        partial:report.partial,failed:report.failed,locked:report.locked,
+        partial:report.partial,failed:report.failed,locked:report.locked,skipped:report.skipped,
         incrementalAttempted:report.incrementalAttempted,
         incrementalFailed:report.incrementalFailed
       }));
       if(report.status==='backfilling')return;
       if(report.status==='backfill_rate_limited')throw Error('SAGI_BACKFILL_RATE_LIMITED');
+      if(report.status==='completed_with_skips'){
+        // Labels only: which configured workspaces have no usable secret yet.
+        console.warn('SAGI_WORKSPACES_SKIPPED_MISSING_KEY='+JSON.stringify(
+          (report.results||[]).filter(r=>r.status==='skipped_missing_key').map(r=>r.workspace)));
+        return;
+      }
       if(report.status!=='completed')throw Error('SAGI_HOURLY_SYNC_PARTIAL');
       return;
     }

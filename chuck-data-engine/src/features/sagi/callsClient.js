@@ -1,11 +1,15 @@
 /**
  * SAGI-01: first-page read-only call-list connection for CHUCK Data Engine.
  * No logging, persistence, caller-controlled URL, or browser access.
- * Source contact fields / recordings / email / notes are discarded in memory.
+ * SAGI-003 keeps the owner-approved provider fields (caller ID, cost, prospect
+ * contact, notes, recording link). user_email is always discarded. None of
+ * these values may be logged or returned by summarizeSagiCallPage.
  */
 const ENDPOINT = 'https://sales.superagi.com/api/external/calls/list';
 const MAX_RESPONSE_BYTES = 262144;
 const SAFE_DIRECTIONS = new Set(['outbound','inbound']);
+/** Inferred: offset requests at or past 10,000 fail (page 201 x 50). Never request them. */
+export const SAGI_PROVIDER_MAX_OFFSET = 10000;
 
 function fail(code){ throw new Error(code); }
 function asPositiveInteger(value,maximum,code){
@@ -26,6 +30,29 @@ function timeOk(value){
   const hit=value.match(/^([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]{1,6})?$/);
   return Boolean(hit&&Number(hit[1])<=23&&Number(hit[2])<=59&&Number(hit[3])<=59);
 }
+const optionalText=(value,max)=>{
+  if(value===null||value===undefined||typeof value==='object')return null;
+  const text=String(value).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,'').trim();
+  return text?text.slice(0,max):null;
+};
+const phoneText=value=>{
+  const text=optionalText(value,40);
+  return text&&/^[+0-9 ().\-]{4,40}$/.test(text)&&/[0-9]{4}/.test(text.replace(/[^0-9]/g,''))?text:null;
+};
+const emailText=value=>{
+  const text=optionalText(value,254);
+  return text&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)?text.toLowerCase():null;
+};
+const httpsUrl=value=>{
+  const text=optionalText(value,2048);
+  if(!text)return null;
+  try{const url=new URL(text);return url.protocol==='https:'?url.toString():null}catch{return null}
+};
+const nonNegativeAmount=value=>{
+  if(value===null||value===undefined||value==='')return null;
+  const amount=Number(value);
+  return Number.isFinite(amount)&&amount>=0&&amount<1e6?amount:null;
+};
 function cleanCall(record){
   if(!record||typeof record!=='object'||Array.isArray(record))return null;
   const callId=asId(record.id),workspaceId=asId(record.workspace_id);
@@ -40,7 +67,15 @@ function cleanCall(record){
     direction:SAFE_DIRECTIONS.has(direction)?direction:'unknown',
     disposition:String(record.call_disposition||'').trim().slice(0,150)||'Unmarked',
     status:String(record.call_status||'').trim().slice(0,150)||null,
-    durationSeconds:Number.isSafeInteger(duration)&&duration>=0?duration:null
+    durationSeconds:Number.isSafeInteger(duration)&&duration>=0?duration:null,
+    superagiNumber:phoneText(record.superagi_number),
+    superagiNumberName:optionalText(record.superagi_number_name,150),
+    costIncurred:nonNegativeAmount(record.cost_incurred),
+    contactNumber:phoneText(record.contact_number),
+    contactEmail:emailText(record.contact_email),
+    contactName:optionalText(record.contact_name,200),
+    callNotes:optionalText(record.call_notes,8000),
+    callRecordingUrl:httpsUrl(record.call_recording)
   };
 }
 async function readBoundedJson(response,maxResponseBytes=MAX_RESPONSE_BYTES){
@@ -66,19 +101,27 @@ async function readBoundedJson(response,maxResponseBytes=MAX_RESPONSE_BYTES){
  * The provider timezone is unverified: do not guess it from call_date/call_time.
  */
 export async function fetchSagiCallPage({apiKey,page=1,pageSize=2,fetchImpl=fetch,timeoutMs=10000,
-  sortBy=null,sortOrder=null,maxResponseBytes=MAX_RESPONSE_BYTES}={}){
+  sortBy=null,sortOrder=null,maxResponseBytes=MAX_RESPONSE_BYTES,dateWindow=null}={}){
   if(typeof apiKey!=='string'||apiKey.trim().length<12||/[\r\n]/.test(apiKey))fail('SAGI_API_KEY_MISSING');
   asPositiveInteger(page,100000,'SAGI_INVALID_PAGE');
   asPositiveInteger(pageSize,1000,'SAGI_INVALID_PAGE_SIZE');
   asPositiveInteger(timeoutMs,30000,'SAGI_INVALID_TIMEOUT');
   asPositiveInteger(maxResponseBytes,2097152,'SAGI_INVALID_RESPONSE_LIMIT');
-  if((sortBy!==null||sortOrder!==null)&&(sortBy!=='call_date'||sortOrder!=='desc'))fail('SAGI_INVALID_SORT');
+  if((sortBy!==null||sortOrder!==null)&&(sortBy!=='call_date'||!['desc','asc'].includes(sortOrder)))fail('SAGI_INVALID_SORT');
+  // Undocumented on calls/list: only used by the read-only capability probe.
+  const isoUtc=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+  if(dateWindow!==null&&(typeof dateWindow!=='object'||!isoUtc.test(String(dateWindow.from))||
+    !isoUtc.test(String(dateWindow.to))||dateWindow.from>=dateWindow.to))fail('SAGI_INVALID_DATE_WINDOW');
   const url=new URL(ENDPOINT);
   url.searchParams.set('page',String(page));
   url.searchParams.set('page_size',String(pageSize));
   if(sortBy==='call_date'){
     url.searchParams.set('sort_by','call_date');
-    url.searchParams.set('sort_order','desc');
+    url.searchParams.set('sort_order',sortOrder);
+  }
+  if(dateWindow){
+    url.searchParams.set('from_datetime',dateWindow.from);
+    url.searchParams.set('to_datetime',dateWindow.to);
   }
   let response;
   try{

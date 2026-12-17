@@ -16,11 +16,17 @@ test('GET-only correct fixed SuperAGI API with private X-API-KEY, two calls max'
  assert.equal(args.options.redirect,'manual');
  assert.equal(r.calls.length,1);
  assert.equal(r.calls[0].disposition,'Unmarked');
- const text=JSON.stringify(r);
- for(const sensitive of ['+1999999999','private@example.test','private call notes','audio.wav'])assert(!text.includes(sensitive));
+ // SAGI-003 (owner-approved): provider fields are kept in memory for storage.
+ assert.equal(r.calls[0].contactNumber,'+1999999999');
+ assert.equal(r.calls[0].contactEmail,'private@example.test');
+ assert.equal(r.calls[0].callNotes,'private call notes');
+ assert.equal(r.calls[0].callRecordingUrl,'https://example.test/audio.wav');
+ // The log-safe summary still carries none of them.
  const summary=summarizeSagiCallPage(r,'SAGI_Bremer');
  assert.equal(summary.outboundOnPage,1);
- assert(!JSON.stringify(summary).includes('Sample SDR'));
+ const summaryText=JSON.stringify(summary);
+ for(const sensitive of ['Sample SDR','+1999999999','private@example.test','private call notes','audio.wav'])
+  assert(!summaryText.includes(sensitive));
 });
 
 test('reject provider errors without exposing HTTP body or API key',async()=>{

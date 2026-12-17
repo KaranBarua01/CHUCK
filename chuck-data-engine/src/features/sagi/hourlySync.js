@@ -4,13 +4,17 @@
  *
  * Cloudflare UTC 12:30–19:30 = 18:00–01:00 Asia/Kolkata (8 daily runs).
  */
-import {SAGI_WORKSPACES,loadSagiWorkspaceKeysFromEnv} from './workspaceConfig.js';
+import {SAGI_WORKSPACES,loadAvailableSagiWorkspaceKeys} from './workspaceConfig.js';
 import {fetchSagiCallPage} from './callsClient.js';
 import {syncSagiWorkspace} from './ingest.js';
 import {runSagiBackfillBatch} from './backfill.js';
 
 export const SAGI_HOURLY_CRON='30 12-19 * * *';
-export const SAGI_IST_HOURS=Object.freeze([18,19,20,21,22,23,0,1]);
+// Calling continues until about 14:00-15:00 CT (20:00-21:00 UTC in winter), after
+// the last hourly run. Kept as a separate trigger so the existing one never changes.
+export const SAGI_LATE_CRON='30 20,21 * * *';
+export const SAGI_SYNC_CRONS=Object.freeze(new Set([SAGI_HOURLY_CRON,SAGI_LATE_CRON]));
+export const SAGI_IST_HOURS=Object.freeze([18,19,20,21,22,23,0,1,2,3]);
 const positive=(n,max)=>Number.isSafeInteger(n)&&n>=1&&n<=max;
 const safeError=error=>{
  const code=error instanceof Error?error.message:'';
@@ -30,12 +34,17 @@ export async function syncAllSagiWorkspaces(env,{
  if(!Array.isArray(workspaces)||workspaces.some(w=>
    !w||typeof w.label!=='string'||!SAGI_WORKSPACES.some(allowed=>allowed.label===w.label))||
    new Set(workspaces.map(w=>w.label)).size!==workspaces.length)throw Error('SAGI_INVALID_WORKSPACES');
- const keys=loadSagiWorkspaceKeysFromEnv(env);
- const totals={total:workspaces.length,attempted:0,success:0,partial:0,locked:0,failed:0,rateLimited:false};
+ const {keys}=loadAvailableSagiWorkspaceKeys(env);
+ const totals={total:workspaces.length,attempted:0,success:0,partial:0,locked:0,failed:0,skipped:0,rateLimited:false};
  const results=[];
- for(let i=0;i<workspaces.length;i+=concurrency){
+ // A configured workspace without a usable secret is skipped alone (labels only in the report).
+ for(const w of workspaces)if(!keys.has(w.label)){
+  totals.skipped++;results.push({workspace:w.label,status:'skipped_missing_key'});
+ }
+ const runnable=workspaces.filter(w=>keys.has(w.label));
+ for(let i=0;i<runnable.length;i+=concurrency){
   // At most four concurrent SAGI calls; each workspace has its own D1 cursor.
-  const targets=workspaces.slice(i,i+concurrency);
+  const targets=runnable.slice(i,i+concurrency);
   const settled=await Promise.all(targets.map(async target=>{
    const workspace=target.label;
    try{
@@ -65,14 +74,15 @@ export async function syncAllSagiWorkspaces(env,{
  }
  return {
   schema:'SAGI_SCHEDULED_SYNC/v1',
-  status:totals.rateLimited?'rate_limited':totals.failed?'partial_failure':'completed',
+  status:totals.rateLimited?'rate_limited':totals.failed?'partial_failure':
+   totals.skipped?'completed_with_skips':'completed',
   ...totals,results
  };
 }
 
 /** Exact cron dispatch. Other existing CHUCK cron events are unaffected. */
 export async function runScheduledSagi(event,env,options={}){
- if(event?.cron!==SAGI_HOURLY_CRON)
+ if(!SAGI_SYNC_CRONS.has(event?.cron))
   return {status:'ignored'};
  if(String(env?.SAGI_BACKFILL_ENABLED||'')==='true'){
   const report=await runSagiBackfillBatch(env,options);

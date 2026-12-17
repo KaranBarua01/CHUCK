@@ -40,21 +40,24 @@ test('read-only SAGI call list uses the documented endpoint and X-API-KEY withou
   assert.equal(observed[0].init.cache,'no-store');
   assert.equal(result.total,18188);
 });
-test('only approved reporting fields survive, including Unmarked disposition',async()=>{
+test('only approved fields survive (SAGI-003 adds provider fields), user_email never does',async()=>{
   const result=await fetchSagiCallPage({apiKey:KEY,fetchImpl:()=>Promise.resolve(fakeResponse(body()))});
   assert.deepEqual(result.calls[0],{
     callId:'1915028',workspaceId:'42203',userId:'59477',
     sdrName:'Sample SDR',callDate:'2026-05-20',callTime:'13:36:58',
     direction:'outbound',disposition:'No Answer',
-    status:'voicemail-dropped',durationSeconds:35
+    status:'voicemail-dropped',durationSeconds:35,
+    superagiNumber:null,superagiNumberName:null,costIncurred:null,
+    contactNumber:'+15551111111',contactEmail:'private-contact@example.invalid',
+    contactName:'Private person',callNotes:'private note',
+    callRecordingUrl:'https://private.invalid/recording.wav'
   });
   assert.equal(result.calls[1].sdrName,'Unassigned');
   assert.equal(result.calls[1].disposition,'Unmarked');
   const serialized=JSON.stringify(result);
-  for(const field of ['contact_number','contact_name','contact_email','user_email','call_notes','call_recording']){
-    assert.ok(!serialized.includes(field),'must drop private field '+field);
-  }
-  assert.ok(!serialized.includes('private'));
+  // The agent's own email is never carried, under any key.
+  assert.ok(!serialized.includes('user_email')&&!serialized.includes('userEmail'));
+  assert.ok(!serialized.includes('private@example.invalid'));
 });
 test('summary reports only counts and never individual call IDs or SDR names',async()=>{
   const page=await fetchSagiCallPage({apiKey:KEY,fetchImpl:()=>Promise.resolve(fakeResponse(body()))});

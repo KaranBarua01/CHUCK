@@ -3,7 +3,8 @@
  * Only whitelisted call fields, no raw contacts, secrets, recordings or transcripts.
  * SAGI source call_date and call_time are UTC (confirmed by operator).
  */
-import {fetchSagiCallPage} from './callsClient.js';
+import {fetchSagiCallPage,SAGI_PROVIDER_MAX_OFFSET} from './callsClient.js';
+import {SAGI_CALL_PROVIDER_FIELD_NAMES} from './storage/schema.js';
 
 const PAGES_PER_RUN=3;
 const PAGE_SIZE=50;
@@ -46,17 +47,34 @@ const normalize=(call,{zone,workspace,client})=>{
   direction:call.direction,disp:call.disposition||'Unmarked',status:call.status,
   duration:call.durationSeconds};
 };
+/** SAGI-003 values in SAGI_CALL_PROVIDER_FIELD_NAMES order. A provider user_id of 0 means "no agent". */
+export const providerFieldValues=call=>[
+ call.userId&&call.userId!=='0'?call.userId:null,
+ call.workspaceId||null,
+ call.superagiNumber??null,
+ call.superagiNumberName??null,
+ call.costIncurred??null,
+ call.contactNumber??null,
+ call.contactEmail??null,
+ call.contactName??null,
+ call.callNotes??null,
+ call.callRecordingUrl??null
+];
+/** Only an explicit 'true' enables writes to the SAGI-003 columns (migration must be applied first). */
+export const sagiCallFieldsEnabled=env=>String(env?.SAGI_CALL_FIELDS_ENABLED||'')==='true';
+const bindRow=(statement,r,call,withFields)=>statement.bind(
+ r.workspace,r.id,r.client,r.sd,r.utc,r.day,r.hour,r.zone,
+ r.direction,r.disp,r.status,r.duration,...(withFields?providerFieldValues(call):[]));
 
 /** Persist a validated, complete provider page in small D1 batches. */
-export async function upsertSagiBackfillPage(db,{workspace,client=null,calls,batchSize=50}={}){
+export async function upsertSagiBackfillPage(db,{workspace,client=null,calls,batchSize=50,withFields=false}={}){
  if(!db?.batch||!db?.prepare||!Array.isArray(calls)||
     !Number.isInteger(batchSize)||batchSize<1||batchSize>50)
   fail('SAGI_INVALID_BACKFILL_WRITE');
- const rows=calls.map(call=>normalize(call,{zone:'UTC',workspace,client}));
+ const rows=calls.map(call=>({r:normalize(call,{zone:'UTC',workspace,client}),call}));
+ const sql=withFields?UPSERT_WITH_FIELDS:UPSERT;
  for(let i=0;i<rows.length;i+=batchSize){
-  await db.batch(rows.slice(i,i+batchSize).map(r=>db.prepare(UPSERT).bind(
-   r.workspace,r.id,r.client,r.sd,r.utc,r.day,r.hour,r.zone,
-   r.direction,r.disp,r.status,r.duration)));
+  await db.batch(rows.slice(i,i+batchSize).map(({r,call})=>bindRow(db.prepare(sql),r,call,withFields)));
  }
  return rows.length;
 }
@@ -73,6 +91,34 @@ call_hour_local=excluded.call_hour_local,call_timezone=excluded.call_timezone,
 direction=excluded.direction,disposition=excluded.disposition,
 call_status=excluded.call_status,duration_seconds=excluded.duration_seconds,
 last_seen_at_utc=CURRENT_TIMESTAMP`;
+const CORE_COLUMNS=`workspace_label,sagi_call_id,client_account,sdr_name,started_at_utc,call_date_local,
+ call_hour_local,call_timezone,direction,disposition,call_status,duration_seconds,
+ source_updated_at_utc,ingested_at_utc,last_seen_at_utc`;
+const FIELD_LIST=SAGI_CALL_PROVIDER_FIELD_NAMES.join(',');
+const FIELD_PLACEHOLDERS=SAGI_CALL_PROVIDER_FIELD_NAMES.map(()=>'?').join(',');
+// The hourly sync refreshes the provider fields when SAGI sends a value, and
+// never replaces a stored value with an absent one.
+export const UPSERT_WITH_FIELDS=`INSERT INTO sagi_call_logs
+(${CORE_COLUMNS},${FIELD_LIST})
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NULL,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,${FIELD_PLACEHOLDERS})
+ON CONFLICT(workspace_label,sagi_call_id) DO UPDATE SET
+client_account=COALESCE(excluded.client_account,sagi_call_logs.client_account),sdr_name=excluded.sdr_name,
+started_at_utc=excluded.started_at_utc,call_date_local=excluded.call_date_local,
+call_hour_local=excluded.call_hour_local,call_timezone=excluded.call_timezone,
+direction=excluded.direction,disposition=excluded.disposition,
+call_status=excluded.call_status,duration_seconds=excluded.duration_seconds,
+last_seen_at_utc=CURRENT_TIMESTAMP,
+${SAGI_CALL_PROVIDER_FIELD_NAMES.map(c=>`${c}=COALESCE(excluded.${c},sagi_call_logs.${c})`).join(',\n')}`;
+// Historical backfill: insert missing calls; on existing calls fill only the
+// provider fields that are still NULL. Core columns and keys are never changed.
+export const FILL_ONLY_WITH_FIELDS=`INSERT INTO sagi_call_logs
+(${CORE_COLUMNS},${FIELD_LIST})
+VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NULL,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,${FIELD_PLACEHOLDERS})
+ON CONFLICT(workspace_label,sagi_call_id) DO UPDATE SET
+${SAGI_CALL_PROVIDER_FIELD_NAMES.map(c=>`${c}=COALESCE(sagi_call_logs.${c},excluded.${c})`).join(',\n')}`;
+export function fillOnlyStatement(db,{workspace,client=null,call}){
+ return bindRow(db.prepare(FILL_ONLY_WITH_FIELDS),normalize(call,{zone:'UTC',workspace,client}),call,true);
+}
 const STATE=`INSERT INTO sagi_sync_state
 (workspace_label,cursor,status,last_attempt_at_utc,last_success_at_utc,
  calls_synced_total,updated_at_utc,last_error_code)
@@ -97,20 +143,36 @@ function verifyPage(page,requested){
 }
 
 
+/** How many of a page's call IDs are already stored. Null when the D1 handle cannot answer. */
+async function storedOverlap(db,workspace,calls){
+ if(!calls.length)return 0;
+ const statement=db.prepare(
+  `SELECT COUNT(*) AS n FROM sagi_call_logs WHERE workspace_label=? AND sagi_call_id IN (${calls.map(()=>'?').join(',')})`
+ ).bind(workspace,...calls.map(c=>c.callId));
+ if(typeof statement.first!=='function')return null;
+ const row=await statement.first();
+ return Number.isFinite(Number(row?.n))?Number(row.n):null;
+}
+
 /**
  * Refresh a single configured SAGI workspace.
  *
- * Every hourly run re-reads the first two provider pages (recent-disposition
- * reconciliation), then advances an independent deeper-history page cursor.
- * Provider ordering/cursor behavior has not been verified; this is conservative
- * offset-pagination best effort, not a guarantee of complete historical capture.
+ * Recent refresh: once the history walk has started, every run reads the
+ * newest pages and keeps paging back until a page contains a call that is
+ * already stored (up to maxRecentPages), so busy hours with more than
+ * recentPages*pageSize new calls are not skipped. Newest-first ordering means
+ * calls arriving mid-run only shift rows (harmless duplicates), so a growing
+ * provider total is tolerated here.
+ *
+ * History walk: then advances an independent deeper-history page cursor, but
+ * never requests offsets at or past SAGI_PROVIDER_MAX_OFFSET, which the
+ * provider rejects. Once the cursor reaches that limit the run records success.
  *
  * No external caller controls URLs. No unverified workspace is assigned a client.
- * Bounded by 3 pages and 50 records per page by default.
  */
 export async function syncSagiWorkspace(env,{
  workspace, client=null, apiKey, fetchPage=fetchSagiCallPage,
- maxPages=PAGES_PER_RUN, pageSize=PAGE_SIZE, recentPages=2
+ maxPages=PAGES_PER_RUN, pageSize=PAGE_SIZE, recentPages=2, maxRecentPages=6
 }={}){
  if(!workspace||typeof workspace!=='string'||workspace.length>100)
   fail('SAGI_WORKSPACE_INVALID');
@@ -119,7 +181,8 @@ export async function syncSagiWorkspace(env,{
  if(typeof apiKey!=='string'||apiKey.trim().length<12)fail('SAGI_CREDENTIAL_UNAVAILABLE');
  if(!Number.isSafeInteger(maxPages)||maxPages<1||maxPages>5||
     !Number.isSafeInteger(pageSize)||pageSize<1||pageSize>50||
-    !Number.isSafeInteger(recentPages)||recentPages<0||recentPages>=maxPages)
+    !Number.isSafeInteger(recentPages)||recentPages<0||recentPages>=maxPages||
+    !Number.isSafeInteger(maxRecentPages)||maxRecentPages<recentPages||maxRecentPages>10)
   fail('SAGI_INVALID_LIMIT');
  const zone='UTC';
  const prior=await db.prepare(
@@ -135,14 +198,53 @@ export async function syncSagiWorkspace(env,{
   "WHERE workspace_label=? AND (status!='running' OR last_attempt_at_utc IS NULL OR datetime(last_attempt_at_utc)<datetime('now','-20 minutes'))"
  ).bind(workspace).run();
  if(lease?.meta?.changes===0)return {status:'locked',workspace};
- let pagesProcessed=0,seenWorkspaceId=null;
- // If an earlier run progressed into history, reserve up to two requests
- // for the top pages; do not consume the historical checkpoint for those.
- const refreshPages=recentPages>0&&cursor>recentPages
-  ?Array.from({length:recentPages},(_,i)=>i+1):[];
- const candidates=[...refreshPages,...Array.from({length:maxPages-refreshPages.length},(_,i)=>cursor+i)];
+ let pagesProcessed=0,seenWorkspaceId=null,refreshGap=false;
+ const withFields=sagiCallFieldsEnabled(env);
+ const store=async calls=>{
+  const rows=calls.map(call=>({r:normalize(call,{zone,workspace,client}),call}));
+  // The batch either commits the page or throws; never advance a failed page.
+  if(rows.length)await db.batch(rows.map(({r,call})=>
+   bindRow(db.prepare(withFields?UPSERT_WITH_FIELDS:UPSERT),r,call,withFields)));
+  return rows.length;
+ };
+ const sameWorkspace=calls=>{
+  for(const call of calls){
+   if(seenWorkspaceId!==null&&call.workspaceId!==seenWorkspaceId)fail('SAGI_MIXED_WORKSPACE_IDS');
+   seenWorkspaceId=call.workspaceId;
+  }
+ };
+ // If an earlier run progressed into history, refresh the top pages first;
+ // they never consume the historical checkpoint.
+ const refreshing=recentPages>0&&cursor>recentPages;
+ const refreshed=refreshing?recentPages:0;
+ const candidates=Array.from({length:maxPages-refreshed},(_,i)=>cursor+i)
+  .filter(p=>(p-1)*pageSize<SAGI_PROVIDER_MAX_OFFSET);
  let reportedTotal=null;
  try{
+  if(refreshing){
+   let lastTotal=null;
+   for(let pageNumber=1;pageNumber<=maxRecentPages;pageNumber++){
+    const response=await fetchPage({apiKey,page:pageNumber,pageSize});
+    verifyPage(response,pageNumber);
+    if(response.perPage!==pageSize)fail('SAGI_PAGINATION_CHANGED');
+    if(lastTotal!==null&&response.total<lastTotal)fail('SAGI_PAGINATION_CHANGED');
+    lastTotal=response.total;
+    const expected=Math.min(pageSize,Math.max(0,response.total-(pageNumber-1)*pageSize));
+    if(response.calls.length!==expected)fail('SAGI_INCOMPLETE_PAGE');
+    sameWorkspace(response.calls);
+    const overlap=pageNumber>=recentPages?await storedOverlap(db,workspace,response.calls):0;
+    count+=await store(response.calls);
+    pagesProcessed++;
+    if(response.calls.length<pageSize)break;
+    if(pageNumber>=recentPages&&(overlap===null||overlap>0))break;
+    if(pageNumber===maxRecentPages)refreshGap=true;
+   }
+  }
+  if(!candidates.length){
+   // History walk has reached the provider's offset limit; recent refresh is the whole job.
+   await writeState(db,workspace,String(cursor),'success',count,nowIso());
+   return {status:'success',workspace,pages:pagesProcessed,processed:count,historyCapped:true,refreshGap};
+  }
   for(const pageNumber of candidates){
    const response=await fetchPage({apiKey,page:pageNumber,pageSize});
    verifyPage(response,pageNumber);
@@ -152,18 +254,10 @@ export async function syncSagiWorkspace(env,{
    if(response.total!==reportedTotal)fail('SAGI_PAGINATION_CHANGED');
    const expected=Math.min(pageSize,Math.max(0,response.total-(pageNumber-1)*pageSize));
    if(response.calls.length!==expected)fail('SAGI_INCOMPLETE_PAGE');
-   for(const call of response.calls){
-    if(seenWorkspaceId!==null&&call.workspaceId!==seenWorkspaceId)
-     fail('SAGI_MIXED_WORKSPACE_IDS');
-    seenWorkspaceId=call.workspaceId;
-   }
-   const rows=response.calls.map(call=>normalize(call,{zone,workspace,client}));
-   // The batch either commits the page or throws; never advance a failed page.
-   if(rows.length)await db.batch(rows.map(r=>db.prepare(UPSERT).bind(
-    r.workspace,r.id,r.client,r.sd,r.utc,r.day,r.hour,r.zone,
-    r.direction,r.disp,r.status,r.duration)));
+   sameWorkspace(response.calls);
+   const stored=await store(response.calls);
    pagesProcessed++;
-   count+=rows.length;
+   count+=stored;
    const finished=(pageNumber+1)*pageSize>=response.total+pageSize;
    // A top-page refresh is not evidence that the historical walk completed.
    if(pageNumber>=cursor){

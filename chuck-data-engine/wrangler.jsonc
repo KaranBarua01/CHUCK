@@ -60,12 +60,18 @@
     "SAGI_FAST_BACKFILL_ENABLED": "true",
     "SAGI_SORT_DIAGNOSTIC_ENABLED": "false",
     "SAGI_BREMER_ONE_SHOT_ENABLED": "false",
+    // SAGI-003: write provider fields only after migrations/sagi-003 is applied (owner approval).
+    "SAGI_CALL_FIELDS_ENABLED": "false",
+    // SAGI-003 field backfill on the existing */2 trigger: off; modes dry-run | probe | write.
+    "SAGI_FIELDS_BACKFILL_ENABLED": "false",
+    "SAGI_FIELDS_BACKFILL_MODE": "dry-run",
+    "SAGI_FIELDS_BACKFILL_ASC": "false",
     "BRIDGE_MASTER_DAILY_ENABLED": "true"
   },
 
   // Shared D1, authorized by project owner: Domain Engine owns its existing tables.
   // CHUCK may read/write ONLY intel_* tables. No Domain Engine schema mutations.
-  "triggers": { "crons": ["0 4 * * *", "30 12-19 * * *", "*/2 * * * *", "30 22 * * *"] },
+  "triggers": { "crons": ["0 4 * * *", "30 12-19 * * *", "30 20,21 * * *", "*/2 * * * *", "30 22 * * *"] },
 
   "observability": {
     "enabled": true,

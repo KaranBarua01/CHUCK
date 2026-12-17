@@ -7,9 +7,9 @@
  * per workspace per hourly run. Failed 500/250/100 pages can downshift.
  * On downshift restart at page 1 so changed offsets never skip calls.
  */
-import {SAGI_WORKSPACES,loadSagiWorkspaceKeysFromEnv} from './workspaceConfig.js';
+import {SAGI_WORKSPACES,loadAvailableSagiWorkspaceKeys} from './workspaceConfig.js';
 import {fetchSagiCallPage} from './callsClient.js';
-import {upsertSagiBackfillPage} from './ingest.js';
+import {upsertSagiBackfillPage,sagiCallFieldsEnabled} from './ingest.js';
 
 export const SAGI_BACKFILL_PAGE_LIMIT=15;
 export const SAGI_BACKFILL_DEFAULT_PAGE_SIZE=500;
@@ -112,7 +112,8 @@ export async function backfillOneWorkspace(env,{
   const result=await fetchPage({apiKey,page,pageSize:size,sortBy:'call_date',
    sortOrder:'desc',maxResponseBytes:2097152,timeoutMs:20000});
   const checks=validateBackfillPage(result,page,size,state);
-  const count=await upsertSagiBackfillPage(db,{workspace,client,calls:result.calls});
+  const count=await upsertSagiBackfillPage(db,{workspace,client,calls:result.calls,
+   withFields:sagiCallFieldsEnabled(env)});
   const fetched=Number(state?.rows_fetched||0)+count;
   const exhausted=page*size>=result.total;
   // Cap means 15 provider pages, even when a fallback uses 250/100/50.
@@ -158,12 +159,14 @@ export async function runSagiBackfillBatch(env,{
   fail('SAGI_INVALID_CONCURRENCY');
  const db=env?.CHUCK_DATA_DB;
  if(!db?.prepare||!db?.batch)fail('SAGI_D1_UNAVAILABLE');
- const keys=loadSagiWorkspaceKeysFromEnv(env);
+ const {keys}=loadAvailableSagiWorkspaceKeys(env);
  await db.prepare(SAGI_BACKFILL_STATE_SCHEMA).run();
- const rows=[];
+ const rows=SAGI_WORKSPACES.filter(w=>!keys.has(w.label))
+  .map(w=>({workspace:w.label,status:'skipped_missing_key'}));
+ const runnable=SAGI_WORKSPACES.filter(w=>keys.has(w.label));
  let rateLimited=false;
- for(let i=0;i<SAGI_WORKSPACES.length;i+=concurrency){
-  const targets=SAGI_WORKSPACES.slice(i,i+concurrency);
+ for(let i=0;i<runnable.length;i+=concurrency){
+  const targets=runnable.slice(i,i+concurrency);
   const results=await Promise.all(targets.map(w=>backfillOneWorkspace(env,{
    workspace:w.label,apiKey:keys.get(w.label),
    client:w.label==='SAGI_Bremer'?'Bremer':null,fetchPage
@@ -171,7 +174,8 @@ export async function runSagiBackfillBatch(env,{
   rows.push(...results);
   if(results.some(x=>x.status==='rate_limited')){rateLimited=true;break;}
  }
- const counts=await db.prepare('SELECT phase,COUNT(*) AS n FROM sagi_backfill_state GROUP BY phase').all();
+ // Rows keyed 'fields-v1:...' belong to the SAGI-003 field backfill, not this walk.
+ const counts=await db.prepare("SELECT phase,COUNT(*) AS n FROM sagi_backfill_state WHERE instr(workspace_label,':')=0 GROUP BY phase").all();
  const statuses=new Map((counts?.results||[]).map(x=>[x.phase,Number(x.n)||0]));
  const completed=(statuses.get('complete')||0)+(statuses.get('capped')||0);
  return {

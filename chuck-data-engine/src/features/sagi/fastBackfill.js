@@ -9,7 +9,7 @@
  * Avoids repeated 429/error calls and expires automatically, even if the
  * temporary Cloudflare trigger is not immediately removed.
  */
-import {SAGI_WORKSPACES,loadSagiWorkspaceKeysFromEnv} from './workspaceConfig.js';
+import {SAGI_WORKSPACES,loadAvailableSagiWorkspaceKeys} from './workspaceConfig.js';
 import {fetchSagiCallPage} from './callsClient.js';
 import {SAGI_BACKFILL_STATE_SCHEMA,backfillOneWorkspace} from './backfill.js';
 
@@ -68,7 +68,7 @@ export async function runFastSagiBackfill(env,{
  // executed. The user may also have created this identical table in D1 Studio.
  await db.prepare(SAGI_BACKFILL_STATE_SCHEMA).run();
  const result=await db.prepare(
-  'SELECT workspace_label,phase,last_attempt_at_utc FROM sagi_backfill_state'
+  "SELECT workspace_label,phase,last_attempt_at_utc FROM sagi_backfill_state WHERE instr(workspace_label,':')=0"
  ).all();
  const states=Array.isArray(result?.results)?result.results:[];
  const completed=states.filter(x=>x.phase==='complete'||x.phase==='capped').length;
@@ -77,7 +77,7 @@ export async function runFastSagiBackfill(env,{
  const targets=chooseFastBackfillTargets(states,nowMs,{maxWorkspaces});
  if(!targets.length)
   return {status:'cooldown',attempted:0,completed};
- const keys=loadSagiWorkspaceKeysFromEnv(env);
+ const {keys}=loadAvailableSagiWorkspaceKeys(env);
  const counts={attempted:0,stored:0,completed:0,resized:0,locked:0,failed:0,rateLimited:false};
  for(let start=0;start<targets.length;start+=concurrency){
   const batch=targets.slice(start,start+concurrency);
