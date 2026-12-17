@@ -118,7 +118,9 @@ export async function handleLynxPmWorkflow(request,env,ctx){
   return answer(409,{error:'Meeting or outcome changed. Refresh and try again'});
  if(suffix==='cancel'){
   const saved=await cancelMeeting(env,{id:input.id,actor:input.actor,source:'LYNX_PM',requestId:input.requestId,expectedVersion:input.expectedVersion,expectedUpdatedAt:input.expectedUpdatedAt}).catch(()=>({ok:false,reason:'database-failure'}));
-  if(!saved.ok)return answer(409,{error:'Cancellation not saved: '+saved.reason});
+  if(!saved.ok)return answer(409,{error:saved.reason==='protected-cancellation-fields'?
+   'A protected correction to the meeting status prevents cancellation. Ask an administrator to review it.':
+   'Cancellation not saved: '+saved.reason});
   if(!saved.already)notify(ctx,()=>legacy?postLegacyOutcomeNotification(env,row,saved):postOpsOutcomeReply(env,row,saved));
   return answer(200,{saved:true,already:!!saved.already,verdict:'Cancelled',eventId:saved.eventId});
  }
