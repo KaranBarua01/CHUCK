@@ -4,6 +4,9 @@ import {calculateQboMeetingTime} from './meetingTime.js';
 import {responseIdForStorage} from './integerRid.js';
 const clean=x=>String(x??'').trim();
 const norm=x=>clean(x).toLowerCase();
+// Protect the fields this mutation writes, while retaining unrelated corrections
+// such as an approved call-recording replacement. Recheck inside the atomic batch.
+const cancellationOverrideFields="('canonical_status','verdict','event','is_cancelled','is_confirmed','is_show','is_no_show','updated_at')";
 export const cancellationEnabled=env=>env?.CHUCK_QBO_DB_PRIMARY_ENABLED==='true'&&env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED==='true';
 export function closedMeetingDisposition(row){
  if(Number(row?.is_cancelled)===1||[row?.verdict,row?.canonical_status].some(v=>['cancelled','canceled'].includes(norm(v))))return 'Cancelled';
@@ -49,7 +52,7 @@ export function cancellationMasterStatements(db,row,evidence,nextVersion,at){
   "AND LOWER(TRIM(COALESCE(canonical_status,''))) NOT IN ('show','no show','showed','attended','completed','cancelled','canceled','declined') "+
   "AND EXISTS(SELECT 1 FROM qbo_activity a WHERE a.response_id=qbo_records.id AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' AND a.version=? AND a.pm_update_date_utc IS NULL AND EXISTS(SELECT 1 FROM json_each(a.journey_events_json) j WHERE json_extract(j.value,'$.data.event_id')=?)) "+
   "AND NOT EXISTS(SELECT 1 FROM qbo_admin_archives ar WHERE ar.record_id=qbo_records.id AND ar.restored_at IS NULL) "+
-  "AND NOT EXISTS(SELECT 1 FROM qbo_admin_field_overrides o WHERE o.record_id=qbo_records.id AND o.active=1)")
+  "AND NOT EXISTS(SELECT 1 FROM qbo_admin_field_overrides o WHERE o.record_id=qbo_records.id AND o.active=1 AND o.field_name IN "+cancellationOverrideFields+")")
  .bind(disposition,disposition,disposition,cancelled,at,id,row.updated_at,row.actual_date,row.meeting_time,row.time_zone,nextVersion,evidence.event_id);
  const audit=db.prepare("INSERT INTO qbo_admin_action_audit(event_id,request_id,record_id,action,actor_member_id,reason,before_json,after_json,recorded_at,guard) VALUES(?,?,?,'edit',?,?,?,?,?,changes())")
  .bind(evidence.event_id,evidence.event_id,id,evidence.actor_member_id,'Explicit meeting '+disposition.toLowerCase()+' via '+evidence.source+(evidence.source_ref?'; evidence '+evidence.source_ref:''),JSON.stringify(before),JSON.stringify(after),at);
@@ -63,7 +66,9 @@ export async function cancelMeeting(env,{id,actor,source,requestId,expectedVersi
     !['SLACK_PM','LYNX_PM','VIKTOR'].includes(source)||!Number.isSafeInteger(expectedVersion)||expectedVersion<1||
     typeof expectedUpdatedAt!=='string'||!expectedUpdatedAt)return {ok:false,reason:'invalid-request'};
  const db=env.CHUCK_DATA_DB;
- const row=await db.prepare("SELECT q.*,a.version,a.pm_update_date_utc,a.journey_events_json,a.scheduled_actions_json FROM qbo_records q JOIN qbo_activity a ON a.response_id=q.id WHERE q.id=? AND q.qbo='Meeting' AND q.record_type='Meeting' AND q.is_approved=1 AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' LIMIT 1").bind(id).first();
+ const row=await db.prepare("SELECT q.*,a.version,a.pm_update_date_utc,a.journey_events_json,a.scheduled_actions_json,"+
+  "EXISTS(SELECT 1 FROM qbo_admin_field_overrides o WHERE o.record_id=q.id AND o.active=1 AND o.field_name IN "+cancellationOverrideFields+") AS cancellation_protected "+
+  "FROM qbo_records q JOIN qbo_activity a ON a.response_id=q.id WHERE q.id=? AND q.qbo='Meeting' AND q.record_type='Meeting' AND q.is_approved=1 AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' LIMIT 1").bind(id).first();
  if(!row)return {ok:false,reason:'approved-meeting-not-found'};
  const slot=calculateQboMeetingTime(row.actual_date,row.meeting_time,row.time_zone).utc_iso;
  const events=JSON.parse(row.journey_events_json||'[]');
@@ -75,6 +80,7 @@ export async function cancelMeeting(env,{id,actor,source,requestId,expectedVersi
  if(row.updated_at!==expectedUpdatedAt||Number(row.version)!==expectedVersion||(expectedSlot&&slot!==expectedSlot))return {ok:false,reason:'meeting-changed'};
  const blocked=cancellationBlock(row);
  if(blocked)return closedMeetingDisposition(row)===disposition?{ok:true,already:true,verdict:disposition,eventId:evidence.event_id}:{ok:false,reason:blocked};
+ if(Number(row.cancellation_protected)===1)return {ok:false,reason:'protected-cancellation-fields'};
  if(source==='VIKTOR'&&(!expectedSlot||!sourceRef||!observedAt||
   events.some(x=>x?.data?.event_type==='RESCHEDULED'&&String(x.data.happened_at_utc)>observedAt)))return {ok:false,reason:'unverified-or-newer-reschedule'};
  const tasks=cancelPlannedMeetingTasks(JSON.parse(row.scheduled_actions_json||'[]'),at,evidence.event_id);
