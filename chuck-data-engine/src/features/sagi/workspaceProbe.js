@@ -22,7 +22,7 @@ function safeError(error){
 export function probeSagiWorkspaces({secretJson,env,offset=0,batchSize=5,fetchPage=fetchSagiCallPage,pauseMs=250}={}){
  if(!Number.isInteger(offset)||offset<0||offset>=SAGI_WORKSPACES.length)
   throw new Error('SAGI_INVALID_OFFSET');
- if(!Number.isInteger(batchSize)||batchSize<1||batchSize>33)
+ if(!Number.isInteger(batchSize)||batchSize<1||batchSize>SAGI_WORKSPACES.length)
   throw new Error('SAGI_INVALID_BATCH_SIZE');
  if(!Number.isInteger(pauseMs)||pauseMs<0||pauseMs>5000)
   throw new Error('SAGI_INVALID_PAUSE');

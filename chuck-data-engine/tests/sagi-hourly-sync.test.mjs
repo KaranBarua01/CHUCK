@@ -72,7 +72,7 @@ test('all 33 workspace credentials are used, source time stays UTC, unmapped cli
   assert.equal(page,1); assert.equal(pageSize,50);
   return {page,perPage:50,total:1,calls:[src('1')]};
  }});
- assert.equal(SAGI_WORKSPACES.length,33);
+ assert.equal(SAGI_WORKSPACES.length,38);
  assert.equal(result.status,'completed');assert.equal(result.attempted,SAGI_WORKSPACES.length);
  assert.equal(result.success,SAGI_WORKSPACES.length);assert.equal(f.calls.size,SAGI_WORKSPACES.length);assert.equal(new Set(accessed).size,SAGI_WORKSPACES.length);
  assert.equal(f.calls.get('SAGI_Bremer:1').client,'Bremer');
@@ -108,7 +108,7 @@ test('one workspace can fail without preventing other 32 from refreshing',async(
   return {page:1,perPage:50,total:0,calls:[]};
  }});
  assert.equal(res.status,'partial_failure');assert.equal(res.attempted,SAGI_WORKSPACES.length);
- assert.equal(res.failed,1);assert.equal(res.success,32);
+ assert.equal(res.failed,1);assert.equal(res.success,SAGI_WORKSPACES.length-1);
 });
 test('only the requested recent pages and next independent history page are fetched',async()=>{
  const f=makeDb(),env=envFor(f.db),visited=[];

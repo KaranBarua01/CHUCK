@@ -185,11 +185,11 @@ test('completed clients keep hourly recent updates even if another account fails
  };
  const r=await runScheduledSagi({cron:SAGI_HOURLY_CRON},env,{fetchPage});
  assert.equal(r.status,'backfilling');
- assert.equal(r.completed,32);
- assert.equal(r.incrementalAttempted,32);
- assert.equal(recentCalls,32);
+ assert.equal(r.completed,SAGI_WORKSPACES.length-1);
+ assert.equal(r.incrementalAttempted,SAGI_WORKSPACES.length-1);
+ assert.equal(recentCalls,SAGI_WORKSPACES.length-1);
  assert.equal(failureKeys,1);
- assert.equal(f.calls.size,32);
+ assert.equal(f.calls.size,SAGI_WORKSPACES.length-1);
 });
 
 test('page-size policy is 500 x 15 independent of provider total',()=>{

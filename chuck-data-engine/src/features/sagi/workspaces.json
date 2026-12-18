@@ -130,5 +130,25 @@
   {
     "label": "Sagi_MandW",
     "workflowGroup": "WF3"
+  },
+  {
+    "label": "Sagi_Integrity_Rotational_Molding",
+    "workflowGroup": "Unassigned"
+  },
+  {
+    "label": "Sagi_Duramold",
+    "workflowGroup": "Unassigned"
+  },
+  {
+    "label": "Sagi_Radii",
+    "workflowGroup": "Unassigned"
+  },
+  {
+    "label": "Sagi_Frey&Weiss",
+    "workflowGroup": "Unassigned"
+  },
+  {
+    "label": "Sagi_Laser_Manufacturing",
+    "workflowGroup": "Unassigned"
   }
 ]
