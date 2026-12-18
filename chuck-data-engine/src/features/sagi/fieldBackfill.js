@@ -41,8 +41,28 @@ export function fieldsBackfillTuning(env){
   pagesPerWorkspace:intVar(env?.SAGI_FIELDS_BACKFILL_PAGES_PER_WORKSPACE,1,1,5),
   minDelayMs:intVar(env?.SAGI_FIELDS_BACKFILL_DELAY_MS,1500,250,10000),
   maxOffset:intVar(env?.SAGI_FIELDS_BACKFILL_MAX_OFFSET,SAGI_PROVIDER_MAX_OFFSET,1000,200000),
-  budgetMs:intVar(env?.SAGI_FIELDS_BACKFILL_TICK_BUDGET_MS,90000,10000,100000)
+  budgetMs:intVar(env?.SAGI_FIELDS_BACKFILL_TICK_BUDGET_MS,90000,10000,100000),
+  since:sinceVar(env?.SAGI_FIELDS_BACKFILL_SINCE)
  };
+}
+export const SAGI_FIELDS_SINCE_REACHED='SAGI_FIELDS_SINCE_REACHED';
+function sinceVar(value){
+ const text=String(value??'').trim();
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(text))return null;
+ const parsed=Date.parse(text+'T00:00:00Z');
+ return Number.isFinite(parsed)&&new Date(parsed).toISOString().slice(0,10)===text?text:null;
+}
+/**
+ * Whether a pass is finished for the current cutoff. A pass stopped by the
+ * cutoff keeps its page; lowering or removing SAGI_FIELDS_BACKFILL_SINCE
+ * makes it resumable from there.
+ */
+export function fieldsPassDone(state,since=null){
+ if(!state)return false;
+ if(state.phase==='capped')return true;
+ if(state.phase!=='complete')return false;
+ if(state.last_error_code!==SAGI_FIELDS_SINCE_REACHED)return true;
+ return Boolean(since&&state.oldest_call_date&&state.oldest_call_date<since);
 }
 const SIZES=Object.freeze([500,250,100,50]);
 const PASSES=Object.freeze(['desc','asc']);
@@ -117,7 +137,7 @@ async function classifyPage(db,{workspace,calls,columnsPresent}){
 export async function fieldBackfillOneWorkspace(env,{
  workspace,apiKey,pass='desc',dryRun=true,pages=1,columnsPresent=false,
  fetchPage=fetchSagiCallPage,sleep=sleepFor,minDelayMs=1500,nowMs=Date.now(),
- maxOffset=SAGI_PROVIDER_MAX_OFFSET,deadlineMs=Infinity,clock=Date.now
+ maxOffset=SAGI_PROVIDER_MAX_OFFSET,deadlineMs=Infinity,clock=Date.now,since=null
 }={}){
  const db=env?.CHUCK_DATA_DB;
  if(!db?.prepare||!db?.batch)fail('SAGI_D1_UNAVAILABLE');
@@ -125,9 +145,9 @@ export async function fieldBackfillOneWorkspace(env,{
  if(typeof apiKey!=='string'||apiKey.trim().length<12)fail('SAGI_CREDENTIAL_UNAVAILABLE');
  if(!Number.isInteger(pages)||pages<1||pages>5)fail('SAGI_FIELDS_INVALID_LIMIT');
  if(!dryRun&&!columnsPresent)fail('SAGI_FIELDS_COLUMNS_MISSING');
- let state=await db.prepare('SELECT workspace_label,phase,page_size,next_page,source_total,rows_fetched,provider_workspace_id,oldest_call_date,last_attempt_at_utc FROM sagi_backfill_state WHERE workspace_label=?')
+ let state=await db.prepare('SELECT workspace_label,phase,page_size,next_page,source_total,rows_fetched,provider_workspace_id,oldest_call_date,last_attempt_at_utc,last_error_code FROM sagi_backfill_state WHERE workspace_label=?')
   .bind(key).first();
- if(state&&(state.phase==='complete'||state.phase==='capped'))return {workspace,pass,status:state.phase};
+ if(fieldsPassDone(state,since))return {workspace,pass,status:state.last_error_code===SAGI_FIELDS_SINCE_REACHED?'since_reached':state.phase};
  if(state&&COOLDOWN_MS[state.phase]&&nowMs-toEpoch(state.last_attempt_at_utc)<COOLDOWN_MS[state.phase])
   return {workspace,pass,status:'cooldown'};
  if(!dryRun){
@@ -135,7 +155,7 @@ export async function fieldBackfillOneWorkspace(env,{
    .bind(key,SAGI_FIELDS_PAGE_SIZE).run();
   const lease=await db.prepare(
    "UPDATE sagi_backfill_state SET phase='running',last_attempt_at_utc=CURRENT_TIMESTAMP,updated_at_utc=CURRENT_TIMESTAMP "+
-   "WHERE workspace_label=? AND phase NOT IN ('complete','capped') AND (phase!='running' OR last_attempt_at_utc IS NULL OR datetime(last_attempt_at_utc)<datetime('now','-20 minutes'))"
+   "WHERE workspace_label=? AND (phase NOT IN ('complete','capped') OR (phase='complete' AND last_error_code='SAGI_FIELDS_SINCE_REACHED')) AND (phase!='running' OR last_attempt_at_utc IS NULL OR datetime(last_attempt_at_utc)<datetime('now','-20 minutes'))"
   ).bind(key).run();
   if(lease?.meta?.changes===0)return {workspace,pass,status:'locked'};
  }
@@ -179,6 +199,10 @@ export async function fieldBackfillOneWorkspace(env,{
    }
    report.pages++;fetched+=result.calls.length;page++;
    if((page-1)*size>=result.total){report.status='complete';await save('complete',null,true);return report;}
+   if(since&&checks.edge&&checks.edge<since){
+    // Newest-first: every later page is older than the cutoff. Done for this phase; the page is kept.
+    report.status='since_reached';await save('complete',SAGI_FIELDS_SINCE_REACHED,true);return report;
+   }
    if(page>maxPagesFor(size,maxOffset)){report.status='capped';await save('capped','SAGI_PROVIDER_OFFSET_CAP',true);return report;}
    await save('pending');
   }
@@ -270,7 +294,7 @@ export async function runSagiFieldsBackfill(env,{
  fetchPage=fetchSagiCallPage,sleep=sleepFor,nowMs=Date.now(),clock=Date.now,...overrides
 }={}){
  if(String(env?.SAGI_FIELDS_BACKFILL_ENABLED||'')!=='true')return {status:'disabled'};
- const {maxWorkspaces,pagesPerWorkspace,minDelayMs,maxOffset,budgetMs}={...fieldsBackfillTuning(env),...overrides};
+ const {maxWorkspaces,pagesPerWorkspace,minDelayMs,maxOffset,budgetMs,since}={...fieldsBackfillTuning(env),...overrides};
  const deadlineMs=clock()+budgetMs;
  const mode=String(env?.SAGI_FIELDS_BACKFILL_MODE||'dry-run');
  if(!SAGI_FIELDS_MODES.includes(mode))return {status:'blocked',reason:'SAGI_FIELDS_MODE_INVALID'};
@@ -283,7 +307,7 @@ export async function runSagiFieldsBackfill(env,{
  if(mode==='write'&&(!columnsPresent||!sagiCallFieldsEnabled(env)))
   return {status:'blocked',reason:columnsPresent?'SAGI_CALL_FIELDS_DISABLED':'SAGI_FIELDS_COLUMNS_MISSING'};
  const {keys}=loadAvailableSagiWorkspaceKeys(env);
- const report={schema:'SAGI_FIELDS_BACKFILL/v1',mode,columnsPresent,attempted:0,pages:0,
+ const report={schema:'SAGI_FIELDS_BACKFILL/v1',mode,since,columnsPresent,attempted:0,pages:0,
   inserts:0,fills:0,unchanged:0,complete:0,capped:0,failed:0,rateLimited:false,
   skippedMissingKey:SAGI_WORKSPACES.filter(w=>!keys.has(w.label)).map(w=>w.label),results:[]};
  const usable=SAGI_WORKSPACES.filter(w=>keys.has(w.label));
@@ -313,13 +337,13 @@ export async function runSagiFieldsBackfill(env,{
  }
  const passes=String(env?.SAGI_FIELDS_BACKFILL_ASC||'')==='true'?PASSES:['desc'];
  const stateRows=await db.prepare(
-  "SELECT workspace_label,phase,last_attempt_at_utc FROM sagi_backfill_state WHERE workspace_label LIKE 'fields-v1:%'"
+  "SELECT workspace_label,phase,last_attempt_at_utc,last_error_code,oldest_call_date FROM sagi_backfill_state WHERE workspace_label LIKE 'fields-v1:%'"
  ).all();
  const states=new Map((stateRows?.results||[]).map(r=>[r.workspace_label,r]));
  const queue=[];
  for(const pass of passes)for(const w of usable){
   const st=states.get(fieldsStateKey(pass,w.label));
-  if(st&&(st.phase==='complete'||st.phase==='capped'))continue;
+  if(fieldsPassDone(st,since))continue;
   if(pass==='asc'&&states.get(fieldsStateKey('desc',w.label))?.phase!=='capped')continue;
   queue.push({pass,label:w.label,attempted:toEpoch(st?.last_attempt_at_utc)});
  }
@@ -332,10 +356,10 @@ export async function runSagiFieldsBackfill(env,{
   try{
    r=await fieldBackfillOneWorkspace(env,{workspace:target.label,apiKey:keys.get(target.label),pass:target.pass,
     dryRun:mode!=='write',pages:pagesPerWorkspace,columnsPresent,fetchPage,sleep,minDelayMs,nowMs,
-    maxOffset,deadlineMs,clock});
+    maxOffset,deadlineMs,clock,since});
   }catch(e){r={workspace:target.label,pass:target.pass,status:'error',code:safeError(e)};}
   report.pages+=r.pages||0;report.inserts+=r.inserts||0;report.fills+=r.fills||0;report.unchanged+=r.unchanged||0;
-  if(r.status==='complete')report.complete++;
+  if(r.status==='complete'||r.status==='since_reached')report.complete++;
   if(r.status==='capped')report.capped++;
   if(r.status==='error'||r.status==='rate_limited')report.failed++;
   report.results.push({workspace:r.workspace,pass:r.pass,status:r.status,code:r.code||null,

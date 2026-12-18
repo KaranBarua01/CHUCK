@@ -44,6 +44,7 @@ Prepared 18 Dec 2026 on branch `cursor/chuck-sagi-call-fields-20261218`. Nothing
 | `SAGI_FIELDS_BACKFILL_DELAY_MS` | 1500 | 250–10000 | Pause between provider requests |
 | `SAGI_FIELDS_BACKFILL_TICK_BUDGET_MS` | 90000 | 10000–100000 | Stop starting new pages after this; the next tick resumes |
 | `SAGI_FIELDS_BACKFILL_MAX_OFFSET` | 10000 | 1000–200000 | Row offset each pass stops before. Raise only if the page probe shows deeper offsets work |
+| `SAGI_FIELDS_BACKFILL_SINCE` | none | `YYYY-MM-DD` | Phase cutoff. A newest-first pass that reaches a page older than this is marked complete with `SAGI_FIELDS_SINCE_REACHED`, keeping its page. Lowering or removing the cutoff resumes from that page |
 | `SAGI_FIELDS_PROBE_WORKSPACE` | first usable | a configured label | Target for `SAGI_FIELDS_BACKFILL_MODE=page-probe` |
 
 `page-probe` mode makes 5 read-only requests (999 per page, 500 per page, offset 10,000, a 999 page crossing 10,000, and offset 20,000). It reports row counts, timings and status codes, and writes nothing.

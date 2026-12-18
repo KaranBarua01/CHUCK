@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {SAGI_SCHEMA_STATEMENTS,SAGI_EXPECTED_TABLE_COLUMNS,SAGI_CALL_PROVIDER_FIELD_NAMES,SAGI_CALL_PROVIDER_FIELD_MIGRATION} from '../src/features/sagi/storage/schema.js';
 import {SAGI_BACKFILL_STATE_SCHEMA} from '../src/features/sagi/backfill.js';
 import {upsertSagiBackfillPage,syncSagiWorkspace} from '../src/features/sagi/ingest.js';
-import {fieldBackfillOneWorkspace,runSagiFieldsBackfill,fieldsStateKey,maxPagesFor,fieldsBackfillTuning,probeSagiPageLimits} from '../src/features/sagi/fieldBackfill.js';
+import {fieldBackfillOneWorkspace,runSagiFieldsBackfill,fieldsStateKey,maxPagesFor,fieldsBackfillTuning,probeSagiPageLimits,fieldsPassDone} from '../src/features/sagi/fieldBackfill.js';
 import {syncAllSagiWorkspaces,runScheduledSagi,SAGI_LATE_CRON,SAGI_HOURLY_CRON} from '../src/features/sagi/hourlySync.js';
 import {SAGI_WORKSPACES,workspaceSecretName,loadAvailableSagiWorkspaceKeys} from '../src/features/sagi/workspaceConfig.js';
 import {readSagiAggregates} from '../src/features/sagi/gateway.js';
@@ -224,10 +224,10 @@ test('no query returns call rows: no SELECT * on sagi_call_logs, aggregates neve
 });
 
 test('tuning vars: defaults stay conservative, valid values apply, invalid values are ignored',()=>{
- assert.deepEqual(fieldsBackfillTuning({}),{maxWorkspaces:2,pagesPerWorkspace:1,minDelayMs:1500,maxOffset:10000,budgetMs:90000});
+ assert.deepEqual(fieldsBackfillTuning({}),{maxWorkspaces:2,pagesPerWorkspace:1,minDelayMs:1500,maxOffset:10000,budgetMs:90000,since:null});
  assert.deepEqual(fieldsBackfillTuning({SAGI_FIELDS_BACKFILL_WORKSPACES_PER_TICK:'4',SAGI_FIELDS_BACKFILL_PAGES_PER_WORKSPACE:'3',
   SAGI_FIELDS_BACKFILL_DELAY_MS:'800',SAGI_FIELDS_BACKFILL_MAX_OFFSET:'100000',SAGI_FIELDS_BACKFILL_TICK_BUDGET_MS:'60000'}),
-  {maxWorkspaces:4,pagesPerWorkspace:3,minDelayMs:800,maxOffset:100000,budgetMs:60000});
+  {maxWorkspaces:4,pagesPerWorkspace:3,minDelayMs:800,maxOffset:100000,budgetMs:60000,since:null});
  assert.deepEqual(fieldsBackfillTuning({SAGI_FIELDS_BACKFILL_WORKSPACES_PER_TICK:'50',SAGI_FIELDS_BACKFILL_PAGES_PER_WORKSPACE:'x',
   SAGI_FIELDS_BACKFILL_MAX_OFFSET:'1'}).maxWorkspaces,2);
  assert.equal(maxPagesFor(500,100000),200);
@@ -272,4 +272,40 @@ test('page probe reports counts, timings and codes only, and stops on 429',async
  assert.equal(r.results[2].code,'SAGI_HTTP_500');
  const text=JSON.stringify(r);
  for(const value of ['prospect@example.test','+1 555','rec.example.test','note '])assert(!text.includes(value),value);
+});
+
+test('cutoff: a pass stops once a page is older than SAGI_FIELDS_BACKFILL_SINCE and resumes from its page when the cutoff is lowered',async()=>{
+ assert.equal(fieldsBackfillTuning({SAGI_FIELDS_BACKFILL_SINCE:'2026-10-18'}).since,'2026-10-18');
+ for(const bad of ['2026-13-01','18-10-2026','2026-02-30',''])assert.equal(fieldsBackfillTuning({SAGI_FIELDS_BACKFILL_SINCE:bad}).since,null);
+ const {raw,db}=database();
+ const key=fieldsStateKey('desc','SAGI_Bremer');
+ raw.prepare("INSERT INTO sagi_backfill_state (workspace_label,phase,page_size,next_page) VALUES (?,'pending',50,1)").run(key);
+ // 200 calls, newest first: page 1 in December, page 2 crosses into September, pages 3-4 older.
+ const dates=i=>i<50?'2026-12-10':i<75?'2026-10-20':i<100?'2026-09-30':'2026-08-01';
+ const all=Array.from({length:200},(_,i)=>({...call(1000-i,{minute:(1000-i)%3600}),callDate:dates(i)}));
+ const fetched=[];
+ const fetchPage=async({page,pageSize})=>{fetched.push(page);return {page,perPage:pageSize,total:all.length,calls:all.slice((page-1)*pageSize,page*pageSize),invalidRecords:0};};
+ const opts={workspace:'SAGI_Bremer',apiKey:'test-key-0000-xxxxxxxx',dryRun:false,columnsPresent:true,pages:5,fetchPage,sleep:async()=>{}};
+ const r=await fieldBackfillOneWorkspace({CHUCK_DATA_DB:db},{...opts,since:'2026-10-18'});
+ assert.equal(r.status,'since_reached');assert.deepEqual(fetched,[1,2]);
+ let st=raw.prepare('SELECT * FROM sagi_backfill_state WHERE workspace_label=?').get(key);
+ assert.deepEqual([st.phase,st.next_page,st.last_error_code,st.oldest_call_date],['complete',3,'SAGI_FIELDS_SINCE_REACHED','2026-09-30']);
+ assert.equal(fieldsPassDone(st,'2026-10-18'),true);
+ // Same cutoff: nothing fetched.
+ assert.equal((await fieldBackfillOneWorkspace({CHUCK_DATA_DB:db},{...opts,since:'2026-10-18'})).status,'since_reached');
+ assert.deepEqual(fetched,[1,2]);
+ // Runner skips it too.
+ const env={CHUCK_DATA_DB:db,SAGI_FIELDS_BACKFILL_ENABLED:'true',SAGI_FIELDS_BACKFILL_MODE:'write',SAGI_CALL_FIELDS_ENABLED:'true',
+  SAGI_FIELDS_BACKFILL_SINCE:'2026-10-18',...keyEnv(['SAGI_Bremer'])};
+ const skip=await runSagiFieldsBackfill(env,{fetchPage,sleep:async()=>{}});
+ assert.equal(skip.status,'complete');assert.equal(skip.since,'2026-10-18');assert.deepEqual(fetched,[1,2]);
+ // Removing the cutoff resumes at page 3 (no re-read of pages 1-2) and completes.
+ assert.equal(fieldsPassDone(st,null),false);
+ const rest=await fieldBackfillOneWorkspace({CHUCK_DATA_DB:db},{...opts,since:null});
+ assert.equal(rest.status,'complete');assert.deepEqual(fetched,[1,2,3,4]);
+ st=raw.prepare('SELECT phase,last_error_code FROM sagi_backfill_state WHERE workspace_label=?').get(key);
+ assert.deepEqual([st.phase,st.last_error_code],['complete',null]);
+ assert.equal(raw.prepare('SELECT COUNT(*) n FROM sagi_call_logs').get().n,200);
+ // A genuinely complete pass stays done whatever the cutoff.
+ assert.equal(fieldsPassDone(st,'2026-10-18'),true);
 });
