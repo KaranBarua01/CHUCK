@@ -6,8 +6,8 @@ import {probeSagiWorkspaces} from '../src/features/sagi/workspaceProbe.js';
 const keyOf = (i) => 'fake-test-only-key-'+String(i).padStart(40,'0');
 const secret = () => JSON.stringify(Object.fromEntries(SAGI_WORKSPACES.map((item,i)=>[item.label,keyOf(i)]) ));
 
-test('manifest covers 38 unique configured workspaces, including all unmapped SAGI workspaces',()=>{
- assert.equal(SAGI_WORKSPACES.length,38);
+test('manifest covers 45 unique configured workspaces, including all unmapped SAGI workspaces',()=>{
+ assert.equal(SAGI_WORKSPACES.length,45);
  assert.equal(new Set(SAGI_WORKSPACES.map(x=>x.label.toLowerCase())).size,SAGI_WORKSPACES.length);
  for(const label of ['SAGI_Bremer','Sagi_Pacrim','Sagi_Tennesse','SAGI_precisioner','Sagi_Cmdt','Sagi_Integrity_Rotational_Molding','Sagi_Duramold','Sagi_Radii','Sagi_Frey&Weiss','Sagi_Laser_Manufacturing']){
   assert(SAGI_WORKSPACES.some(x=>x.label===label),label);

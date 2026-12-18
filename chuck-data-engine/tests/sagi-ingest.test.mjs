@@ -67,3 +67,13 @@ test('uses confirmed UTC and rejects premature empty pages or mixed workspace ID
  await assert.rejects(syncBremerSagi(env,{fetchPage:async()=>({page:1,perPage:2,total:2,calls:[call(1),{...call(2),workspaceId:'999'}]}),pageSize:2,maxPages:1}),/SAGI_MIXED_WORKSPACE_IDS/);
  assert.equal(f.saved.size,0);
 });
+
+test('December cutoff stops the hourly history walk and keeps only December calls',async()=>{
+ const f=fakeDb();
+ const env={SAGI_BREMER_SYNC_ENABLED:'true',SAGI_BREMER_API_KEY:'example-key-at-least-12',CHUCK_DATA_DB:f.db,SAGI_BACKFILL_SINCE:'2026-12-01'};
+ const provider=async({page})=>({page,perPage:2,total:10,calls:page===1?[call(1,'2026-12-05'),call(2,'2026-12-01')]:[call(3,'2026-12-01'),call(4,'2026-11-30')]});
+ const r=await syncBremerSagi(env,{fetchPage:provider,maxPages:2,pageSize:2});
+ assert.equal(r.status,'success');assert.equal(r.historyCapped,true);
+ assert.equal(f.state.cursor,String(Math.floor(10000/2)+1));
+ assert.deepEqual([...f.saved.keys()].sort(),['1','2','3']);
+});

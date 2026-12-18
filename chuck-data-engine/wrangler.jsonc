@@ -66,6 +66,8 @@
     "SAGI_FIELDS_BACKFILL_ENABLED": "false",
     "SAGI_FIELDS_BACKFILL_MODE": "dry-run",
     "SAGI_FIELDS_BACKFILL_ASC": "false",
+    // December-only scope (Karan, 19 Dec 2026): history walks stop at this call date.
+    "SAGI_BACKFILL_SINCE": "2026-12-01",
     "BRIDGE_MASTER_DAILY_ENABLED": "true"
   },
 

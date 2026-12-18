@@ -62,6 +62,14 @@ export const providerFieldValues=call=>[
 ];
 /** Only an explicit 'true' enables writes to the SAGI-003 columns (migration must be applied first). */
 export const sagiCallFieldsEnabled=env=>String(env?.SAGI_CALL_FIELDS_ENABLED||'')==='true';
+/** Oldest call date history walks keep (YYYY-MM-DD); missing or invalid means no cutoff. */
+export function sagiHistorySince(env){
+ const text=String(env?.SAGI_BACKFILL_SINCE??'').trim();
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(text))return null;
+ const d=new Date(text+'T00:00:00Z');
+ return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===text?text:null;
+}
+export const SAGI_BACKFILL_SINCE_REACHED='SAGI_BACKFILL_SINCE_REACHED';
 const bindRow=(statement,r,call,withFields)=>statement.bind(
  r.workspace,r.id,r.client,r.sd,r.utc,r.day,r.hour,r.zone,
  r.direction,r.disp,r.status,r.duration,...(withFields?providerFieldValues(call):[]));
@@ -199,9 +207,14 @@ export async function syncSagiWorkspace(env,{
  ).bind(workspace).run();
  if(lease?.meta?.changes===0)return {status:'locked',workspace};
  let pagesProcessed=0,seenWorkspaceId=null,refreshGap=false;
- const withFields=sagiCallFieldsEnabled(env);
+ const withFields=sagiCallFieldsEnabled(env),since=sagiHistorySince(env);
+ // With a cutoff, a history walk that reaches older calls is finished: park the
+ // cursor past the provider offset limit so later runs only refresh recent pages.
+ const historyDoneCursor=Math.floor(SAGI_PROVIDER_MAX_OFFSET/pageSize)+1;
+ const reachedSince=calls=>since!==null&&calls.some(c=>c.callDate<since);
  const store=async calls=>{
-  const rows=calls.map(call=>({r:normalize(call,{zone,workspace,client}),call}));
+  const rows=calls.filter(call=>since===null||call.callDate>=since)
+   .map(call=>({r:normalize(call,{zone,workspace,client}),call}));
   // The batch either commits the page or throws; never advance a failed page.
   if(rows.length)await db.batch(rows.map(({r,call})=>
    bindRow(db.prepare(withFields?UPSERT_WITH_FIELDS:UPSERT),r,call,withFields)));
@@ -265,6 +278,10 @@ export async function syncSagiWorkspace(env,{
     if(pageNumber*pageSize>=response.total){
      await writeState(db,workspace,'1','success',count,nowIso());
      return {status:'success',workspace,pages:pagesProcessed,processed:count};
+    }
+    if(reachedSince(response.calls)){
+     await writeState(db,workspace,String(historyDoneCursor),'success',count,nowIso());
+     return {status:'success',workspace,pages:pagesProcessed,processed:count,historyCapped:true,refreshGap};
     }
     await writeState(db,workspace,String(cursor),'running',count);
    }else if(finished && response.total<=recentPages*pageSize){

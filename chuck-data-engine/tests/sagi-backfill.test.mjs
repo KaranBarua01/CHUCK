@@ -16,10 +16,12 @@ function fakeDb(){
     const s=backfill.get(v[0]);if(s.phase==='running')return {meta:{changes:0}};
     s.phase='running';
    }else if(sql.startsWith('UPDATE sagi_backfill_state SET phase=?,page_size=?')){
-    const s=backfill.get(v[8]);
+    const s=backfill.get(v[9]);
     Object.assign(s,{phase:v[0],page_size:v[1],next_page:v[2],source_total:v[3],
-     rows_fetched:v[4],provider_workspace_id:v[5],oldest_call_date:v[6],
-     completed_at_utc:v[7]});
+     rows_fetched:v[4],provider_workspace_id:v[5],oldest_call_date:v[6]??s.oldest_call_date,
+     completed_at_utc:v[7],last_error_code:v[8]});
+   }else if(sql.startsWith("UPDATE sagi_backfill_state SET phase='complete'")){
+    const st=backfill.get(v[1]);st.phase='complete';st.last_error_code=v[0];
    }else if(sql.startsWith('UPDATE sagi_backfill_state SET page_size=500,next_page=1')){
     const st=backfill.get(v[0]);Object.assign(st,{page_size:500,next_page:1,
      rows_fetched:0,oldest_call_date:null,source_total:null,
@@ -151,6 +153,37 @@ test('a later page that is unsorted within itself still fails closed',async()=>{
   fetchPage:async()=>({page:7,perPage:500,total:3002,calls:[call(1,'2026-10-10'),call(2,'2026-10-12')]})});
  assert.equal(r.code,'SAGI_SORT_NOT_HONORED');
  assert.equal(f.calls.size,0);assert.equal(f.backfill.get('SAGI_Bremer').next_page,7);
+});
+test('December cutoff: crossing page keeps only calls on or after the cutoff and completes',async()=>{
+ const f=fakeDb(),env={...config(f.db),SAGI_BACKFILL_SINCE:'2026-12-01'};
+ f.backfill.set('SAGI_Bremer',{workspace_label:'SAGI_Bremer',phase:'pending',
+  page_size:500,next_page:2,rows_fetched:500,oldest_call_date:'2026-12-03',provider_workspace_id:'42203'});
+ const r=await backfillOneWorkspace(env,{workspace:'SAGI_Bremer',apiKey:'fake-bremer-long-key',
+  fetchPage:async()=>({page:2,perPage:500,total:5000,calls:Array.from({length:500},(_,i)=>
+   call(i+1,i<300?'2026-12-02':i<450?'2026-12-01':'2026-11-30'))})});
+ assert.equal(r.status,'complete');
+ const s=f.backfill.get('SAGI_Bremer');
+ assert.equal(s.phase,'complete');assert.equal(s.last_error_code,'SAGI_BACKFILL_SINCE_REACHED');
+ assert.equal(f.calls.size,450);
+ assert(![...f.calls.values()].some(c=>c.date<'2026-12-01'));
+});
+test('December cutoff: a checkpoint already older than the cutoff completes without a provider call',async()=>{
+ const f=fakeDb(),env={...config(f.db),SAGI_BACKFILL_SINCE:'2026-12-01'};
+ f.backfill.set('SAGI_Bremer',{workspace_label:'SAGI_Bremer',phase:'error',last_error_code:'SAGI_SORT_NOT_HONORED',
+  page_size:500,next_page:7,rows_fetched:3000,oldest_call_date:'2026-10-09',provider_workspace_id:'42203'});
+ const r=await backfillOneWorkspace(env,{workspace:'SAGI_Bremer',apiKey:'fake-bremer-long-key',
+  fetchPage:async()=>{throw Error('must not fetch')}});
+ assert.equal(r.status,'complete');
+ assert.equal(f.backfill.get('SAGI_Bremer').last_error_code,'SAGI_BACKFILL_SINCE_REACHED');
+ assert.equal(f.calls.size,0);
+});
+test('invalid cutoff values mean no cutoff',async()=>{
+ const f=fakeDb(),env={...config(f.db),SAGI_BACKFILL_SINCE:'2026-13-01'};
+ f.backfill.set('SAGI_Bremer',{workspace_label:'SAGI_Bremer',phase:'pending',
+  page_size:500,next_page:2,rows_fetched:500,oldest_call_date:'2026-10-09',provider_workspace_id:'42203'});
+ const r=await backfillOneWorkspace(env,{workspace:'SAGI_Bremer',apiKey:'fake-bremer-long-key',
+  fetchPage:async()=>({page:2,perPage:500,total:5000,calls:Array.from({length:500},(_,i)=>call(i+1,'2026-10-08'))})});
+ assert.equal(r.status,'pending');assert.equal(f.calls.size,500);
 });
 test('HTTP 429 does not advance history page and is recorded safely',async()=>{
  const f=fakeDb(),env=config(f.db);

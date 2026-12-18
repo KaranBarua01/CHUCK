@@ -9,7 +9,7 @@
  */
 import {SAGI_WORKSPACES,loadAvailableSagiWorkspaceKeys} from './workspaceConfig.js';
 import {fetchSagiCallPage} from './callsClient.js';
-import {upsertSagiBackfillPage,sagiCallFieldsEnabled} from './ingest.js';
+import {upsertSagiBackfillPage,sagiCallFieldsEnabled,sagiHistorySince,SAGI_BACKFILL_SINCE_REACHED} from './ingest.js';
 
 export const SAGI_BACKFILL_PAGE_LIMIT=15;
 export const SAGI_BACKFILL_DEFAULT_PAGE_SIZE=500;
@@ -111,24 +111,36 @@ export async function backfillOneWorkspace(env,{
   ).bind(workspace).run();
   return {workspace,status:'capped',pageSize:size};
  }
+ const since=sagiHistorySince(env);
+ if(since!==null&&state?.oldest_call_date&&state.oldest_call_date<since){
+  await db.prepare(
+   "UPDATE sagi_backfill_state SET phase='complete',"+
+   "completed_at_utc=COALESCE(completed_at_utc,CURRENT_TIMESTAMP),"+
+   "last_error_code=?,updated_at_utc=CURRENT_TIMESTAMP WHERE workspace_label=?"
+  ).bind(SAGI_BACKFILL_SINCE_REACHED,workspace).run();
+  return {workspace,status:'complete',code:SAGI_BACKFILL_SINCE_REACHED};
+ }
  try{
   const result=await fetchPage({apiKey,page,pageSize:size,sortBy:'call_date',
    sortOrder:'desc',maxResponseBytes:2097152,timeoutMs:20000});
   const checks=validateBackfillPage(result,page,size,state);
-  const count=await upsertSagiBackfillPage(db,{workspace,client,calls:result.calls,
+  const kept=since===null?result.calls:result.calls.filter(c=>c.callDate>=since);
+  const count=await upsertSagiBackfillPage(db,{workspace,client,calls:kept,
    withFields:sagiCallFieldsEnabled(env)});
   const fetched=Number(state?.rows_fetched||0)+count;
   const exhausted=page*size>=result.total;
+  const sinceReached=kept.length<result.calls.length;
   // Cap means 15 provider pages, even when a fallback uses 250/100/50.
   const reachedCap=page>=SAGI_BACKFILL_PAGE_LIMIT;
-  const phase=exhausted?'complete':reachedCap?'capped':'pending';
+  const phase=exhausted||sinceReached?'complete':reachedCap?'capped':'pending';
   const finish=completePhases.has(phase)?now():null;
   await db.prepare(
    "UPDATE sagi_backfill_state SET phase=?,page_size=?,next_page=?,source_total=?,"+
    "rows_fetched=?,provider_workspace_id=COALESCE(?,provider_workspace_id),"+
    "oldest_call_date=COALESCE(?,oldest_call_date),completed_at_utc=?,"+
-   "last_error_code=NULL,updated_at_utc=CURRENT_TIMESTAMP WHERE workspace_label=?"
-  ).bind(phase,size,page+1,result.total,fetched,checks.workspaceId,checks.oldestDate,finish,workspace).run();
+   "last_error_code=?,updated_at_utc=CURRENT_TIMESTAMP WHERE workspace_label=?"
+  ).bind(phase,size,page+1,result.total,fetched,checks.workspaceId,checks.oldestDate,finish,
+   sinceReached&&!exhausted?SAGI_BACKFILL_SINCE_REACHED:null,workspace).run();
   return {workspace,status:phase,page,pageSize:size,seen:count,
    sourceTotal:result.total,processed:fetched};
  }catch(e){

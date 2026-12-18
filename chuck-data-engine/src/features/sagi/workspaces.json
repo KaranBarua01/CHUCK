@@ -150,5 +150,33 @@
   {
     "label": "Sagi_Laser_Manufacturing",
     "workflowGroup": "Unassigned"
+  },
+  {
+    "label": "SAGI_NewtonAlpha",
+    "workflowGroup": "Unassigned"
+  },
+  {
+    "label": "SAGI_Astro",
+    "workflowGroup": "Unassigned"
+  },
+  {
+    "label": "Sagi_CuttingEdge",
+    "workflowGroup": "Unassigned"
+  },
+  {
+    "label": "SAGI_MetalCloud",
+    "workflowGroup": "Unassigned"
+  },
+  {
+    "label": "SAGI_GlobalAutomation",
+    "workflowGroup": "Unassigned"
+  },
+  {
+    "label": "Sagi_Electro Erosion Specialities",
+    "workflowGroup": "Unassigned"
+  },
+  {
+    "label": "SAGI_ABSOLUTE",
+    "workflowGroup": "Unassigned"
   }
 ]
