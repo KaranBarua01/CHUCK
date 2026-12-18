@@ -161,13 +161,13 @@ test('33 independent workspaces complete then hourly mode resumes',async()=>{
  };
  const report=await runSagiBackfillBatch(env,{fetchPage});
  assert.equal(report.status,'ready_for_incremental');
- assert.equal(report.completed,33);
- assert.equal(report.fullyExhausted,33);
- assert.equal(backfillCalls,33);assert.equal(f.calls.size,33);
+ assert.equal(report.completed,SAGI_WORKSPACES.length);
+ assert.equal(report.fullyExhausted,SAGI_WORKSPACES.length);
+ assert.equal(backfillCalls,SAGI_WORKSPACES.length);assert.equal(f.calls.size,SAGI_WORKSPACES.length);
  const switched=await runScheduledSagi({cron:SAGI_HOURLY_CRON},env,{fetchPage});
  assert.equal(switched.status,'completed');
- assert.equal(switched.attempted,33);
- assert.equal(f.calls.size,33);
+ assert.equal(switched.attempted,SAGI_WORKSPACES.length);
+ assert.equal(f.calls.size,SAGI_WORKSPACES.length);
  assert(!JSON.stringify(report).includes('FAKE_KEY'));
 });
 

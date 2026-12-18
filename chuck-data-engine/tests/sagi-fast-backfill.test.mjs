@@ -79,7 +79,7 @@ test('already finished 33 workspaces make no extra provider request',async()=>{
  const report=await runFastSagiBackfill(env,{
   nowMs:time,runOne:()=>{throw Error('should not fetch')}
  });
- assert.deepEqual(report,{status:'complete',attempted:0,completed:33});
+ assert.deepEqual(report,{status:'complete',attempted:0,completed:SAGI_WORKSPACES.length});
 });
 test('HTTP 429 stops after the current bounded batch',async()=>{
  const f=fakeDb(),env=envWithKeys(f.db),calls=[];

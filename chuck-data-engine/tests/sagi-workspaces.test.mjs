@@ -8,7 +8,7 @@ const secret = () => JSON.stringify(Object.fromEntries(SAGI_WORKSPACES.map((item
 
 test('manifest covers 33 unique configured workspaces, including all unmapped SAGI workspaces',()=>{
  assert.equal(SAGI_WORKSPACES.length,33);
- assert.equal(new Set(SAGI_WORKSPACES.map(x=>x.label.toLowerCase())).size,33);
+ assert.equal(new Set(SAGI_WORKSPACES.map(x=>x.label.toLowerCase())).size,SAGI_WORKSPACES.length);
  for(const label of ['SAGI_Bremer','Sagi_Pacrim','Sagi_Tennesse','SAGI_precisioner','Sagi_Cmdt']){
   assert(SAGI_WORKSPACES.some(x=>x.label===label),label);
  }
@@ -17,10 +17,10 @@ test('manifest covers 33 unique configured workspaces, including all unmapped SA
 
 test('secret resolver accepts 33 exact label-key matches without exposing key values in coverage',()=>{
  const keys=loadSagiWorkspaceKeys(secret());
- assert.equal(keys.size,33);
+ assert.equal(keys.size,SAGI_WORKSPACES.length);
  assert.equal(keys.get('SAGI_Bremer'),keyOf(0));
  const report=credentialCoverage(secret());
- assert.deepEqual({total:report.total,present:report.present,missing:report.missing,unexpected:report.unexpected,duplicateValues:report.duplicateValues},{total:33,present:33,missing:0,unexpected:0,duplicateValues:0});
+ assert.deepEqual({total:report.total,present:report.present,missing:report.missing,unexpected:report.unexpected,duplicateValues:report.duplicateValues},{total:SAGI_WORKSPACES.length,present:SAGI_WORKSPACES.length,missing:0,unexpected:0,duplicateValues:0});
  assert(!JSON.stringify(report).includes(keyOf(0)));
 });
 
@@ -43,13 +43,13 @@ test('33-workspace probe returns only anonymous status summaries, not API keys o
   calls.push({apiKey,page,pageSize});
   return {page,total:13,requestedPageSize:pageSize,invalidRecords:0,calls:[{callId:'1',workspaceId:'421',sdrName:'Test Sensitive Name',direction:'outbound',disposition:'Unmarked'}]};
  };
- const result=await probeSagiWorkspaces({secretJson:secret(),fetchPage:fake,batchSize:33,pauseMs:0});
- assert.equal(result.totalWorkspaces,33);
- assert.equal(result.tested,33);
- assert.equal(result.ok,33);
+ const result=await probeSagiWorkspaces({secretJson:secret(),fetchPage:fake,batchSize:SAGI_WORKSPACES.length,pauseMs:0});
+ assert.equal(result.totalWorkspaces,SAGI_WORKSPACES.length);
+ assert.equal(result.tested,SAGI_WORKSPACES.length);
+ assert.equal(result.ok,SAGI_WORKSPACES.length);
  assert.equal(result.failed,0);
- assert.equal(result.results.length,33);
- assert.equal(calls.length,33);
+ assert.equal(result.results.length,SAGI_WORKSPACES.length);
+ assert.equal(calls.length,SAGI_WORKSPACES.length);
  assert(calls.every(c=>c.page===1&&c.pageSize===2));
  assert(!JSON.stringify(result).includes('Sensitive'));
  assert(!JSON.stringify(result).includes(keyOf(0)));
@@ -108,19 +108,19 @@ test('individual Cloudflare secret names match the Windows bulk uploader for all
  ]);
  for(const [label,name] of expected)assert.equal(workspaceSecretName(label),name);
  const names=SAGI_WORKSPACES.map(x=>workspaceSecretName(x.label));
- assert.equal(names.length,33);
- assert.equal(new Set(names).size,33);
+ assert.equal(names.length,SAGI_WORKSPACES.length);
+ assert.equal(new Set(names).size,SAGI_WORKSPACES.length);
  assert.throws(()=>workspaceSecretName('SAGI_Unknown'),/SAGI_SECRET_UNKNOWN_WORKSPACE/);
 });
 
 test('CHUCK resolves all 33 individually uploaded Worker secrets without a JSON bundle',()=>{
  const env=individualSecrets();
  const resolved=loadSagiWorkspaceKeysFromEnv(env);
- assert.equal(resolved.size,33);
+ assert.equal(resolved.size,SAGI_WORKSPACES.length);
  assert.equal(resolved.get('SAGI_Bremer'),keyOf(0));
  assert.equal(resolved.get('Sagi_Cmdt'),keyOf(SAGI_WORKSPACES.findIndex(x=>x.label==='Sagi_Cmdt')));
  assert.deepEqual(credentialCoverageFromEnv(env),{
-  total:33,present:33,missing:0,unexpected:0,duplicateValues:0
+  total:SAGI_WORKSPACES.length,present:SAGI_WORKSPACES.length,missing:0,unexpected:0,duplicateValues:0
  });
  assert(!JSON.stringify(credentialCoverageFromEnv(env)).includes(keyOf(0)));
 });
@@ -133,7 +133,7 @@ test('CHUCK does not silently mix partial individual keys or use an obsolete JSO
  env.SAGI_BREMER_API_KEY=keyOf(0);
  env.SAGI_EQUIMIN_API_KEY=keyOf(0);
  assert.throws(()=>loadSagiWorkspaceKeysFromEnv(env),/SAGI_SECRET_DUPLICATE_KEY/);
- assert.equal(loadSagiWorkspaceKeysFromEnv({SAGI_WORKSPACE_KEYS_JSON:secret()}).size,33);
+ assert.equal(loadSagiWorkspaceKeysFromEnv({SAGI_WORKSPACE_KEYS_JSON:secret()}).size,SAGI_WORKSPACES.length);
  assert.throws(()=>loadSagiWorkspaceKeysFromEnv({}),/SAGI_SECRET_MISSING/);
 });
 

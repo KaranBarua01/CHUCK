@@ -9,9 +9,9 @@ test('operator probe walks all 33 and yields only safe rollup, no data or creden
  const data=await runAllSagiWorkspaceProbes({secretJson:secret,pauseMs:0,fetchPage:async()=>{
   pages++;return {page:1,total:17,requestedPageSize:2,invalidRecords:0,calls:[{callId:'123',workspaceId:'444',sdrName:'Private Person',direction:'outbound',disposition:'Connected'}]};
  }});
- assert.equal(data.totalWorkspaces,33);assert.equal(data.checked,33);
- assert.equal(data.connected,33);assert.equal(pages,33);
- assert.equal(data.summary.length,33);
+ assert.equal(data.totalWorkspaces,SAGI_WORKSPACES.length);assert.equal(data.checked,SAGI_WORKSPACES.length);
+ assert.equal(data.connected,SAGI_WORKSPACES.length);assert.equal(pages,SAGI_WORKSPACES.length);
+ assert.equal(data.summary.length,SAGI_WORKSPACES.length);
  assert(!JSON.stringify(data).includes('Private Person'));
  assert(!JSON.stringify(data).includes('test-'+String(0).padStart(40,'0')));
 });

@@ -73,8 +73,8 @@ test('all 33 workspace credentials are used, source time stays UTC, unmapped cli
   return {page,perPage:50,total:1,calls:[src('1')]};
  }});
  assert.equal(SAGI_WORKSPACES.length,33);
- assert.equal(result.status,'completed');assert.equal(result.attempted,33);
- assert.equal(result.success,33);assert.equal(f.calls.size,33);assert.equal(new Set(accessed).size,33);
+ assert.equal(result.status,'completed');assert.equal(result.attempted,SAGI_WORKSPACES.length);
+ assert.equal(result.success,SAGI_WORKSPACES.length);assert.equal(f.calls.size,SAGI_WORKSPACES.length);assert.equal(new Set(accessed).size,SAGI_WORKSPACES.length);
  assert.equal(f.calls.get('SAGI_Bremer:1').client,'Bremer');
  for(const name of ['Sagi_Pacrim','Sagi_Tennesse','SAGI_precisioner'])assert.equal(f.calls.get(name+':1').client,null);
  assert.equal(f.calls.get('Sagi_Cmdt:1').utc,'2026-11-12T19:45:00.000Z');
@@ -87,7 +87,7 @@ test('hourly retries update disposition without duplicating call IDs',async()=>{
  await syncAllSagiWorkspaces(env,{fetchPage});
  disposition='Connected';
  await syncAllSagiWorkspaces(env,{fetchPage});
- assert.equal(f.calls.size,33);
+ assert.equal(f.calls.size,SAGI_WORKSPACES.length);
  assert.equal(f.calls.get('SAGI_Bremer:1').disposition,'Connected');
 });
 test('provider 429 halts future workspace batches, without exposing raw credentials',async()=>{
@@ -107,7 +107,7 @@ test('one workspace can fail without preventing other 32 from refreshing',async(
   if(apiKey===env[workspaceSecretName(SAGI_WORKSPACES[5].label)])throw Error('SAGI_HTTP_503');
   return {page:1,perPage:50,total:0,calls:[]};
  }});
- assert.equal(res.status,'partial_failure');assert.equal(res.attempted,33);
+ assert.equal(res.status,'partial_failure');assert.equal(res.attempted,SAGI_WORKSPACES.length);
  assert.equal(res.failed,1);assert.equal(res.success,32);
 });
 test('only the requested recent pages and next independent history page are fetched',async()=>{
