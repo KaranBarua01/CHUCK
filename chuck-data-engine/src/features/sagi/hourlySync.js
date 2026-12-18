@@ -87,17 +87,12 @@ export async function runScheduledSagi(event,env,options={}){
  if(String(env?.SAGI_BACKFILL_ENABLED||'')==='true'){
   const report=await runSagiBackfillBatch(env,options);
   if(report.rateLimited)return report;
-  // Completed workspaces immediately resume hourly recency reconciliation,
-  // while unfinished workspaces continue historical backfill independently.
-  const ready=new Set(report.readyWorkspaceLabels||[]);
-  if(!ready.size)return report;
+  // Recent calls never wait on history: every workspace gets the hourly
+  // recency pass, including ones whose historical backfill is unfinished.
   const sorted=options.fetchPage||((args)=>fetchSagiCallPage({
    ...args,sortBy:'call_date',sortOrder:'desc'
   }));
-  const recency=await syncAllSagiWorkspaces(env,{
-   ...options,fetchPage:sorted,
-   workspaces:SAGI_WORKSPACES.filter(w=>ready.has(w.label))
-  });
+  const recency=await syncAllSagiWorkspaces(env,{...options,fetchPage:sorted});
   if(report.status==='ready_for_incremental')return recency;
   return {...report,incrementalAttempted:recency.attempted,
     incrementalFailed:recency.failed};

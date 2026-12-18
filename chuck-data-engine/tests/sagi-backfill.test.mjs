@@ -129,6 +129,29 @@ test('sort not honored, no D1 calls written and checkpoint remains at page 1',as
  assert.equal(r.status,'error');assert.equal(r.code,'SAGI_SORT_NOT_HONORED');
  assert.equal(f.calls.size,0);assert.equal(f.backfill.get('SAGI_Bremer').next_page,1);
 });
+test('page shifted by new calls (starts newer than checkpoint) advances instead of erroring',async()=>{
+ const f=fakeDb(),env=config(f.db);
+ f.backfill.set('SAGI_Bremer',{workspace_label:'SAGI_Bremer',phase:'pending',
+  page_size:500,next_page:7,rows_fetched:3000,
+  oldest_call_date:'2026-10-12',provider_workspace_id:'42203'});
+ const calls=[call(1,'2026-10-13'),call(2,'2026-10-12'),call(3,'2026-10-11')];
+ const r=await backfillOneWorkspace(env,{workspace:'SAGI_Bremer',apiKey:'fake-bremer-long-key',
+  fetchPage:async args=>{assert.equal(args.page,7);return {page:7,perPage:500,total:3003,calls}}});
+ assert.equal(r.status,'complete');
+ const s=f.backfill.get('SAGI_Bremer');
+ assert.equal(s.next_page,8);assert.equal(s.oldest_call_date,'2026-10-11');
+ assert.equal(f.calls.size,3);
+});
+test('a later page that is unsorted within itself still fails closed',async()=>{
+ const f=fakeDb(),env=config(f.db);
+ f.backfill.set('SAGI_Bremer',{workspace_label:'SAGI_Bremer',phase:'pending',
+  page_size:500,next_page:7,rows_fetched:3000,
+  oldest_call_date:'2026-10-12',provider_workspace_id:'42203'});
+ const r=await backfillOneWorkspace(env,{workspace:'SAGI_Bremer',apiKey:'fake-bremer-long-key',
+  fetchPage:async()=>({page:7,perPage:500,total:3002,calls:[call(1,'2026-10-10'),call(2,'2026-10-12')]})});
+ assert.equal(r.code,'SAGI_SORT_NOT_HONORED');
+ assert.equal(f.calls.size,0);assert.equal(f.backfill.get('SAGI_Bremer').next_page,7);
+});
 test('HTTP 429 does not advance history page and is recorded safely',async()=>{
  const f=fakeDb(),env=config(f.db);
  const r=await backfillOneWorkspace(env,{workspace:'SAGI_Bremer',apiKey:'fake-bremer-long-key',
@@ -171,7 +194,7 @@ test('33 independent workspaces complete then hourly mode resumes',async()=>{
  assert(!JSON.stringify(report).includes('FAKE_KEY'));
 });
 
-test('completed clients keep hourly recent updates even if another account fails backfill',async()=>{
+test('every client keeps hourly recent updates even if its own backfill fails',async()=>{
  const f=fakeDb(),env=config(f.db);
  let failureKeys=0,recentCalls=0;
  const broken=env[workspaceSecretName(SAGI_WORKSPACES[0].label)];
@@ -186,10 +209,11 @@ test('completed clients keep hourly recent updates even if another account fails
  const r=await runScheduledSagi({cron:SAGI_HOURLY_CRON},env,{fetchPage});
  assert.equal(r.status,'backfilling');
  assert.equal(r.completed,SAGI_WORKSPACES.length-1);
- assert.equal(r.incrementalAttempted,SAGI_WORKSPACES.length-1);
- assert.equal(recentCalls,SAGI_WORKSPACES.length-1);
+ assert.equal(r.incrementalAttempted,SAGI_WORKSPACES.length);
+ assert.equal(r.incrementalFailed,0);
+ assert.equal(recentCalls,SAGI_WORKSPACES.length);
  assert.equal(failureKeys,1);
- assert.equal(f.calls.size,SAGI_WORKSPACES.length-1);
+ assert.equal(f.calls.size,SAGI_WORKSPACES.length);
 });
 
 test('page-size policy is 500 x 15 independent of provider total',()=>{

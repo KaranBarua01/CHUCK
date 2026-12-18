@@ -49,7 +49,10 @@ function validateBackfillPage(result,pageNumber,pageSize,prior){
  const expected=Math.min(pageSize,Math.max(0,result.total-(pageNumber-1)*pageSize));
  if(result.calls.length!==expected)fail('SAGI_BACKFILL_INCOMPLETE_PAGE');
  const ids=new Set(),workspaces=new Set();
- let previousDay=prior?.oldest_call_date||null,oldestDate=null;
+ // Order is checked within the page only. Calls placed between hourly runs push
+ // older rows down, so a page may start with already-stored rows dated after the
+ // previous checkpoint; re-reading them is harmless (idempotent upsert, no gap).
+ let previousDay=null,oldestDate=null;
  for(const call of result.calls){
   if(!call?.callId||!call?.workspaceId||!/^\d{4}-\d{2}-\d{2}$/.test(call.callDate)||
     ids.has(call.callId))fail('SAGI_BACKFILL_BAD_CALL');
@@ -185,8 +188,6 @@ export async function runSagiBackfillBatch(env,{
   totalWorkspaces:SAGI_WORKSPACES.length,completed,fullyExhausted:statuses.get('complete')||0,
   capped:statuses.get('capped')||0,
   attempted:rows.length,failed:rows.filter(x=>x.status==='error').length,
-  // Completed workspaces may safely resume hourly recent-call updates even
-  // while another workspace's provider is still backfilling or failing.
   readyWorkspaceLabels:rows.filter(x=>completePhases.has(x.status)).map(x=>x.workspace),
   rateLimited,results:rows
  };
