@@ -36,6 +36,16 @@ import {handleSagiRead} from './features/sagi/gateway.js';
 import {SAGI_SYNC_CRONS,runScheduledSagi} from './features/sagi/hourlySync.js';
 import {SAGI_FAST_BACKFILL_CRON,runFastSagiBackfill} from './features/sagi/fastBackfill.js';
 import {runSagiFieldsBackfill} from './features/sagi/fieldBackfill.js';
+import {stampSagiCallIdentity} from './features/sagi/identityStamp.js';
+
+async function stampSagiIdentity(env){
+  try{
+    const r=await stampSagiCallIdentity(env);
+    if(r.status!=='disabled')console.log('SAGI_IDENTITY_STAMP',JSON.stringify(r));
+  }catch(e){
+    console.warn('SAGI_IDENTITY_STAMP_ERROR='+(/^SAGI_[A-Z0-9_]+$/.test(e?.message||'')?e.message:'UNKNOWN'));
+  }
+}
 
 export default {
   async fetch(request, env) {
@@ -444,8 +454,10 @@ export default {
       if(result.status==='partial_failure'||result.status==='rate_limited')
         console.warn('SAGI_FAST_BACKFILL_WARNING='+result.status);
       // SAGI-003 field backfill shares this existing trigger; off unless enabled.
+      let fieldsInserted=0;
       try{
         const fields=await runSagiFieldsBackfill(env);
+        fieldsInserted=(fields.results||[]).reduce((n,r)=>n+(Number(r?.inserts)||0),0);
         if(fields.status!=='disabled'){
           const {results,...counts}=fields;
           // Counts, labels and status codes only; never call values or keys.
@@ -461,11 +473,15 @@ export default {
       }catch(e){
         console.warn('SAGI_FIELDS_BACKFILL_ERROR='+(/^SAGI_[A-Z0-9_]+$/.test(e?.message||'')?e.message:'UNKNOWN'));
       }
+      // New rows get their ids in the same tick; a 10-minute sweep picks up changed links.
+      if(fieldsInserted>0||new Date(Number(event?.scheduledTime)||Date.now()).getUTCMinutes()%10===0)
+        await stampSagiIdentity(env);
       return;
     }
     if(SAGI_SYNC_CRONS.has(event?.cron)){
       const report=await runScheduledSagi(event,env);
       if(report.status==='disabled')return;
+      await stampSagiIdentity(env);
       // Only bounded counts and phase, never SAGI contact rows or keys.
       console.log('SAGI sync:',JSON.stringify({
         phase:report.status,attempted:report.attempted,

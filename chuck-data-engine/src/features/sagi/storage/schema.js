@@ -87,6 +87,14 @@ export const SAGI_CALL_PROVIDER_FIELD_NAMES = Object.freeze(SAGI_CALL_PROVIDER_F
 export const SAGI_CALL_PROVIDER_FIELD_MIGRATION = Object.freeze(SAGI_CALL_PROVIDER_FIELD_COLUMNS
  .map(([name,type])=>`ALTER TABLE sagi_call_logs ADD COLUMN ${name} ${type}`));
 
+/** SAGI-004 LYNX identity columns and indexes. Keep in step with migrations/sagi-004-*.sql. */
+export const SAGI_CALL_IDENTITY_MIGRATION = Object.freeze([
+ 'ALTER TABLE sagi_call_logs ADD COLUMN client_id INTEGER',
+ 'ALTER TABLE sagi_call_logs ADD COLUMN sdr_user_id INTEGER',
+ 'CREATE INDEX IF NOT EXISTS idx_sagi_call_logs_client_day ON sagi_call_logs(client_id, call_date_local)',
+ 'CREATE INDEX IF NOT EXISTS idx_sagi_call_logs_sdr_user_day ON sagi_call_logs(sdr_user_id, call_date_local)'
+]);
+
 export const SAGI_EXPECTED_TABLE_COLUMNS = Object.freeze({
  sagi_call_logs: [
   'workspace_label','sagi_call_id','client_account','sdr_name','started_at_utc',
