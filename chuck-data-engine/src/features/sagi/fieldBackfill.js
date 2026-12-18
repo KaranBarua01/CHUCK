@@ -29,7 +29,21 @@ import {SAGI_CALL_PROVIDER_FIELD_NAMES} from './storage/schema.js';
 export {SAGI_PROVIDER_MAX_OFFSET};
 export const SAGI_FIELDS_PAGE_SIZE=500;
 export const SAGI_FIELDS_KEY_PREFIX='fields-v1:';
-export const SAGI_FIELDS_MODES=Object.freeze(['dry-run','probe','write']);
+export const SAGI_FIELDS_MODES=Object.freeze(['dry-run','probe','page-probe','write']);
+const intVar=(value,fallback,min,max)=>{
+ const n=Number(value);
+ return value!==undefined&&value!==''&&Number.isInteger(n)&&n>=min&&n<=max?n:fallback;
+};
+/** Tick budget from vars; invalid or missing values keep the conservative defaults. */
+export function fieldsBackfillTuning(env){
+ return {
+  maxWorkspaces:intVar(env?.SAGI_FIELDS_BACKFILL_WORKSPACES_PER_TICK,2,1,6),
+  pagesPerWorkspace:intVar(env?.SAGI_FIELDS_BACKFILL_PAGES_PER_WORKSPACE,1,1,5),
+  minDelayMs:intVar(env?.SAGI_FIELDS_BACKFILL_DELAY_MS,1500,250,10000),
+  maxOffset:intVar(env?.SAGI_FIELDS_BACKFILL_MAX_OFFSET,SAGI_PROVIDER_MAX_OFFSET,1000,200000),
+  budgetMs:intVar(env?.SAGI_FIELDS_BACKFILL_TICK_BUDGET_MS,90000,10000,100000)
+ };
+}
 const SIZES=Object.freeze([500,250,100,50]);
 const PASSES=Object.freeze(['desc','asc']);
 const COOLDOWN_MS=Object.freeze({error:10*60*1000,rate_limited:30*60*1000,running:20*60*1000});
@@ -49,7 +63,7 @@ export const fieldsStateKey=(pass,label)=>{
  if(!PASSES.includes(pass)||!SAGI_WORKSPACES.some(w=>w.label===label))fail('SAGI_FIELDS_KEY_INVALID');
  return SAGI_FIELDS_KEY_PREFIX+pass+':'+label;
 };
-export const maxPagesFor=size=>Math.floor(SAGI_PROVIDER_MAX_OFFSET/size);
+export const maxPagesFor=(size,maxOffset=SAGI_PROVIDER_MAX_OFFSET)=>Math.floor(maxOffset/size);
 
 export async function sagiCallFieldColumnsPresent(db){
  const result=await db.prepare("SELECT name FROM pragma_table_info('sagi_call_logs')").all();
@@ -102,7 +116,8 @@ async function classifyPage(db,{workspace,calls,columnsPresent}){
 
 export async function fieldBackfillOneWorkspace(env,{
  workspace,apiKey,pass='desc',dryRun=true,pages=1,columnsPresent=false,
- fetchPage=fetchSagiCallPage,sleep=sleepFor,minDelayMs=1500,nowMs=Date.now()
+ fetchPage=fetchSagiCallPage,sleep=sleepFor,minDelayMs=1500,nowMs=Date.now(),
+ maxOffset=SAGI_PROVIDER_MAX_OFFSET,deadlineMs=Infinity,clock=Date.now
 }={}){
  const db=env?.CHUCK_DATA_DB;
  if(!db?.prepare||!db?.batch)fail('SAGI_D1_UNAVAILABLE');
@@ -141,8 +156,12 @@ export async function fieldBackfillOneWorkspace(env,{
  };
  try{
   for(let n=0;n<pages;n++){
-   if(page>maxPagesFor(size)){
+   if(page>maxPagesFor(size,maxOffset)){
     report.status='capped';await save('capped','SAGI_PROVIDER_OFFSET_CAP',true);return report;
+   }
+   if(n>0&&clock()+minDelayMs>=deadlineMs){
+    // Tick budget spent: release the lease with progress saved; the next tick resumes here.
+    await save('pending');return report;
    }
    if(n>0)await sleep(minDelayMs);
    const result=await fetchPage({apiKey,page,pageSize:size,sortBy:'call_date',sortOrder:pass,
@@ -160,7 +179,7 @@ export async function fieldBackfillOneWorkspace(env,{
    }
    report.pages++;fetched+=result.calls.length;page++;
    if((page-1)*size>=result.total){report.status='complete';await save('complete',null,true);return report;}
-   if(page>maxPagesFor(size)){report.status='capped';await save('capped','SAGI_PROVIDER_OFFSET_CAP',true);return report;}
+   if(page>maxPagesFor(size,maxOffset)){report.status='capped';await save('capped','SAGI_PROVIDER_OFFSET_CAP',true);return report;}
    await save('pending');
   }
   return report;
@@ -211,18 +230,52 @@ export async function probeSagiPaging(env,{workspace,apiKey,fetchPage=fetchSagiC
 }
 
 /**
+ * Read-only page-size and offset probe for one workspace: does a 999 page
+ * return 999 rows, and is the provider ceiling counted in rows (offset 10,000)
+ * or in pages? Reports counts, timings and status codes only; writes nothing.
+ */
+export async function probeSagiPageLimits(env,{workspace,apiKey,fetchPage=fetchSagiCallPage,sleep=sleepFor,minDelayMs=1500,clock=Date.now}={}){
+ if(!SAGI_WORKSPACES.some(w=>w.label===workspace))fail('SAGI_WORKSPACE_INVALID');
+ if(typeof apiKey!=='string'||apiKey.trim().length<12)fail('SAGI_CREDENTIAL_UNAVAILABLE');
+ const attempts=[
+  {name:'size999_page1',page:1,pageSize:999},
+  {name:'size500_page1',page:1,pageSize:500},
+  {name:'size500_page21_offset10000',page:21,pageSize:500},
+  {name:'size999_page11_offset9990',page:11,pageSize:999},
+  {name:'size500_page41_offset20000',page:41,pageSize:500}
+ ];
+ const out={workspace,results:[],rateLimited:false};
+ for(const a of attempts){
+  if(out.results.length)await sleep(minDelayMs);
+  const started=clock();
+  try{
+   const r=await fetchPage({apiKey,page:a.page,pageSize:a.pageSize,sortBy:'call_date',sortOrder:'desc',
+    maxResponseBytes:2097152,timeoutMs:25000});
+   out.results.push({name:a.name,ok:true,returned:r.calls.length,perPage:r.perPage,total:r.total,
+    oldestDate:r.calls.length?r.calls[r.calls.length-1].callDate:null,ms:clock()-started});
+  }catch(e){
+   const code=safeError(e);
+   out.results.push({name:a.name,ok:false,code,ms:clock()-started});
+   if(code==='SAGI_HTTP_429'){out.rateLimited=true;break;}
+  }
+ }
+ return out;
+}
+
+/**
  * Scheduled entry point (runs on the existing every-two-minutes cron when enabled).
  * Bounded per tick: a few workspaces, one page each, sequential, with a delay.
  */
 export async function runSagiFieldsBackfill(env,{
- fetchPage=fetchSagiCallPage,sleep=sleepFor,nowMs=Date.now(),
- maxWorkspaces=2,pagesPerWorkspace=1,minDelayMs=1500
+ fetchPage=fetchSagiCallPage,sleep=sleepFor,nowMs=Date.now(),clock=Date.now,...overrides
 }={}){
  if(String(env?.SAGI_FIELDS_BACKFILL_ENABLED||'')!=='true')return {status:'disabled'};
+ const {maxWorkspaces,pagesPerWorkspace,minDelayMs,maxOffset,budgetMs}={...fieldsBackfillTuning(env),...overrides};
+ const deadlineMs=clock()+budgetMs;
  const mode=String(env?.SAGI_FIELDS_BACKFILL_MODE||'dry-run');
  if(!SAGI_FIELDS_MODES.includes(mode))return {status:'blocked',reason:'SAGI_FIELDS_MODE_INVALID'};
  if(!Number.isInteger(maxWorkspaces)||maxWorkspaces<1||maxWorkspaces>6||
-    !Number.isInteger(pagesPerWorkspace)||pagesPerWorkspace<1||pagesPerWorkspace>3)
+    !Number.isInteger(pagesPerWorkspace)||pagesPerWorkspace<1||pagesPerWorkspace>5)
   fail('SAGI_FIELDS_INVALID_LIMIT');
  const db=env?.CHUCK_DATA_DB;
  if(!db?.prepare||!db?.batch)fail('SAGI_D1_UNAVAILABLE');
@@ -234,6 +287,17 @@ export async function runSagiFieldsBackfill(env,{
   inserts:0,fills:0,unchanged:0,complete:0,capped:0,failed:0,rateLimited:false,
   skippedMissingKey:SAGI_WORKSPACES.filter(w=>!keys.has(w.label)).map(w=>w.label),results:[]};
  const usable=SAGI_WORKSPACES.filter(w=>keys.has(w.label));
+ if(mode==='page-probe'){
+  const label=String(env?.SAGI_FIELDS_PROBE_WORKSPACE||'');
+  const target=usable.find(w=>w.label===label)||usable[0];
+  if(!target)return {...report,status:'blocked',reason:'SAGI_FIELDS_NO_USABLE_WORKSPACE'};
+  report.attempted=1;
+  try{
+   const r=await probeSagiPageLimits(env,{workspace:target.label,apiKey:keys.get(target.label),fetchPage,sleep,minDelayMs,clock});
+   report.rateLimited=r.rateLimited;report.results.push(r);
+  }catch(e){report.failed=1;report.results.push({workspace:target.label,status:'error',code:safeError(e)});}
+  return {...report,status:report.rateLimited?'rate_limited':'page_probed'};
+ }
  if(mode==='probe'){
   // No probe state is stored; rotate through workspaces by two-minute tick instead.
   const start=usable.length?Math.floor(nowMs/120000)%usable.length:0;
@@ -261,12 +325,14 @@ export async function runSagiFieldsBackfill(env,{
  }
  queue.sort((a,b)=>a.attempted-b.attempted);
  for(const target of queue.slice(0,maxWorkspaces)){
+  if(report.attempted&&clock()+minDelayMs>=deadlineMs)break;
   if(report.attempted)await sleep(minDelayMs);
   report.attempted++;
   let r;
   try{
    r=await fieldBackfillOneWorkspace(env,{workspace:target.label,apiKey:keys.get(target.label),pass:target.pass,
-    dryRun:mode!=='write',pages:pagesPerWorkspace,columnsPresent,fetchPage,sleep,minDelayMs,nowMs});
+    dryRun:mode!=='write',pages:pagesPerWorkspace,columnsPresent,fetchPage,sleep,minDelayMs,nowMs,
+    maxOffset,deadlineMs,clock});
   }catch(e){r={workspace:target.label,pass:target.pass,status:'error',code:safeError(e)};}
   report.pages+=r.pages||0;report.inserts+=r.inserts||0;report.fills+=r.fills||0;report.unchanged+=r.unchanged||0;
   if(r.status==='complete')report.complete++;

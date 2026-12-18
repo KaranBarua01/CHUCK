@@ -35,6 +35,21 @@ Prepared 18 Dec 2026 on branch `cursor/chuck-sagi-call-fields-20261218`. Nothing
    - Two late runs are added (`30 20,21 * * *`, 2:30 and 3:30 PM CT in winter), because calling continues after the last 1:30 PM CT run.
 5. **Missing secret is fail-safe.** A configured workspace without a usable `SAGI_<NAME>_API_KEY` is skipped alone and logged by label. Before, one missing secret stopped every workspace.
 
+## Tuning the fields backfill (plain variables; invalid values fall back to the defaults)
+
+| Variable | Default | Allowed | Effect |
+| --- | --- | --- | --- |
+| `SAGI_FIELDS_BACKFILL_WORKSPACES_PER_TICK` | 2 | 1–6 | Workspaces handled per two-minute tick |
+| `SAGI_FIELDS_BACKFILL_PAGES_PER_WORKSPACE` | 1 | 1–5 | Pages of 500 per workspace per tick |
+| `SAGI_FIELDS_BACKFILL_DELAY_MS` | 1500 | 250–10000 | Pause between provider requests |
+| `SAGI_FIELDS_BACKFILL_TICK_BUDGET_MS` | 90000 | 10000–100000 | Stop starting new pages after this; the next tick resumes |
+| `SAGI_FIELDS_BACKFILL_MAX_OFFSET` | 10000 | 1000–200000 | Row offset each pass stops before. Raise only if the page probe shows deeper offsets work |
+| `SAGI_FIELDS_PROBE_WORKSPACE` | first usable | a configured label | Target for `SAGI_FIELDS_BACKFILL_MODE=page-probe` |
+
+`page-probe` mode makes 5 read-only requests (999 per page, 500 per page, offset 10,000, a 999 page crossing 10,000, and offset 20,000). It reports row counts, timings and status codes, and writes nothing.
+
+The four SAGI flags are also declared in `wrangler.jsonc` with off defaults, so a version built from source turns them off when promoted. After promoting a new version, re-apply the live flag values.
+
 ## Order of steps (each needs the owner's yes; one yes may cover several)
 
 1. Review and approve this PR.

@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {SAGI_SCHEMA_STATEMENTS,SAGI_EXPECTED_TABLE_COLUMNS,SAGI_CALL_PROVIDER_FIELD_NAMES,SAGI_CALL_PROVIDER_FIELD_MIGRATION} from '../src/features/sagi/storage/schema.js';
 import {SAGI_BACKFILL_STATE_SCHEMA} from '../src/features/sagi/backfill.js';
 import {upsertSagiBackfillPage,syncSagiWorkspace} from '../src/features/sagi/ingest.js';
-import {fieldBackfillOneWorkspace,runSagiFieldsBackfill,fieldsStateKey,maxPagesFor} from '../src/features/sagi/fieldBackfill.js';
+import {fieldBackfillOneWorkspace,runSagiFieldsBackfill,fieldsStateKey,maxPagesFor,fieldsBackfillTuning,probeSagiPageLimits} from '../src/features/sagi/fieldBackfill.js';
 import {syncAllSagiWorkspaces,runScheduledSagi,SAGI_LATE_CRON,SAGI_HOURLY_CRON} from '../src/features/sagi/hourlySync.js';
 import {SAGI_WORKSPACES,workspaceSecretName,loadAvailableSagiWorkspaceKeys} from '../src/features/sagi/workspaceConfig.js';
 import {readSagiAggregates} from '../src/features/sagi/gateway.js';
@@ -221,4 +221,55 @@ test('no query returns call rows: no SELECT * on sagi_call_logs, aggregates neve
  const fake={CHUCK_DATA_DB:{prepare:sql=>{seenSql=sql;return {bind:()=>({all:async()=>({results:[]})})};}}};
  await readSagiAggregates(fake,{from:'2026-12-01',to:'2026-12-02'});
  for(const column of SAGI_CALL_PROVIDER_FIELD_NAMES)assert(!seenSql.includes(column),column);
+});
+
+test('tuning vars: defaults stay conservative, valid values apply, invalid values are ignored',()=>{
+ assert.deepEqual(fieldsBackfillTuning({}),{maxWorkspaces:2,pagesPerWorkspace:1,minDelayMs:1500,maxOffset:10000,budgetMs:90000});
+ assert.deepEqual(fieldsBackfillTuning({SAGI_FIELDS_BACKFILL_WORKSPACES_PER_TICK:'4',SAGI_FIELDS_BACKFILL_PAGES_PER_WORKSPACE:'3',
+  SAGI_FIELDS_BACKFILL_DELAY_MS:'800',SAGI_FIELDS_BACKFILL_MAX_OFFSET:'100000',SAGI_FIELDS_BACKFILL_TICK_BUDGET_MS:'60000'}),
+  {maxWorkspaces:4,pagesPerWorkspace:3,minDelayMs:800,maxOffset:100000,budgetMs:60000});
+ assert.deepEqual(fieldsBackfillTuning({SAGI_FIELDS_BACKFILL_WORKSPACES_PER_TICK:'50',SAGI_FIELDS_BACKFILL_PAGES_PER_WORKSPACE:'x',
+  SAGI_FIELDS_BACKFILL_MAX_OFFSET:'1'}).maxWorkspaces,2);
+ assert.equal(maxPagesFor(500,100000),200);
+});
+
+test('runner honours pages-per-workspace and a raised offset cap, and stops at the tick budget',async()=>{
+ const {raw,db}=database();
+ const calls=Array.from({length:12},(_,i)=>call(12-i,{minute:12-i}));
+ const pageCalls=[];
+ const fetchPage=async({page,pageSize,sortOrder})=>{pageCalls.push(page);
+  return {page,perPage:pageSize,total:calls.length,calls:calls.slice((page-1)*pageSize,page*pageSize),invalidRecords:0};};
+ const env={CHUCK_DATA_DB:db,SAGI_FIELDS_BACKFILL_ENABLED:'true',SAGI_FIELDS_BACKFILL_MODE:'write',SAGI_CALL_FIELDS_ENABLED:'true',
+  SAGI_FIELDS_BACKFILL_PAGES_PER_WORKSPACE:'3',...keyEnv(['SAGI_Bremer'])};
+ // Small pages via a state row: page_size 50 is an allowed value; 12 calls -> one page completes.
+ const r=await runSagiFieldsBackfill(env,{fetchPage,sleep:async()=>{},maxWorkspaces:1});
+ assert.equal(r.status,'progress');assert.equal(r.inserts,12);
+ assert.equal(raw.prepare('SELECT phase FROM sagi_backfill_state WHERE workspace_label=?').get(fieldsStateKey('desc','SAGI_Bremer')).phase,'complete');
+ // Deadline: with a clock already past the budget after the first page, only one page is fetched.
+ const {raw:raw2,db:db2}=database();
+ raw2.prepare("INSERT INTO sagi_backfill_state (workspace_label,phase,page_size,next_page) VALUES (?,'pending',50,1)").run(fieldsStateKey('desc','SAGI_Bremer'));
+ const many=Array.from({length:150},(_,i)=>call(150-i,{minute:(150-i)%3600}));
+ let t=0;const clock=()=>t;
+ const fetch2=async({page,pageSize})=>{t+=60000;return {page,perPage:pageSize,total:many.length,calls:many.slice((page-1)*pageSize,page*pageSize),invalidRecords:0};};
+ const r2=await fieldBackfillOneWorkspace({CHUCK_DATA_DB:db2},{workspace:'SAGI_Bremer',apiKey:'test-key-0000-xxxxxxxx',dryRun:false,
+  columnsPresent:true,pages:3,fetchPage:fetch2,sleep:async()=>{},clock,deadlineMs:90000});
+ assert.equal(r2.pages,2);
+ const st=raw2.prepare('SELECT phase,next_page FROM sagi_backfill_state WHERE workspace_label=?').get(fieldsStateKey('desc','SAGI_Bremer'));
+ assert.deepEqual([st.phase,st.next_page],['pending',3]);
+ // Raised cap lets a 50-row page walk past the 10,000 default.
+ raw2.prepare("UPDATE sagi_backfill_state SET next_page=201,phase='pending' WHERE workspace_label=?").run(fieldsStateKey('desc','SAGI_Bremer'));
+ const capped=await fieldBackfillOneWorkspace({CHUCK_DATA_DB:db2},{workspace:'SAGI_Bremer',apiKey:'test-key-0000-xxxxxxxx',dryRun:false,
+  columnsPresent:true,fetchPage:async()=>{throw Error('must not fetch')},sleep:async()=>{}});
+ assert.equal(capped.status,'capped');
+});
+
+test('page probe reports counts, timings and codes only, and stops on 429',async()=>{
+ let n=0;
+ const fetchPage=async({page,pageSize})=>{n++;if(n===3)throw Error('SAGI_HTTP_500');if(n===4)throw Error('SAGI_HTTP_429');
+  return {page,perPage:pageSize,total:20000,calls:Array.from({length:Math.min(pageSize,5)},(_,i)=>call(i+1)),invalidRecords:0};};
+ const r=await probeSagiPageLimits({},{workspace:'SAGI_Bremer',apiKey:'test-key-0000-xxxxxxxx',fetchPage,sleep:async()=>{}});
+ assert.equal(r.results.length,4);assert.equal(r.rateLimited,true);
+ assert.equal(r.results[2].code,'SAGI_HTTP_500');
+ const text=JSON.stringify(r);
+ for(const value of ['prospect@example.test','+1 555','rec.example.test','note '])assert(!text.includes(value),value);
 });

@@ -450,7 +450,9 @@ export default {
           const {results,...counts}=fields;
           // Counts, labels and status codes only; never call values or keys.
           console.log('SAGI_FIELDS_BACKFILL',JSON.stringify({...counts,
-            workspaces:(results||[]).map(r=>'ascHonored' in r
+            workspaces:(results||[]).map(r=>Array.isArray(r.results)
+              ?{workspace:r.workspace,rateLimited:r.rateLimited,attempts:r.results}
+              :'ascHonored' in r
               ?{workspace:r.workspace,sourceTotal:r.sourceTotal,descHonored:r.descHonored,ascHonored:r.ascHonored,
                 dateWindowHonored:r.dateWindowHonored,unreachableEstimate:r.unreachableEstimate}
               :{workspace:r.workspace,pass:r.pass,status:r.status,code:r.code||null,pages:r.pages,
