@@ -359,6 +359,14 @@ async function commit(env,input,actor,requestId,now,sourceSystem='LYNX_ADMIN_CON
   ).bind(key));
   statements.push(...prepareDeactivationAllocationStatements(db,{memberId:key,actorMemberId:actor,at,requestId}));
  }
+ // Reactivation restores ordinary sign-in only. Revoked privileged grants and the
+ // removed call allocation stay removed.
+ if(kind==='person.update'&&before&&Number(before.active)===0&&Number(after.active)===1){
+  statements.push(db.prepare(
+   'UPDATE lynx_otp_identities SET active=1 WHERE slack_member_id=? AND active=0 '+
+   'AND verified_at_utc IS NOT NULL AND length(trim(verified_by))>0'
+  ).bind(key));
+ }
  statements.push(db.prepare(
   'INSERT INTO mapping_audit_log '+
   '(change_id,entity_type,entity_key,action,field_name,old_value,new_value,changed_by_member_id,changed_at) '+

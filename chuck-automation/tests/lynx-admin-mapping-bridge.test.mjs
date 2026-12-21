@@ -508,3 +508,41 @@ test('signed department ATL assignment reaches scoped preview and guarded apply 
  const clear=await handleLynxAdminBridge(req('sdrtl-preview',{...principal,input:{...input,patch:{atl_member_id:null}}}),m.env,{now:NOW});
  assert.equal(clear.status,200);assert.equal((await clear.json()).after.atl_name,null);
 });
+
+test('TL deactivation and reactivation from the People tab use the audited path; reactivation restores sign-in only',async()=>{
+ const lead='U012345678L'
+ const m=fakePerson('SDR','SDR')
+ m.records[m.manager].role='ATL';m.records[m.manager].manager_member_id=lead
+ m.records[m.subject].manager_member_id=m.manager
+ Object.assign(m.env,{CHUCK_LYNX_ADMIN_WRITES_ENABLED:'true',CHUCK_UNIFIED_ADMIN_AUDIT_ENABLED:'true',CHUCK_CANONICAL_OPS_WRITES_ENABLED:'true',CHUCK_SDRTL_ADMIN_WRITES_ENABLED:'true'})
+ let inDepartment=true
+ const original=m.db.prepare.bind(m.db)
+ m.db.prepare=sql=>{
+  if(sql.includes('FROM lynx_otp_identities i')&&sql.includes('JOIN user_registry u')&&sql.includes('org_people p'))return {bind(){return {async first(){return {user_id:1050,team:'SDR',role:'TL',active:1}}}}}
+  if(sql.includes('FROM org_people p WHERE p.member_id='))return {bind(){return {async first(){return inDepartment?{ok:1}:null}}}}
+  if(sql.includes("SELECT 1 AS ok FROM org_people WHERE member_id=?")&&sql.includes("role='ATL'"))return {bind(){return {async first(){return {ok:1}}}}}
+  if(sql.includes('lynx_otp_access_grants g ON g.public_id=i.public_id'))return {bind(){return {async first(){return null}}}}
+  return original(sql)
+ }
+ const principal={publicId:'fixture-tl',actorMemberId:lead}
+ const deactivate={kind:'person.update',key:m.subject,patch:{active:0},expectedUpdatedAt:updated,reason:'LYNX People tab'}
+ inDepartment=false
+ assert.equal((await handleLynxAdminBridge(req('sdrtl-preview',{...principal,input:deactivate}),m.env,{now:NOW})).status,403,'outside the department is refused')
+ inDepartment=true
+ const applied=await handleLynxAdminBridge(req('sdrtl-apply',{...principal,input:deactivate,requestId:'abcdefabcdefabcdefabcdefabcdef01'}),m.env,{now:NOW})
+ assert.equal(applied.status,200,await applied.clone().text())
+ const batch=m.batches.at(-1)
+ assert(batch.some(x=>x.sql.includes('INSERT INTO admin_event_log_v1')&&x.args.includes(lead)),'admin event records the TL as actor')
+ assert(batch.some(x=>x.sql.includes('INSERT INTO mapping_audit_log')&&x.args.includes(lead)),'mapping audit records the TL as actor')
+ assert(batch.some(x=>x.sql.includes('UPDATE lynx_otp_identities SET active=0')),'sign-in disabled on deactivation')
+ assert(batch.some(x=>x.sql.includes('UPDATE sdr_call_allocation SET')),'allocation removal runs on deactivation')
+ Object.assign(m.records[m.subject],{active:0,updated_at:'2026-12-21T10:00:00.000Z'})
+ const reactivate={kind:'person.update',key:m.subject,patch:{active:1},expectedUpdatedAt:'2026-12-21T10:00:00.000Z',reason:'LYNX People tab'}
+ const back=await handleLynxAdminBridge(req('sdrtl-apply',{...principal,input:reactivate,requestId:'abcdefabcdefabcdefabcdefabcdef02'}),m.env,{now:NOW})
+ assert.equal(back.status,200,await back.clone().text())
+ const again=m.batches.at(-1)
+ assert(again.some(x=>x.sql.includes('UPDATE lynx_otp_identities SET active=1')&&x.args.includes(m.subject)),'reactivation restores the sign-in identity')
+ assert(!again.some(x=>/lynx_admin_full_grants|lynx_otp_access_grants|lynx_qbo_record_grants/.test(x.sql)&&/SET revoked_at_utc=NULL/.test(x.sql)),'privileged grants stay revoked')
+ assert(!again.some(x=>x.sql.includes('sdr_call_allocation')),'allocation is not restored')
+ assert(again.some(x=>x.sql.includes('INSERT INTO admin_event_log_v1')&&x.args.includes(lead)))
+})
