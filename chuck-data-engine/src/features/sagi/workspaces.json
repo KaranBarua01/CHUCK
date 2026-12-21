@@ -178,5 +178,13 @@
   {
     "label": "SAGI_ABSOLUTE",
     "workflowGroup": "Unassigned"
+  },
+  {
+    "label": "SAGI_Firstmetals",
+    "workflowGroup": "Unassigned"
+  },
+  {
+    "label": "Sagi_Corcimex",
+    "workflowGroup": "Unassigned"
   }
 ]

@@ -72,7 +72,7 @@ test('all 33 workspace credentials are used, source time stays UTC, unmapped cli
   assert.equal(page,1); assert.equal(pageSize,50);
   return {page,perPage:50,total:1,calls:[src('1')]};
  }});
- assert.equal(SAGI_WORKSPACES.length,45);
+ assert.equal(SAGI_WORKSPACES.length,47);
  assert.equal(result.status,'completed');assert.equal(result.attempted,SAGI_WORKSPACES.length);
  assert.equal(result.success,SAGI_WORKSPACES.length);assert.equal(f.calls.size,SAGI_WORKSPACES.length);assert.equal(new Set(accessed).size,SAGI_WORKSPACES.length);
  assert.equal(f.calls.get('SAGI_Bremer:1').client,'Bremer');
