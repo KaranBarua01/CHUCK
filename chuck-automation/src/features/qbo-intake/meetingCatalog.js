@@ -45,8 +45,9 @@ export async function listApprovedProductionMeetings(env,date,{
     +"AND me.team='SDR' AND me.role='SDR' "
     +"AND LOWER(TRIM(me.email))=LOWER(TRIM(q.email)) AND TRIM(COALESCE(q.email,''))<>'')))";
   const clientFilter=value(client);
-  const noShow=reschedulable?" AND COALESCE(q.is_show,0)=0 "+
-    "AND LOWER(TRIM(COALESCE(q.verdict,''))) NOT IN ('show','showed','attended','completed') ":'';
+  const noShow=reschedulable?" AND ((COALESCE(q.is_show,0)=0 "+
+    "AND LOWER(TRIM(COALESCE(q.verdict,''))) NOT IN ('show','showed','attended','completed')) "+
+    "OR (a.pm_prospect_showed=1 AND a.pm_client_showed=0)) ":'';
   const strictSource=integerResponseIdsEnabled(env)?
    "((q.refresh_run_id=\'CHUCK_SLACK\' AND q.workflow_submission_id IS NOT NULL AND q.workflow_source_channel_id IS NOT NULL AND q.workflow_source_channel_id<>?) OR (COALESCE(q.refresh_run_id,\'\')<>\'CHUCK_SLACK\'))":
    "((q.refresh_run_id='CHUCK_SLACK' AND (q.id GLOB 'A[1-9]*' "+

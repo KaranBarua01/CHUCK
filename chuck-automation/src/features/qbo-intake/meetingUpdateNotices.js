@@ -6,6 +6,7 @@ import {postSlackMessage} from '../../integrations/slack/client.js';
 import {qboNotificationTarget} from './notificationRouting.js';
 import {qboIsTestOrigin} from './commandAccess.js';
 import {escapeSlack} from './approvalViews.js';
+import {meetingAttendanceLabel} from './meetingOutcomeRule.js';
 
 const clean=v=>String(v??'').trim();
 const iso=n=>new Date(n).toISOString();
@@ -35,7 +36,7 @@ export async function meetingNoticeIdentity(responseId,eventId){
 export function formatMeetingNotice(row,event,reference,{isTest=false,recovered=false}={}){
   const type=event.event_type,move=type==='RESCHEDULED',identity=type==='RESCHEDULE_IDENTITY_APPROVED';
   const cancelled=type==='MEETING_CANCELLED',declined=type==='MEETING_DECLINED';
-  const outcome=cancelled?'Cancelled':declined?'Declined':Number(event.prospect_showed)===1&&Number(event.client_showed)===1?'Show':'No Show';
+  const outcome=cancelled?'Cancelled':declined?'Declined':meetingAttendanceLabel(Number(event.prospect_showed),Number(event.client_showed));
   const title=move?'Meeting Rescheduled':identity?'Prospect Identity Updated':cancelled||declined?'Meeting '+outcome:'Meeting Outcome — '+outcome;
   const lines=['*'+(isTest?'TEST — ':'')+title+'*','*Response ID:* '+limitText(row.response_id,24),
     '*Client:* '+limitText(row.account),'*Company:* '+limitText(row.company_name),

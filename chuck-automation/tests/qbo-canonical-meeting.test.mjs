@@ -113,7 +113,7 @@ test('production Ops outcome uses guarded canonical UPDATE + append-only audit, 
     attemptKey:'original',originChannel:'C_PROD',
     form:{prospectShowed:'YES',clientShowed:'NO',rating:'7',notes:'Prospect attended'}});
   assert.equal(result.ok,true);
-  assert.equal(result.verdict,'No Show');
+  assert.equal(result.verdict,'Show');
   assert.equal(fixture.batches.length,1);
   const batch=fixture.batches[0];
   assert.equal(batch.length,2);

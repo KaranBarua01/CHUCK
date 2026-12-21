@@ -72,7 +72,7 @@ test('QFR outcome preserves independent attendance, quality rating and correctio
     viewId:'V1',attemptKey:attempt,
     form:{prospectShowed:'YES',clientShowed:'NO',rating:'7',notes:'Client absent'}});
   assert.equal(first.ok,true);
-  assert.equal(first.verdict,'No Show');
+  assert.equal(first.verdict,'Show');
   assert.equal((await saveLegacyMeetingOutcome(f.env,{row:f.source,actor:'U_PM',
     viewId:'V1',attemptKey:attempt,
     form:{prospectShowed:'YES',clientShowed:'NO',rating:'7',notes:'Client absent'}})).already,true);

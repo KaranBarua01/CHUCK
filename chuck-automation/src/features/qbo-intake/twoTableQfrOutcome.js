@@ -4,6 +4,7 @@
 import {isLegacyQfrMeetingId} from './meetingCatalog.js';
 import {validateOpsMeetingOutcome} from './opsMeetingUpdateViews.js';
 import {loadTwoTableJourney} from './twoTableJourneyStore.js';
+import {meetingAttendanceVerdict} from './meetingOutcomeRule.js';
 const clean=v=>String(v??'').trim();
 export const legacyAttemptKey=row=>{
  const key=['qfr',clean(row?.actual_date),clean(row?.meeting_time),clean(row?.time_zone)].join('|');
@@ -54,7 +55,7 @@ export async function saveTwoTableQfrMeetingOutcome(env,{row,actor,viewId,attemp
  const eventId='ops-qfr-outcome:v1:'+clean(row.response_id)+':'+clean(viewId);
  const ps=form.prospectShowed==='YES'?1:0,cs=form.clientShowed==='YES'?1:0;
  const rating=clean(form.rating)?Number(form.rating):null,notes=clean(form.notes);
- const verdict=ps&&cs?'Show':'No Show';
+ const verdict=meetingAttendanceVerdict(ps,cs);
  const database=db(env);
  for(let attempt=0;attempt<5;attempt++){
   const j=await loadTwoTableJourney(env,row.response_id);

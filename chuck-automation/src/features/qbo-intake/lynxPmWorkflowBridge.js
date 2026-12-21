@@ -19,6 +19,7 @@ import {isChuckMeetingRid} from './rid.js';
 import {handleStorySdrFollowup} from './lynxSdrFollowupBridge.js';
 import {handleAtlQboBridge} from './atlQboBridge.js';
 import {cancelMeeting} from './meetingCancellation.js';
+import {meetingAttendanceOutcome,meetingAttendanceVerdict} from './meetingOutcomeRule.js';
 
 const clean=x=>String(x??'').trim();
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -147,7 +148,8 @@ export async function handleLynxPmWorkflow(request,env,ctx){
    notify(ctx,()=>legacy?postLegacyOutcomeNotification(env,row,saved):postOpsOutcomeReply(env,row,saved));
   }
   return answer(200,{saved:true,already:!!saved.already,verdict:saved.verdict||
-   (input.prospectShowed&&input.clientShowed?'Show':'No Show'),eventId:saved.eventId});
+   meetingAttendanceVerdict(input.prospectShowed,input.clientShowed),
+   clientNoShow:meetingAttendanceOutcome(input.prospectShowed,input.clientShowed).clientNoShow,eventId:saved.eventId});
  }
  if(!isChuckMeetingRid(input.id)&&!isLegacyQfrMeetingId(input.id))
   return answer(422,{error:'Unsupported Meeting response ID'});

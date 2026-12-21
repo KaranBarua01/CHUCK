@@ -2,6 +2,7 @@
 import {calculateQboMeetingTime} from '../features/qbo-intake/meetingTime.js';
 import {opsBusinessDate} from '../infrastructure/dailyOpsThreads.js';
 import {compareSdrViktor} from '../features/qbo-intake/viktorSyncContract.js';
+import {meetingAttendanceVerdict} from '../features/qbo-intake/meetingOutcomeRule.js';
 
 const clean=x=>String(x??'').trim();
 const dateOf=x=>/^\d{4}-\d{2}-\d{2}/.test(clean(x))?clean(x).slice(0,10):'';
@@ -32,7 +33,7 @@ function masterStatus(r){
 }
 function eventStatus(e){
  if((yes(e.prospect_showed)||no(e.prospect_showed))&&(yes(e.client_showed)||no(e.client_showed)))
-   return yes(e.prospect_showed)&&yes(e.client_showed)?'Show':'No Show';
+   return meetingAttendanceVerdict(yes(e.prospect_showed),yes(e.client_showed));
  const v=norm(e.verdict);
  return v==='show'?'Show':v==='no show'?'No Show':'';
 }

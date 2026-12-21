@@ -61,9 +61,9 @@ test('form auto-populates client/Response ID/OEM/date and keeps Ops rating separ
   assert.equal(updated.blocks.find(x=>x.block_id==='rating').element.initial_option.value,'8');
   assert.equal(updated.blocks.find(x=>x.block_id==='notes').element.initial_value,'Call went well');
 });
-test('meeting Show requires both attendees; absent client still permits rescheduling',()=>{
+test('SDR Show means the prospect attended; an absent client is a client no-show, not a No Show',()=>{
   assert.equal(opsOutcomeVerdict(true,true),'Show');
-  assert.equal(opsOutcomeVerdict(true,false),'No Show');
+  assert.equal(opsOutcomeVerdict(true,false),'Show');
   assert.equal(opsOutcomeVerdict(false,true),'No Show');
   assert.equal(opsOutcomeVerdict(false,false),'No Show');
 });
@@ -202,9 +202,9 @@ test('D1 outcome stores event first and updates test tracker, without touching q
     actor:'U_TEST',viewId:'V_SECOND',attemptKey:'original',
     form:{prospectShowed:'YES',clientShowed:'NO',rating:'7',notes:'Correction'}});
   assert.equal(corrected.ok,true);
-  assert.equal(corrected.verdict,'No Show');
-  assert.equal(f.source.is_show,0);
-  assert.equal(f.source.is_no_show,1);
+  assert.equal(corrected.verdict,'Show');
+  assert.equal(f.source.is_show,1);
+  assert.equal(f.source.is_no_show,0);
   const audit=JSON.parse(f.events.get(corrected.eventId).details_json);
   assert.equal(audit.previous.prospect_showed,false);
   assert.equal(audit.rating,7);

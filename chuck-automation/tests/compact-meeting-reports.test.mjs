@@ -29,7 +29,7 @@ test('SOD is compact and distinguishes confirmed reschedule evidence from missin
  assert.equal(msg.split('\n').filter(x=>/^\d+\./.test(x)).length,3);
 });
 test('No Show survives rescheduling to a later date, even when master verdict reset',()=>{
- const r=row('A1','2026-11-30',[outcome('o1','original',slot(day),1,0),move('r1',slot(day),slot('2026-11-30'))],{verdict:null,is_rescheduled:1});
+ const r=row('A1','2026-11-30',[outcome('o1','original',slot(day),0,1),move('r1',slot(day),slot('2026-11-30'))],{verdict:null,is_rescheduled:1});
  const result=classifyMeetingDay(r,day,cutoff);
  assert.equal(result.status,'No Show');
  assert.match(report([r]),/No Show: 1.*Rescheduled: 0/);
@@ -42,9 +42,9 @@ test('newly added then moved out is retained from same-day journey, repeated mov
  assert.match(rowBlock(report([r]),'A2'),/New: 30 Nov 2026.*Added Today/);
 });
 test('same-attempt correction wins, prior-day update not counted today, later attempt never erases earlier one',()=>{
- const a=row('A1',day,[outcome('o1','original',slot(day),1,0,'16:00:00'),outcome('o2','original',slot(day),1,1,'17:00:00',9)]);
+ const a=row('A1',day,[outcome('o1','original',slot(day),0,1,'16:00:00'),outcome('o2','original',slot(day),1,1,'17:00:00',9)]);
  const b=row('A2','2026-11-24',[outcome('o3','original',slot('2026-11-24'),1,1)],{sod_id:null});
- const c=row('A3',day,[outcome('o4','original',slot(day),1,0,'16:00:00'),move('r1',slot(day),slot(day,'15:00'),'17:00:00'),outcome('o5','r1',slot(day,'15:00'),1,1,'21:00:00')],{meeting_datetime_ct:slot(day,'15:00').ct});
+ const c=row('A3',day,[outcome('o4','original',slot(day),0,1,'16:00:00'),move('r1',slot(day),slot(day,'15:00'),'17:00:00'),outcome('o5','r1',slot(day,'15:00'),1,1,'21:00:00')],{meeting_datetime_ct:slot(day,'15:00').ct});
  const msg=report([a,b,c]);
  assert.match(msg,/SOD: 2 \| Added: 0 \| Total: 2/);
  assert.match(msg,/Show: 2 \|.*No Show: 0/);
@@ -204,7 +204,7 @@ test('EOD keeps a single compact row per meeting, only adds context when present
   row('A1',day,[],{account:'Mamco',company_name:'Norwood Industries',assigned_pm_member_id:'U1',assigned_pm_name:'Baruch Beltran'}),
   row('A2',day,[],{is_cancelled:1,verdict:'Cancelled'}),
   row('A3',day,[outcome('show','original',slot(day),1,1)],{assigned_pm_member_id:'U2',assigned_pm_name:'David Uría Ulloa'}),
-  row('A4',day,[outcome('no','original',slot(day),1,0)]),
+  row('A4',day,[outcome('no','original',slot(day),0,1)]),
   row('A5','2026-11-30',[move('m5',slot(day),slot('2026-11-30','13:30'))],{meeting_datetime_ct:'2026-11-30T13:30:00'}),
   row('A6',day,[],{meeting_datetime_ct:day+'T19:00:00'})
  ];
@@ -233,4 +233,8 @@ test('Declined and Cancelled are separate EOD dispositions, not missing PM outco
  assert.match(msg,/Declined: 1/);assert.match(msg,/Cancelled: 1/);
  assert.match(msg,/Pending: 0/);assert.match(msg,/No Show: 0/);
  assert.doesNotMatch(msg,/Action required/);
+});
+test('prospect present with the client absent reports as a Show',()=>{
+ const r=row('A9',day,[outcome('cns','original',slot(day),1,0)]);
+ assert.equal(classifyMeetingDay(r,day,cutoff).status,'Show');
 });

@@ -4,6 +4,7 @@
 import {isLegacyQfrMeetingId} from './meetingCatalog.js';
 import {validateOpsMeetingOutcome} from './opsMeetingUpdateViews.js';
 import {readTwoTableQfrOutcomeHistory,readTwoTableQfrOutcomeAttempt,saveTwoTableQfrMeetingOutcome} from './twoTableQfrOutcome.js';
+import {meetingAttendanceVerdict} from './meetingOutcomeRule.js';
 const twoTables=env=>String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()==='true';
 
 const clean=value=>String(value??'').trim();
@@ -69,7 +70,7 @@ export async function saveLegacyMeetingOutcome(env,{row,actor,viewId,attemptKey,
   const prior=history[0]||null;
   const ps=form.prospectShowed==='YES'?1:0;
   const cs=form.clientShowed==='YES'?1:0;
-  const verdict=ps&&cs?'Show':'No Show';
+  const verdict=meetingAttendanceVerdict(ps,cs);
   const rating=clean(form.rating)?Number(form.rating):null;
   const notes=clean(form.notes);
   const now=new Date().toISOString();

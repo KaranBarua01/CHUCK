@@ -8,6 +8,7 @@ import {calculateQboMeetingTime} from './meetingTime.js';
 import {isChuckMeetingRid} from './rid.js';
 import {integerResponseIdsEnabled,responseIdForStorage} from './integerRid.js';
 import {loadTwoTableJourney,mutateTwoTableJourney} from './twoTableJourneyStore.js';
+import {isClientNoShowAttempt} from './meetingOutcomeRule.js';
 const clean=x=>String(x??'').trim();
 const lower=x=>clean(x).toLowerCase();
 const isoAfter=x=>new Date(Math.max(Date.now(),Date.parse(x||'')+1||0)).toISOString();
@@ -27,7 +28,8 @@ export async function loadTwoTableRescheduleMeeting(env,id){
   "q.actual_date,q.meeting_time,q.time_zone,q.meeting_datetime_ct,"+
   "q.meeting_datetime_ist,q.canonical_status,q.verdict,"+
   "q.is_show,q.is_no_show,q.is_cancelled,q.is_rescheduled,q.updated_at,"+
-  "q.updated_at AS canonical_updated_at,q.refresh_run_id "+
+  "q.updated_at AS canonical_updated_at,q.refresh_run_id,"+
+  "a.pm_prospect_showed,a.pm_client_showed,a.pm_attempt_key "+
   "FROM qbo_records q JOIN qbo_activity a ON a.response_id=q.id "+
   "WHERE q.id=? AND q.qbo='Meeting' AND q.record_type='Meeting' "+
   "AND q.refresh_run_id='CHUCK_SLACK' AND q.is_approved=1 "+
@@ -78,7 +80,7 @@ export async function applyTwoTableReschedule(env,row,actor,form,viewId,requestI
  const latest=await loadTwoTableRescheduleMeeting(env,row.response_id);
  if(!latest||!await owned(env,actor,latest))
   return {ok:false,message:'Meeting is not approved or actor is unauthorized'};
- if(Number(latest.is_show)===1||/^(show|showed|attended|completed)$/i.test(clean(latest.verdict)))
+ if((Number(latest.is_show)===1||/^(show|showed|attended|completed)$/i.test(clean(latest.verdict)))&&!isClientNoShowAttempt(latest))
   return {ok:false,message:'Completed Show Meetings cannot be rescheduled'};
  const before=calculateQboMeetingTime(latest.actual_date,latest.meeting_time,latest.time_zone);
  const next=form?.converted;
@@ -128,8 +130,10 @@ export async function applyTwoTableReschedule(env,row,actor,form,viewId,requestI
    "WHERE id=? AND refresh_run_id='CHUCK_SLACK' AND qbo='Meeting' "+
    "AND is_approved=1 AND approved='Yes' AND updated_at=? "+
    "AND actual_date=? AND meeting_time=? AND time_zone=? "+
-   "AND COALESCE(is_show,0)=0 AND "+
-   "LOWER(TRIM(COALESCE(verdict,''))) NOT IN ('show','showed','attended','completed') "+
+   "AND ((COALESCE(is_show,0)=0 AND "+
+   "LOWER(TRIM(COALESCE(verdict,''))) NOT IN ('show','showed','attended','completed')) "+
+   "OR EXISTS (SELECT 1 FROM qbo_activity c WHERE c.response_id=qbo_records.id "+
+   "AND c.pm_prospect_showed=1 AND c.pm_client_showed=0)) "+
    "AND EXISTS (SELECT 1 FROM qbo_activity a WHERE a.response_id=qbo_records.id "+
    "AND a.approval_status='APPROVED' AND a.version=?)"
   ).bind(next.source_date,next.source_time,next.source_timezone,

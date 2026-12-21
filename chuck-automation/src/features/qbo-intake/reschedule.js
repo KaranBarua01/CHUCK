@@ -24,6 +24,7 @@ import {RS_PICK,RS_EDIT,RS_IDENTITY_APPROVE,RS_IDENTITY_REJECT,
   buildRescheduleLoadingView,buildReschedulePicker,parseReschedulePicker,
   buildRescheduleEditor,parseRescheduleEditor,identityReviewBlocks,
   buildLegacyRescheduleInfoView} from './rescheduleViews.js';
+import {isClientNoShowAttempt} from './meetingOutcomeRule.js';
 
 const TTL=7200;
 const key=token=>'qbo-reschedule:v1:'+token;
@@ -69,6 +70,7 @@ const validSession=(session,payload,env)=>Boolean(session&&
   (!session.teamId||!payload?.team?.id||session.teamId===payload.team.id));
 
 export function isCompletedShow(record){
+  if(isClientNoShowAttempt(record))return false;
   return Number(record?.is_show||0)===1 ||
     /^(show|showed|attended|completed)$/i.test(txt(record?.verdict))||
     /^(show|showed|attended|completed)$/i.test(txt(record?.canonical_status));

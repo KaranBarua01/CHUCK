@@ -28,6 +28,7 @@ import {
 import {cancelMeeting,cancellationEnabled,closedMeetingDisposition} from './meetingCancellation.js';
 import {loadTwoTableJourney} from './twoTableJourneyStore.js';
 import {legacyOutcomeLedgerEnabled,readLegacyOutcomeAttempt,saveLegacyMeetingOutcome} from './meetingOutcomeLedger.js';
+import {meetingAttendanceLabel} from './meetingOutcomeRule.js';
 
 const clean=v=>String(v??'').trim();
 const TTL=3600;
@@ -135,7 +136,7 @@ export function formatOpsOutcomeReply(row,audit,verdict,isTest=false){
     '*Prospect showed?* '+(audit.prospect_showed?'Yes':'No'),
     '*Client showed?* '+(audit.client_showed?'Yes':'No'),
     '*Rating (1–10):* '+(audit.rating===null?'Not provided':audit.rating+'/10'),
-    '*Outcome:* '+escapeSlack(verdict),
+    '*Outcome:* '+escapeSlack(['Show','No Show'].includes(verdict)?meetingAttendanceLabel(audit.prospect_showed,audit.client_showed):verdict),
     '*Recorded by:* <@'+audit.recorded_by+'>',
     '*Original QBO achievement:* Unchanged'];
   if(audit.previous)lines.push('_This submission corrects the earlier outcome for the same meeting attempt._');

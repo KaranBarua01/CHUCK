@@ -6,6 +6,7 @@ import {loadTwoTableJourney} from './twoTableJourneyStore.js';
 import {qboIsTestOrigin} from './commandAccess.js';
 import {isChuckMeetingRid} from './rid.js';
 import {integerResponseIdsEnabled,responseIdForStorage} from './integerRid.js';
+import {meetingAttendanceVerdict} from './meetingOutcomeRule.js';
 
 const clean=v=>String(v??'').trim();
 const db=env=>{
@@ -87,7 +88,7 @@ export async function saveTwoTableOpsMeetingOutcome(env,{row,actor,viewId,attemp
  if(attempt.attemptKey!==attemptKey)return {ok:false,reason:'rescheduled'};
  const ps=form.prospectShowed==='YES'?1:0,cs=form.clientShowed==='YES'?1:0;
  const rating=clean(form.rating)?Number(form.rating):null,notes=clean(form.notes);
- const verdict=ps&&cs?'Show':'No Show';
+ const verdict=meetingAttendanceVerdict(ps,cs);
  const now=new Date(Math.max(Date.now(),Date.parse(meeting.updated_at||'')+1||0)).toISOString();
  const audit={event_id:eventId,event_type:'OPS_MEETING_OUTCOME',
   happened_at_utc:now,actor_member_id:actor,source:'CHUCK_SLACK_OPS',

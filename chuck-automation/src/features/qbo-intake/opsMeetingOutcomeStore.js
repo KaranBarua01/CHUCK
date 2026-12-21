@@ -6,9 +6,10 @@ import {isLegacyQfrMeetingId,loadApprovedLegacyMeeting,listApprovedProductionMee
 import {qboIsTestOrigin} from './commandAccess.js';
 import {qboCompanyRolloutEnabled} from './commandAccess.js';
 import {loadTwoTableOpsMeeting,listTwoTableOpsMeetingsByDate,readTwoTableOpsOutcomeAttempt,saveTwoTableOpsMeetingOutcome} from './twoTableChuckPmOutcome.js';
+import {meetingAttendanceVerdict} from './meetingOutcomeRule.js';
 const clean=x=>String(x??'').trim();
 const compat=env=>typeof CHUCK_QBO_CANONICAL_BUILD==='undefined' && String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()!=='true';
-export const opsOutcomeVerdict=(prospectShowed,clientShowed)=>prospectShowed===true&&clientShowed===true?'Show':'No Show';
+export const opsOutcomeVerdict=meetingAttendanceVerdict;
 export const ctMeetingDate=row=>clean(row?.meeting_datetime_ct||row?.actual_date).slice(0,10);
 export function opsOutcomeAudit(row,actor,value,attemptKey,prior=null){
  const rating=value.rating?Number(value.rating):null;

@@ -12,14 +12,12 @@ import {loadTwoTableOpsMeeting,listTwoTableOpsMeetingsByDate,readTwoTableOpsOutc
 const strict=env=>String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()==='true';
 import {canonicalMeetingEnabled,canonicalMeetingColumns,hydrateCanonicalMeeting,
   canonicalMeetingSourceId,CANONICAL_OWNERSHIP_SQL} from './canonicalMeeting.js';
+import {meetingAttendanceVerdict} from './meetingOutcomeRule.js';
 
 const clean=v=>String(v??'').trim();
 const parse=v=>{try{return JSON.parse(v||'{}')}catch{return{}}};
 const changes=r=>Number(r?.meta?.changes??r?.changes??0);
-// Show denotes a meeting that actually occurred, not just one attendee arriving.
-// Retain the independent attendance booleans in the immutable event.
-export const opsOutcomeVerdict=(prospectShowed,clientShowed)=>
-  prospectShowed===true&&clientShowed===true?'Show':'No Show';
+export const opsOutcomeVerdict=meetingAttendanceVerdict;
 
 function db(env){
   if(!env?.CHUCK_DATA_DB?.prepare||!env?.CHUCK_DATA_DB?.batch)
