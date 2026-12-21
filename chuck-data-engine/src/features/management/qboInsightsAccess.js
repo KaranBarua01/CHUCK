@@ -59,7 +59,19 @@ export async function resolveInsightsIdentityScope(env,sessionHash,now=Date.now(
  }
  if(mode==='CLUSTER')return null;
  if(identity.team==='SDR'&&identity.role==='TL'){
-  const atls=await rows(db,base+'AND a.manager_member_id=? ORDER BY a.member_id LIMIT 51',identity.slack_member_id);
+  // A deactivated ATL's records keep their recorded ATL label, so the TL they
+  // reported to keeps seeing that past work. Still-active ATLs who moved away are
+  // excluded: a label filter cannot split their records by date.
+  const current=await rows(db,base+'AND a.manager_member_id=? ORDER BY a.member_id LIMIT 51',identity.slack_member_id);
+  const former=await rows(db,
+   "SELECT a.member_id,a.name FROM org_people a JOIN user_registry u ON u.slack_member_id=a.member_id "+
+   "WHERE a.team='SDR' AND a.role='ATL' AND (a.active<>1 OR u.operational_active<>1) "+
+   "AND length(trim(a.name)) BETWEEN 2 AND 90 "+
+   "AND NOT EXISTS(SELECT 1 FROM org_people x WHERE x.member_id<>a.member_id AND lower(trim(x.name))=lower(trim(a.name))) "+
+   "AND EXISTS(SELECT 1 FROM user_reporting_lines l JOIN user_registry t ON t.user_id=l.manager_user_id "+
+   "WHERE l.user_id=u.user_id AND l.relation_scope='ATL_TL' AND coalesce(l.evidence_status,'')<>'CONFLICT_REVIEW' AND t.slack_member_id=?) "+
+   "ORDER BY a.member_id LIMIT 51",identity.slack_member_id);
+  const atls=[...current,...former.filter(f=>!current.some(c=>c.member_id===f.member_id))];
   if(!atls.length||atls.length>50||new Set(atls.map(a=>norm(a.name))).size!==atls.length)return null;
   return {role:'tl',atls:atls.map(a=>clean(a.name))};
  }

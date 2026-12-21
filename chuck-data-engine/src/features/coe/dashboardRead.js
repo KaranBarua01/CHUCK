@@ -42,10 +42,17 @@ export function aggregateCoe({books,domainRows,qbos,people,clients,aliases,share
  const byMember=new Map(people.map(p=>[text(p.slack_member_id),p]));
  const byClient=new Map(clients.map(c=>[safeId(c.client_id),text(c.display_name)||text(c.account_key)]));
  const byUser=new Map(people.map(p=>[safeId(p.user_id),p]));
- // This is current portfolio responsibility, NOT a historical sourcing claim.
+ // Responsibility is dated: each day's account QBOs belong to the COE assigned on
+ // that US Central day, so a former COE keeps past work and a moved account splits
+ // by date. The earliest row per account opens backward because registry onboarding
+ // post-dates the real start. ownerFor stays the CURRENT portfolio owner label.
  const assignmentByClient=new Map();
- for(const a of assignments){const cid=safeId(a.client_id),uid=safeId(a.user_id);if(!cid||!uid||!byUser.has(uid)||!byClient.has(cid))continue;const list=assignmentByClient.get(cid)||new Map();list.set(uid,a);assignmentByClient.set(cid,list);}
- const ownerFor=cid=>{const a=assignmentByClient.get(cid);return a?.size===1?[...a.values()][0]:null;};
+ for(const a of assignments){const cid=safeId(a.client_id),uid=safeId(a.user_id);if(!cid||!uid||!byUser.has(uid)||!byClient.has(cid))continue;const list=assignmentByClient.get(cid)||[];list.push({uid,f:a.effective_from_utc??null,t:a.effective_to_utc??null});assignmentByClient.set(cid,list);}
+ for(const list of assignmentByClient.values()){list.sort((a,b)=>(a.f?Date.parse(a.f):-Infinity)-(b.f?Date.parse(b.f):-Infinity));list[0].f=null;}
+ const unique=list=>{const ids=new Set(list.map(a=>a.uid));return ids.size===1?{user_id:[...ids][0]}:null;};
+ const ownerFor=cid=>unique((assignmentByClient.get(cid)||[]).filter(a=>!a.t));
+ const dayEnds=new Map(),dayEnd=day=>{if(!dayEnds.has(day))dayEnds.set(day,ctMidnight(addDays(day,1)));return dayEnds.get(day);};
+ const ownerOn=(cid,day)=>{if(!day)return ownerFor(cid);const end=dayEnd(day);return unique((assignmentByClient.get(cid)||[]).filter(a=>(!a.f||a.f<end)&&(!a.t||a.t>=end)));};
  const names=new Map();for(const c of clients){for(const n of [c.account_key,c.display_name]){const k=norm(n);if(k){if(!names.has(k))names.set(k,new Set());names.get(k).add(safeId(c.client_id));}}}for(const a of aliases){for(const n of [a.source_alias,a.normalized_alias]){const k=norm(n);if(k){if(!names.has(k))names.set(k,new Set());names.get(k).add(safeId(a.client_id));}}}
  const mapped=books.filter(w=>{const day=ctDay(w.processed_at);return day&&day<=end;}).map(w=>({...w,day:ctDay(w.processed_at),ownerId:safeId(byMember.get(text(w.workbook_owner))?.user_id),ownerName:text(byMember.get(text(w.workbook_owner))?.display_name)||'Unmapped owner',clientId:safeId(w.client_id),name:text(w.workbook_name)}));
  const inPeriod=w=>w.day>=start&&w.day<=end;
@@ -90,23 +97,28 @@ export function aggregateCoe({books,domainRows,qbos,people,clients,aliases,share
  // contribute QBO counts. Unresolved, unassigned and out-of-filter counts
  // are never returned, even in metadata or as a denominator.
  const accountRows=new Map();
+ const ownerName=uid=>text(byUser.get(uid)?.display_name)||'Unmapped owner';
  for(const [cid] of assignmentByClient){
-  const assigned=ownerFor(cid),uid=safeId(assigned?.user_id);
-  if(!uid||(ownerId&&uid!==ownerId)||(clientId&&cid!==clientId))continue;
-  const name=text(byUser.get(uid)?.display_name)||'Unmapped owner';
-  accountRows.set(cid,{id:cid,name:byClient.get(cid),accountOwnerId:uid,accountOwnerName:name,accountQbos:0});
-  member({ownerId:uid,ownerName:name});
+  if(clientId&&cid!==clientId)continue;
+  const current=safeId(ownerFor(cid)?.user_id),held=new Set();
+  for(let d=start;d<=end;d=addDays(d,1)){const uid=safeId(ownerOn(cid,d)?.user_id);if(uid)held.add(uid);}
+  if(current&&(!ownerId||current===ownerId))member({ownerId:current,ownerName:ownerName(current)});
+  else if(!(ownerId?held.has(ownerId):held.size))continue;
+  const label=current??[...held].pop();
+  accountRows.set(cid,{id:cid,name:byClient.get(cid),accountOwnerId:label,accountOwnerName:ownerName(label),accountQbos:0});
  }
  for(const q of qbos){
   if(q.day&&(q.day<start||q.day>end))continue;
   const cid=Object.hasOwn(q,'client_id')?safeId(q.client_id):findClient(names,q.account),account=accountRows.get(cid);
   if(!account)continue;
+  const owner=safeId(ownerOn(cid,q.day)?.user_id);
+  if(!owner||(ownerId&&owner!==ownerId))continue;
   const count=num(q.qbo_count);
   if(!Number.isSafeInteger(count)||count<0)continue;
   account.accountQbos+=count;
   totals.accountQbos+=count;
   if(q.day)for(const k of kinds){const b=bucket(q.day,k);if(b)b.accountQbos+=count;}
-  member({ownerId:account.accountOwnerId,ownerName:account.accountOwnerName}).accountQbos+=count;
+  member({ownerId:owner,ownerName:ownerName(owner)}).accountQbos+=count;
  }
  const bookId=new Map(mapped.map(w=>[text(w.workbook_id),w]));
  const matchShare=s=>{const w=bookId.get(text(s.workbook_id));return (!ownerId&&!clientId)||Boolean(w&&selected(w));};
@@ -141,7 +153,7 @@ async function load(env,input){
   rows(clean,"SELECT command,status,created_at FROM coe_data_jobs WHERE created_at>=? AND created_at<?",from,to),
   rows(main,"SELECT completed_at,status FROM qfr_refresh_runs ORDER BY started_at DESC LIMIT 1"),
   rows(clean,"SELECT updated_at FROM coe_bridge_master_sync_state WHERE state_key='bridge_to_coe_master' LIMIT 1"),
-  rows(main,"SELECT a.client_id,a.user_id,a.evidence_status FROM v_client_team_assignment_rows a JOIN user_registry u USING(user_id) JOIN client_registry c USING(client_id) WHERE c.operational_active=1 AND a.responsibility='COE' AND a.effective_to_utc IS NULL AND u.operational_team='COE' AND u.operational_active=1")
+  rows(main,"SELECT a.client_id,a.user_id,a.evidence_status,a.effective_from_utc,a.effective_to_utc FROM v_client_team_assignment_rows a JOIN user_registry u USING(user_id) JOIN client_registry c USING(client_id) WHERE c.operational_active=1 AND a.responsibility='COE' AND (a.effective_to_utc IS NULL AND u.operational_team='COE' AND u.operational_active=1 OR a.effective_to_utc>=?)",from)
  ]);
  const source={books,domainRows,qbos,people,clients,aliases:[],shares,jobs:jobs.map(j=>({...j,n:1,day:ctDay(j.created_at)})),refresh,bridgeSync,assignments};
  const value=aggregateCoe(source,input);

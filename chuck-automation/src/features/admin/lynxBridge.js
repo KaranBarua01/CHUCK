@@ -8,6 +8,7 @@
 import {
  getPersonDependencies,validateAccountOwnerRole,validateManagerAssignment
 } from '../../data/db/organization/store.js';
+import {prepareDeactivationAllocationStatements} from './allocationDeactivation.js';
 import {teamForRole,normalizeOrgRole,incompatibleAccountOwnerships} from '../../universal/organization/roles.js';
 import {LYNX_APPROVED_SUPERADMINS,isChuckSuperAdmin,isLynxSuperAdminIdentity} from '../../admin/permissions.js';
 import {parseAccessRoleChange,previewAccessRole,applyAccessRole} from './accessRoles.js';
@@ -356,6 +357,7 @@ async function commit(env,input,actor,requestId,now,sourceSystem='LYNX_ADMIN_CON
   statements.push(db.prepare(
    'UPDATE lynx_otp_identities SET active=0 WHERE slack_member_id=? AND active=1'
   ).bind(key));
+  statements.push(...prepareDeactivationAllocationStatements(db,{memberId:key,actorMemberId:actor,at,requestId}));
  }
  statements.push(db.prepare(
   'INSERT INTO mapping_audit_log '+

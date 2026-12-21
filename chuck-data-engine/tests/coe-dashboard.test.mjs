@@ -116,6 +116,30 @@ test('COE dashboard authorizes live verified COE members or existing Admin grant
 });
 
 
+test('account QBOs follow the COE assigned on the day: a leaver keeps past days, a moved account splits by date',()=>{
+ const people=[{user_id:11,slack_member_id:'U1',display_name:'Leaver',operational_team:'COE'},{user_id:12,slack_member_id:'U2',display_name:'Stayer',operational_team:'COE'},{user_id:13,slack_member_id:'U3',display_name:'Mover',operational_team:'COE'}];
+ const clients=[{client_id:1,account_key:'A',display_name:'A'},{client_id:2,account_key:'B',display_name:'B'}];
+ // Leaver exits 2026-12-10 10:00 CT (16:00Z): A has no COE afterwards. B moves 13 -> 12 on 2026-12-05.
+ const assignments=[
+  {client_id:1,user_id:11,effective_from_utc:'2026-12-01T12:00:00Z',effective_to_utc:'2026-12-10T16:00:00Z'},
+  {client_id:2,user_id:13,effective_from_utc:null,effective_to_utc:'2026-12-05T18:00:00Z'},
+  {client_id:2,user_id:12,effective_from_utc:'2026-12-05T18:00:00Z',effective_to_utc:null}];
+ const qbos=[{client_id:1,day:'2026-11-20',qbo_count:1},{client_id:1,day:'2026-12-09',qbo_count:2},{client_id:1,day:'2026-12-10',qbo_count:40},{client_id:1,day:'2026-12-12',qbo_count:50},
+  {client_id:2,day:'2026-12-04',qbo_count:3},{client_id:2,day:'2026-12-05',qbo_count:4},{client_id:2,day:'2026-12-18',qbo_count:5}];
+ const fixture={books:[],domainRows:[],qbos,people,clients,aliases:[],assignments,shares:[],jobs:[],refresh:[],bridgeSync:[]};
+ const input={start:'2026-11-15',end:'2026-12-21',ownerId:null,clientId:null};
+ const r=aggregateCoe(fixture,input),by=id=>r.members.find(x=>x.id===id)?.accountQbos;
+ assert.equal(by(11),3);assert.equal(by(13),3);assert.equal(by(12),9);
+ assert.equal(r.totals.accountQbos,15);
+ assert.deepEqual(r.clients.map(x=>[x.name,x.accountOwnerName,x.accountQbos]).sort(),[['A','Leaver',3],['B','Stayer',12]]);
+ assert.equal(aggregateCoe(fixture,{...input,ownerId:11}).totals.accountQbos,3);
+ assert.equal(aggregateCoe(fixture,{...input,ownerId:13}).totals.accountQbos,3);
+ const late=aggregateCoe(fixture,{...input,start:'2026-12-10',end:'2026-12-21'});
+ assert.equal(late.members.find(x=>x.id===11),undefined);
+ assert.deepEqual(late.clients.map(x=>x.name),['B']);
+ assert.equal(late.totals.accountQbos,5);
+});
+
 test('canonical Client ID is authoritative; null and unassigned IDs never fall back to names',()=>{
  const fixture={books:[],domainRows:[],qbos:[{client_id:1,account:'Old label',qbo_count:3},{client_id:2,account:'A',qbo_count:4},{client_id:null,account:'A',qbo_count:999999},{client_id:3,account:'A',qbo_count:777777}],people:[{user_id:11,slack_member_id:'U1',display_name:'One',operational_team:'COE'},{user_id:12,slack_member_id:'U2',display_name:'Two',operational_team:'COE'}],clients:[{client_id:1,account_key:'A',display_name:'A'},{client_id:2,account_key:'B',display_name:'B'},{client_id:3,account_key:'C',display_name:'C'}],aliases:[],assignments:[{client_id:1,user_id:11},{client_id:2,user_id:12}],shares:[],jobs:[],refresh:[],bridgeSync:[]};
  const input={start:'2026-11-01',end:'2026-11-30',ownerId:null,clientId:null};

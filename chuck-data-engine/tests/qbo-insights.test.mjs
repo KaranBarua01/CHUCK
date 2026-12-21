@@ -90,7 +90,7 @@ test('legacy password scopes and arbitrary inputs cannot retrieve private rows',
 })
 test('live OTP session resolves owner, management, TL, ATL, ordinary employee, and explicit scopes without leaking other rows',async()=>{
  const h=setup(),db=h.db
- db.exec("CREATE TABLE org_people(member_id TEXT PRIMARY KEY,name TEXT,role TEXT,team TEXT,active INTEGER,manager_member_id TEXT); CREATE TABLE user_registry(user_id INTEGER PRIMARY KEY,slack_member_id TEXT,operational_active INTEGER,primary_role_code TEXT,operational_team TEXT); CREATE TABLE lynx_otp_identities(public_id TEXT PRIMARY KEY,slack_member_id TEXT,role TEXT,active INTEGER,verified_at_utc TEXT,verified_by TEXT); CREATE TABLE lynx_otp_sessions(token_hash TEXT PRIMARY KEY,public_id TEXT,created_ms INTEGER,idle_expires_ms INTEGER,absolute_expires_ms INTEGER,revoked_ms INTEGER); CREATE TABLE lynx_otp_access_grants(public_id TEXT,permission TEXT,revoked_at_utc TEXT); CREATE TABLE lynx_admin_full_grants(public_id TEXT,revoked_at_utc TEXT); CREATE TABLE lynx_management_read_grants(public_id TEXT,permission TEXT,revoked_at_utc TEXT);")
+ db.exec("CREATE TABLE org_people(member_id TEXT PRIMARY KEY,name TEXT,role TEXT,team TEXT,active INTEGER,manager_member_id TEXT); CREATE TABLE user_registry(user_id INTEGER PRIMARY KEY,slack_member_id TEXT,operational_active INTEGER,primary_role_code TEXT,operational_team TEXT); CREATE TABLE lynx_otp_identities(public_id TEXT PRIMARY KEY,slack_member_id TEXT,role TEXT,active INTEGER,verified_at_utc TEXT,verified_by TEXT); CREATE TABLE lynx_otp_sessions(token_hash TEXT PRIMARY KEY,public_id TEXT,created_ms INTEGER,idle_expires_ms INTEGER,absolute_expires_ms INTEGER,revoked_ms INTEGER); CREATE TABLE lynx_otp_access_grants(public_id TEXT,permission TEXT,revoked_at_utc TEXT); CREATE TABLE lynx_admin_full_grants(public_id TEXT,revoked_at_utc TEXT); CREATE TABLE lynx_management_read_grants(public_id TEXT,permission TEXT,revoked_at_utc TEXT); CREATE TABLE user_reporting_lines(user_id INTEGER,manager_user_id INTEGER,relation_scope TEXT,effective_from_utc TEXT,effective_to_utc TEXT,evidence_status TEXT);")
  db.exec(readFileSync(new URL('../../chuck-automation/migrations/lynx-insights-identity-access-20261125.sql',import.meta.url),'utf8'))
  db.exec("ALTER TABLE sdr_reporting_mapping ADD COLUMN atl_member_id TEXT; UPDATE sdr_reporting_mapping SET sdr_member_id='USDR1111111',atl_member_id='UNORTH11111' WHERE sdr_member_id='U1'; UPDATE sdr_reporting_mapping SET atl_member_id='USOUTH11111' WHERE sdr_member_id='U2'")
  const now=Date.now(),owner='U0AVDCE4CNB'
@@ -164,6 +164,15 @@ test('live OTP session resolves owner, management, TL, ATL, ordinary employee, a
  db.exec("UPDATE org_people SET active=0 WHERE member_id='USOUTH11111'")
  assert.equal((await post('c')).status,403)
  assert.equal((await post('e')).status,403)
+ // A deactivated ATL's past records stay with the TL they reported to (dated line),
+ // while the ATL's own login stays revoked. A still-active ATL who moved away does not.
+ db.exec("INSERT INTO user_reporting_lines VALUES(3,5,'ATL_TL','2026-11-01T06:00:00Z','2026-12-10T17:00:00Z','VERIFIED'),(2,5,'ATL_TL','2026-11-01T06:00:00Z','2026-12-01T06:00:00Z','VERIFIED')")
+ assert.deepEqual((await snap('e')).records.map(x=>x.id).sort(),['four','two'])
+ assert.equal((await post('c')).status,403)
+ assert.deepEqual((await snap('d')).records.map(x=>x.id).sort(),['five','one'])
+ db.exec("UPDATE user_reporting_lines SET evidence_status='CONFLICT_REVIEW' WHERE user_id=3")
+ assert.equal((await post('e')).status,403)
+ db.exec("UPDATE user_reporting_lines SET evidence_status='VERIFIED' WHERE user_id=3")
  db.exec("UPDATE lynx_management_read_grants SET revoked_at_utc='now' WHERE public_id='m'")
  assert.equal((await post('2')).status,403)
  db.exec("UPDATE lynx_admin_full_grants SET revoked_at_utc='now' WHERE public_id='a'")
