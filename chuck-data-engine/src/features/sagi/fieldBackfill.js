@@ -189,20 +189,24 @@ export async function fieldBackfillOneWorkspace(env,{
    const checks=validatePage(result,{page,size,pass,priorWorkspaceId:workspaceId});
    workspaceId=workspaceId||checks.workspaceId;edge=checks.edge||edge;total=result.total;
    report.sourceTotal=result.total;
-   const counts=await classifyPage(db,{workspace,calls:result.calls,columnsPresent});
+   const crossing=Boolean(since&&checks.edge&&checks.edge<since);
+   const calls=since?result.calls.filter(c=>c.callDate>=since):result.calls;
+   const counts=await classifyPage(db,{workspace,calls,columnsPresent});
    report.inserts+=counts.inserts;report.fills+=counts.fills;report.unchanged+=counts.unchanged;
-   if(!dryRun&&result.calls.length){
-    for(let i=0;i<result.calls.length;i+=50){
-     await db.batch(result.calls.slice(i,i+50).map(call=>fillOnlyStatement(db,{
+   if(!dryRun&&calls.length){
+    for(let i=0;i<calls.length;i+=50){
+     await db.batch(calls.slice(i,i+50).map(call=>fillOnlyStatement(db,{
       workspace,client:workspace==='SAGI_Bremer'?'Bremer':null,call})));
     }
    }
-   report.pages++;fetched+=result.calls.length;page++;
-   if((page-1)*size>=result.total){report.status='complete';await save('complete',null,true);return report;}
-   if(since&&checks.edge&&checks.edge<since){
-    // Newest-first: every later page is older than the cutoff. Done for this phase; the page is kept.
+   report.pages++;fetched+=calls.length;
+   if(crossing){
+    // Newest-first: every later page is older than the cutoff. Only calls on or after the
+    // cutoff are written, and the checkpoint stays on this page so a lower cutoff re-reads it.
     report.status='since_reached';await save('complete',SAGI_FIELDS_SINCE_REACHED,true);return report;
    }
+   page++;
+   if((page-1)*size>=result.total){report.status='complete';await save('complete',null,true);return report;}
    if(page>maxPagesFor(size,maxOffset)){report.status='capped';await save('capped','SAGI_PROVIDER_OFFSET_CAP',true);return report;}
    await save('pending');
   }

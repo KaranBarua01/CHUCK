@@ -289,7 +289,10 @@ test('cutoff: a pass stops once a page is older than SAGI_FIELDS_BACKFILL_SINCE 
  const r=await fieldBackfillOneWorkspace({CHUCK_DATA_DB:db},{...opts,since:'2026-10-18'});
  assert.equal(r.status,'since_reached');assert.deepEqual(fetched,[1,2]);
  let st=raw.prepare('SELECT * FROM sagi_backfill_state WHERE workspace_label=?').get(key);
- assert.deepEqual([st.phase,st.next_page,st.last_error_code,st.oldest_call_date],['complete',3,'SAGI_FIELDS_SINCE_REACHED','2026-09-30']);
+ assert.deepEqual([st.phase,st.next_page,st.last_error_code,st.oldest_call_date],['complete',2,'SAGI_FIELDS_SINCE_REACHED','2026-09-30']);
+ // Only calls on or after the cutoff were written from the crossing page.
+ assert.equal(raw.prepare('SELECT COUNT(*) n FROM sagi_call_logs').get().n,75);
+ assert.equal(raw.prepare("SELECT COUNT(*) n FROM sagi_call_logs WHERE call_date_local<'2026-10-18'").get().n,0);
  assert.equal(fieldsPassDone(st,'2026-10-18'),true);
  // Same cutoff: nothing fetched.
  assert.equal((await fieldBackfillOneWorkspace({CHUCK_DATA_DB:db},{...opts,since:'2026-10-18'})).status,'since_reached');
@@ -299,10 +302,10 @@ test('cutoff: a pass stops once a page is older than SAGI_FIELDS_BACKFILL_SINCE 
   SAGI_FIELDS_BACKFILL_SINCE:'2026-10-18',...keyEnv(['SAGI_Bremer'])};
  const skip=await runSagiFieldsBackfill(env,{fetchPage,sleep:async()=>{}});
  assert.equal(skip.status,'complete');assert.equal(skip.since,'2026-10-18');assert.deepEqual(fetched,[1,2]);
- // Removing the cutoff resumes at page 3 (no re-read of pages 1-2) and completes.
+ // Removing the cutoff re-reads only the crossing page 2, then completes.
  assert.equal(fieldsPassDone(st,null),false);
  const rest=await fieldBackfillOneWorkspace({CHUCK_DATA_DB:db},{...opts,since:null});
- assert.equal(rest.status,'complete');assert.deepEqual(fetched,[1,2,3,4]);
+ assert.equal(rest.status,'complete');assert.deepEqual(fetched,[1,2,2,3,4]);
  st=raw.prepare('SELECT phase,last_error_code FROM sagi_backfill_state WHERE workspace_label=?').get(key);
  assert.deepEqual([st.phase,st.last_error_code],['complete',null]);
  assert.equal(raw.prepare('SELECT COUNT(*) n FROM sagi_call_logs').get().n,200);
