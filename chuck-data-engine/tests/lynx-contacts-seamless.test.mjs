@@ -120,3 +120,26 @@ test('client waits out a 429 and retries', async () => {
   assert.equal(found.length, 1);
   assert.ok(waits.includes(3000));
 });
+
+import * as XLSX from 'xlsx';
+import { seamlessContactToRaw } from '../src/features/coe/contacts/lynxContacts.js';
+import { cleanUploadedFiles } from '../src/features/coe/cleaner/workbook.js';
+import { loadCleanerTimezoneMapping } from '../src/features/coe/cleaner/timezoneMapping.js';
+
+test('a RAW sheet built from Seamless API contacts is read by the existing Cleaner', async () => {
+  const tz = await loadCleanerTimezoneMapping({ CLEANER_TIMEZONE_MAPPING_ENABLED: 'false' });
+  const row = seamlessContactToRaw({ firstName: 'Ada', lastName: 'Lovelace', jobTitle: 'Procurement Manager', companyName: 'Harbor Pump Co', email1: 'ada@harborpump.example', email1EmailAI: 'valid', email1TotalAI: '97', contactPhone1: '+1 312 555 0101', contactPhone1DataType: 'mobile', contactLocation: { city: 'Chicago', state: 'Illinois', country: 'United States' } }, { company: 'Harbor Pump', domain: 'harborpump.example' });
+  const book = (aoa, name) => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), name); return new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' })); };
+  const result = cleanUploadedFiles({
+    rawFileData: book([RAW_HEADERS, row], 'RAW_DATA'), rawFileName: 'company-list-contacts.xlsx',
+    mappingFileData: book([['Domain', 'Industry', 'Product', 'Campaign'], ['harborpump.example', 'Pumps', 'Pump assemblies', 'Water Equipment']], 'MAPPING'), mappingFileName: 'map.xlsx',
+    timezoneRows: tz.rows || [], runSettings: { client: 'Test Manufacturing', emailPercentage: '60', manufacturingProcess: 'Machining & fabrication' }, now: new Date('2026-12-22T10:00:00Z')
+  });
+  const h = name => result.callHeaders.indexOf(name);
+  assert.equal(result.callRows.length, 1);
+  assert.equal(result.callRows[0][h('Email ID')], 'ada@harborpump.example');
+  assert.equal(result.callRows[0][h('Job Title')], 'Procurement Manager');
+  assert.equal(result.callRows[0][h('Company Domain Name')], 'harborpump.example');
+  assert.match(String(result.callRows[0][h('Contact Phone')]), /312/);
+  assert.equal(result.emailRows.length, 1, 'score 97 passes the email threshold');
+});

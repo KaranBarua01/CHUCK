@@ -17,7 +17,7 @@ export const LYNX_CONTACTS_QUEUE_TYPE = 'LYNX_CONTACTS_STEP';
 export const MAX_COMPANIES = 200;
 export const RAW_HEADERS = Object.freeze([
   'First Name', 'Last Name', 'Title', 'Company Name', 'Website',
-  'Email 1', 'Email 1 Validation', 'Email 1 Total AI Score', 'Email 2', 'Email 2 Validation', 'Email 2 Total AI Score',
+  'Email 1', 'Email 1 Validation', 'Email 1 Total AI', 'Email 2', 'Email 2 Validation', 'Email 2 Total AI',
   'Contact Phone 1', 'Contact Phone 1 Type', 'Contact Phone 1 Do Not Call',
   'Contact Phone 2', 'Contact Phone 2 Type', 'Contact Phone 2 Do Not Call',
   'Company Phone 1', 'Contact City', 'Contact State', 'Contact Country', 'LinkedIn URL', 'Source'
@@ -84,8 +84,8 @@ export function seamlessContactToRaw(c, company) {
   const row = {
     'First Name': clean(c.firstName), 'Last Name': clean(c.lastName), Title: clean(c.jobTitle || c.title),
     'Company Name': clean(c.companyName) || company.company, Website: company.domain,
-    'Email 1': clean(c.email1 || c.email), 'Email 1 Validation': clean(c.email1EmailAI), 'Email 1 Total AI Score': clean(c.email1TotalAI),
-    'Email 2': clean(c.email2), 'Email 2 Validation': clean(c.email2EmailAI), 'Email 2 Total AI Score': clean(c.email2TotalAI),
+    'Email 1': clean(c.email1 || c.email), 'Email 1 Validation': clean(c.email1EmailAI), 'Email 1 Total AI': clean(c.email1TotalAI),
+    'Email 2': clean(c.email2), 'Email 2 Validation': clean(c.email2EmailAI), 'Email 2 Total AI': clean(c.email2TotalAI),
     'Contact Phone 1': clean(c.contactPhone1), 'Contact Phone 1 Type': clean(c.contactPhone1DataType), 'Contact Phone 1 Do Not Call': phoneDnc(c, 1),
     'Contact Phone 2': clean(c.contactPhone2), 'Contact Phone 2 Type': clean(c.contactPhone2DataType), 'Contact Phone 2 Do Not Call': phoneDnc(c, 2),
     'Company Phone 1': clean(c.companyPhone1),
