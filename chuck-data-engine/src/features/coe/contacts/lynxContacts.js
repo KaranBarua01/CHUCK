@@ -11,6 +11,7 @@
 
 import { createSeamlessClient, seamlessKeyConfigured, SEAMLESS_KEY_MISSING } from './seamlessClient.js';
 import { resolveLynxCleanerActor, listLynxCleanerClients } from '../cleaner/lynxSource.js';
+import { reserveSeamlessDomains, releaseSeamlessDomains } from '../sheets/lynxSheets.js';
 
 export const LYNX_CONTACTS_PREFIX = '/v1/coe/lynx-contacts/';
 export const LYNX_CONTACTS_QUEUE_TYPE = 'LYNX_CONTACTS_STEP';
@@ -107,7 +108,7 @@ async function writeJob(env, job) {
 }
 function publicJob(job) {
   return {
-    jobId: job.jobId, status: job.status, phase: job.phase, error: job.error || '',
+    jobId: job.jobId, sheetId: job.sheetId || null, status: job.status, phase: job.phase, error: job.error || '',
     companies: job.companies.length, searched: job.cursor,
     candidates: job.candidates.length, skippedKnown: job.skippedKnown, researched: job.requestIds.length,
     found: job.rows.length, notFound: job.notFound,
@@ -138,15 +139,29 @@ async function start(request, env, actor) {
   }
   if (!companies.length) return reply({ ok: false, error: 'No company with a valid website.' }, 400);
   if (companies.length > MAX_COMPANIES) return reply({ ok: false, error: `At most ${MAX_COMPANIES} companies per run.` }, 413);
+  const jobId = 'contacts-' + crypto.randomUUID();
+  // A saved sheet never pays Seamless twice: domains already searched from it are dropped.
+  let sheetId = null, alreadySearched = [];
+  if (input?.sheetId !== undefined) {
+    sheetId = clean(input.sheetId);
+    const { fresh } = await reserveSeamlessDomains(env, actor, sheetId, clientId, companies.map(c => c.domain), jobId);
+    alreadySearched = companies.filter(c => !fresh.includes(c.domain)).map(c => c.domain);
+    companies.splice(0, companies.length, ...companies.filter(c => fresh.includes(c.domain)));
+    if (!companies.length) return reply({ ok: true, job: null, alreadySearched });
+  }
   const job = await writeJob(env, {
-    jobId: 'contacts-' + crypto.randomUUID(), status: 'RUNNING', phase: 'SEARCH', createdAt: new Date().toISOString(),
+    jobId, sheetId, alreadySearched, status: 'RUNNING', phase: 'SEARCH', createdAt: new Date().toISOString(),
     owner: { slackMemberId: actor.slackMemberId, userId: actor.userId }, clientId,
     filters: { jobTitles: list(input.jobTitles, 20), seniorities: list(input.seniorities, 5), departments: list(input.departments, 11), perCompany: Math.max(1, Math.min(25, positive(input.perCompany) || 5)) },
     companies, cursor: 0, candidates: [], skippedKnown: 0, requestIds: [], polls: 0, rows: [], notFound: 0,
     creditsBefore: null, creditsAfter: null, error: ''
   });
-  await env.COE_CLEANER_PIPELINE.send({ type: LYNX_CONTACTS_QUEUE_TYPE, jobId: job.jobId });
-  return reply({ ok: true, job: publicJob(job) });
+  try { await env.COE_CLEANER_PIPELINE.send({ type: LYNX_CONTACTS_QUEUE_TYPE, jobId: job.jobId }); }
+  catch (error) {
+    if (sheetId) await releaseSeamlessDomains(env, actor, sheetId, clientId, companies.map(c => c.domain), jobId).catch(() => {});
+    throw error;
+  }
+  return reply({ ok: true, job: publicJob(job), alreadySearched });
 }
 
 function noteCredits(job, client) {
