@@ -222,8 +222,8 @@ export async function handleAuthorizedOutreachJob(message, env) {
 
 export async function handleOutreachBatchMessage(message, env) {
   const payload = message.payload || {};
-  const { downloadSlackFile } = await import('../../../integrations/slack/client.js');
-  const downloaded = await downloadSlackFile(env.SLACK_BOT_TOKEN, payload.fileRef);
+  const { readCoeInputFile } = await import('../../../features/coe/data/inputFile.js');
+  const downloaded = await readCoeInputFile(env, payload.fileRef);
   const { readOutreachRows } = await import('../../../features/coe/outreachUpdate.js');
   const parsed = readOutreachRows({
     fileData: downloaded.fileData,

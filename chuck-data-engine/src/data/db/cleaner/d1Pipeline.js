@@ -154,7 +154,7 @@ export async function queueCleanedWorkbookDatabaseImport({ context, fileRef, tot
     workbookName,
     ownerUserId: workbookOwner,
     coeDataJobId: clean(coeDataJobId),
-    workbookFile: { id: workbookFileId, name: workbookName }
+    workbookFile: { id: workbookFileId, name: workbookName, ...(clean(fileRef?.r2Key) ? { r2Key: clean(fileRef.r2Key) } : {}) }
   });
 
   await db.prepare(`
@@ -333,7 +333,8 @@ async function handleAppendPrepareWorkbook(message, env) {
     return { dedupeQueued: true };
   }
 
-  const downloaded = await downloadSlackFile(env.SLACK_BOT_TOKEN, message.workbookFile);
+  const { readCoeInputFile } = await import("../../../features/coe/data/inputFile.js");
+  const downloaded = await readCoeInputFile(env, message.workbookFile);
   const { readCleanedCallData } = await import("../../../features/coe-cleaner/workbook.js");
   const parsed = readCleanedCallData({
     fileData: downloaded.fileData,
