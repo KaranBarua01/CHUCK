@@ -97,6 +97,7 @@ export async function listLynxCleanerClients(env, actor) {
     .map(r => ({ clientId: Number(r.client_id), account: clean(r.account), name: clean(r.name) }));
 }
 
+export async function readLynxCleanerJob(env, jobId) { return readJob(env, jobId); }
 async function readJob(env, jobId) {
   if (!JOB_ID.test(jobId)) return null;
   const object = await env.CHUCK_COE_CV_R2.get(key(jobId, 'job.json'));
@@ -117,6 +118,7 @@ function publicJob(job, imported = null) {
     import: imported
   };
 }
+export async function lynxCleanerImportState(env, jobId) { return importState(env, jobId); }
 async function importState(env, jobId) {
   if (!env.COE_CLEANER_DB?.prepare) return null;
   const row = await env.COE_CLEANER_DB.prepare(

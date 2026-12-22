@@ -11,7 +11,7 @@
 
 import { createSeamlessClient, seamlessKeyConfigured, SEAMLESS_KEY_MISSING } from './seamlessClient.js';
 import { resolveLynxCleanerActor, listLynxCleanerClients } from '../cleaner/lynxSource.js';
-import { reserveSeamlessDomains, releaseSeamlessDomains } from '../sheets/lynxSheets.js';
+import { reserveSeamlessDomains, releaseSeamlessDomains, attachSeamlessJob } from '../sheets/lynxSheets.js';
 
 export const LYNX_CONTACTS_PREFIX = '/v1/coe/lynx-contacts/';
 export const LYNX_CONTACTS_QUEUE_TYPE = 'LYNX_CONTACTS_STEP';
@@ -143,7 +143,8 @@ async function start(request, env, actor) {
   // A saved sheet never pays Seamless twice: domains already searched from it are dropped.
   let sheetId = null, alreadySearched = [];
   if (input?.sheetId !== undefined) {
-    sheetId = clean(input.sheetId);
+    sheetId = positive(input.sheetId);
+    if (!sheetId) return reply({ ok: false, error: 'Invalid sheet.' }, 400);
     const { fresh } = await reserveSeamlessDomains(env, actor, sheetId, clientId, companies.map(c => c.domain), jobId);
     alreadySearched = companies.filter(c => !fresh.includes(c.domain)).map(c => c.domain);
     companies.splice(0, companies.length, ...companies.filter(c => fresh.includes(c.domain)));
@@ -174,7 +175,7 @@ export async function handleLynxContactsQueueMessage(message, env, { fetchImpl, 
   if (!job || job.status !== 'RUNNING') return { ok: true, skipped: true };
   let client;
   try { client = createSeamlessClient(env, { ...(fetchImpl ? { fetchImpl } : {}), ...(sleep ? { sleep } : {}) }); }
-  catch (e) { job.status = 'FAILED'; job.error = safeMessage(e); await writeJob(env, job); return { ok: false }; }
+  catch (e) { job.status = 'FAILED'; job.error = safeMessage(e); await writeJob(env, job); await attachSeamlessJob(env, job, RAW_HEADERS).catch(() => {}); return { ok: false }; }
   const next = (delaySeconds = 0) => env.COE_CLEANER_PIPELINE.send({ type: LYNX_CONTACTS_QUEUE_TYPE, jobId: job.jobId }, delaySeconds ? { delaySeconds } : undefined);
   try {
     if (job.phase === 'SEARCH') {
@@ -246,6 +247,7 @@ export async function handleLynxContactsQueueMessage(message, env, { fetchImpl, 
       }
       job.status = 'READY';
       await writeJob(env, job);
+      await attachSeamlessJob(env, job, RAW_HEADERS).catch(e => console.error('Sheet attach failed:', safeMessage(e)));
       return { ok: true };
     }
     return { ok: true };
@@ -254,6 +256,7 @@ export async function handleLynxContactsQueueMessage(message, env, { fetchImpl, 
     job.error = safeMessage(e);
     noteCredits(job, client);
     await writeJob(env, job);
+    await attachSeamlessJob(env, job, RAW_HEADERS).catch(err => console.error('Sheet attach failed:', safeMessage(err)));
     return { ok: false, error: job.error };
   }
 }
