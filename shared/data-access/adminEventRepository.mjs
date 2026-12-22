@@ -84,7 +84,10 @@ export async function recordedAdminRequest(db, requestId) {
  * Must receive and call a real backend authorization callback. Deliberately
  * not attached to a public route. LYNX must verify OTP + active grant first.
  */
-export function createAdminHistoryRepository(db, {authorize} = {}) {
+// Audit sources only Super Admins may list (CHUCK_ANONYMOUS, Karan 22 Dec 2026). The rows
+// stay in the append-only ledger; other readers never receive them.
+export const SUPER_ADMIN_ONLY_AUDIT_SOURCES = Object.freeze(['CHUCK_ANONYMOUS']);
+export function createAdminHistoryRepository(db, {authorize, isSuperAdmin} = {}) {
   if (!db?.prepare || typeof authorize !== 'function')
     throw Error('Admin history requires a D1 binding and an authorization callback.');
   return Object.freeze({
@@ -106,6 +109,10 @@ export function createAdminHistoryRepository(db, {authorize} = {}) {
       const dedup = "(source_system<>'LEGACY_MAPPING' OR NOT EXISTS (" +
         "SELECT 1 FROM admin_event_log_v1 a WHERE a.request_id=v.request_id " +
         "AND a.event_sequence=v.event_sequence))";
+      if (typeof isSuperAdmin !== 'function' || await isSuperAdmin(principal) !== true) {
+        clauses.push('source_system NOT IN (' + SUPER_ADMIN_ONLY_AUDIT_SOURCES.map(() => '?').join(',') + ')');
+        params.push(...SUPER_ADMIN_ONLY_AUDIT_SOURCES);
+      }
       const where = ' WHERE ' + [dedup,...clauses].join(' AND ');
       const q = db.prepare(
         'SELECT event_id,request_id,event_sequence,actor_user_id,actor_member_id,' +

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
+import {createAdminHistoryRepository,SUPER_ADMIN_ONLY_AUDIT_SOURCES} from '../../shared/data-access/adminEventRepository.mjs';
 import {readFileSync} from 'node:fs';
 import {ANON_CALLBACK,buildAnonymousModal,parseAnonymousSubmission,validateAnonymousSubmission,
   openAnonymousCommand,handleAnonymousInteraction,isAnonymousCommand} from '../src/features/admin/anonymousMessage.js';
@@ -19,7 +20,7 @@ function d1(){
     "reason TEXT NOT NULL CHECK(length(reason) BETWEEN 12 AND 500),recorded_at_utc TEXT NOT NULL,schema_version INTEGER NOT NULL DEFAULT 1 CHECK(schema_version=1),guard INTEGER NOT NULL CHECK(guard=1),UNIQUE(request_id,event_sequence));"+
     "CREATE TRIGGER trg_admin_event_insert_identity_guard BEFORE INSERT ON admin_event_log_v1 BEGIN SELECT RAISE(ABORT,'Admin actor must be a current registered active employee') WHERE NOT EXISTS (SELECT 1 FROM user_registry u JOIN org_people p ON p.member_id=u.slack_member_id AND p.active=1 WHERE u.user_id=NEW.actor_user_id AND u.slack_member_id=NEW.actor_member_id); END;"+
     "CREATE TRIGGER trg_admin_event_no_update BEFORE UPDATE ON admin_event_log_v1 BEGIN SELECT RAISE(ABORT,'Admin event history is append-only'); END;");
-  const wrap=(q,a=[])=>({bind:(...b)=>wrap(q,b),async first(){return sql.prepare(q).get(...a)??null},async run(){return {meta:{changes:Number(sql.prepare(q).run(...a).changes)}}}});
+  const wrap=(q,a=[])=>({bind:(...b)=>wrap(q,b),async first(){return sql.prepare(q).get(...a)??null},async run(){return {meta:{changes:Number(sql.prepare(q).run(...a).changes)}}},async all(){return {results:sql.prepare(q).all(...a)}}});
   return {sql,db:{prepare:q=>wrap(q)},rows:()=>sql.prepare('SELECT * FROM admin_event_log_v1 ORDER BY event_sequence').all()};
 }
 function slack(responses={}){
@@ -112,4 +113,20 @@ test('the router accepts /chuck-anonymous and handles its modal before other int
   assert.match(app,/!isAnonymousCommand\(command\)\) \{/);
   assert.match(app,/isAnonymousCommand\(command\)\s*\? await openAnonymousCommand\(params,env\)/);
   assert.ok(app.indexOf('handleAnonymousInteraction(payload, env)')<app.indexOf('handleCampaignHomeInteraction(payload,env)'));
+});
+
+test('shared admin history lists CHUCK_ANONYMOUS events only to Super Admins',async()=>{
+  const {sql,db}=d1();
+  sql.exec("CREATE TABLE mapping_audit_log(change_id TEXT,entity_type TEXT,entity_key TEXT,action TEXT,field_name TEXT,old_value TEXT,new_value TEXT,changed_by_member_id TEXT,changed_at TEXT);"+
+    "CREATE VIEW v_admin_history_unified_v1 AS SELECT event_id,request_id,event_sequence,actor_user_id,actor_member_id,entity_type,entity_key,action,source_system,before_json,after_json,context_json,reason,recorded_at_utc,schema_version FROM admin_event_log_v1 "+
+    "UNION ALL SELECT change_id,change_id,0,NULL,changed_by_member_id,entity_type,entity_key,action,'LEGACY_MAPPING',NULL,'{}','{}','Imported legacy mapping history (read-only)',changed_at,1 FROM mapping_audit_log;"+
+    "INSERT INTO admin_event_log_v1 VALUES('p:0','p',0,1005,'"+KARAN+"','person','U0X','person.update','LYNX_ADMIN_CONTROL',NULL,'{}','{}','Validated person change','2026-12-22T10:00:00Z',1,1);");
+  const s=slack();
+  await handleAnonymousInteraction(submission(KARAN,{user:'U0TARGET01'}),{...envBase,CHUCK_DATA_DB:db},{fetcher:s.fetcher});
+  assert.deepEqual(SUPER_ADMIN_ONLY_AUDIT_SOURCES,['CHUCK_ANONYMOUS']);
+  const admin=createAdminHistoryRepository(db,{authorize:async()=>true});
+  assert.deepEqual((await admin.list({principal:{id:OTHER}})).map(r=>r.source_system),['LYNX_ADMIN_CONTROL']);
+  const gated=createAdminHistoryRepository(db,{authorize:async()=>true,isSuperAdmin:async p=>p.id===KARAN});
+  assert.deepEqual((await gated.list({principal:{id:OTHER}})).map(r=>r.source_system),['LYNX_ADMIN_CONTROL']);
+  assert.deepEqual((await gated.list({principal:{id:KARAN}})).map(r=>r.source_system).sort(),['CHUCK_ANONYMOUS','CHUCK_ANONYMOUS','LYNX_ADMIN_CONTROL']);
 });
