@@ -260,3 +260,18 @@ test('removing a company rewrites company_ids and company_count, writes a write-
   const again = await call(e, 'save', 'atl', { sheetId: id, expectedVersion: 4, patch: { companies: [['Acme', 'acme.com'], ['Gamma', 'gamma.com']] } });
   assert.deepEqual(again.body.sheet.companyIds, [1, 3]);
 });
+
+test('the combined sheet keeps its unticked rows; bad excluded lists are refused', async () => {
+  const e = env();
+  const { body } = await call(e, 'create', 'coe', { clientId: 2001, name: 'Combined' });
+  const contacts = { headers: ['First Name', 'Email 1', 'Source'], rows: [['Ada', 'a@x.com', 'COE Master'], ['Ben', 'b@y.com', 'Seamless API'], ['Cy', 'c@z.com', 'COE Master']], outcomes: [], creditsUsed: 7 };
+  const ok = await call(e, 'save', 'coe', { sheetId: body.sheet.sheetId, expectedVersion: 1, patch: { contacts: { ...contacts, excluded: [2, 0, 2] } } });
+  assert.equal(ok.status, 200, ok.body.error);
+  assert.deepEqual(ok.body.sheet.contacts.excluded, [0, 2]);
+  const back = await call(e, 'get?id=' + body.sheet.sheetId, 'coe');
+  assert.deepEqual(back.body.sheet.contacts.excluded, [0, 2]);
+  for (const bad of [[3], [-1], [1.5], ['1'], 'x', [0, 1, 2, 0, 1]])
+    assert.equal((await call(e, 'save', 'coe', { sheetId: body.sheet.sheetId, expectedVersion: 2, patch: { contacts: { ...contacts, excluded: bad } } })).status, 400, JSON.stringify(bad));
+  const none = await call(e, 'save', 'coe', { sheetId: body.sheet.sheetId, expectedVersion: 2, patch: { contacts } });
+  assert.deepEqual(none.body.sheet.contacts.excluded, []);
+});

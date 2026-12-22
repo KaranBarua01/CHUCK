@@ -251,6 +251,15 @@ async function refreshCleanedWorkbook(env, sheet) {
   return state?.status === 'COMPLETED' && positive(state.canonicalWorkbookId) ? state.canonicalWorkbookId : null;
 }
 
+/** Rows the COE unticked in the combined sheet: whole-number row positions, each in range, no repeats. */
+function excludedRows(value, rowCount) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > rowCount) throw fail('Invalid excluded rows.', 400);
+  const out = [...new Set(value)];
+  if (out.some(i => !Number.isSafeInteger(i) || i < 0 || i >= rowCount)) throw fail('Invalid excluded rows.', 400);
+  return out.sort((a, b) => a - b);
+}
+
 function applyPatch(sheet, input, actor) {
   const next = structuredClone(sheet);
   if (input.name !== undefined) next.name = clean(input.name).slice(0, 120) || next.name;
@@ -264,6 +273,7 @@ function applyPatch(sheet, input, actor) {
       next.contacts = {
         headers: c.headers.map(h => clean(h).slice(0, 60)).slice(0, 40),
         rows: c.rows.map(r => (Array.isArray(r) ? r : []).slice(0, 40).map(v => clean(v).slice(0, MAX_CELL))),
+        excluded: excludedRows(c.excluded, c.rows.length),
         outcomes: Array.isArray(c.outcomes) ? c.outcomes.slice(0, MAX_COMPANY_ROWS).map(o => ({ company: clean(o?.company).slice(0, 200), domain: clean(o?.domain).slice(0, 200), note: clean(o?.note).slice(0, 200) })) : [],
         creditsUsed: Number.isSafeInteger(c.creditsUsed) ? c.creditsUsed : null, foundAt: new Date().toISOString()
       };
