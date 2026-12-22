@@ -150,6 +150,16 @@ export async function handleRequestPipelineMessage(body, env, ctx, hooks = {}, r
       }
       return result;
     }
+    if (type === "QBO_SDR_UPDATE_RECORDING") {
+      const updateNo=Number(body.updateNo);
+      if(!Number.isSafeInteger(updateNo)||updateNo<1)throw new Error("Invalid QBO SDR update number.");
+      const handler=hooks.distributeSdrUpdateRecording ||
+        (await import("../features/qbo-intake/approvalWorkflow.js")).distributeSdrUpdateRecording;
+      const outcome=await handler(env,String(body.responseId||""),updateNo);
+      if(outcome?.status==="retryable")
+        throw new Error("QBO SDR update recording incomplete: "+String(outcome.reason||"unknown").slice(0,130));
+      return outcome;
+    }
     if (type === "QBO_RECORDING_DISTRIBUTE" || type === "QBO_RECORDING_OPS") {
       if(type==="QBO_RECORDING_OPS"&&!hooks.distributeQboRecording&&env.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED==='true'){
         const recover=await import('../features/qbo-intake/qboOpsDeliveryRecovery.js');

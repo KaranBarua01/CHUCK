@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   QBO_APPROVE_ACTION,QBO_REJECT_ACTION,QBO_RATE_ACTION,
-  QBO_DECISION_CALLBACK,QBO_RATE_CALLBACK,
+  QBO_DECISION_CALLBACK,QBO_RATE_CALLBACK,QBO_DECISION_PENDING_ACTION,
   buildQboCard,buildQboReviewModal,parseQboReviewModal,validateApprovalSdrFollowup
 } from '../src/features/qbo-intake/approvalViews.js';
 import {
@@ -183,7 +183,7 @@ test('Meeting has approval actions only in QBO Approval channel and rating actio
   assert.match(approval.blocks[0].text.text,/\*Booked Date:\* 2026-11-12\n\*Meeting date:\*/);
   assert.equal((approval.text.match(/\*Booked Date:\*/g)||[]).length,1);
   assert.deepEqual(approval.blocks[1].elements.map(e=>e.action_id),
-    [QBO_APPROVE_ACTION,QBO_REJECT_ACTION]);
+    [QBO_APPROVE_ACTION,QBO_REJECT_ACTION,QBO_DECISION_PENDING_ACTION]);
   const atl=buildQboCard(meeting,{approval:false});
   assert.deepEqual(atl.blocks[1].elements.map(e=>e.action_id),[QBO_RATE_ACTION]);
   assert.doesNotMatch(atl.text,/Recording attachment|No recording was supplied/);

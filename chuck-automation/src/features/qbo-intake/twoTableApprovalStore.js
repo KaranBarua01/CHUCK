@@ -8,6 +8,7 @@ import {isQboIntakeRid} from './rid.js';
 import {integerResponseIdsEnabled,responseIdForStorage} from './integerRid.js';
 import {readRecordingReferences} from './recordingReferences.js';
 import {loadTwoTableJourney,mutateTwoTableJourney} from './twoTableJourneyStore.js';
+import {qboRecordingFilename} from './recordingNaming.js';
 
 const now=()=>new Date().toISOString();
 const clean=x=>String(x??'').trim();
@@ -34,7 +35,7 @@ export async function getQboIntake(env,responseId){
     "q.actual_date,q.meeting_time,q.time_zone,q.material,q.volume,"+
     "q.commodity_offered,q.specific_part,q.urgency,q.call_summary,"+
     "q.call_recording AS call_recording_url,q.call_recording_file_id,"+
-    "q.sdr_rating,q.source,q.os_update,q.updated_at,"+
+    "q.sdr_rating,q.source,q.os_update,q.updated_at,q.canonical_status,"+
     "CASE WHEN q.approved='Yes' THEN 'APPROVED' "+
     "WHEN q.approved='No' THEN 'REJECTED' ELSE 'PENDING' END AS approval_status,"+
     "a.created_at_utc AS created_at "+
@@ -42,7 +43,105 @@ export async function getQboIntake(env,responseId){
     "WHERE q.id=? AND q.refresh_run_id='CHUCK_SLACK' "+
     "AND q.workflow_submission_id IS NOT NULL LIMIT 1"
   ).bind(clean(responseId)).first();
-  return row?readRecordingReferences({...row,response_id:String(row.response_id)}):null;
+  return row?readRecordingReferences({...row,response_id:String(row.response_id),
+    decision_pending:row.approval_status==='PENDING'&&row.canonical_status===DECISION_PENDING}):null;
+}
+// "Decision Pending" is an undecided Meeting (approved IS NULL) on which a
+// reviewer asked the SDR for more information. It is shown through
+// qbo_records.canonical_status; qbo_activity.approval_status stays PENDING
+// (its CHECK constraint is unchanged). Requests and SDR replies are
+// append-only Meeting Journey events. Approve/Reject still decide normally.
+export const DECISION_PENDING='Decision Pending';
+const DP_EVENT='DECISION_PENDING',SDR_UPDATE_EVENT='SDR_UPDATE';
+const eventData=events=>events.map(x=>x?.data).filter(Boolean);
+export function decisionPendingHistory(events){
+  const list=eventData(events);
+  const requests=list.filter(x=>x.event_type===DP_EVENT).map(x=>({...obj(x.details_json),
+    event_id:x.event_id,actor_member_id:x.actor_member_id,happened_at_utc:x.happened_at_utc}));
+  const updates=list.filter(x=>x.event_type===SDR_UPDATE_EVENT).map(x=>({...obj(x.details_json),
+    event_id:x.event_id,actor_member_id:x.actor_member_id,happened_at_utc:x.happened_at_utc}));
+  return {requests,updates};
+}
+export async function getDecisionPendingHistory(env,responseId){
+  const journey=await loadTwoTableJourney(env,responseId);
+  return journey?decisionPendingHistory(journey.events):{requests:[],updates:[]};
+}
+const undecided="q.approved IS NULL AND q.is_approved=0 AND q.qbo='Meeting' AND q.refresh_run_id='CHUCK_SLACK'";
+// Append one event to the Meeting Journey only while the master row still
+// satisfies `masterCondition`, then (optionally) mark the master row, in one
+// D1 batch. The master write is tied to the appended event ID, so it cannot
+// apply without the evidence it describes.
+async function appendGuardedEvent(env,row,build,{masterCondition,markMaster=false,attempts=5}){
+  const d=db(env);
+  for(let n=0;n<attempts;n++){
+    const journey=await loadTwoTableJourney(env,row.response_id);
+    if(!journey)return {applied:false,reason:'meeting-not-found'};
+    if(journey.approval_status!=='PENDING')return {applied:false,reason:'already-decided'};
+    const built=build(journey);
+    if(built.duplicate)return {applied:true,already:true,event:built.duplicate};
+    const events=[...journey.events,{origin:'CHUCK_RUNTIME',data:built.event}];
+    const at=now();
+    const statements=[d.prepare(
+      "UPDATE qbo_activity SET journey_events_json=?,updated_at_utc=?,version=version+1 "+
+      "WHERE response_id=? AND qbo_type='Meeting' AND version=? AND approval_status='PENDING' "+
+      "AND EXISTS(SELECT 1 FROM qbo_records q WHERE q.id=qbo_activity.response_id AND "+undecided+
+      " AND q.workflow_submission_id=? AND "+masterCondition+")"
+    ).bind(JSON.stringify(events),at,journey.response_id,journey.version,row.submission_id)];
+    if(markMaster)statements.push(d.prepare(
+      "UPDATE qbo_records SET canonical_status=?,updated_at=? "+
+      "WHERE id=? AND workflow_submission_id=? AND approved IS NULL AND is_approved=0 "+
+      "AND qbo='Meeting' AND refresh_run_id='CHUCK_SLACK' "+
+      "AND EXISTS(SELECT 1 FROM qbo_activity a,json_each(a.journey_events_json) e "+
+      "WHERE a.response_id=qbo_records.id AND json_extract(e.value,'$.data.event_id')=?)"
+    ).bind(DECISION_PENDING,at,journey.response_id,row.submission_id,built.event.event_id));
+    const results=await d.batch(statements);
+    if(affected(results[0])===1)return {applied:true,already:false,event:built.event};
+    const latest=await getQboIntake(env,row.response_id);
+    if(!latest||latest.approval_status!=='PENDING')return {applied:false,reason:'already-decided'};
+    if(masterCondition!=='1=1'&&!latest.decision_pending)return {applied:false,reason:'not-decision-pending'};
+  }
+  return {applied:false,reason:'concurrent-update'};
+}
+export async function requestDecisionPending(env,{row,actorId,actorRole,note,viewId}){
+  const manager=['ATL','TL'].includes(actorRole);
+  const admin=actorRole===CHUCK_ADMIN_ROLE&&isChuckSuperAdmin(env,actorId);
+  if(!manager&&!admin)throw Error('Decision Pending requires ATL/TL or authorized CHUCK Super Admin');
+  if(admin&&clean(row?.sdr_member_id)===clean(actorId))
+    throw Error('Administrator cannot review their own QBO');
+  if(row?.qbo_type!=='Meeting')return {applied:false,reason:'not-meeting'};
+  if(row.approval_status!=='PENDING')return {applied:false,reason:'already-decided'};
+  const text=clean(note);
+  if(!text)throw Error('Decision Pending note required');
+  const eventId='qbo-decision-pending-v1:'+row.submission_id+':'+clean(viewId||crypto.randomUUID());
+  return appendGuardedEvent(env,row,journey=>{
+    const {requests}=decisionPendingHistory(journey.events);
+    const duplicate=requests.find(x=>x.event_id===eventId);
+    if(duplicate)return {duplicate};
+    return {event:{event_id:eventId,event_type:DP_EVENT,actor_member_id:actorId,
+      happened_at_utc:now(),details_json:{round:requests.length+1,note:text.slice(0,2500),
+        reviewer_role:actorRole,source:'CHUCK_SLACK'}}};
+  },{masterCondition:'1=1',markMaster:true});
+}
+export async function recordSdrUpdate(env,{row,actorId,details,recordingFileId='',recordingName='',viewId}){
+  if(row?.qbo_type!=='Meeting')return {applied:false,reason:'not-meeting'};
+  if(clean(actorId)!==clean(row.sdr_member_id))return {applied:false,reason:'not-submitting-sdr'};
+  if(!row.decision_pending)return {applied:false,reason:'not-decision-pending'};
+  const text=clean(details);
+  if(!text)throw Error('SDR update details required');
+  const fileId=clean(recordingFileId);
+  if(fileId&&!/^F[A-Z0-9]{6,127}$/.test(fileId))throw Error('Invalid Slack recording file reference');
+  const eventId='qbo-sdr-update-v1:'+row.submission_id+':'+clean(viewId||crypto.randomUUID());
+  return appendGuardedEvent(env,row,journey=>{
+    const {requests,updates}=decisionPendingHistory(journey.events);
+    const duplicate=updates.find(x=>x.event_id===eventId);
+    if(duplicate)return {duplicate};
+    const sequence=fileId?updates.filter(x=>x.recording_file_id).length+1:0;
+    return {event:{event_id:eventId,event_type:SDR_UPDATE_EVENT,actor_member_id:actorId,
+      happened_at_utc:now(),details_json:{update_no:updates.length+1,round:requests.length,
+        details:text.slice(0,3000),recording_file_id:fileId||null,recording_seq:sequence||null,
+        recording_name:fileId?qboRecordingFilename(row.response_id,recordingName,sequence):null,
+        source:'CHUCK_SLACK'}}};
+  },{masterCondition:"q.canonical_status='"+DECISION_PENDING+"'"});
 }
 export async function getQboRating(env,submissionId){
   const row=await db(env).prepare(
@@ -105,7 +204,7 @@ export async function decideQboMeeting(env,{row,actorId,actorRole,rating,reason,
     happened_at_utc:at,decision,reviewer_role:actorRole,
     rating:decision==='APPROVED'?rating:null,
     rated_by_member_id:decision==='APPROVED'?(ratedBy||actorId):null,
-    reason:decision==='REJECTED'?clean(reason).slice(0,1000):null,
+    reason:decision==='REJECTED'?clean(reason).slice(0,2500):null,
     client_invited:decision==='APPROVED'?clientInvited:null,
     ...(due?{sdr_followup_due_at_utc:due,sdr_followup_timezone:'Asia/Kolkata'}:{}),
     source:'CHUCK_SLACK'};
@@ -183,7 +282,7 @@ export async function claimDelivery(env,row,key,intent={}){
     // its stale worker must win the checkpoint CAS before sharing the file.
     const safeFileRestart=prior?.kind==='file'&&!prior.upload_file_id&&prior.status==='CLAIMED';
     if(prior&&!['PENDING','RETRY_PENDING'].includes(prior.status)&&
-       !definiteLegacyRejection(prior)&&key!=='R2_RECORDING'&&!safeFileRestart)
+       !definiteLegacyRejection(prior)&&key!=='R2_RECORDING'&&!/^SDR_UPDATE_\d+_R2$/.test(key)&&!safeFileRestart)
       return {id,claimed:false,done:false,reason:'reconcile-required',record:prior};
     if(prior?.next_attempt_at&&Date.parse(prior.next_attempt_at)>stamp)
       return {id,claimed:false,done:false,reason:'retry-not-due',record:prior};

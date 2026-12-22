@@ -11,11 +11,16 @@ import {
 import {
   QBO_APPROVE_ACTION,QBO_REJECT_ACTION,QBO_RATE_ACTION,
   QBO_DECISION_CALLBACK,QBO_RATE_CALLBACK,
-  buildQboCard,buildQboReviewModal,parseQboReviewModal,escapeSlack,clientInvitationLabel
+  QBO_DECISION_PENDING_ACTION,QBO_DECISION_PENDING_CALLBACK,QBO_SDR_UPDATE_ACTION,QBO_SDR_UPDATE_CALLBACK,
+  QBO_NOTE_MAX_WORDS,wordCount,
+  buildQboCard,buildQboReviewModal,parseQboReviewModal,escapeSlack,clientInvitationLabel,
+  buildDecisionPendingModal,parseDecisionPendingModal,buildDecisionPendingMessage,
+  buildSdrUpdateModal,parseSdrUpdateModal,buildSdrUpdateMessage
 } from './approvalViews.js';
 import {
   getQboIntake,getQboRating,rateQboMeeting,decideQboMeeting,
-  getDelivery,claimDelivery,completeDelivery,checkpointDelivery,reconcileDelivery
+  getDelivery,claimDelivery,completeDelivery,checkpointDelivery,reconcileDelivery,
+  requestDecisionPending,recordSdrUpdate,getDecisionPendingHistory
 } from './approvalStore.js';
 
 import {qboIntakeOriginAllowed} from './commandAccess.js';
@@ -107,7 +112,7 @@ async function confirmReceipt(env,row,key,claim,receipt){
   }
   return false;
 }
-async function sendOnce(env,row,key,destination,publish,{kind='message',threadTs='',sourceFileId=''}={}){
+async function sendOnce(env,row,key,destination,publish,{kind='message',threadTs='',sourceFileId='',verifySource=null}={}){
   if(!validChannel(destination))return {ok:false,reason:'destination-not-configured'};
   const clientMsgId=await uuidFor(row,key);
   const claim=await claimDelivery(env,row,key,{destination,clientMsgId,kind,threadTs,sourceFileId});
@@ -126,7 +131,7 @@ async function sendOnce(env,row,key,destination,publish,{kind='message',threadTs
       // Source replacement or archival must not publish a stale attachment.
       const latest=await getQboIntake(env,row.response_id);
       if(!latest||latest.submission_id!==row.submission_id||
-         latest.call_recording_file_id!==sourceFileId||
+         (verifySource?!await verifySource(latest):latest.call_recording_file_id!==sourceFileId)||
          (key.startsWith('OPS_RECORDING')&&latest.approval_status!=='APPROVED'))
         throw Error('Recording changed before share');
       const saved=await checkpointDelivery(env,claim.id,claim.leaseId,data);
@@ -616,6 +621,8 @@ async function feedback(env,payload,message){
   catch(error){logError('ephemeral feedback',error)}
 }
 export async function handleQboReviewInteraction(payload,env,ctx){
+  const pending=await handleDecisionPendingInteraction(payload,env,ctx);
+  if(pending.handled)return pending;
   const kind=payload?.type;
   const callback=payload?.view?.callback_id;
   const isModal=kind==='view_submission'&&
@@ -668,6 +675,8 @@ export async function handleQboReviewInteraction(payload,env,ctx){
     return err('Select Yes, No, or PM Will Decide.','client_invited');
   if(parsed.action==='REJECTED'&&!parsed.reason)
     return err('Enter a reason for rejection.');
+  if(parsed.action==='REJECTED'&&wordCount(parsed.reason)>QBO_NOTE_MAX_WORDS)
+    return err('Keep the reason to '+QBO_NOTE_MAX_WORDS+' words or fewer.');
   if(parsed.action==='RATED'){
     const who=await getOrgPerson(env,actor);
     const actorRole=isChuckSuperAdmin(env,actor)?CHUCK_ADMIN_ROLE:who.role;
@@ -731,4 +740,245 @@ export async function refreshAtlQboCards(env,responseId,marker){
  }
  const latest=await getQboIntake(env,responseId);
  return {sync:updated===present.length&&recordingsOk&&latest?.updated_at===row.updated_at?'SYNCED':'PENDING',updated};
+}
+
+// Decision Pending: a reviewer asks the SDR for more information before
+// deciding. The Meeting card is never edited for this; the request, the SDR's
+// Update and any numbered recording go into the card threads where the
+// Approved/Rejected replies land. Approve and Reject stay available.
+const CARD_KEYS=['ATL_CARD','APPROVAL_CARD'];
+const PIPELINE_SCHEMA='chuck-request-pipeline-v1';
+function infoModal(title,message){
+  return {type:'modal',title:{type:'plain_text',text:String(title).slice(0,24)},
+    close:{type:'plain_text',text:'OK'},
+    blocks:[{type:'section',text:{type:'mrkdwn',text:escapeSlack(message)}}]};
+}
+async function showInfo(env,payload,title,message){
+  try{await openSlackModal(env.SLACK_BOT_TOKEN,clean(payload?.trigger_id),infoModal(title,message))}
+  catch(error){logError('info modal',error)}
+}
+async function dmSdrOnce(env,row,key,text,blocks){
+  const claim=await claimDelivery(env,row,key);
+  if(!claim.claimed)return {ok:claim.done===true,reason:claim.reason||''};
+  try{
+    const dest=await openSlackDM(env.SLACK_BOT_TOKEN,row.sdr_member_id);
+    const posted=await postSlackMessage(env.SLACK_BOT_TOKEN,dest,text,
+      {blocks,clientMsgId:await uuidFor(row,key)});
+    if(!await confirmReceipt(env,row,key,claim,{ok:true,channelId:dest,ts:posted.ts}))
+      logError('DM '+key,Error('receipt-unconfirmed'));
+    return {ok:true};
+  }catch(error){
+    await completeDelivery(env,claim.id,{ok:false,leaseId:claim.leaseId,
+      uncertain:!definiteSlackRejection(error),error:clean(error?.message||error)}).catch(e=>logError('audit',e));
+    logError('DM '+key,error);
+    return {ok:false,reason:clean(error?.message||error).slice(0,110)};
+  }
+}
+const settled=results=>results.every(r=>r.status==='fulfilled'&&r.value?.ok);
+export async function postDecisionPendingRequest(env,responseId,eventId){
+  const row=await getQboIntake(env,responseId);
+  if(!permitRow(env,row)||row.qbo_type!=='Meeting')return {status:'not-eligible'};
+  const {requests}=await getDecisionPendingHistory(env,responseId);
+  const request=requests.find(x=>x.event_id===eventId);
+  if(!request)return {status:'not-found'};
+  const plainSdr=await sdrDisplayName(env,row);
+  const results=await Promise.allSettled([
+    ...CARD_KEYS.map(async key=>{
+      const card=await getCard(env,row,key);
+      if(!card)return {ok:false,reason:'missing-card'};
+      const msg=buildDecisionPendingMessage(row,request,
+        key==='APPROVAL_CARD'?{sdrLabel:escapeSlack(plainSdr)}:{});
+      return sendOnce(env,row,'DP'+request.round+'_'+key,card.channelId,({clientMsgId})=>
+        postSlackMessage(env.SLACK_BOT_TOKEN,card.channelId,msg.text,
+          {blocks:msg.blocks,threadTs:card.ts,clientMsgId}),{threadTs:card.ts});
+    }),
+    (async()=>{
+      const msg=buildDecisionPendingMessage(row,request);
+      return dmSdrOnce(env,row,'DP'+request.round+'_SDR_DM',msg.text,msg.blocks);
+    })()
+  ]);
+  return {status:settled(results)?'delivered':'partial',results};
+}
+async function enqueueSdrUpdateRecording(env,row,updateNo){
+  const body={schema:PIPELINE_SCHEMA,type:'QBO_SDR_UPDATE_RECORDING',
+    requestId:'qbo-sdr-update-recording:'+row.submission_id+':'+updateNo,
+    responseId:row.response_id,updateNo};
+  if(env?.CHUCK_REQUEST_PIPELINE?.send){
+    try{await env.CHUCK_REQUEST_PIPELINE.send(body);return {status:'queued'}}
+    catch(error){logError('SDR update recording enqueue',error);return {status:'retryable',reason:'queue-send-failed'}}
+  }
+  return distributeSdrUpdateRecording(env,row.response_id,updateNo);
+}
+export async function postSdrUpdate(env,responseId,eventId){
+  const row=await getQboIntake(env,responseId);
+  if(!permitRow(env,row)||row.qbo_type!=='Meeting')return {status:'not-eligible'};
+  const {requests,updates}=await getDecisionPendingHistory(env,responseId);
+  const update=updates.find(x=>x.event_id===eventId);
+  if(!update)return {status:'not-found'};
+  const asker=requests.find(r=>r.round===update.round)||requests.at(-1);
+  const reviewer=/^U[A-Z0-9]{6,}$/.test(clean(asker?.actor_member_id))?'<@'+asker.actor_member_id+'>':'';
+  const plainSdr=await sdrDisplayName(env,row);
+  const results=await Promise.allSettled(CARD_KEYS.map(async key=>{
+    const card=await getCard(env,row,key);
+    if(!card)return {ok:false,reason:'missing-card'};
+    const approval=key==='APPROVAL_CARD';
+    const text=buildSdrUpdateMessage(row,{...update,recording_shared_here:approval},
+      approval?{sdrLabel:escapeSlack(plainSdr),reviewerMention:reviewer}:{});
+    return sendOnce(env,row,'SDR_UPDATE_'+update.update_no+'_'+key,card.channelId,({clientMsgId})=>
+      postSlackMessage(env.SLACK_BOT_TOKEN,card.channelId,text,{threadTs:card.ts,clientMsgId}),
+      {threadTs:card.ts});
+  }));
+  const recording=update.recording_file_id?await enqueueSdrUpdateRecording(env,row,update.update_no):null;
+  return {status:settled(results)&&recording?.status!=='retryable'?'delivered':'partial',results,recording};
+}
+async function archiveSdrUpdateRecording(env,row,update){
+  if(String(env?.CHUCK_QBO_R2_ARCHIVE_ENABLED||'').toLowerCase()!=='true')return {status:'disabled'};
+  if(!isChuckMeetingRid(row.response_id))return {status:'skipped',reason:'historical-CHQ-id'};
+  const bucket=env?.CHUCK_QBO_RECORDINGS;
+  if(!bucket?.head||!bucket?.put)return {status:'retryable',reason:'private-R2-binding-missing'};
+  const key='SDR_UPDATE_'+update.update_no+'_R2';
+  let claim=null;
+  try{
+    const existing=await getDelivery(env,row,key);
+    if(existing.record?.status==='SENT'&&existing.record.object_key)
+      return {status:'delivered',object_key:existing.record.object_key,already:true};
+    claim=await claimDelivery(env,row,key,{kind:'archive',sourceFileId:update.recording_file_id});
+    if(!claim.claimed)return {status:'retryable',reason:'R2-archive-in-progress-or-unverified'};
+    const file=await loadSlackRecordingInfo(env.SLACK_BOT_TOKEN,update.recording_file_id);
+    const result=await streamRecordingToR2(env.SLACK_BOT_TOKEN,file,bucket,{
+      responseId:row.response_id,submissionId:row.submission_id,
+      prefix:env?.CHUCK_QBO_R2_PREFIX||'Recordings/',sequence:update.recording_seq});
+    if(!await confirmReceipt(env,row,key,claim,{ok:true,extra:{object_key:result.object_key,
+      filename:result.filename,size:result.size,etag:result.etag,source_file_id:file.id}}))
+      return {status:'retryable',reason:'R2-receipt-unconfirmed'};
+    return {status:'delivered',object_key:result.object_key};
+  }catch(error){
+    logError('SDR update R2 archive',error);
+    if(claim?.claimed)await completeDelivery(env,claim.id,{ok:false,leaseId:claim.leaseId,
+      error:clean(error?.message||error).slice(0,160)}).catch(err=>logError('R2 archive audit',err));
+    return {status:'retryable',reason:clean(error?.message||error).slice(0,160)};
+  }
+}
+// Supplementary recordings go only to the private approval thread (and R2),
+// like the original recording. Ops receives the original recording only.
+export async function distributeSdrUpdateRecording(env,responseId,updateNo){
+  const row=await getQboIntake(env,responseId);
+  if(!permitRow(env,row)||row.qbo_type!=='Meeting')return {status:'not-eligible'};
+  const {updates}=await getDecisionPendingHistory(env,responseId);
+  const update=updates.find(x=>Number(x.update_no)===Number(updateNo));
+  if(!update?.recording_file_id||!update.recording_seq)return {status:'not-eligible'};
+  const approval=await getCard(env,row,'APPROVAL_CARD');
+  if(!approval)return {status:'retryable',reason:'approval-card-unavailable'};
+  const fileKey='SDR_UPDATE_'+update.update_no+'_RECORDING_FILE';
+  let slack;
+  const prior=await getDelivery(env,row,fileKey);
+  if(prior.record?.status==='SENT'&&validFile(prior.record.file_id))slack={status:'delivered'};
+  else try{
+    const source=await loadSlackRecordingInfo(env.SLACK_BOT_TOKEN,update.recording_file_id);
+    const filename=qboRecordingFilename(row.response_id,source.name||'',update.recording_seq);
+    const result=await sendOnce(env,row,fileKey,approval.channelId,async({checkpoint})=>{
+      const upload=await streamRecordingToSlack(env.SLACK_BOT_TOKEN,source,{
+        filename,channels:[approval.channelId],threadTs:approval.ts,
+        initialComment:'*SDR update #'+update.update_no+' recording — '+escapeSlack(row.response_id)+'*\n'+
+          '*Recording reference:* '+escapeSlack(filename)+'\n_The original recording is unchanged._',
+        beforeComplete:checkpoint});
+      return {extra:{...upload,source_file_id:update.recording_file_id,thread_ts:approval.ts}};
+    },{kind:'file',threadTs:approval.ts,sourceFileId:update.recording_file_id,
+      verifySource:async latest=>latest.submission_id===row.submission_id});
+    slack=result.ok?{status:'delivered'}:{status:'retryable',reason:result.reason||'thread-upload-failed'};
+  }catch(error){
+    logError('SDR update recording',error);
+    slack={status:'retryable',reason:clean(error?.message||error).slice(0,160)};
+  }
+  const r2=await archiveSdrUpdateRecording(env,row,update);
+  if(slack.status!=='delivered'||r2.status==='retryable')
+    return {status:'retryable',reason:slack.status!=='delivered'?slack.reason:r2.reason};
+  return {status:'delivered',r2_status:r2.status};
+}
+export async function handleDecisionPendingInteraction(payload,env,ctx){
+  const kind=payload?.type,callback=payload?.view?.callback_id;
+  const action=kind==='block_actions'&&payload?.actions?.find(item=>
+    [QBO_DECISION_PENDING_ACTION,QBO_SDR_UPDATE_ACTION].includes(item.action_id));
+  const isModal=kind==='view_submission'&&
+    [QBO_DECISION_PENDING_CALLBACK,QBO_SDR_UPDATE_CALLBACK].includes(callback);
+  if(!action&&!isModal)return {handled:false};
+  const actor=clean(payload?.user?.id);
+  const field=callback===QBO_SDR_UPDATE_CALLBACK?'details':'note';
+  const err=(message,at=field)=>({handled:true,responseBody:{response_action:'errors',errors:{[at]:message}}});
+  const defer=async job=>{
+    const run=job.catch(error=>{logError('Decision Pending delivery',error);return null});
+    if(ctx?.waitUntil)ctx.waitUntil(run);else await run;
+  };
+  if(!qboReviewEnabled(env))return isModal?err('Review is disabled.'):{handled:true,responseBody:{}};
+  if(action?.action_id===QBO_DECISION_PENDING_ACTION){
+    const row=await getQboIntake(env,clean(action.value));
+    if(!permitRow(env,row)||row.qbo_type!=='Meeting'||row.approval_status!=='PENDING'){
+      if(ctx?.waitUntil)ctx.waitUntil(feedback(env,payload,'This Meeting is already processed or unavailable.'));
+      return {handled:true,responseBody:{}};
+    }
+    if(!await reviewPermission(env,actor,row,'DECISION_PENDING')){
+      if(ctx?.waitUntil)ctx.waitUntil(feedback(env,payload,
+        'An active ATL/TL or CHUCK admin can review other people\'s Meeting submissions.'));
+      return {handled:true,responseBody:{}};
+    }
+    try{await openSlackModal(env.SLACK_BOT_TOKEN,clean(payload?.trigger_id),buildDecisionPendingModal(row))}
+    catch(error){logError('open Decision Pending modal',error)}
+    return {handled:true,responseBody:{}};
+  }
+  if(action){
+    const row=await getQboIntake(env,clean(action.value));
+    if(!permitRow(env,row)||row.qbo_type!=='Meeting')
+      await showInfo(env,payload,'Update unavailable','This Meeting is unavailable.');
+    else if(row.approval_status!=='PENDING')
+      await showInfo(env,payload,'Already decided','This Meeting has already been '+
+        (row.approval_status==='APPROVED'?'approved':'rejected')+'. No update is needed.');
+    else if(!row.decision_pending)
+      await showInfo(env,payload,'No update requested','No update has been requested for this Meeting.');
+    else if(actor!==clean(row.sdr_member_id))
+      await showInfo(env,payload,'Update unavailable','Only the SDR who submitted this Meeting can update it.');
+    else{
+      const {requests}=await getDecisionPendingHistory(env,row.response_id);
+      try{await openSlackModal(env.SLACK_BOT_TOKEN,clean(payload?.trigger_id),buildSdrUpdateModal(row,requests.at(-1)))}
+      catch(error){logError('open SDR update modal',error)}
+    }
+    return {handled:true,responseBody:{}};
+  }
+  if(callback===QBO_DECISION_PENDING_CALLBACK){
+    const parsed=parseDecisionPendingModal(payload);
+    const row=await getQboIntake(env,parsed.response_id);
+    if(!permitRow(env,row)||row?.qbo_type!=='Meeting'||row.approval_status!=='PENDING')
+      return err('Meeting has already been processed or is unavailable.');
+    if(!await reviewPermission(env,actor,row,'DECISION_PENDING'))
+      return err('Not authorized to review this Meeting.');
+    if(!parsed.note)return err('Describe what the SDR needs to add.');
+    if(wordCount(parsed.note)>QBO_NOTE_MAX_WORDS)
+      return err('Keep the note to '+QBO_NOTE_MAX_WORDS+' words or fewer.');
+    const who=await getOrgPerson(env,actor);
+    const actorRole=isChuckSuperAdmin(env,actor)?CHUCK_ADMIN_ROLE:who?.role;
+    let saved;
+    try{saved=await requestDecisionPending(env,{row,actorId:actor,actorRole,
+      note:parsed.note,viewId:clean(payload?.view?.id)})}
+    catch(error){logError('Decision Pending',error);return err('This request could not be saved. Please try again.')}
+    if(!saved.applied)return err(saved.reason==='already-decided'
+      ?'Meeting has already been decided.':'This request could not be saved. Please try again.');
+    await defer(postDecisionPendingRequest(env,row.response_id,saved.event.event_id));
+    return {handled:true,responseBody:{response_action:'clear'}};
+  }
+  const parsed=parseSdrUpdateModal(payload);
+  const row=await getQboIntake(env,parsed.response_id);
+  if(!permitRow(env,row)||row?.qbo_type!=='Meeting'||row.approval_status!=='PENDING')
+    return err('This Meeting has already been decided or is unavailable.');
+  if(actor!==clean(row.sdr_member_id))return err('Only the SDR who submitted this Meeting can update it.');
+  if(!row.decision_pending)return err('No update has been requested for this Meeting.');
+  if(!parsed.details)return err('Add the information the reviewer asked for.');
+  if(parsed.recordingInvalid||parsed.recordingFileId&&!/^F[A-Z0-9]{6,127}$/.test(parsed.recordingFileId))
+    return err('Attach one recording file.','recording');
+  let saved;
+  try{saved=await recordSdrUpdate(env,{row,actorId:actor,details:parsed.details,
+    recordingFileId:parsed.recordingFileId,recordingName:parsed.recordingName,viewId:clean(payload?.view?.id)})}
+  catch(error){logError('SDR update',error);return err('This update could not be saved. Please try again.')}
+  if(!saved.applied)return err(saved.reason==='already-decided'
+    ?'This Meeting has already been decided.':'This update could not be saved. Please try again.');
+  await defer(postSdrUpdate(env,row.response_id,saved.event.event_id));
+  return {handled:true,responseBody:{response_action:'clear'}};
 }

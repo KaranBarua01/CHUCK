@@ -106,7 +106,7 @@ const safePrefix=prefix=>{
 // Archive the source Slack file once under a stable, non-public R2 key.
 // An object with the same name but different provenance is a conflict, never
 // an invitation to overwrite another recording. The original file stays Slack-owned.
-export async function streamRecordingToR2(botToken,file,bucket,{responseId,submissionId,prefix='Recordings/',allowHistoricalResponseId=false}={}){
+export async function streamRecordingToR2(botToken,file,bucket,{responseId,submissionId,prefix='Recordings/',allowHistoricalResponseId=false,sequence=0}={}){
   if(!botToken||!bucket?.head||!bucket?.put)
     throw Error('Private CHUCK_QBO_RECORDINGS R2 bucket binding is missing');
   const historical=allowHistoricalResponseId===true&&!String(submissionId||'').trim()&&/^[1-9]\d{0,15}$/.test(String(responseId))&&Number.isSafeInteger(Number(responseId))&&String(prefix).startsWith('Recordings/Revisions/'+responseId+'/');
@@ -118,7 +118,7 @@ export async function streamRecordingToR2(botToken,file,bucket,{responseId,submi
   const url=slackHost(file?.url_private_download||file?.url_private);
   if(!url||!/^F[A-Za-z0-9_-]{4,}$/.test(String(file.id||'')))
     throw Error('R2 archive requires a trusted Slack source file');
-  const filename=qboRecordingFilename(responseId,file.name||'');
+  const filename=qboRecordingFilename(responseId,file.name||'',sequence);
   const objectKey=safePrefix(prefix)+filename;
   const meta={source_slack_file_id:String(file.id),response_id:String(responseId),...(historical?{}:{submission_id:String(submissionId)})};
   const existing=await bucket.head(objectKey);

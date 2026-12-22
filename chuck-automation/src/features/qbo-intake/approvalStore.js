@@ -16,4 +16,8 @@ export const claimDelivery=(env,...args)=>invoke('claimDelivery',env,args);
 export const completeDelivery=(env,...args)=>invoke('completeDelivery',env,args);
 
 export const checkpointDelivery=(env,...args)=>direct.checkpointDelivery(env,...args);
+// Decision Pending exists only on the canonical two-table store.
+export const requestDecisionPending=(env,...args)=>direct.requestDecisionPending(env,...args);
+export const recordSdrUpdate=(env,...args)=>direct.recordSdrUpdate(env,...args);
+export const getDecisionPendingHistory=(env,...args)=>direct.getDecisionPendingHistory(env,...args);
 export const reconcileDelivery=(env,...args)=>direct.reconcileDelivery(env,...args);

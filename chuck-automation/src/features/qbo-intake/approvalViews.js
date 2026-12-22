@@ -6,6 +6,18 @@ export const QBO_REJECT_ACTION='chuck_qbo_reject_v1';
 export const QBO_RATE_ACTION='chuck_qbo_rate_v1';
 export const QBO_DECISION_CALLBACK='chuck_qbo_decision_v1';
 export const QBO_RATE_CALLBACK='chuck_qbo_rate_modal_v1';
+export const QBO_DECISION_PENDING_ACTION='chuck_qbo_decision_pending_v1';
+export const QBO_DECISION_PENDING_CALLBACK='chuck_qbo_decision_pending_modal_v1';
+export const QBO_SDR_UPDATE_ACTION='chuck_qbo_sdr_update_v1';
+export const QBO_SDR_UPDATE_CALLBACK='chuck_qbo_sdr_update_modal_v1';
+export const QBO_DECISION_PENDING_STATUS='Decision Pending';
+// Reviewer notes (Reject reason, Decision Pending request) allow 250 words.
+// The character cap only bounds storage; the word count is the user-facing rule.
+export const QBO_NOTE_MAX_WORDS=250;
+export const QBO_NOTE_MAX_CHARS=2500;
+export const QBO_SDR_UPDATE_MAX_CHARS=3000;
+export const QBO_RECORDING_FILETYPES=['mp3','wav','m4a','mp4','ogg'];
+export const wordCount=text=>String(text??'').trim().split(/\s+/).filter(Boolean).length;
 
 const pt=s=>({type:'plain_text',text:String(s).slice(0,150)});
 const mrkdwn=s=>({type:'mrkdwn',text:String(s).slice(0,2850)});
@@ -65,7 +77,8 @@ export function buildQboCard(row,{approval=false,decision='PENDING',mentionSdr=!
     blocks.push({type:'actions',elements:[
       ...(approval?[
         {type:'button',action_id:QBO_APPROVE_ACTION,text:pt('Approve'),style:'primary',value:row.response_id},
-        {type:'button',action_id:QBO_REJECT_ACTION,text:pt('Reject'),style:'danger',value:row.response_id}
+        {type:'button',action_id:QBO_REJECT_ACTION,text:pt('Reject'),style:'danger',value:row.response_id},
+        {type:'button',action_id:QBO_DECISION_PENDING_ACTION,text:pt('Decision Pending'),value:row.response_id}
       ]:[
         {type:'button',action_id:QBO_RATE_ACTION,text:pt('Provide rating'),value:row.response_id}
       ])
@@ -81,7 +94,8 @@ export function buildQboReviewModal(row,action,currentRating=null){
   const initial=ratingOptions.find(item=>item.value===String(currentRating??''));
   const inputs=(isRejected?[
     {type:'input',block_id:'reason',label:pt('Reason for rejection'),
-     element:{type:'plain_text_input',action_id:'reason',multiline:true,max_length:1000,
+     hint:pt('Up to '+QBO_NOTE_MAX_WORDS+' words.'),
+     element:{type:'plain_text_input',action_id:'reason',multiline:true,max_length:QBO_NOTE_MAX_CHARS,
       placeholder:pt('Explain what needs correction')}}
   ]:[
     {type:'input',block_id:'rating',label:pt('TL Rating (1–5)'),
@@ -131,6 +145,88 @@ export function parseQboReviewModal(payload){
   return {response_id:String(meta.response_id||'').trim(),
     action:String(meta.action||''),rating,reason,clientInvited,
     sdrFollowupDate,sdrFollowupTime};
+}
+
+const meetingHeader=row=>mrkdwn('*'+escapeSlack(row.response_id)+'* — '+
+  escapeSlack(row.company_name)+'\nClient: '+escapeSlack(row.account));
+export function buildDecisionPendingModal(row){
+  return {
+    type:'modal',callback_id:QBO_DECISION_PENDING_CALLBACK,
+    private_metadata:JSON.stringify({response_id:row.response_id}),
+    title:pt('Decision Pending'),submit:pt('Send to SDR'),close:pt('Cancel'),
+    blocks:[
+      {type:'section',text:meetingHeader(row)},
+      {type:'input',block_id:'note',label:pt('What does the SDR need to add?'),
+       hint:pt('Up to '+QBO_NOTE_MAX_WORDS+' words. This goes to the SDR in the Meeting thread.'),
+       element:{type:'plain_text_input',action_id:'note',multiline:true,max_length:QBO_NOTE_MAX_CHARS,
+        placeholder:pt('Describe the missing information')}},
+      {type:'context',elements:[mrkdwn('The Meeting stays undecided. You can still Approve or Reject it at any time.')]}
+    ]
+  };
+}
+export function parseDecisionPendingModal(payload){
+  let meta;
+  try{meta=JSON.parse(payload?.view?.private_metadata||'{}')}catch{meta={}}
+  const state=payload?.view?.state?.values||{};
+  return {response_id:String(meta.response_id||'').trim(),
+    note:String(state.note?.note?.value||'').trim()};
+}
+const updateButton=row=>({type:'actions',elements:[
+  {type:'button',action_id:QBO_SDR_UPDATE_ACTION,text:pt('Update'),style:'primary',value:row.response_id}
+]});
+// One request message per Decision Pending round, posted in a card thread or DM.
+export function buildDecisionPendingMessage(row,request,{sdrLabel='',withButton=true}={}){
+  const lines=['*Decision Pending — more information needed*',
+    '*'+qboIdLabel(row.response_id)+':* '+escapeSlack(row.response_id),
+    rowText('Client',row.account),rowText('Company',row.company_name),
+    '*Requested by:* '+person(request.actor_member_id)+
+      (request.reviewer_role?' ('+escapeSlack(request.reviewer_role)+')':''),
+    '*SDR:* '+(sdrLabel||person(row.sdr_member_id)),
+    '*What is needed:*\n'+escapeSlack(request.note),
+    '_Click *Update* to reply with more information and, optionally, a new recording._'];
+  const text=lines.join('\n').slice(0,3900);
+  return {text,blocks:[{type:'section',text:mrkdwn(text.slice(0,2850))},...(withButton?[updateButton(row)]:[])]};
+}
+export function buildSdrUpdateModal(row,request){
+  return {
+    type:'modal',callback_id:QBO_SDR_UPDATE_CALLBACK,
+    private_metadata:JSON.stringify({response_id:row.response_id}),
+    title:pt('Update Meeting QBO'),submit:pt('Send Update'),close:pt('Cancel'),
+    blocks:[
+      {type:'section',text:meetingHeader(row)},
+      ...(request?.note?[{type:'section',text:mrkdwn('*Reviewer asked:*\n'+escapeSlack(request.note).slice(0,2700))}]:[]),
+      {type:'input',block_id:'details',label:pt('More information'),
+       element:{type:'plain_text_input',action_id:'details',multiline:true,max_length:QBO_SDR_UPDATE_MAX_CHARS,
+        placeholder:pt('Add the information the reviewer asked for')}},
+      {type:'input',block_id:'recording',optional:true,label:pt('New recording (optional)'),
+       hint:pt('Saved as QBO_'+row.response_id+'_1, _2 and so on. The original recording is kept.'),
+       element:{type:'file_input',action_id:'recording',filetypes:QBO_RECORDING_FILETYPES,max_files:1}}
+    ]
+  };
+}
+export function parseSdrUpdateModal(payload){
+  let meta;
+  try{meta=JSON.parse(payload?.view?.private_metadata||'{}')}catch{meta={}}
+  const state=payload?.view?.state?.values||{};
+  const files=state.recording?.recording?.files;
+  const first=Array.isArray(files)&&files.length===1?files[0]:null;
+  const fileId=first==null?'':String(typeof first==='string'?first:first.id||'').trim();
+  return {response_id:String(meta.response_id||'').trim(),
+    details:String(state.details?.details?.value||'').trim(),
+    recordingFileId:fileId,
+    recordingInvalid:Array.isArray(files)&&files.length>1,
+    recordingName:String(first?.name||'').trim()};
+}
+export function buildSdrUpdateMessage(row,update,{sdrLabel='',reviewerMention=''}={}){
+  const lines=['*SDR Update #'+update.update_no+'*',
+    '*'+qboIdLabel(row.response_id)+':* '+escapeSlack(row.response_id),
+    '*SDR:* '+(sdrLabel||person(row.sdr_member_id)),
+    '*More information:*\n'+escapeSlack(update.details)];
+  if(update.recording_name)lines.push('*New recording:* '+escapeSlack(update.recording_name)+
+    (update.recording_shared_here?' (attached in this thread)':' (shared with reviewers)'));
+  else lines.push('_No new recording._');
+  if(reviewerMention)lines.push(reviewerMention+' the SDR has replied. Approve, Reject or use Decision Pending again.');
+  return lines.join('\n').slice(0,3900);
 }
 
 // Legacy date/time validator retained for older open Slack modal payloads; new

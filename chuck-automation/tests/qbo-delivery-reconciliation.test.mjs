@@ -16,7 +16,7 @@ const oldClaim={status:'CLAIMED',at:past,attempt:1};
 const sent={status:'SENT',channel_id:channel,file_id:file,thread_ts:thread,source_file_id:source};
 function fixture(delivery={},id=rid){
  const sql=new DatabaseSync(':memory:');
- const cols=['workflow_submission_id','workflow_submission_key','workflow_slack_team_id','workflow_source_channel_id','workflow_sdr_member_id','workflow_atl_member_id','workflow_tl_member_id','account','qbo','company_name','prospect_name','prospect_email','job_title','phone_number','booked_date','actual_date','meeting_time','time_zone','material','volume','commodity_offered','specific_part','urgency','call_summary','call_recording','call_recording_file_id','sdr_rating','source','os_update','updated_at','approved','refresh_run_id','record_type','workflow_last_decision_json'];
+ const cols=['workflow_submission_id','workflow_submission_key','workflow_slack_team_id','workflow_source_channel_id','workflow_sdr_member_id','workflow_atl_member_id','workflow_tl_member_id','canonical_status','account','qbo','company_name','prospect_name','prospect_email','job_title','phone_number','booked_date','actual_date','meeting_time','time_zone','material','volume','commodity_offered','specific_part','urgency','call_summary','call_recording','call_recording_file_id','sdr_rating','source','os_update','updated_at','approved','refresh_run_id','record_type','workflow_last_decision_json'];
  sql.exec('CREATE TABLE qbo_records(id INTEGER PRIMARY KEY,workflow_delivery_json TEXT NOT NULL DEFAULT \'{}\','+cols.map(c=>c+' TEXT').join(',')+');CREATE TABLE qbo_activity(response_id INTEGER PRIMARY KEY,created_at_utc TEXT)');
  sql.exec(SUBMISSION_LOOKUP_INDEX_SQL+';'+OPS_DUE_INDEX_SQL+';');
  let intercept=null;
