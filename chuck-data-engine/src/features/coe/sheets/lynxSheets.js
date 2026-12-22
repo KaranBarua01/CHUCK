@@ -18,6 +18,7 @@ import { normalizeDomain, domainHash } from '../contacts/lynxContacts.js';
 export const LYNX_SHEETS_PREFIX = '/v1/coe/lynx-sheets/';
 export const SHEET_ROOT = 'cleaner/lynx-sheets/';
 const REGISTER = 'Prospect_Company_research';
+const AUDIT_ROOT = 'cleaner/lynx-sheets-audit/';
 const CONTACTS_JOB = /^contacts-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MAX_COMPANY_ROWS = 1000, MAX_COLUMNS = 12, MAX_CELL = 500, MAX_CONTACT_ROWS = 5000, MAX_BYTES = 8 * 1024 * 1024;
 const MANAGERS = new Set(['COE_ATL', 'COE_TL']);
@@ -144,6 +145,29 @@ async function store(env, sheet, etag) {
   await syncRegister(env, sheet);
   return sheet;
 }
+/** Company removals are audited in their own write-once objects (never overwritten, never
+ * capped), one per save: cleaner/lynx-sheets-audit/<sheet_id>/<time>-<uuid>.json.
+ * Removing a company from a sheet never touches Prospect_Company_DB. */
+async function auditCompanyChanges(env, actor, before, after) {
+  const was = new Set(before.companyIds || []), now = new Set(after.companyIds || []);
+  const removed = [...was].filter(id => !now.has(id)), added = [...now].filter(id => !was.has(id));
+  if (!removed.length) return null;
+  const domainOf = new Map();
+  (before.rowCompanyIds || []).forEach((id, i) => { if (id && !domainOf.has(id)) domainOf.set(id, before.companyDomains?.[i] || null); });
+  const at = new Date().toISOString();
+  const event = {
+    schema: 'LYNX_SHEET_AUDIT/v1', action: 'COMPANY_REMOVED', sheetId: after.sheetId, clientId: after.clientId, at,
+    actor: { userId: actor.userId, name: actor.name, role: actor.role, superAdmin: !!actor.superAdmin },
+    removed: removed.map(id => ({ companyId: id, domain: domainOf.get(id) || null })), added,
+    fromVersion: before.version, toVersion: after.version,
+    companyIdsBefore: [...was].join(','), companyIdsAfter: [...now].join(',')
+  };
+  const key = `${AUDIT_ROOT}${after.sheetId}/${at.replace(/[:.]/g, '-')}-${crypto.randomUUID()}.json`;
+  const ok = await env.CHUCK_COE_CV_R2.put(key, JSON.stringify(event), { httpMetadata: { contentType: 'application/json' }, onlyIf: { etagDoesNotMatch: '*' } });
+  if (!ok) throw fail('Could not record the audit event.', 500);
+  return event;
+}
+
 const actorStamp = actor => ({ slackMemberId: actor.slackMemberId, userId: actor.userId, name: actor.name, superAdmin: !!actor.superAdmin });
 const publicSheet = (sheet, actor) => ({ ...sheet, createdBy: { name: sheet.createdBy.name }, updatedBy: { name: sheet.updatedBy.name }, canEdit: canEditSheet(actor, sheet) });
 
@@ -335,13 +359,23 @@ export async function serveLynxSheets(request, env) {
         const patch = { ...(input?.patch || {}) };
         if (patch.cleanerJobId !== undefined) patch.cleanerJobId = await verifyCleanerJob(env, sheet, patch.cleanerJobId);
         next = applyPatch(sheet, patch, actor);
-        if (input?.patch?.companies !== undefined) await mapCompanyIds(env, actor, next);
+        if (input?.patch?.companies !== undefined) {
+          await mapCompanyIds(env, actor, next);
+          const removedIds = (sheet.companyIds || []).filter(id => !(next.companyIds || []).includes(id));
+          if (removedIds.length) next.history[next.history.length - 1].removedCompanyIds = removedIds;
+        }
       } else {
         next = applyPatch(sheet, {}, actor);
         next.archived = action === 'archive';
         next.history[next.history.length - 1].action = action === 'archive' ? 'ARCHIVED' : 'RESTORED';
       }
-      return reply({ ok: true, sheet: publicSheet(await store(env, next, etag), actor) });
+      await store(env, next, etag);
+      if (action === 'save' && input?.patch?.companies !== undefined) {
+        let audited = false;
+        for (let i = 0; i < 3 && !audited; i++) audited = await auditCompanyChanges(env, actor, sheet, next).then(() => true, () => false);
+        if (!audited) console.error('LYNX sheet audit write failed for sheet', next.sheetId, 'version', next.version);
+      }
+      return reply({ ok: true, sheet: publicSheet(next, actor) });
     }
     return reply({ ok: false, error: 'Not found' }, 404);
   } catch (error) {

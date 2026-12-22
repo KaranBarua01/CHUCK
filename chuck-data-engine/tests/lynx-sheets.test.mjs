@@ -232,3 +232,30 @@ test('a verified Super Admin sees and edits every COE client\'s sheets and is re
   assert.equal((await call(e, 'get?id=' + theirs.sheetId, 'admin')).body.sheet.canEdit, true);
   assert.deepEqual((await call(e, 'list', 'admin')).body.sheets.map(x => x.clientId).sort(), [2001, 2002]);
 });
+
+test('removing a company rewrites company_ids and company_count, writes a write-once audit event, and keeps the company in Prospect_Company_DB', async () => {
+  const e = env();
+  const { body } = await call(e, 'create', 'coe', { clientId: 2001, name: 'Sheet A', companies: [['Acme', 'acme.com'], ['Beta', 'beta.com'], ['Gamma', 'gamma.com']] });
+  const id = body.sheet.sheetId;
+  assert.equal(reg(e, id).company_ids, '1,2,3');
+  assert.equal((await call(e, 'save', 'coe2', { sheetId: id, expectedVersion: 1, patch: { companies: [['Acme', 'acme.com']] } })).status, 404, 'another client\'s COE cannot even see it');
+  const view = await call(e, 'create', 'atl', { clientId: 2001, name: 'ATL' });
+  assert.equal((await call(e, 'save', 'coe', { sheetId: view.body.sheet.sheetId, expectedVersion: 1, patch: { companies: [] } })).status, 403, 'plain COE cannot edit a sheet they did not create');
+  const saved = await call(e, 'save', 'coe', { sheetId: id, expectedVersion: 1, patch: { companies: [['Acme', 'acme.com'], ['Gamma', 'gamma.com']] } });
+  assert.equal(saved.status, 200, saved.body.error);
+  assert.deepEqual(saved.body.sheet.companyIds, [1, 3]);
+  const row = reg(e, id);
+  assert.equal(row.company_ids, '1,3'); assert.equal(row.company_count, 2);
+  assert.equal(e.COE_CLEANER_DB.db.prepare("SELECT COUNT(*) n FROM Prospect_Company_DB WHERE company_id=2").get().n, 1, 'company kept');
+  const audits = [...e.CHUCK_COE_CV_R2.store.entries()].filter(([k]) => k.startsWith('cleaner/lynx-sheets-audit/' + id + '/')).map(([, v]) => JSON.parse(v.text));
+  assert.equal(audits.length, 1);
+  assert.deepEqual([audits[0].action, audits[0].removed, audits[0].actor.userId, audits[0].companyIdsBefore, audits[0].companyIdsAfter, audits[0].fromVersion, audits[0].toVersion], ['COMPANY_REMOVED', [{ companyId: 2, domain: 'beta.com' }], 1004, '1,2,3', '1,3', 1, 2]);
+  assert.deepEqual(saved.body.sheet.history.at(-1).removedCompanyIds, [2]);
+  // A save that only adds or renames writes no removal event.
+  await call(e, 'save', 'coe', { sheetId: id, expectedVersion: 2, patch: { companies: [['Acme', 'acme.com'], ['Gamma', 'gamma.com'], ['Delta', 'delta.com']] } });
+  assert.equal([...e.CHUCK_COE_CV_R2.store.keys()].filter(k => k.startsWith('cleaner/lynx-sheets-audit/')).length, 1);
+  // The same company twice on a sheet: removing one row keeps the ID.
+  await call(e, 'save', 'atl', { sheetId: id, expectedVersion: 3, patch: { companies: [['Acme', 'acme.com'], ['Acme again', 'www.acme.com'], ['Gamma', 'gamma.com']] } });
+  const again = await call(e, 'save', 'atl', { sheetId: id, expectedVersion: 4, patch: { companies: [['Acme', 'acme.com'], ['Gamma', 'gamma.com']] } });
+  assert.deepEqual(again.body.sheet.companyIds, [1, 3]);
+});
