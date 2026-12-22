@@ -234,7 +234,12 @@ test('Declined and Cancelled are separate EOD dispositions, not missing PM outco
  assert.match(msg,/Pending: 0/);assert.match(msg,/No Show: 0/);
  assert.doesNotMatch(msg,/Action required/);
 });
-test('prospect present with the client absent reports as a Show',()=>{
+test('prospect present with the client absent reports as a Show labelled needs rescheduling',()=>{
  const r=row('A9',day,[outcome('cns','original',slot(day),1,0)]);
- assert.equal(classifyMeetingDay(r,day,cutoff).status,'Show');
+ const c=classifyMeetingDay(r,day,cutoff);
+ assert.equal(c.status,'Show');assert.equal(c.details[0],'Show (needs rescheduling)');
+ assert.match(report([r]),/Show: 1 \|/);
+ assert.match(rowBlock(report([r]),'A9'),/Show \(needs rescheduling\)/);
+ const both=classifyMeetingDay(row('A8',day,[outcome('both','original',slot(day),1,1)]),day,cutoff);
+ assert.equal(both.details.includes('Show (needs rescheduling)'),false);
 });

@@ -2,7 +2,7 @@
 import {calculateQboMeetingTime} from '../features/qbo-intake/meetingTime.js';
 import {opsBusinessDate} from '../infrastructure/dailyOpsThreads.js';
 import {compareSdrViktor} from '../features/qbo-intake/viktorSyncContract.js';
-import {meetingAttendanceVerdict} from '../features/qbo-intake/meetingOutcomeRule.js';
+import {meetingAttendanceVerdict,NEEDS_RESCHEDULING_LABEL} from '../features/qbo-intake/meetingOutcomeRule.js';
 
 const clean=x=>String(x??'').trim();
 const dateOf=x=>/^\d{4}-\d{2}-\d{2}/.test(clean(x))?clean(x).slice(0,10):'';
@@ -61,7 +61,7 @@ export function meetingEvidence(row,cutoff){
     const day=snapshotDay(e.meeting||{date:e.meeting_date_snapshot,time:e.meeting_time_snapshot,timezone:e.time_zone_snapshot});
     const status=eventStatus(e);
     if(day&&status)outcomes.push({id,attempt:clean(e.attempt_key)||id,day,at,recordedDay:ctDay(stamp),
-      status,rating:rating(e.rating??e.ops_rating)});
+      status,rating:rating(e.rating??e.ops_rating),needsRescheduling:status==='Show'&&yes(e.prospect_showed)&&no(e.client_showed)});
   }
  }
  moves.sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
@@ -194,6 +194,7 @@ export function classifyMeetingDay(row,day,cutoff,evidence=meetingEvidence(row,c
  }
  if(!status)status='Pending';
  const details=[];
+ if(status==='Show'&&attendance?.needsRescheduling)details.push(NEEDS_RESCHEDULING_LABEL);
  if(pmRating)details.push(pmRating+'/10');
  if(departed)details.push((status==='Rescheduled'?'Rescheduled for ':'Next meeting: Rescheduled for ')+label(current)+' '+time(row.meeting_datetime_ct));
  else if(current===day){

@@ -14,6 +14,7 @@ function setup(refreshRows){
   "INSERT INTO qbo_records VALUES('m1','Meeting','Meeting','a@sample.invalid','Client A','ATL North','TL A','2026-11-10','2026-11-10','2026-11-15','Yes',1,'','','Co','Prospect','Buyer','sensitive','2026-11-10')",
   "INSERT INTO sdr_reporting_mapping VALUES('u1','Sample Person','a@sample.invalid','ATL North','TL A',1)"
  ].join(';'))
+ db.exec("ALTER TABLE qbo_records ADD COLUMN refresh_run_id TEXT; ALTER TABLE qbo_records ADD COLUMN meeting_time TEXT; ALTER TABLE qbo_records ADD COLUMN time_zone TEXT; CREATE TABLE qbo_activity(response_id,qbo_type TEXT,pm_prospect_showed INTEGER,pm_client_showed INTEGER,pm_attempt_key TEXT)")
  const insert=db.prepare('INSERT INTO qfr_refresh_runs(status,started_at,completed_at) VALUES (?,?,?)')
  for(const row of refreshRows)insert.run(...row)
  const env={CHUCK_DATA_DB:{prepare(sql){

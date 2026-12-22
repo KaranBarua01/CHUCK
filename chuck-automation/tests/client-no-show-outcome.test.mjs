@@ -14,7 +14,7 @@ import {formatOpsOutcomeReply} from '../src/features/qbo-intake/opsMeetingUpdate
 
 const COMBOS=[
   {p:true,c:true,verdict:'Show',client:false,label:'Show'},
-  {p:true,c:false,verdict:'Show',client:true,label:'Show'},
+  {p:true,c:false,verdict:'Show',client:true,label:'Show (needs rescheduling)'},
   {p:false,c:true,verdict:'No Show',client:false,label:'No Show'},
   {p:false,c:false,verdict:'No Show',client:false,label:'No Show'}
 ];
@@ -35,7 +35,7 @@ test('one shared rule: SDR Show = prospect attended; client absence is a separat
   assert.equal(isClientNoShowAttempt({pm_prospect_showed:0,pm_client_showed:0}),false);
 });
 
-test('Slack notice and ops reply say Show whenever the prospect attended, with no client no-show wording',()=>{
+test('Slack notice and ops reply: Show, or Show (needs rescheduling) when the client was absent; no client no-show wording',()=>{
   const row={response_id:'261209020',account:'Phillips Precision',company_name:'Kochek',prospect_name:'Marcio',actual_date:'2026-12-21'};
   for(const x of COMBOS){
     const ev={event_type:'OPS_MEETING_OUTCOME',prospect_showed:x.p?1:0,client_showed:x.c?1:0,actor_member_id:'U0CJZUQH7AN',happened_at_utc:'2026-12-21T17:27:56.038Z'};

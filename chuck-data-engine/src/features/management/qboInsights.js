@@ -26,11 +26,13 @@ function preview(r){
  return {id:String(r.id),email:r.email||null,account:r.account||null,atl:r.atl||null,team_lead:r.team_lead||null,
   achievement_date:date,dateRecovered:!validDate(r.achievement_date)&&!!date,booked_date:r.booked_date||null,
   actual_date:r.actual_date||null,qbo:qboType(r),record_type:r.record_type,
-  approved:r.approved??null,verdict:r.verdict??null,event:r.event??null,
+  approved:r.approved??null,verdict:r.verdict??null,event:r.event??null,needs_rescheduling:Number(r.needs_rescheduling)===1,
   company_name:r.company_name||null,prospect_name:r.prospect_name||null,job_title:r.job_title||null,
   updated_at:r.updated_at||null}
 }
-const QUERY='SELECT id,record_type,qbo,email,account,atl,team_lead,achievement_date,booked_date,actual_date,approved,is_approved,verdict,event,company_name,prospect_name,job_title,updated_at FROM qbo_records WHERE COALESCE(NULLIF(TRIM(achievement_date),\'\'),NULLIF(TRIM(booked_date),\'\')) BETWEEN ? AND ? ORDER BY id LIMIT 15000'
+// Display only: prospect attended, client absent on the current attempt = 'Show (needs rescheduling)'.
+const NEEDS_RESCHEDULING='(SELECT CASE WHEN a.pm_prospect_showed=1 AND a.pm_client_showed=0 AND (q.refresh_run_id=\'CHUCK_SLACK\' OR a.pm_attempt_key=\'qfr|\'||trim(coalesce(q.actual_date,\'\'))||\'|\'||trim(coalesce(q.meeting_time,\'\'))||\'|\'||trim(coalesce(q.time_zone,\'\'))) THEN 1 ELSE 0 END FROM qbo_activity a WHERE a.response_id=q.id AND a.qbo_type=\'Meeting\') AS needs_rescheduling'
+const QUERY='SELECT id,record_type,qbo,email,account,atl,team_lead,achievement_date,booked_date,actual_date,approved,is_approved,verdict,event,company_name,prospect_name,job_title,updated_at,'+NEEDS_RESCHEDULING+' FROM qbo_records q WHERE COALESCE(NULLIF(TRIM(achievement_date),\'\'),NULLIF(TRIM(booked_date),\'\')) BETWEEN ? AND ? ORDER BY id LIMIT 15000'
 /** QFR refresh is the publication authority. A failed or stale refresh must not enable a forecast. */
 async function refreshReadiness(env,nowMs){
  const result={forecastReady:false,freshnessReason:'refresh_unavailable',
@@ -100,7 +102,7 @@ export async function readInsightsSnapshot(env,{start,end,asOf,scope},{nowMs=Dat
 }
 export async function readInsightsRecord(env,{scope,id}){
  if(!scopeOk(scope)||typeof id!=='string'||!id||id.length>120)return null
- const rows=await query(env,'SELECT id,record_type,qbo,email,account,atl,team_lead,achievement_date,booked_date,actual_date,approved,verdict,event,company_name,prospect_name,job_title,call_summary,updated_at FROM qbo_records WHERE id=? LIMIT 1',[id])
+ const rows=await query(env,'SELECT id,record_type,qbo,email,account,atl,team_lead,achievement_date,booked_date,actual_date,approved,verdict,event,company_name,prospect_name,job_title,call_summary,updated_at,'+NEEDS_RESCHEDULING+' FROM qbo_records q WHERE id=? LIMIT 1',[id])
  const r=rows[0]
  return r&&allowed(scope,r)?{...preview(r),call_summary:env?.CHUCK_QBO_CALL_SUMMARIES_ENABLED==='true'?(r.call_summary||null):null}:null
 }
