@@ -1,5 +1,6 @@
 import {serveCoeDashboard} from './features/coe/dashboardRead.js';
 import {LYNX_CLEANER_PREFIX,serveLynxCleaner} from './features/coe/cleaner/lynxSource.js';
+import {LYNX_CONTACTS_PREFIX,serveLynxContacts} from './features/coe/contacts/lynxContacts.js';
 import { handleCleanerDatabaseQueue, queueCleanerDatabaseImport } from './data/db/cleaner/d1Pipeline.js';
 import { loadEligibilitySnapshot } from './features/coe/data/eligibility.js';
 import { previewDbUpsert, dispatchAuthorizedCoeDataAction } from './data/db/cleaner/coeDataQueue.js';
@@ -67,6 +68,9 @@ export default {
       // LYNX Cleaner file source: service binding, internal token and live COE session.
       if(url.pathname.startsWith(LYNX_CLEANER_PREFIX))
         return serveLynxCleaner(request,env);
+      // LYNX contact fill: Seamless only for companies without contacts; stops without the key.
+      if(url.pathname.startsWith(LYNX_CONTACTS_PREFIX))
+        return serveLynxContacts(request,env);
       if(url.pathname === '/v1/private/qbo-insights')
         return servePrivateInsights(request,env);
       if(url.pathname === '/v1/private/championship/identity')

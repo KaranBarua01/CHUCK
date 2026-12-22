@@ -259,6 +259,10 @@ export async function handleCleanerDatabaseQueueMessage(message, env) {
     const { handleCleanerTransformQueueMessage } = await import('../../../features/coe/cleaner/remoteTransform.js');
     return handleCleanerTransformQueueMessage(message, env);
   }
+  if (type === "LYNX_CONTACTS_STEP") {
+    const { handleLynxContactsQueueMessage } = await import("../../../features/coe/contacts/lynxContacts.js");
+    return handleLynxContactsQueueMessage(message, env);
+  }
   if (type === "LYNX_CLEANER_TRANSFORM") {
     const { handleLynxCleanerQueueMessage } = await import("../../../features/coe/cleaner/lynxSource.js");
     return handleLynxCleanerQueueMessage(message, env);
