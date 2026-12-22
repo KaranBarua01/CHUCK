@@ -98,6 +98,37 @@ export async function listLynxCleanerClients(env, actor) {
 }
 
 export async function readLynxCleanerJob(env, jobId) { return readJob(env, jobId); }
+const CALL_REASON = {
+  'removed/no_usable_phone': 'no phone', 'removed/invalid_phone': 'phone not valid', 'removed/approved_dedupe': 'duplicate call row'
+};
+const EMAIL_REASON = {
+  'removed/emailSkippedNoEmail': 'no email', 'removed/emailSkippedBadEmailFormat': 'email not valid',
+  'removed/emailSkippedInvalidValidation': 'email marked invalid', 'removed/emailSkippedMissingOrZeroScore': 'email has no Seamless score',
+  'removed/emailSkippedBelowThreshold': 'email score below the email %', 'removed/approved_dedupe': 'duplicate email', 'removed/not_eligible': 'email not eligible'
+};
+/** LYNX only: how every input row was used, from the Cleaner's own row audit. The Slack
+ * Cleaner's summary, files and messages are untouched. */
+export function cleanerRowAccounting(result, summary) {
+  const audit = Array.isArray(result?.rowAudit) ? result.rowAudit : [];
+  const reasons = new Map(), emailNotUsed = new Map();
+  let kept = 0;
+  for (const a of audit) {
+    const emailReason = EMAIL_REASON[a.emailDisposition] || (String(a.emailDisposition || '').startsWith('removed/') ? String(a.emailDisposition).slice(8) : null);
+    if (emailReason) emailNotUsed.set(emailReason, (emailNotUsed.get(emailReason) || 0) + 1);
+    if (a.retained) { kept += 1; continue; }
+    const call = CALL_REASON[a.callDisposition] || String(a.callDisposition || 'not used').replace(/^removed\//, '');
+    const label = `${call} and ${emailReason || 'email not used'}`;
+    reasons.set(label, (reasons.get(label) || 0) + 1);
+  }
+  const sorted = m => [...m].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason));
+  return {
+    inputRows: audit.length, keptRows: kept, droppedRows: audit.length - kept,
+    dropped: sorted(reasons), emailNotUsed: sorted(emailNotUsed),
+    removedAfter: { qbo: Number(summary?.qboRemoved || 0), wrongNumbers: Number(summary?.wrongNumbersRemoved || 0), undeliveredEmails: Number(summary?.undeliveredEmailsRemoved || 0) },
+    callRows: Number(summary?.callRows || 0), emailRows: Number(summary?.emailRows || 0)
+  };
+}
+
 async function readJob(env, jobId) {
   if (!JOB_ID.test(jobId)) return null;
   const object = await env.CHUCK_COE_CV_R2.get(key(jobId, 'job.json'));
@@ -113,7 +144,7 @@ function publicJob(job, imported = null) {
     clientId: job.runSettings.clientId, client: job.runSettings.client,
     emailPercentage: job.runSettings.emailPercentage, manufacturingProcess: job.runSettings.manufacturingProcess,
     rawFileName: job.rawFileName, mappingFileName: job.mappingFileName,
-    summary: job.summary || null, error: job.error || '',
+    summary: job.summary || null, rowAccounting: job.rowAccounting || null, error: job.error || '',
     notificationSent: job.notificationSent === true, databaseQueued: job.databaseQueued === true,
     import: imported
   };
@@ -206,9 +237,10 @@ export async function handleLynxCleanerQueueMessage(message, env) {
       timezoneMapping
     });
     const summary = buildCleanerReviewSummary(cleanerJob, result, timezoneMapping);
+    const rowAccounting = cleanerRowAccounting(result, summary);
     await env.CHUCK_COE_CV_R2.put(key(jobId, 'output.xlsx'), result.workbookBytes, { httpMetadata: { contentType: XLSX_TYPE }, customMetadata: { filename: result.workbookFileName } });
     await env.CHUCK_COE_CV_R2.put(key(jobId, 'output.csv'), result.csvBytes, { httpMetadata: { contentType: 'text/csv; charset=utf-8' }, customMetadata: { filename: result.csvFileName } });
-    await save({ status: 'READY', summary, timezoneMappingSource: timezoneMapping.source || 'bundled' });
+    await save({ status: 'READY', summary, rowAccounting, timezoneMappingSource: timezoneMapping.source || 'bundled' });
     return { ok: true, jobId };
   } catch (error) {
     console.error('LYNX Cleaner transform failed:', safeMessage(error));
