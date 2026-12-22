@@ -38,24 +38,9 @@ export async function handleCleanerTransformQueueMessage(message = {}, env = {})
       loadCleanerTimezoneMapping(env)
     ]);
 
-    let result = cleanUploadedFiles({
-      rawFileData,
-      rawFileName,
-      mappingFileData,
-      mappingFileName,
-      timezoneRows: timezoneMapping.rows || [],
-      runSettings: job.runSettings,
-      now: job.startedAt ? new Date(job.startedAt) : new Date()
+    const result = await cleanCleanerInputs(env, job, {
+      rawFileData, rawFileName, mappingFileData, mappingFileName, timezoneMapping
     });
-
-    result = await applyCleanerRemovalGate(env, result);
-
-    const allocation = await allocateCleanerFileNames({
-      env,
-      result,
-      existingWorkbookNames: job.existingWorkbookNames
-    });
-    result = applyAllocatedFileNames(result, allocation);
 
     const workbookUpload = await sendFile(
       env,
@@ -76,40 +61,7 @@ export async function handleCleanerTransformQueueMessage(message = {}, env = {})
       job.threadTs
     );
 
-    const warnings = [];
-    if (Number(result.stats?.websiteMappingsUnresolved || 0) > 0) {
-      warnings.push(`${Number(result.stats.websiteMappingsUnresolved)} RAW row(s) had no complete exact Website mapping; eligible rows were preserved with mapping-dependent fields blank.`);
-    }
-    if (timezoneMapping.warning) warnings.push(String(timezoneMapping.warning));
-    if (Number(result.stats?.timezoneDefaultedCst || 0) > 0) {
-      warnings.push(`${Number(result.stats.timezoneDefaultedCst)} row(s) used the mandatory CST timezone default because the InsideJob chart did not yield a valid higher-priority mapping.`);
-    }
-    if (Number(result.stats?.cityStateConflicts || 0) > 0) {
-      warnings.push(`${Number(result.stats.cityStateConflicts)} contact city/state conflict(s) were detected and handled by explicit state fallback/CST rules.`);
-    }
-    if (Number(result.stats?.uniqueTags || 0) > 1) {
-      warnings.push(`CALL_DATA contains ${Number(result.stats.uniqueTags)} different Tags; filenames use the first CALL_DATA campaign/tag.`);
-    }
-
-    const reviewSummary = {
-      owner: job.requesterName || job.userId,
-      client: result.settings?.client || '',
-      campaign: firstCampaign(result) || 'Unknown',
-      tag: firstTag(result) || 'Unknown',
-      callRows: Number(result.stats?.callRows || 0),
-      emailRows: Number(result.stats?.emailRows || 0),
-      qboRemoved: Number(result.eligibilityStats?.qboRemoved || 0),
-      wrongNumbersRemoved: Number(result.eligibilityStats?.wrongNumbersRemoved || 0),
-      undeliveredEmailsRemoved: Number(result.eligibilityStats?.undeliveredEmailsRemoved || 0),
-      mappingRemoved: 0,
-      unmappedRowsPreserved: Number(result.stats?.unmappedRowsPreserved || 0),
-      rowsRemovedDueMappingFailure: Number(result.qa?.rowsRemovedDueMappingFailure || 0),
-      timezoneQa: result.qa?.callDataTimezone || null,
-      workbookFileName: result.workbookFileName,
-      csvFileName: result.csvFileName,
-      runDateText: result.settings?.runDateText || '',
-      warnings: warnings.slice(0, 20)
-    };
+    const reviewSummary = buildCleanerReviewSummary(job, result, timezoneMapping);
 
     await sendResult(env, {
       type:'CLEANER_TRANSFORM_RESULT',
@@ -150,6 +102,66 @@ export async function handleCleanerTransformQueueMessage(message = {}, env = {})
     }).catch(callbackError => console.error('Cleaner failure callback also failed:', callbackError));
     return { ok:false, jobId:job.jobId, error:safeMessage(error) };
   }
+}
+
+/** The single cleaning path shared by the Slack Cleaner and the LYNX Cleaner:
+ * same transform, removal gate and filename allocation for identical bytes. */
+export async function cleanCleanerInputs(env, job, { rawFileData, rawFileName, mappingFileData, mappingFileName, timezoneMapping }) {
+  let result = cleanUploadedFiles({
+    rawFileData,
+    rawFileName,
+    mappingFileData,
+    mappingFileName,
+    timezoneRows: timezoneMapping.rows || [],
+    runSettings: job.runSettings,
+    now: job.startedAt ? new Date(job.startedAt) : new Date()
+  });
+
+  result = await applyCleanerRemovalGate(env, result);
+
+  const allocation = await allocateCleanerFileNames({
+    env,
+    result,
+    existingWorkbookNames: job.existingWorkbookNames
+  });
+  return applyAllocatedFileNames(result, allocation);
+}
+
+export function buildCleanerReviewSummary(job, result, timezoneMapping) {
+  const warnings = [];
+  if (Number(result.stats?.websiteMappingsUnresolved || 0) > 0) {
+    warnings.push(`${Number(result.stats.websiteMappingsUnresolved)} RAW row(s) had no complete exact Website mapping; eligible rows were preserved with mapping-dependent fields blank.`);
+  }
+  if (timezoneMapping.warning) warnings.push(String(timezoneMapping.warning));
+  if (Number(result.stats?.timezoneDefaultedCst || 0) > 0) {
+    warnings.push(`${Number(result.stats.timezoneDefaultedCst)} row(s) used the mandatory CST timezone default because the InsideJob chart did not yield a valid higher-priority mapping.`);
+  }
+  if (Number(result.stats?.cityStateConflicts || 0) > 0) {
+    warnings.push(`${Number(result.stats.cityStateConflicts)} contact city/state conflict(s) were detected and handled by explicit state fallback/CST rules.`);
+  }
+  if (Number(result.stats?.uniqueTags || 0) > 1) {
+    warnings.push(`CALL_DATA contains ${Number(result.stats.uniqueTags)} different Tags; filenames use the first CALL_DATA campaign/tag.`);
+  }
+
+  return {
+    owner: job.requesterName || job.userId,
+    client: result.settings?.client || '',
+    campaign: firstCampaign(result) || 'Unknown',
+    tag: firstTag(result) || 'Unknown',
+    callRows: Number(result.stats?.callRows || 0),
+    emailRows: Number(result.stats?.emailRows || 0),
+    qboRemoved: Number(result.eligibilityStats?.qboRemoved || 0),
+    wrongNumbersRemoved: Number(result.eligibilityStats?.wrongNumbersRemoved || 0),
+    undeliveredEmailsRemoved: Number(result.eligibilityStats?.undeliveredEmailsRemoved || 0),
+    mappingRemoved: 0,
+    unmappedRowsPreserved: Number(result.stats?.unmappedRowsPreserved || 0),
+    rowsRemovedDueMappingFailure: Number(result.qa?.rowsRemovedDueMappingFailure || 0),
+    timezoneQa: result.qa?.callDataTimezone || null,
+    workbookFileName: result.workbookFileName,
+    csvFileName: result.csvFileName,
+    runDateText: result.settings?.runDateText || '',
+    warnings: warnings.slice(0, 20)
+  };
 }
 
 async function sendResult(env, body) {

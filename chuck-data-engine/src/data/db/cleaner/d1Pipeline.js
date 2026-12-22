@@ -214,6 +214,7 @@ export async function queueCleanerDatabaseImport({ context, session } = {}) {
     workbookName,
     ownerUserId: workbookOwner,
     ...(selectedClient?{selectedClient}:{}),
+    ...(clean(session?.reviewCsvR2Key)?{csvR2Key:clean(session.reviewCsvR2Key)}:{}),
     csvFile: {
       id: clean(reviewCsvFile.id),
       name: workbookName
@@ -258,6 +259,10 @@ export async function handleCleanerDatabaseQueueMessage(message, env) {
     const { handleCleanerTransformQueueMessage } = await import('../../../features/coe/cleaner/remoteTransform.js');
     return handleCleanerTransformQueueMessage(message, env);
   }
+  if (type === "LYNX_CLEANER_TRANSFORM") {
+    const { handleLynxCleanerQueueMessage } = await import("../../../features/coe/cleaner/lynxSource.js");
+    return handleLynxCleanerQueueMessage(message, env);
+  }
   if ([
     "AUTHORIZED_DB_UPSERT",
     "AUTHORIZED_OUTREACH_UPDATE",
@@ -292,10 +297,22 @@ async function handleAppendPrepare(message, env) {
     return { dedupeQueued: true };
   }
 
-  const downloaded = await downloadSlackFile(env.SLACK_BOT_TOKEN, message.csvFile);
+  const downloaded = message.csvR2Key
+    ? await readLynxCleanerCsv(env, message.csvR2Key)
+    : await downloadSlackFile(env.SLACK_BOT_TOKEN, message.csvFile);
   const csvText = decodeText(downloaded.fileData);
   const parsed = parseCallDataCsv(csvText);
   return prepareParsedAppendRows(message, env, parsed.headers, parsed.rows);
+}
+
+async function readLynxCleanerCsv(env, r2Key) {
+  const key = clean(r2Key);
+  if (!/^cleaner\/lynx\/lynx-[0-9a-f-]{36}\/output\.csv$/.test(key)) {
+    throw Object.assign(new Error("LYNX Cleaner CSV reference is invalid."), { permanent: true });
+  }
+  const object = await env.CHUCK_COE_CV_R2?.get(key);
+  if (!object) throw Object.assign(new Error("LYNX Cleaner CSV is no longer available."), { permanent: true });
+  return { fileData: new Uint8Array(await object.arrayBuffer()) };
 }
 
 async function handleAppendPrepareWorkbook(message, env) {
