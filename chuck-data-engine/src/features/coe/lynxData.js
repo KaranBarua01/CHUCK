@@ -98,7 +98,8 @@ export async function serveLynxData(request, env) {
   const url = new URL(request.url), action = url.pathname.slice(LYNX_DATA_PREFIX.length);
   try {
     const actor = await resolveLynxCleanerActor(env, clean(request.headers.get('x-lynx-session-hash')));
-    if (!actor) return reply({ ok: false, error: 'Verified COE team member required' }, 403);
+    // COE data actions stay COE-team only; Super Admin access covers the Cleaner and Find contacts.
+    if (!actor || actor.superAdmin) return reply({ ok: false, error: 'Verified COE team member required' }, 403);
     const manager = MANAGERS.has(actor.role);
     if (action === 'access' && request.method === 'GET') return reply({ ok: true, role: actor.role, bridge: manager, outreach: manager, reuse: true });
 

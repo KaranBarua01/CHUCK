@@ -194,7 +194,8 @@ export async function queueCleanerDatabaseImport({ context, session } = {}) {
         requesterSlackMemberId:workbookOwner,
         clientAccount:session.selectedClient?.clientAccount,
         requesterUserId:session.selectedClient?.requesterUserId,
-        clientId:session.selectedClient?.clientId
+        clientId:session.selectedClient?.clientId,
+        allowSuperAdmin:session.selectedClient?.superAdmin===true
       }) : null;
 
   await createWorkbookImport(db,{workbookId,workbookName,workbookOwner,totalRows:totalRows});

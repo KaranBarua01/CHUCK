@@ -8,7 +8,7 @@
 // Saving posts the same #new_sheet message and queues the same D1 import.
 // ======================================================
 
-import { verifyCleanerOperationIdentity } from '../../../data/db/cleaner/numericDirectory.js';
+import { verifyCleanerOperationIdentity, SUPER_ADMIN_SLACK_IDS } from '../../../data/db/cleaner/numericDirectory.js';
 import { queueCleanerDatabaseImport } from '../../../data/db/cleaner/d1Pipeline.js';
 import { loadCleanerTimezoneMapping } from './timezoneMapping.js';
 import { cleanCleanerInputs, buildCleanerReviewSummary } from './remoteTransform.js';
@@ -57,11 +57,33 @@ export async function resolveLynxCleanerActor(env, sessionHash, now = Date.now()
     'AND p.active=1 AND u.operational_active=1 AND u.user_id>0 AND p.role=u.primary_role_code AND p.team=u.operational_team ' +
     "AND p.team='COE' AND p.role IN ('COE','COE_ATL','COE_TL') LIMIT 1"
   ).bind(sessionHash, now, now, now).first();
-  if (!row || !clean(row.slack_member_id) || !positive(row.user_id)) return null;
-  return { slackMemberId: clean(row.slack_member_id), userId: Number(row.user_id), name: clean(row.name), role: clean(row.role) };
+  if (row && clean(row.slack_member_id) && positive(row.user_id)) {
+    return { slackMemberId: clean(row.slack_member_id), userId: Number(row.user_id), name: clean(row.name), role: clean(row.role), superAdmin: false };
+  }
+  // Verified Super Admin (Karan 22 Dec 2026): same grants LYNX checks for Super Admin, approved Slack IDs only.
+  const admin = await env.CHUCK_DATA_DB.prepare(
+    'SELECT i.slack_member_id, u.user_id, COALESCE(NULLIF(trim(p.name),\'\'), u.display_name) AS name ' +
+    'FROM lynx_otp_sessions s JOIN lynx_otp_identities i ON i.public_id=s.public_id ' +
+    'JOIN lynx_admin_full_grants g ON g.public_id=i.public_id AND g.revoked_at_utc IS NULL ' +
+    "JOIN lynx_otp_access_grants ag ON ag.public_id=i.public_id AND ag.permission='lynx.admin' AND ag.revoked_at_utc IS NULL " +
+    'JOIN org_people p ON p.member_id=i.slack_member_id AND p.active=1 ' +
+    'JOIN user_registry u ON u.slack_member_id=i.slack_member_id AND u.operational_active=1 ' +
+    'WHERE s.token_hash=? AND s.revoked_ms IS NULL AND s.created_ms<=? AND s.idle_expires_ms>? AND s.absolute_expires_ms>? ' +
+    "AND i.active=1 AND i.verified_at_utc IS NOT NULL AND length(trim(i.verified_by))>0 AND i.role<>'management' " +
+    'AND i.slack_member_id IN (' + SUPER_ADMIN_SLACK_IDS.map(() => '?').join(',') + ') LIMIT 1'
+  ).bind(sessionHash, now, now, now, ...SUPER_ADMIN_SLACK_IDS).first();
+  if (!admin || !clean(admin.slack_member_id) || !positive(admin.user_id)) return null;
+  return { slackMemberId: clean(admin.slack_member_id), userId: Number(admin.user_id), name: clean(admin.name), role: 'SUPER_ADMIN', superAdmin: true };
 }
 
 export async function listLynxCleanerClients(env, actor) {
+  if (actor.superAdmin) {
+    const all = (await env.CHUCK_DATA_DB.prepare(canonicalScope(env)
+      ? "SELECT DISTINCT c.client_id, c.account_key AS account, COALESCE(NULLIF(trim(c.display_name),''), c.account_key) AS name FROM client_registry c WHERE c.operational_active=1 AND EXISTS(SELECT 1 FROM v_canonical_coe_scope_current s WHERE s.client_id=c.client_id) ORDER BY lower(name) LIMIT 500"
+      : "SELECT DISTINCT c.client_id, c.account_key AS account, COALESCE(NULLIF(trim(c.display_name),''), c.account_key) AS name FROM client_registry c WHERE c.operational_active=1 AND EXISTS(SELECT 1 FROM account_team_mapping a WHERE a.active=1 AND a.account=c.account_key AND trim(coalesce(a.coe_member_id,''))<>'') ORDER BY lower(name) LIMIT 500"
+    ).all()).results || [];
+    return all.filter(r => positive(r.client_id) && clean(r.account)).map(r => ({ clientId: Number(r.client_id), account: clean(r.account), name: clean(r.name) }));
+  }
   const sql = canonicalScope(env)
     ? 'SELECT s.client_id, s.account, COALESCE(NULLIF(trim(c.display_name),\'\'), s.account) AS name ' +
       'FROM v_canonical_coe_scope_current s JOIN client_registry c ON c.client_id=s.client_id ' +
@@ -129,7 +151,8 @@ async function start(request, env, actor) {
   const client = (await listLynxCleanerClients(env, actor)).find(c => c.clientId === clientId);
   if (!client) return reply({ ok: false, error: 'You are not the assigned COE for this client.' }, 403);
   const verified = await verifyCleanerOperationIdentity(env, {
-    requesterSlackMemberId: actor.slackMemberId, clientAccount: client.account, requesterUserId: actor.userId, clientId
+    requesterSlackMemberId: actor.slackMemberId, clientAccount: client.account, requesterUserId: actor.userId, clientId,
+    allowSuperAdmin: actor.superAdmin === true
   });
   const jobId = 'lynx-' + crypto.randomUUID();
   const now = new Date().toISOString();
@@ -138,7 +161,7 @@ async function start(request, env, actor) {
   await env.CHUCK_COE_CV_R2.put(key(jobId, 'mapping.' + ext(mapping.filename)), await mapping.file.arrayBuffer(), { customMetadata: { originalName: mapping.filename } });
   const job = await writeJob(env, {
     jobId, status: 'QUEUED', createdAt: now, updatedAt: now,
-    owner: { slackMemberId: actor.slackMemberId, userId: actor.userId, name: actor.name },
+    owner: { slackMemberId: actor.slackMemberId, userId: actor.userId, name: actor.name, superAdmin: actor.superAdmin === true },
     rawFileName: raw.filename, rawKey: key(jobId, 'raw.' + ext(raw.filename)),
     mappingFileName: mapping.filename, mappingKey: key(jobId, 'mapping.' + ext(mapping.filename)),
     runSettings: {
@@ -163,7 +186,8 @@ export async function handleLynxCleanerQueueMessage(message, env) {
       requesterSlackMemberId: job.owner.slackMemberId,
       clientAccount: job.runSettings.client,
       requesterUserId: job.runSettings.requesterUserId,
-      clientId: job.runSettings.clientId
+      clientId: job.runSettings.clientId,
+      allowSuperAdmin: job.owner.superAdmin === true
     });
     if (verified) job.runSettings = { ...job.runSettings, client: verified.clientAccount, clientId: verified.clientId, requesterUserId: verified.requesterUserId };
     const [rawObject, mappingObject, timezoneMapping] = await Promise.all([
@@ -207,7 +231,7 @@ async function saveJob(env, job) {
         reviewCsvFile: { id: 'r2', name: current.summary.csvFileName },
         reviewCsvR2Key: key(current.jobId, 'output.csv'),
         reviewSummary: { callRows: current.summary.callRows, csvFileName: current.summary.csvFileName },
-        selectedClient: { clientAccount: current.runSettings.client, requesterUserId: current.runSettings.requesterUserId, clientId: current.runSettings.clientId }
+        selectedClient: { clientAccount: current.runSettings.client, requesterUserId: current.runSettings.requesterUserId, clientId: current.runSettings.clientId, ...(current.owner.superAdmin === true ? { superAdmin: true } : {}) }
       }
     });
     current = await writeJob(env, { ...current, status: 'SAVED', databaseQueued: Boolean(result?.queued || result?.alreadyQueued || result?.alreadyCompleted), updatedAt: new Date().toISOString() });

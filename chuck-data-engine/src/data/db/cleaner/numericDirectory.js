@@ -26,8 +26,36 @@ function coeDb(env) {
  *  no numeric IDs may proceed only when their Slack/account assignment is
  *  independently and exactly verified by the directory.
  */
+/** The two approved LYNX Super Admins (same identities as LYNX superadmin-policy.ts). */
+export const SUPER_ADMIN_SLACK_IDS = Object.freeze(["U0AVDCE4CNB", "U0BGWJ4LFBM"]);
+const COE_CLIENT_SQL = canonical => canonical
+  ? "EXISTS(SELECT 1 FROM v_canonical_coe_scope_current s WHERE s.client_id=cr.client_id)"
+  : "EXISTS(SELECT 1 FROM account_team_mapping a WHERE a.active=1 AND a.account=cr.account_key AND trim(coalesce(a.coe_member_id,''))<>'')";
+
+/** LYNX-only: a verified Super Admin (approved Slack ID, active identity and org
+ * row, unrevoked lynx.admin and full-admin grants) may run the Cleaner for any
+ * active client that has a COE. The Super Admin stays the recorded actor. */
+export async function verifySuperAdminCleanerIdentity(env, { requesterSlackMemberId = "", clientAccount = "" } = {}) {
+  const memberId = clean(requesterSlackMemberId), account = clean(clientAccount);
+  if (!SUPER_ADMIN_SLACK_IDS.includes(memberId) || !account) return null;
+  const canonical = String(env.CHUCK_CANONICAL_COE_SCOPE_ENABLED || "").toLowerCase() === "true" ||
+    String(env.CHUCK_CANONICAL_OPS_READS_ENABLED || "").toLowerCase() === "true";
+  const row = await dataDb(env).prepare(
+    "SELECT u.user_id AS requester_user_id, cr.client_id FROM lynx_otp_identities i " +
+    "JOIN lynx_admin_full_grants g ON g.public_id=i.public_id AND g.revoked_at_utc IS NULL " +
+    "JOIN lynx_otp_access_grants ag ON ag.public_id=i.public_id AND ag.permission='lynx.admin' AND ag.revoked_at_utc IS NULL " +
+    "JOIN org_people p ON p.member_id=i.slack_member_id AND p.active=1 " +
+    "JOIN user_registry u ON u.slack_member_id=i.slack_member_id AND u.operational_active=1 " +
+    "JOIN client_registry cr ON cr.account_key=? AND cr.operational_active=1 " +
+    "WHERE i.slack_member_id=? AND i.active=1 AND i.verified_at_utc IS NOT NULL AND length(trim(i.verified_by))>0 " +
+    "AND i.role<>'management' AND " + COE_CLIENT_SQL(canonical) + " LIMIT 1"
+  ).bind(account, memberId).first();
+  if (!row || !positive(row.requester_user_id) || !positive(row.client_id)) return null;
+  return { requesterUserId: Number(row.requester_user_id), clientId: Number(row.client_id), requesterSlackMemberId: memberId, clientAccount: account, superAdmin: true };
+}
+
 export async function verifyCleanerOperationIdentity(env, {
-  requesterSlackMemberId = "", clientAccount = "", requesterUserId = null, clientId = null
+  requesterSlackMemberId = "", clientAccount = "", requesterUserId = null, clientId = null, allowSuperAdmin = false
 } = {}) {
   if (!coeNumericDirectoryEnabled(env)) return null;
   const memberId = clean(requesterSlackMemberId), account = clean(clientAccount);
@@ -45,7 +73,11 @@ export async function verifyCleanerOperationIdentity(env, {
          JOIN user_registry ur ON ur.slack_member_id=p.member_id
          JOIN client_registry cr ON cr.account_key=a.account
         WHERE a.active=1 AND a.coe_member_id=? AND a.account=? LIMIT 1`;
-  const row = await dataDb(env).prepare(sql).bind(memberId,account).first();
+  let row = await dataDb(env).prepare(sql).bind(memberId,account).first(), superAdmin = false;
+  if ((!row || !positive(row.requester_user_id) || !positive(row.client_id)) && allowSuperAdmin === true) {
+    const admin = await verifySuperAdminCleanerIdentity(env, { requesterSlackMemberId: memberId, clientAccount: account });
+    if (admin) { row = { requester_user_id: admin.requesterUserId, client_id: admin.clientId }; superAdmin = true; }
+  }
   if (!row || !positive(row.requester_user_id) || !positive(row.client_id)) {
     throw new Error("Cleaner rejected an unverified or revoked COE/client mapping.");
   }
@@ -56,7 +88,7 @@ export async function verifyCleanerOperationIdentity(env, {
     throw new Error("Cleaner client numeric identity changed; restart the session.");
   }
   return { requesterUserId:Number(row.requester_user_id),clientId:Number(row.client_id),
-    requesterSlackMemberId:memberId,clientAccount:account };
+    requesterSlackMemberId:memberId,clientAccount:account,...(superAdmin?{superAdmin:true}:{}) };
 }
 
 /** Exact registry identity only, independent from employee role. */
@@ -113,7 +145,8 @@ export async function recordCoeWorkbookIdentity(env, {
       requesterSlackMemberId:member,
       clientAccount:selectedClient?.clientAccount,
       requesterUserId:selectedClient?.requesterUserId,
-      clientId:selectedClient?.clientId
+      clientId:selectedClient?.clientId,
+      allowSuperAdmin:selectedClient?.superAdmin===true
     });
     const indices=(headers||[]).map((h,i)=>normalizeHeader(h)==="client"?i:-1).filter(i=>i>=0);
     if((rows||[]).length && (indices.length!==1 || rows.some(row=>
