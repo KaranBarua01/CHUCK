@@ -69,6 +69,7 @@ import {
   getLearningRegistry,
   learningSummary
 } from "./learning/registry.js";
+import {isAnonymousCommand,openAnonymousCommand,handleAnonymousInteraction} from "./features/admin/anonymousMessage.js";
 
 export async function handleRequest(request, env, ctx) {
   const url = new URL(request.url);
@@ -348,11 +349,14 @@ export async function handleRequest(request, env, ctx) {
     const params = new URLSearchParams(rawBody);
     const command = params.get('command');
     if (command !== '/find-meeting' && command !== '/qbo-form' && command !== '/coe-client-verification' &&
-      !isRescheduleSlashCommand(command) && !isOpsMeetingUpdateCommand(command) && command !== '/sdr-meeting-confirmation') {
+      !isRescheduleSlashCommand(command) && !isOpsMeetingUpdateCommand(command) && command !== '/sdr-meeting-confirmation' &&
+      !isAnonymousCommand(command)) {
       return jsonResponse({response_type:'ephemeral',text:'Unknown Slack command.'},200);
     }
     try {
-      const result = command === '/coe-client-verification'
+      const result = isAnonymousCommand(command)
+        ? await openAnonymousCommand(params,env)
+        : command === '/coe-client-verification'
         ? await openCoeClientVerificationCommand(params,env,ctx)
         : command === '/qbo-form'
           ? await openQboIntakeSlashCommand(params,env,ctx)
@@ -400,6 +404,8 @@ export async function handleRequest(request, env, ctx) {
 
     // Meeting modals need Slack views.open within the three-second trigger window.
     // Handle these only after the existing verified Slack request signature.
+    const anonymous = await handleAnonymousInteraction(payload, env);
+    if (anonymous.handled) return jsonResponse(anonymous.responseBody || {});
     if(await handleCampaignHomeInteraction(payload,env))return jsonResponse({ok:true});
     const campaignImmediate=await handleCampaignTaskInteraction(payload,env,ctx);
     if(campaignImmediate.handled)return jsonResponse(campaignImmediate.responseBody||{});
