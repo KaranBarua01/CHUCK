@@ -12,7 +12,7 @@ const form={
  prospectName:'Original prospect',prospectEmail:'person@example.test'
 };
 const actor='U0C0FJBDRGC',id='1038',requestId='12345678-1234-4123-8123-123456789abc';
-function fixture({approved=true,shown=false,revision=1,masterTime='11:30 AM',changeCount=1}={}){
+function fixture({approved=true,shown=false,clientAbsent=false,masterShow=false,revision=1,masterTime='11:30 AM',changeCount=1}={}){
  const state={
   master:{response_id:id,id,qbo:'Meeting',record_type:'Meeting',refresh_run_id:'SCHEDULE_202611260930',
    account:'First Metals',company_name:'Lift Products Inc.',prospect_name:'Original prospect',
@@ -20,13 +20,13 @@ function fixture({approved=true,shown=false,revision=1,masterTime='11:30 AM',cha
    actual_date:'2026-12-02',meeting_time:masterTime,time_zone:'America/Chicago',
    meeting_datetime_ct:'2026-12-02T11:30:00',
    meeting_datetime_ist:'2026-12-02T23:00:00',canonical_status:'Approved',
-   is_show:0,is_no_show:0,is_cancelled:0,verdict:null,
+   is_show:masterShow?1:0,is_no_show:0,is_cancelled:0,verdict:masterShow?'Show':null,
    updated_at:'2026-11-26T08:00:00Z',is_approved:approved?1:0,
    approved:approved?'Yes':'No'},
   activity:{response_id:id,qbo_type:'Meeting',version:revision,
    approval_status:approved?'APPROVED':'PENDING',journey_events_json:'[]',scheduled_actions_json:'[]',
    pm_outcome_history:'[]',pm_prospect_showed:shown?1:null,
-   pm_client_showed:shown?1:null,pm_attempt_key:shown?'qfr|2026-12-02|11:30 AM|America/Chicago':null},
+   pm_client_showed:shown?(clientAbsent?0:1):null,pm_attempt_key:shown?'qfr|2026-12-02|11:30 AM|America/Chicago':null},
   writes:[],reads:[]
  };
  const db={prepare(sql){const stmt={sql,args:[],bind(...a){this.args=a;return this},
@@ -147,3 +147,27 @@ test('captured QFR reschedule SQL executes for NULL PM outcome and protects comp
   assert.equal(db.prepare('SELECT actual_date FROM qbo_records').get().actual_date,m.actual_date);
  }finally{db.close();}
 });
+
+test('QFR Show (needs rescheduling) can be rescheduled; a real Show and an unrecorded Show verdict cannot',async()=>{
+ const cns=fixture({shown:true,clientAbsent:true,masterShow:true});
+ const ok=await applyQfrMeetingReschedule(cns.env,{response_id:id},actor,form,'LYNX-VIEW',requestId,1);
+ assert.equal(ok.ok,true,JSON.stringify(ok));assert.equal(cns.state.writes.length,1)
+ const real=fixture({shown:true,masterShow:true});
+ assert.equal((await applyQfrMeetingReschedule(real.env,{response_id:id},actor,form,'LYNX-VIEW',requestId,1)).ok,false);assert.equal(real.state.writes.length,0)
+ const verdictOnly=fixture({masterShow:true});
+ assert.equal((await applyQfrMeetingReschedule(verdictOnly.env,{response_id:id},actor,form,'LYNX-VIEW',requestId,1)).ok,false);assert.equal(verdictOnly.state.writes.length,0)
+ const write=cns.state.writes[0];
+ const {DatabaseSync}=await import('node:sqlite');
+ const db=new DatabaseSync(':memory:');
+ try{
+  db.exec("CREATE TABLE qbo_records(id TEXT PRIMARY KEY,qbo TEXT,record_type TEXT,actual_date TEXT,meeting_time TEXT,time_zone TEXT,meeting_datetime_ct TEXT,meeting_datetime_ist TEXT,slot_ct TEXT,canonical_status TEXT,is_rescheduled INTEGER,is_show INTEGER,is_no_show INTEGER,is_cancelled INTEGER,is_confirmed INTEGER,verdict TEXT,event TEXT,lead_days INTEGER,booked_date TEXT,workflow_last_reschedule_json TEXT,updated_at TEXT,refresh_run_id TEXT,is_approved INTEGER,approved TEXT);"+
+   "CREATE TABLE qbo_activity(response_id TEXT,qbo_type TEXT,approval_status TEXT,version INTEGER,pm_attempt_key TEXT,pm_prospect_showed INTEGER,pm_client_showed INTEGER);")
+  const m=cns.state.master,attempt='qfr|2026-12-02|11:30 AM|America/Chicago'
+  const run=client=>{db.exec('DELETE FROM qbo_records;DELETE FROM qbo_activity;')
+   db.prepare("INSERT INTO qbo_records(id,qbo,record_type,actual_date,meeting_time,time_zone,updated_at,refresh_run_id,is_approved,approved,is_show,verdict,booked_date) VALUES (?,'Meeting','Meeting',?,?,?,?,?,1,'Yes',1,'Show',?)").run(id,m.actual_date,m.meeting_time,m.time_zone,m.updated_at,m.refresh_run_id,m.booked_date)
+   db.prepare("INSERT INTO qbo_activity VALUES (?,'Meeting','APPROVED',1,?,1,?)").run(id,attempt,client)
+   return Number(db.prepare(write.sql).run(...write.args).changes)}
+  assert.equal(run(0),1)
+  assert.equal(run(1),0)
+ }finally{db.close();}
+})

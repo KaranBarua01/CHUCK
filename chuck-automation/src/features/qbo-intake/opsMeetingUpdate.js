@@ -29,6 +29,7 @@ import {cancelMeeting,cancellationEnabled,closedMeetingDisposition} from './meet
 import {loadTwoTableJourney} from './twoTableJourneyStore.js';
 import {legacyOutcomeLedgerEnabled,readLegacyOutcomeAttempt,saveLegacyMeetingOutcome} from './meetingOutcomeLedger.js';
 import {meetingAttendanceLabel} from './meetingOutcomeRule.js';
+import {prepareSdrFollowupReschedule} from './reschedule.js';
 
 const clean=v=>String(v??'').trim();
 const TTL=3600;
@@ -255,6 +256,14 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
       !(isLegacyQfrMeetingId(state.responseId)&&legacyOutcomeLedgerEnabled(env)))))
     return errors('prospect_showed','This meeting selection is invalid. Start again.');
   const form=parseOpsMeetingOutcome(payload);
+  // Reschedule hands off to the existing /qbo-reschedule editor for this meeting: same PM/APM
+  // permission, eligibility (no rescheduling a Show with both attendees), validation and writes.
+  if(form.reschedule){
+    const opened=await prepareSdrFollowupReschedule(env,{actor,channel:state.channelId,
+      team:clean(payload?.team?.id||payload?.user?.team_id),meetingId:state.responseId}).catch(()=>({ok:false,message:'Rescheduling is unavailable. Use /qbo-reschedule.'}));
+    if(!opened.ok)return errors('meeting_disposition',opened.message||'This meeting cannot be rescheduled.');
+    return viewUpdate(opened.view);
+  }
   const issues=form.cancelled?{}:validateOpsMeetingOutcome(form);
   if(Object.keys(issues).length)return {handled:true,responseBody:{
     response_action:'errors',errors:issues}};

@@ -117,15 +117,19 @@ const meeting=loadRescheduleMeeting;
 // A loaded, approved canonical row already contains master disposition and
 // source ownership. The save path reloads it and applies version/schedule CAS.
 async function eligible(env,userId,row,originChannel){
-  if(!row||!rescheduleRecordOriginAllowed(env,row,originChannel)||isCompletedShow(row))return false;
+  if(!row||!rescheduleRecordOriginAllowed(env,row,originChannel))return false;
+  let mark=null,key=null;
+  if(row.legacy){
+    mark=await db(env).prepare("SELECT pm_attempt_key,pm_prospect_showed,pm_client_showed FROM qbo_activity WHERE response_id=? AND qbo_type='Meeting'")
+      .bind(row.response_id).first();
+    key=['qfr',txt(row.actual_date),txt(row.meeting_time),txt(row.time_zone)].join('|');
+  }
+  // A 'Show (needs rescheduling)' (prospect present, client absent) may be rescheduled; a real Show may not.
+  const needsRescheduling=row.legacy?isClientNoShowAttempt(mark,key):isClientNoShowAttempt(row);
+  if(isCompletedShow(row)&&!needsRescheduling)return false;
   const perm=await permission(env,userId,row);
   if(!perm.allowed)return false;
-  if(row.legacy){
-    const mark=await db(env).prepare("SELECT pm_attempt_key,pm_prospect_showed,pm_client_showed FROM qbo_activity WHERE response_id=? AND qbo_type='Meeting'")
-      .bind(row.response_id).first();
-    const key=['qfr',txt(row.actual_date),txt(row.meeting_time),txt(row.time_zone)].join('|');
-    if(mark?.pm_attempt_key===key&&Number(mark.pm_prospect_showed)===1&&Number(mark.pm_client_showed)===1)return false;
-  }
+  if(row.legacy&&mark?.pm_attempt_key===key&&Number(mark.pm_prospect_showed)===1&&Number(mark.pm_client_showed)===1)return false;
   return true;
 }
 async function pickerAccess(env,actor,channel){

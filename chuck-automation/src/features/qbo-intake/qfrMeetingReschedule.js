@@ -6,6 +6,7 @@ import {calculateQboMeetingTime} from './meetingTime.js';
 import {isLegacyQfrMeetingId,loadApprovedLegacyMeeting} from './meetingCatalog.js';
 import {loadTwoTableJourney} from './twoTableJourneyStore.js';
 import {qboD1PrimaryEnabled} from '../../data/db/qbo/meetingFinder.js';
+import {isClientNoShowAttempt} from './meetingOutcomeRule.js';
 
 const clean=x=>String(x??'').trim();
 const count=x=>Number(x?.meta?.changes??x?.changes??0);
@@ -20,10 +21,12 @@ export async function applyQfrMeetingReschedule(env,row,actor,form,viewId,reques
  const {permission,isCompletedShow}=await import('./reschedule.js');
  const perm=await permission(env,actor,latest);
  if(!perm.allowed)return {ok:false,message:'You are not authorized to reschedule this QFR Meeting'};
- if(isCompletedShow(latest))return {ok:false,message:'Completed Show Meetings cannot be rescheduled'};
  const journey=await loadTwoTableJourney(env,id);
  if(!journey||journey.approval_status!=='APPROVED')
   return {ok:false,message:'Approved Meeting Journey missing'};
+ const currentAttempt=['qfr',clean(latest.actual_date),clean(latest.meeting_time),clean(latest.time_zone)].join('|');
+ // A 'Show (needs rescheduling)' (prospect present, client absent on this attempt) may be rescheduled.
+ if(isCompletedShow(latest)&&!isClientNoShowAttempt(journey,currentAttempt))return {ok:false,message:'Completed Show Meetings cannot be rescheduled'};
  if(requestIdOverride&&journey.events.some(x=>x?.data?.request_id===requestIdOverride&&
     x?.data?.event_type==='RESCHEDULED'))
   return {ok:true,already:true,requestId:requestIdOverride,row:latest,schedule:null,identity:null};
@@ -81,15 +84,17 @@ export async function applyQfrMeetingReschedule(env,row,actor,form,viewId,reques
   "AND COALESCE(refresh_run_id,'')<>'CHUCK_SLACK' "+
   "AND is_approved=1 AND approved='Yes' AND updated_at=? "+
   "AND actual_date=? AND meeting_time=? AND time_zone=? "+
-  "AND COALESCE(is_show,0)=0 AND "+
-  "LOWER(TRIM(COALESCE(verdict,''))) NOT IN ('show','showed','attended','completed') "+
+  "AND ((COALESCE(is_show,0)=0 AND "+
+  "LOWER(TRIM(COALESCE(verdict,''))) NOT IN ('show','showed','attended','completed')) "+
+  "OR EXISTS(SELECT 1 FROM qbo_activity c WHERE c.response_id=qbo_records.id AND c.qbo_type='Meeting' "+
+  "AND c.pm_attempt_key=? AND c.pm_prospect_showed=1 AND c.pm_client_showed=0)) "+
   "AND EXISTS(SELECT 1 FROM qbo_activity a WHERE a.response_id=qbo_records.id "+
   "AND a.qbo_type='Meeting' AND a.approval_status='APPROVED' AND a.version=? "+
   "AND NOT (COALESCE(a.pm_attempt_key,'')=? AND COALESCE(a.pm_prospect_showed,0)=1 AND COALESCE(a.pm_client_showed,0)=1))"
  ).bind(next.source_date,next.source_time,next.source_timezone,next.meeting_datetime_ct,
   next.meeting_datetime_ist,next.slot_ct,next.source_date,JSON.stringify(ev),at,
   id,latest.updated_at,latest.actual_date,latest.meeting_time,latest.time_zone,
-  journey.version,attempt).run();
+  attempt,journey.version,attempt).run();
  // D1 counts trigger side-effects as well as the guarded single master row.
  if(count(changed)<1)return {ok:false,message:'Meeting changed concurrently. Reopen and retry'};
  // The QFR rescheduling trigger atomically projects the old/new schedule to

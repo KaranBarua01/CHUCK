@@ -85,8 +85,8 @@ export function buildOpsMeetingOutcomeView(token,row,prior={},history=[]){
   const closed=closedMeetingDisposition(row);
   if(closed)return {type:'modal',callback_id:OPS_OUTCOME_CALLBACK,private_metadata:token,title:pt('Meeting status'),close:pt('Close'),blocks:[section(head.join('\n')),section('*Meeting status: '+closed+'*\nPM attendance update required: No. The original booking and history are retained.')]};
   const blocks=[section(head.join('\n'))];
-  blocks.push(choose('meeting_disposition','Update type',[{text:pt('Record attendance'),value:'ATTENDANCE'},{text:pt('Cancelled meeting'),value:'CANCELLED'}],'ATTENDANCE',true,'Cancelled: no attendance, rating or notes required.'));
-  blocks.push(section('_For a confirmed cancellation, select Cancelled meeting and save. Leave the attendance fields blank._'));
+  blocks.push(choose('meeting_disposition','Update type',[{text:pt('Record attendance'),value:'ATTENDANCE'},{text:pt('Cancelled meeting'),value:'CANCELLED'},{text:pt('Reschedule meeting'),value:'RESCHEDULE'}],'ATTENDANCE',true,'Cancelled or Reschedule: no attendance, rating or notes required.'));
+  blocks.push(section('_For a confirmed cancellation, select Cancelled meeting and save. For a new date and time, select Reschedule meeting and save to open the reschedule form (allowed unless both prospect and client attended). Leave the attendance fields blank._'));
   if(priorData.event_id)blocks.push(section(
     '_An outcome was already recorded for this meeting attempt. A new submission is an audited correction._'));
   if(history.length){
@@ -116,6 +116,7 @@ export function parseOpsMeetingOutcome(payload){
   const v=payload?.view?.state?.values||{};
   return {
     ...(v.meeting_disposition?.meeting_disposition?.selected_option?.value==='CANCELLED'?{cancelled:true}:{}),
+    ...(v.meeting_disposition?.meeting_disposition?.selected_option?.value==='RESCHEDULE'?{reschedule:true}:{}),
     prospectShowed:String(v.prospect_showed?.prospect_showed?.selected_option?.value||''),
     clientShowed:String(v.client_showed?.client_showed?.selected_option?.value||''),
     rating:String(v.rating?.rating?.selected_option?.value||''),

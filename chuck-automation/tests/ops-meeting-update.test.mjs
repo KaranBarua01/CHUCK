@@ -266,3 +266,16 @@ test('numeric QFR outcome announces in OPS channel without an A-series handoff',
       {...env,CHUCK_QBO_OPS_CHANNEL_ID:''},qfrRow,result),/Missing configured/);
   }finally{globalThis.fetch=originalFetch;}
 });
+test('Ops meeting update offers Reschedule and hands off to the existing reschedule editor before any outcome validation',async()=>{
+  const view=buildOpsMeetingOutcomeView('token',row());
+  const disposition=view.blocks.find(b=>b.block_id==='meeting_disposition');
+  assert.deepEqual(disposition.element.options.map(o=>o.value),['ATTENDANCE','CANCELLED','RESCHEDULE']);
+  assert.match(JSON.stringify(view),/Reschedule meeting/);
+  assert.equal(parseOpsMeetingOutcome({view:{state:{values:selection('meeting_disposition','RESCHEDULE')}}}).reschedule,true);
+  assert.equal(parseOpsMeetingOutcome({view:{state:{values:selection('meeting_disposition','ATTENDANCE')}}}).reschedule,undefined);
+  const {readFileSync}=await import('node:fs');
+  const src=readFileSync(new URL('../src/features/qbo-intake/opsMeetingUpdate.js',import.meta.url),'utf8');
+  const i=src.indexOf('if(form.reschedule){'),v=src.indexOf('validateOpsMeetingOutcome(form)');
+  assert.ok(i>0&&i<v,'reschedule must hand off before outcome validation');
+  assert.match(src.slice(i,v),/prepareSdrFollowupReschedule\(env,\{actor,channel:state\.channelId,/);
+});
