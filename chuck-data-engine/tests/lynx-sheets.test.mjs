@@ -4,6 +4,7 @@ import { serveLynxSheets, companyIdLine, attachSeamlessJob } from '../src/featur
 import { serveLynxContacts } from '../src/features/coe/contacts/lynxContacts.js';
 import { DatabaseSync } from 'node:sqlite';
 import { MIGRATION_STATEMENTS } from '../scripts/one-off/prospect-company-db-20261222.mjs';
+import { KEY_COLUMN_STATEMENTS, KEY_INDEX_STATEMENTS } from '../scripts/one-off/prospect-company-keys-20261222.mjs';
 
 /** Minimal D1 over node:sqlite, so the registry SQL runs for real. */
 function d1(setup = []) {
@@ -43,7 +44,7 @@ function env({ dictionary = [] } = {}) {
   const e = {
     CHUCK_QBO_INSIGHTS_TOKEN: TOKEN, CHUCK_CANONICAL_COE_SCOPE_ENABLED: 'true', SEAMLESS_API_KEY: 'k'.repeat(32),
     CHUCK_COE_CV_R2: r2(), COE_CLEANER_PIPELINE: { sent: [], async send(m) { this.sent.push(m); } },
-    COE_CLEANER_DB: d1(MIGRATION_STATEMENTS),
+    COE_CLEANER_DB: d1([...MIGRATION_STATEMENTS, ...Object.values(KEY_COLUMN_STATEMENTS), ...KEY_INDEX_STATEMENTS]),
     CHUCK_INTEL_DB: d1(['CREATE TABLE company_commodity_dictionary (id INTEGER PRIMARY KEY AUTOINCREMENT, website TEXT NOT NULL UNIQUE, domain_hash TEXT)', ...dictionary]),
     CHUCK_DATA_DB: { prepare(sql) { return { args: [], bind(...a) { this.args = a; return this; },
       async first() {
@@ -160,22 +161,22 @@ test('a failed content write leaves no register row', async () => {
 test('company IDs from Prospect_Company_DB: one short ID per domain, dictionary linked, "Sheet A | 1,2,3"', async () => {
   const e = env({ dictionary: ["INSERT INTO company_commodity_dictionary (id, website) VALUES (900, 'viking-pump.com')"] });
   e.COE_CLEANER_DB.db.exec("INSERT INTO Prospect_Company_DB (domain, domain_hash, source, commodity_dictionary_id) VALUES ('gorman-rupp.com', 'h1', 'COMMODITY_DICTIONARY', 77)");
-  const { body } = await call(e, 'create', 'coe', { clientId: 2001, name: 'Sheet A', companies: [['Gorman-Rupp', 'https://www.gorman-rupp.com/'], ['Viking', 'viking-pump.com'], ['Again', 'GORMAN-RUPP.com'], ['No site', ''], ['March', 'marchpump.com']] });
+  const { body } = await call(e, 'create', 'coe', { clientId: 2001, name: 'Sheet A', companies: [['Gorman-Rupp', 'https://www.gorman-rupp.com/'], ['Viking Pump, Inc.', 'viking-pump.com'], ['Again', 'GORMAN-RUPP.com'], ['No site', ''], ['March', 'shop.marchpump.co.uk']] });
   assert.deepEqual(body.sheet.companyIds, [1, 2, 3]);
   assert.deepEqual(body.sheet.rowCompanyIds, [1, 2, 1, null, 3]);
   assert.equal(companyIdLine(body.sheet), 'Sheet A | 1,2,3');
-  const rows = e.COE_CLEANER_DB.db.prepare('SELECT company_id, domain, source, commodity_dictionary_id, created_by_user_id, display_name FROM Prospect_Company_DB ORDER BY company_id').all().map(r => ({ ...r }));
+  const rows = e.COE_CLEANER_DB.db.prepare('SELECT company_id, domain, source, commodity_dictionary_id, created_by_user_id, display_name, name_key, root_domain FROM Prospect_Company_DB ORDER BY company_id').all().map(r => ({ ...r }));
   assert.deepEqual(rows, [
-    { company_id: 1, domain: 'gorman-rupp.com', source: 'COMMODITY_DICTIONARY', commodity_dictionary_id: 77, created_by_user_id: null, display_name: '' },
-    { company_id: 2, domain: 'viking-pump.com', source: 'LYNX_SHEET', commodity_dictionary_id: 900, created_by_user_id: 1004, display_name: 'Viking' },
-    { company_id: 3, domain: 'marchpump.com', source: 'LYNX_SHEET', commodity_dictionary_id: null, created_by_user_id: 1004, display_name: 'March' }
+    { company_id: 1, domain: 'gorman-rupp.com', source: 'COMMODITY_DICTIONARY', commodity_dictionary_id: 77, created_by_user_id: null, display_name: 'Gorman-Rupp', name_key: 'gorman rupp', root_domain: 'gorman-rupp.com' },
+    { company_id: 2, domain: 'viking-pump.com', source: 'LYNX_SHEET', commodity_dictionary_id: 900, created_by_user_id: 1004, display_name: 'Viking Pump, Inc.', name_key: 'viking pump', root_domain: 'viking-pump.com' },
+    { company_id: 3, domain: 'shop.marchpump.co.uk', source: 'LYNX_SHEET', commodity_dictionary_id: null, created_by_user_id: 1004, display_name: 'March', name_key: 'march', root_domain: 'marchpump.co.uk' }
   ]);
   assert.equal(reg(e, body.sheet.sheetId).company_ids, '1,2,3');
   // The Domain Engine later learns marchpump.com: the next save links it, the ID is unchanged.
-  e.CHUCK_INTEL_DB.db.exec("INSERT INTO company_commodity_dictionary (id, website) VALUES (901, 'marchpump.com')");
-  const saved = await call(e, 'save', 'coe', { sheetId: body.sheet.sheetId, expectedVersion: 1, patch: { companies: [['March', 'marchpump.com'], ['Delta', 'delta.com']] } });
+  e.CHUCK_INTEL_DB.db.exec("INSERT INTO company_commodity_dictionary (id, website) VALUES (901, 'shop.marchpump.co.uk')");
+  const saved = await call(e, 'save', 'coe', { sheetId: body.sheet.sheetId, expectedVersion: 1, patch: { companies: [['March Renamed Ltd', 'shop.marchpump.co.uk'], ['Delta', 'delta.com']] } });
   assert.deepEqual(saved.body.sheet.companyIds, [3, 4]);
-  assert.equal(e.COE_CLEANER_DB.db.prepare("SELECT commodity_dictionary_id d FROM Prospect_Company_DB WHERE domain='marchpump.com'").get().d, 901);
+  assert.deepEqual({ ...e.COE_CLEANER_DB.db.prepare("SELECT commodity_dictionary_id d, display_name n, name_key k FROM Prospect_Company_DB WHERE company_id=3").get() }, { d: 901, n: 'March', k: 'march' }, 'linked later; name and key are kept as first worked out');
   assert.equal(e.CHUCK_INTEL_DB.db.prepare('SELECT COUNT(*) n FROM company_commodity_dictionary').get().n, 2, 'dictionary only read');
 });
 

@@ -14,6 +14,7 @@
 
 import { resolveLynxCleanerActor, listLynxCleanerClients, readLynxCleanerJob, lynxCleanerImportState } from '../cleaner/lynxSource.js';
 import { normalizeDomain, domainHash } from '../contacts/lynxContacts.js';
+import { nameKey, rootDomain } from './companyKeys.js';
 
 export const LYNX_SHEETS_PREFIX = '/v1/coe/lynx-sheets/';
 export const SHEET_ROOT = 'cleaner/lynx-sheets/';
@@ -73,7 +74,7 @@ const marks = n => Array(n).fill('?').join(',');
 async function registryRows(db, domains) {
   const out = new Map();
   for (const part of chunks(domains, 90)) {
-    const { results } = await db.prepare(`SELECT company_id, domain, commodity_dictionary_id FROM ${COMPANY_TABLE} WHERE domain IN (${marks(part.length)})`).bind(...part).all();
+    const { results } = await db.prepare(`SELECT company_id, domain, commodity_dictionary_id, display_name, name_key, root_domain FROM ${COMPANY_TABLE} WHERE domain IN (${marks(part.length)})`).bind(...part).all();
     for (const r of results || []) out.set(r.domain, r);
   }
   return out;
@@ -106,10 +107,20 @@ export async function mapCompanyIds(env, actor, sheet) {
   for (const d of domains) if (!known.has(d) || known.get(d).commodity_dictionary_id == null) unlinked.push({ domain: d, hash: await domainHash(d) });
   const dictionary = await dictionaryIds(env, unlinked);
   const writes = [];
+  // Keys are worked out once: a known row only gets a key (or its first name) when it has none yet.
+  for (const d of domains) {
+    const row = known.get(d);
+    if (!row) continue;
+    const name = names.get(d).slice(0, 200), key = nameKey(name);
+    if (row.root_domain == null || (!clean(row.display_name) && key)) {
+      writes.push(db.prepare(`UPDATE ${COMPANY_TABLE} SET root_domain=COALESCE(root_domain, ?), display_name=CASE WHEN display_name='' THEN ? ELSE display_name END, name_key=COALESCE(name_key, ?) WHERE company_id=?`)
+        .bind(rootDomain(d), key ? name : '', key, row.company_id));
+    }
+  }
   for (const { domain, hash } of unlinked) {
     const dictId = dictionary.get(domain) ?? null, row = known.get(domain);
-    if (!row) writes.push(db.prepare(`INSERT OR IGNORE INTO ${COMPANY_TABLE} (domain, domain_hash, display_name, created_by_user_id, source, commodity_dictionary_id) VALUES (?,?,?,?,?,?)`)
-      .bind(domain, hash, names.get(domain).slice(0, 200), actor.userId ?? null, 'LYNX_SHEET', dictId));
+    if (!row) writes.push(db.prepare(`INSERT OR IGNORE INTO ${COMPANY_TABLE} (domain, domain_hash, display_name, created_by_user_id, source, commodity_dictionary_id, name_key, root_domain) VALUES (?,?,?,?,?,?,?,?)`)
+      .bind(domain, hash, names.get(domain).slice(0, 200), actor.userId ?? null, 'LYNX_SHEET', dictId, nameKey(names.get(domain)), rootDomain(domain)));
     else if (dictId != null) writes.push(db.prepare(`UPDATE ${COMPANY_TABLE} SET commodity_dictionary_id=? WHERE company_id=? AND commodity_dictionary_id IS NULL`).bind(dictId, row.company_id));
   }
   for (const part of chunks(writes, 50)) await db.batch(part);
