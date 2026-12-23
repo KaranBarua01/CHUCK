@@ -158,3 +158,20 @@ test('the state read is bounded by the date index, not a full scan',()=>{
  const plan=db.prepare('EXPLAIN QUERY PLAN '+IDENTITY_STATE_SQL).all('2026-12-01').map(r=>r.detail).join(' | ');
  assert.match(plan,/SEARCH sagi_call_logs USING INDEX idx_sagi_call_logs_day_workspace \(call_date_local>\?\)/,plan);
 });
+
+import {stampErrorText} from '../src/features/sagi/identityStamp.js';
+test('stamp failures are logged with their class and message, never row data',()=>{
+ assert.equal(stampErrorText(Error('SAGI_D1_UNAVAILABLE')),'SAGI_D1_UNAVAILABLE');
+ const d1=Object.assign(Error("D1_ERROR: UPDATE sagi_call_logs SET sdr_user_id=? WHERE sdr_name IS 'Sunil Gupta' failed: database is locked (ray 1234567890)"),{name:'D1Error'});
+ assert.equal(stampErrorText(d1),'D1Error: D1_ERROR: UPDATE sagi_call_logs SET sdr_user_id=? WHERE sdr_name IS ? failed: database is locked (ray #)');
+ assert.equal(stampErrorText(Object.assign(Error('D1 DB storage operation exceeded timeout which caused object to be reset.'),{name:'Error'})),'Error: D1 DB storage operation exceeded timeout which caused object to be reset.');
+ assert.ok(stampErrorText(Error('x'.repeat(500))).length<=207);
+ assert.equal(stampErrorText(null),'Error: no message');
+ assert.doesNotMatch(stampErrorText(Error('contact "Jane Roe" jane@x.example')),/Jane Roe/);
+ assert.equal(stampErrorText(Error('contact "Jane Roe" jane@x.example')),'Error: contact ? ?');
+});
+test('each run reports rows read and D1 time',async()=>{
+ const {env}=setup();
+ const r=await stampSagiCallIdentity(env);
+ assert.equal(typeof r.rowsRead,'number');assert.equal(typeof r.d1Ms,'number');
+});

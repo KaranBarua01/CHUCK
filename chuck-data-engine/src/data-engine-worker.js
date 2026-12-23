@@ -41,14 +41,14 @@ import {handleSagiRead} from './features/sagi/gateway.js';
 import {SAGI_SYNC_CRONS,runScheduledSagi} from './features/sagi/hourlySync.js';
 import {SAGI_FAST_BACKFILL_CRON,runFastSagiBackfill} from './features/sagi/fastBackfill.js';
 import {runSagiFieldsBackfill} from './features/sagi/fieldBackfill.js';
-import {stampSagiCallIdentity} from './features/sagi/identityStamp.js';
+import {stampSagiCallIdentity,stampErrorText} from './features/sagi/identityStamp.js';
 
 async function stampSagiIdentity(env){
   try{
     const r=await stampSagiCallIdentity(env);
     if(r.status!=='disabled')console.log('SAGI_IDENTITY_STAMP',JSON.stringify(r));
   }catch(e){
-    console.warn('SAGI_IDENTITY_STAMP_ERROR='+(/^SAGI_[A-Z0-9_]+$/.test(e?.message||'')?e.message:'UNKNOWN'));
+    console.warn('SAGI_IDENTITY_STAMP_ERROR='+stampErrorText(e));
   }
 }
 

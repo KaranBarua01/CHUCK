@@ -33,6 +33,16 @@ export const IDENTITY_EMPLOYEE_SQL="SELECT u.user_id,u.display_name,p.name full_
 export const IDENTITY_STATE_SQL="SELECT sdr_name,sdr_user_id,workspace_label,client_id FROM sagi_call_logs "+
  "WHERE call_date_local>=? GROUP BY sdr_name,sdr_user_id,workspace_label,client_id";
 
+/** A failure as "<class>: <message>" for the log, without row data: quoted literals, emails and
+ * long digit runs are masked and the text is capped. SAGI_* codes pass through unchanged. */
+export function stampErrorText(e){
+ const message=String(e?.message??e??'');
+ if(/^SAGI_[A-Z0-9_]+$/.test(message))return message;
+ const kind=String(e?.name||'Error').replace(/[^A-Za-z0-9_]/g,'').slice(0,40)||'Error';
+ const text=message.replace(/'(?:[^']|'')*'|"(?:[^"]|"")*"/g,'?').replace(/[^\s@'"]+@[^\s@'"]+/g,'?').replace(/\d{4,}/g,'#').replace(/\s+/g,' ').trim().slice(0,200);
+ return kind+': '+(text||'no message');
+}
+
 export const sagiIdentityStampEnabled=env=>String(env?.SAGI_IDENTITY_STAMP_ENABLED||'')==='true';
 
 export function employeeNameIndex(rows){
@@ -88,11 +98,13 @@ export async function stampSagiCallIdentity(env,{batchSize=50}={}){
   if(differs(ids,id))statements.push(db.prepare('UPDATE sagi_call_logs SET client_id=? WHERE workspace_label=? AND call_date_local>=? AND client_id IS NOT ?')
    .bind(id,label,since,id));
  }
- let changed=0;
+ let changed=0,rowsRead=0,d1Ms=0;
+ for(const r of [employees,workspaces,state]){rowsRead+=Number(r?.meta?.rows_read||0);d1Ms+=Number(r?.meta?.duration||0)}
  for(let i=0;i<statements.length;i+=batchSize){
   const results=await db.batch(statements.slice(i,i+batchSize));
-  for(const r of results||[])changed+=Number(r?.meta?.changes||0);
+  for(const r of results||[]){changed+=Number(r?.meta?.changes||0);rowsRead+=Number(r?.meta?.rows_read||0);d1Ms+=Number(r?.meta?.duration||0)}
  }
  return {status:'stamped',since,names:nameIds.size,matchedNames,
-  workspaces:labelIds.size,mappedWorkspaces,updates:statements.length,rowsChanged:changed};
+  workspaces:labelIds.size,mappedWorkspaces,updates:statements.length,rowsChanged:changed,
+  rowsRead,d1Ms:Math.round(d1Ms)};
 }
