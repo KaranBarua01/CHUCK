@@ -16,6 +16,7 @@ import { visibleSheetClients, canEditSheet } from './lynxSheets.js';
 import { normalizeDomain, RAW_HEADERS } from '../contacts/lynxContacts.js';
 import { loadRemovalGridSnapshot } from '../data/removalGrid.js';
 import { normalizeContactEmail } from '../data/contactIdentity.js';
+import { readLynxCleanerJob, submitLynxCleanerJob, lynxCleanerImportState } from '../cleaner/lynxSource.js';
 
 export const LYNX_CONTACT_LISTS_PREFIX = '/v1/coe/lynx-contact-lists/';
 export const CONTACT_LIST_ROOT = 'cleaner/lynx-contact-lists/';
@@ -95,6 +96,20 @@ async function companyIdsOf(env, headers, rows, excluded) {
   return { companyIds: [...ids].sort((a, b) => a - b), domains: domains.length };
 }
 
+/** Fingerprint of the rows a clean ran on: headers plus the kept rows, as stored. */
+export async function rowsKey(list) {
+  const skip = new Set(list.excluded || []);
+  const body = JSON.stringify([list.headers || [], (list.rows || []).filter((_, i) => !skip.has(i))]);
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body)))].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+/** A clean counts only for the exact rows it ran on; any later edit makes it out of date. */
+const cleanedCurrent = async list => !!list.cleaned && await rowsKey(list) === list.cleaned.rowsKey;
+async function cleanerRun(env, actor, list, jobId) {
+  const job = await readLynxCleanerJob(env, clean(jobId));
+  if (!job || Number(job.runSettings?.clientId) !== list.clientId || !['READY', 'SAVED'].includes(job.status) || !job.summary) throw fail('That Cleaner run is not a finished clean for this client.', 400);
+  if (job.owner?.slackMemberId !== actor.slackMemberId && !canEditSheet(actor, list)) throw fail('Only the person who cleaned, the list creator, COE ATL/TL or a Super Admin can use this clean.', 403);
+  return job;
+}
 const registerStatus = list => list.archived ? 'archived' : list.status.toLowerCase();
 async function syncRegister(env, list) {
   await env.COE_CLEANER_DB.prepare(`UPDATE ${REGISTER} SET list_name=?, campaign_id=?, delivery_id=?, status=?, contact_count=?, company_count=?, source_company_list_ids=?, company_ids=?, version=?, cleaned_workbook_id=?, updated_at_utc=? WHERE list_id=?`)
@@ -118,7 +133,7 @@ async function load(env, actor, id) {
   return { list: JSON.parse(await object.text()), etag: object.etag, client };
 }
 const stamp = actor => ({ slackMemberId: actor.slackMemberId, userId: actor.userId, name: actor.name, superAdmin: !!actor.superAdmin });
-const publicList = (list, actor) => ({ ...list, createdBy: { name: list.createdBy?.name || '' }, updatedBy: { name: list.updatedBy?.name || '' }, history: (list.history || []).map(h => ({ at: h.at, by: h.by, action: h.action, fields: h.fields })), canEdit: canEditSheet(actor, list) });
+const publicList = async (list, actor) => ({ ...list, cleanedCurrent: await cleanedCurrent(list), createdBy: { name: list.createdBy?.name || '' }, updatedBy: { name: list.updatedBy?.name || '' }, history: (list.history || []).map(h => ({ at: h.at, by: h.by, action: h.action, fields: h.fields })), canEdit: canEditSheet(actor, list) });
 
 async function list(env, actor, q) {
   const clients = new Map((await visibleSheetClients(env, actor)).map(c => [c.clientId, c.name]));
@@ -191,10 +206,19 @@ async function change(env, actor, action, input) {
       Object.assign(next, table({ headers: p.headers ?? list.headers, rows: p.rows ?? list.rows, excluded: p.excluded ?? (p.rows !== undefined ? [] : list.excluded) }));
       const ids = await companyIdsOf(env, next.headers, next.rows, next.excluded);
       next.companyIds = ids.companyIds; next.companyCount = ids.domains;
-      if (next.status === 'CLEANED') next.status = 'DRAFT';
+      if (next.status === 'CLEANED' || next.status === 'SUBMITTED') next.status = 'DRAFT';
       fields.push('rows');
     }
     if (p.sourceCompanyListIds !== undefined) { next.sourceCompanyListIds = await sourceLists(env, list.clientId, p.sourceCompanyListIds); fields.push('sourceCompanyListIds'); }
+    if (p.cleanerJobId !== undefined) {
+      // Sent with the rows the clean ran on, so the recorded fingerprint is of exactly those rows.
+      if (p.rows === undefined) throw fail('Send the cleaned rows with the Cleaner run.', 400);
+      const job = await cleanerRun(env, actor, next, p.cleanerJobId);
+      next.cleanerJobId = job.jobId;
+      next.cleaned = { jobId: job.jobId, rowsKey: await rowsKey(next), at: now, by: actor.name, summary: { callRows: Number(job.summary.callRows || 0), emailRows: Number(job.summary.emailRows || 0), workbookFileName: clean(job.summary.workbookFileName), csvFileName: clean(job.summary.csvFileName), tag: clean(job.summary.tag) } };
+      next.status = 'CLEANED';
+      fields.push('cleaned');
+    }
   } else next.archived = action === 'archive';
   next.version = list.version + 1; next.updatedAt = now; next.updatedBy = stamp(actor);
   next.history = [...(list.history || []), { at: now, by: actor.name, action: action === 'save' ? 'SAVED' : action === 'archive' ? 'ARCHIVED' : 'RESTORED', fields }].slice(-300);
@@ -214,6 +238,43 @@ async function eligibility(env, actor, input) {
   return { checked: emails.length, qbo: pick(snap.qboEmails), wrongNumber: pick(snap.callUnusableEmails), bounced: pick(snap.hardBounceEmails) };
 }
 
+/** Submit delivery: the only step that posts to #new_sheet and imports. Refuses an out-of-date
+ * clean. The submission is claimed on the list (etag-guarded) before anything is posted, so a
+ * double click or a retry never posts twice; a claim left by a failed run is finished on retry. */
+async function submitList(env, actor, input) {
+  const { list, etag } = await load(env, actor, input?.listId);
+  if (!canEditSheet(actor, list)) throw fail('Only the creator, COE ATL/TL or a Super Admin can submit this contact list.', 403);
+  if (list.archived) throw fail('Restore the contact list before submitting.', 409);
+  if (!list.cleaned) throw fail('Clean the contact list before submitting.', 409);
+  if (!(await cleanedCurrent(list))) throw fail('The cleaned output is out of date: the list changed after cleaning. Clean again before submitting.', 409, 'STALE_OUTPUT');
+  if (list.submission?.jobId === list.cleaned.jobId && list.submission.state === 'SUBMITTED') return list;
+  const retry = list.submission?.jobId === list.cleaned.jobId && list.submission.state === 'SUBMITTING';
+  if (!retry && Number(input?.expectedVersion) !== list.version) throw fail('Someone else saved this contact list. Reload it before continuing.', 409);
+  const job = await cleanerRun(env, actor, list, list.cleaned.jobId);
+  const now = new Date().toISOString(), deliveryId = clean(input?.deliveryId).slice(0, 180) || list.deliveryId || null;
+  let claimed = list, claimEtag = etag;
+  if (!retry) {
+    claimed = { ...structuredClone(list), version: list.version + 1, updatedAt: now, updatedBy: stamp(actor), deliveryId,
+      submission: { state: 'SUBMITTING', jobId: job.jobId, at: now, by: actor.name, deliveryId, campaignId: list.campaignId || null, workbookFileName: list.cleaned.summary.workbookFileName, csvFileName: list.cleaned.summary.csvFileName } };
+    await store(env, claimed, etag);
+    claimEtag = (await env.CHUCK_COE_CV_R2.get(keyOf(list.listId)))?.etag;
+  }
+  await submitLynxCleanerJob(env, job);
+  const done = { ...structuredClone(claimed), status: 'SUBMITTED', version: claimed.version + 1, updatedAt: new Date().toISOString(), updatedBy: stamp(actor),
+    submission: { ...claimed.submission, state: 'SUBMITTED', submittedAt: new Date().toISOString() } };
+  done.history = [...(claimed.history || []), { at: done.updatedAt, by: actor.name, action: 'SUBMITTED', fields: ['submission'] }].slice(-300);
+  return store(env, done, claimEtag);
+}
+
+/** Fills the cleaned workbook ID once the submitted clean's COE import has finished (read, never taken from the browser). */
+async function refreshWorkbook(env, list, etag) {
+  if (list.submission?.state !== 'SUBMITTED' || list.cleanedWorkbookId) return list;
+  const state = await lynxCleanerImportState(env, list.submission.jobId).catch(() => null);
+  const id = state?.status === 'COMPLETED' ? positive(state.canonicalWorkbookId) : null;
+  if (!id) return list;
+  return store(env, { ...structuredClone(list), cleanedWorkbookId: id, version: list.version + 1 }, etag).catch(() => list);
+}
+
 async function json(request) {
   if (!(request.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) throw fail('JSON required', 415);
   const raw = await request.text();
@@ -230,10 +291,11 @@ export async function serveLynxContactLists(request, env) {
     if (!actor) return reply({ ok: false, error: 'Verified COE team member or Super Admin required' }, 403);
     if (!await contactListsReady(env)) return reply({ ok: false, code: 'CONTACT_LISTS_NOT_READY', error: 'Contact lists are not switched on yet.' }, 503);
     if (action === 'list' && request.method === 'GET') return reply({ ok: true, lists: await list(env, actor, url.searchParams) });
-    if (action === 'get' && request.method === 'GET') { const { list: l } = await load(env, actor, url.searchParams.get('id')); return reply({ ok: true, list: publicList(l, actor) }); }
-    if (action === 'create' && request.method === 'POST') return reply({ ok: true, list: publicList(await createContactList(env, actor, await json(request)), actor) });
+    if (action === 'get' && request.method === 'GET') { const { list: l, etag } = await load(env, actor, url.searchParams.get('id')); return reply({ ok: true, list: await publicList(await refreshWorkbook(env, l, etag), actor) }); }
+    if (action === 'create' && request.method === 'POST') return reply({ ok: true, list: await publicList(await createContactList(env, actor, await json(request)), actor) });
     if (action === 'eligibility' && request.method === 'POST') return reply({ ok: true, ...(await eligibility(env, actor, await json(request))) });
-    if (['save', 'archive', 'restore'].includes(action) && request.method === 'POST') return reply({ ok: true, list: publicList(await change(env, actor, action, await json(request)), actor) });
+    if (action === 'submit' && request.method === 'POST') return reply({ ok: true, list: await publicList(await submitList(env, actor, await json(request)), actor) });
+    if (['save', 'archive', 'restore'].includes(action) && request.method === 'POST') return reply({ ok: true, list: await publicList(await change(env, actor, action, await json(request)), actor) });
     return reply({ ok: false, error: 'Not found' }, 404);
   } catch (error) {
     const status = Number(error?.status) || 500;

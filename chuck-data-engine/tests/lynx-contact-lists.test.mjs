@@ -153,3 +153,50 @@ test('eligibility applies the Cleaner removal grid per email, for visible client
   assert.equal((await cl(e, 'eligibility', 'coe', { clientId: 2001, emails: 'x' })).status, 400);
   assert.equal((await cl(e, 'eligibility', 'coe', { clientId: 2001, emails: Array.from({ length: 10001 }, (_, i) => i + '@example.com') })).status, 413);
 });
+
+test('clean is recorded with its rows; only Submit posts and imports, once; stale output is refused', async () => {
+  const e = env();
+  e.SLACK_BOT_TOKEN = 'xoxb-test'; e.CHUCK_NUMERIC_ID_CLEANER_ENABLED = 'false';
+  e.CHUCK_REQUEST_PIPELINE = { sent: [], async send(m) { this.sent.push(m); } };
+  const posts = [], original = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url) === 'https://slack.com/api/chat.postMessage') { posts.push(JSON.parse(String(init.body))); return Response.json({ ok: true, ts: '1.1' }); }
+    if (String(url).startsWith('https://slack.com/api/')) return Response.json({ ok: true });
+    throw new Error('Unexpected fetch ' + url);
+  };
+  try {
+    const jobId = 'lynx-00000000-0000-4000-8000-0000000000a1', other = 'lynx-00000000-0000-4000-8000-0000000000b2';
+    const summary = { client: 'Example Client', campaign: 'Pumps', tag: 'Example_Client_2026_December_4_Pumps', callRows: 1, emailRows: 1, qboRemoved: 0, wrongNumbersRemoved: 0, undeliveredEmailsRemoved: 0, workbookFileName: 'Example_Client_2026_December_4.xlsx', csvFileName: 'Example_Client_2026_December_4_Pumps.csv' };
+    // The COE import step is the Cleaner's own (covered by lynx-cleaner-source tests); here it counts as queued.
+    const job = (id, clientId) => JSON.stringify({ jobId: id, status: 'READY', databaseQueued: true, createdAt: 't', summary, owner: { slackMemberId: 'U0COE', userId: 1004, name: 'Coe One' }, runSettings: { client: 'Example Client', clientId, requesterUserId: 1004, emailPercentage: '60', manufacturingProcess: 'Casting' } });
+    await e.CHUCK_COE_CV_R2.put(`cleaner/lynx/${jobId}/job.json`, job(jobId, 2001));
+    await e.CHUCK_COE_CV_R2.put(`cleaner/lynx/${jobId}/output.csv`, 'Date,Email ID\n1,a@acme.example\n');
+    await e.CHUCK_COE_CV_R2.put(`cleaner/lynx/${other}/job.json`, job(other, 2002));
+    const H = ['First Name', 'Website', 'Email 1', 'Source'], rows = [['Ada', 'acme.example', 'a@acme.example', 'COE Master']];
+    let l = (await cl(e, 'create', 'coe', { clientId: 2001, headers: H, rows })).body.list;
+    const bad = await cl(e, 'save', 'coe', { listId: l.listId, expectedVersion: l.version, patch: { cleanerJobId: other, headers: H, rows } });
+    assert.equal(bad.status, 400, 'a clean for another client is refused');
+    assert.equal((await cl(e, 'save', 'coe', { listId: l.listId, expectedVersion: l.version, patch: { cleanerJobId: jobId } })).status, 400, 'the cleaned rows must come with the run');
+    assert.equal((await cl(e, 'submit', 'coe', { listId: l.listId, expectedVersion: l.version })).status, 409, 'nothing to submit before a clean');
+    l = (await cl(e, 'save', 'coe', { listId: l.listId, expectedVersion: l.version, patch: { cleanerJobId: jobId, headers: H, rows } })).body.list;
+    assert.deepEqual([l.status, l.cleanedCurrent, l.cleaned.summary.workbookFileName], ['CLEANED', true, 'Example_Client_2026_December_4.xlsx']);
+    assert.equal(posts.length, 0, 'cleaning and saving never post');
+    l = (await cl(e, 'save', 'coe', { listId: l.listId, expectedVersion: l.version, patch: { rows: [...rows, ['Ben', 'beta.example', 'b@beta.example', 'Seamless API']] } })).body.list;
+    assert.deepEqual([l.status, l.cleanedCurrent], ['DRAFT', false]);
+    const stale = await cl(e, 'submit', 'coe', { listId: l.listId, expectedVersion: l.version });
+    assert.deepEqual([stale.status, stale.body.code, posts.length], [409, 'STALE_OUTPUT', 0]);
+    l = (await cl(e, 'save', 'coe', { listId: l.listId, expectedVersion: l.version, patch: { rows } })).body.list;
+    assert.equal(l.cleanedCurrent, true, 'back to the exact cleaned rows');
+    const [a, b] = await Promise.all([cl(e, 'submit', 'coe', { listId: l.listId, expectedVersion: l.version, deliveryId: 'D-1' }), cl(e, 'submit', 'coe', { listId: l.listId, expectedVersion: l.version, deliveryId: 'D-1' })]);
+    assert.deepEqual([a.status, b.status].sort(), [200, 409], 'a double click submits once');
+    assert.equal(posts.length, 1, '#new_sheet is posted once');
+    const ok = a.status === 200 ? a.body.list : b.body.list;
+    assert.deepEqual([ok.status, ok.submission.state, ok.submission.deliveryId, ok.deliveryId], ['SUBMITTED', 'SUBMITTED', 'D-1', 'D-1']);
+    const again = await cl(e, 'submit', 'coe', { listId: l.listId, expectedVersion: 1 });
+    assert.deepEqual([again.status, again.body.list.version, posts.length], [200, ok.version, 1], 'repeating a submit changes nothing');
+    const reg = e.COE_CLEANER_DB.db.prepare('SELECT status, delivery_id FROM Prospect_Contact_research WHERE list_id=?').get(l.listId);
+    assert.deepEqual({ ...reg }, { status: 'submitted', delivery_id: 'D-1' });
+    const saved = JSON.parse(await (await e.CHUCK_COE_CV_R2.get(`cleaner/lynx/${jobId}/job.json`)).text());
+    assert.deepEqual([saved.notificationSent, saved.databaseQueued], [true, true]);
+  } finally { globalThis.fetch = original; }
+});

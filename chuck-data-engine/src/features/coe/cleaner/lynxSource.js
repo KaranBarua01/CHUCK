@@ -249,8 +249,10 @@ export async function handleLynxCleanerQueueMessage(message, env) {
   }
 }
 
-async function saveJob(env, job) {
-  if (!['READY', 'SAVED'].includes(job.status) || !job.summary) return reply({ ok: false, error: 'Only a finished clean can be saved.' }, 409);
+/** Posts the finished clean to #new_sheet and queues its COE database import, each at most
+ * once per job (the flags make a retry safe). Shared by the Cleaner's save and contact-list Submit. */
+export async function submitLynxCleanerJob(env, job) {
+  if (!['READY', 'SAVED'].includes(job?.status) || !job.summary) throw Object.assign(new Error('Only a finished clean can be saved.'), { status: 409 });
   let current = job;
   if (!current.notificationSent) {
     await sendApprovedNewSheetNotification(env, { ...current.summary, status: 'Complete' });
@@ -270,6 +272,12 @@ async function saveJob(env, job) {
     });
     current = await writeJob(env, { ...current, status: 'SAVED', databaseQueued: Boolean(result?.queued || result?.alreadyQueued || result?.alreadyCompleted), updatedAt: new Date().toISOString() });
   }
+  return current;
+}
+async function saveJob(env, job) {
+  let current;
+  try { current = await submitLynxCleanerJob(env, job); }
+  catch (error) { if (error?.status === 409) return reply({ ok: false, error: error.message }, 409); throw error; }
   return reply({ ok: true, job: publicJob(current, await importState(env, current.jobId)) });
 }
 
