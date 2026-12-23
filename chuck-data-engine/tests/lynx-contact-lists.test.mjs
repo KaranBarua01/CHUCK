@@ -57,6 +57,7 @@ function env({ dictionary = [], ready = true } = {}) {
       async all() {
         if (sql.includes('WHERE s.slack_member_id=?')) return { results: this.args[0] === 'U0COE2' ? [{ client_id: 2002, account: 'Other Client', name: 'Other Client' }] : [{ client_id: 2001, account: 'Example Client', name: 'Example Client' }] };
         if (sql.includes('FROM client_registry c WHERE c.operational_active=1')) return { results: [{ client_id: 2001, account: 'Example Client', name: 'Example Client' }, { client_id: 2002, account: 'Other Client', name: 'Other Client' }] };
+        if (sql.includes('FROM COE_MASTER WHERE LOWER(TRIM(email_id)) IN')) return { results: this.args.filter(x => x === 'ada@acme.example').map(email => ({ email, first_name: 'Ada', last_name: 'L', job_title: 'Buyer', company_name: 'Acme', company_domain_name: 'acme.example', contact_phone: '555 0100', contact_e164: '+15550100', company_phone: '', company_e164: '', linkedin_url: 'linkedin.com/in/ada', state: 'OH', country: 'US' })) };
         if (sql.includes('FROM COE_MASTER')) return { results: [] };
         if (sql.includes('FROM user_registry WHERE user_id IN')) return { results: this.args.map(id => ({ user_id: id, display_name: { 1004: 'Coe One', 1006: 'Coe Two', 1010: 'Coe ATL' }[id] })) };
         return { results: [] };
@@ -199,4 +200,46 @@ test('clean is recorded with its rows; only Submit posts and imports, once; stal
     const saved = JSON.parse(await (await e.CHUCK_COE_CV_R2.get(`cleaner/lynx/${jobId}/job.json`)).text());
     assert.deepEqual([saved.notificationSent, saved.databaseQueued], [true, true]);
   } finally { globalThis.fetch = original; }
+});
+
+test('lookup-master answers only the emails sent, from COE_MASTER, for visible clients', async () => {
+  const e = env();
+  const r = await cl(e, 'lookup-master', 'coe', { clientId: 2001, emails: [' ADA@acme.example', 'nobody@x.example', 'bad'] });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.checked, 2);
+  assert.deepEqual(r.body.rows.map(x => [x.email, x.job_title, x.contact_e164, x.state]), [['ada@acme.example', 'Buyer', '+15550100', 'OH']]);
+  assert.equal(r.body.rows[0].id, undefined, 'no master IDs are handed out');
+  assert.equal((await cl(e, 'lookup-master', 'coe', { clientId: 2002, emails: ['ada@acme.example'] })).status, 403);
+  assert.equal((await cl(e, 'lookup-master', 'coe', { clientId: 2001, emails: Array.from({ length: 10001 }, (_, i) => i + '@x.example') })).status, 413);
+});
+
+test('the lookup query uses the normalized email index', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(':memory:');
+  db.exec("CREATE TABLE COE_MASTER (id INTEGER PRIMARY KEY, email_id TEXT, first_name TEXT, last_name TEXT, job_title TEXT, company_name TEXT, company_domain_name TEXT, contact_phone TEXT, contact_e164 TEXT, company_phone TEXT, company_e164 TEXT, linkedin_url TEXT, state TEXT, country TEXT); CREATE INDEX idx_coe_master_email_norm ON COE_MASTER(LOWER(TRIM(email_id)));");
+  const plan = db.prepare("EXPLAIN QUERY PLAN SELECT LOWER(TRIM(email_id)) AS email FROM COE_MASTER WHERE LOWER(TRIM(email_id)) IN (?,?)").all('a@x', 'b@x').map(r => r.detail).join(' ');
+  assert.match(plan, /idx_coe_master_email_norm/);
+});
+
+test('revisions: rows edits keep a copy at most every 10 minutes; restore brings rows back as a new version and keeps the current rows first', async () => {
+  const e = env(), H = ['First Name', 'Website', 'Email 1', 'Source'];
+  const v1 = [['Ada', 'acme.example', 'a@acme.example', 'COE Master']], v2 = [...v1, ['Ben', 'beta.example', 'b@beta.example', 'Seamless API']], v3 = [['Cy', 'c.example', 'c@c.example', 'COE Master']];
+  let l = (await cl(e, 'create', 'coe', { clientId: 2001, headers: H, rows: v1 })).body.list;
+  l = (await cl(e, 'save', 'coe', { listId: l.listId, expectedVersion: l.version, patch: { rows: v2 } })).body.list;
+  assert.deepEqual(l.revisions.map(r => [r.version, r.reason, r.contacts]), [[1, 'edits', 1]]);
+  l = (await cl(e, 'save', 'coe', { listId: l.listId, expectedVersion: l.version, patch: { rows: v3 } })).body.list;
+  assert.equal(l.revisions.length, 1, 'no second copy within 10 minutes');
+  l = (await cl(e, 'save', 'coe', { listId: l.listId, expectedVersion: l.version, patch: { name: 'Renamed' } })).body.list;
+  assert.equal(l.revisions.length, 1, 'a rename keeps no copy');
+  const rev = await cl(e, 'revision?id=' + l.listId + '&version=1', 'coe');
+  assert.deepEqual([rev.status, rev.body.revision.rows], [200, v1]);
+  assert.equal((await cl(e, 'revision?id=' + l.listId + '&version=2', 'coe')).status, 404, 'only kept versions');
+  assert.equal((await cl(e, 'revision?id=' + l.listId + '&version=1', 'coe2')).status, 404, 'another client\'s COE cannot read it');
+  assert.equal((await cl(e, 'restore-revision', 'coe', { listId: l.listId, expectedVersion: l.version - 1, revision: 1 })).status, 409);
+  const before = l.version;
+  l = (await cl(e, 'restore-revision', 'coe', { listId: l.listId, expectedVersion: l.version, revision: 1 })).body.list;
+  assert.deepEqual([l.rows, l.version, l.name, l.history.at(-1).action], [v1, before + 1, 'Renamed', 'RESTORED_REVISION']);
+  assert.deepEqual(l.revisions.map(r => [r.version, r.reason]), [[1, 'edits'], [before, 'before restoring version 1']]);
+  assert.deepEqual(JSON.parse(await (await e.CHUCK_COE_CV_R2.get('cleaner/lynx-contact-lists/' + l.listId + '/revisions/' + before + '.json')).text()).rows, v3, 'the rows replaced by the restore are kept');
+  assert.equal((await cl(e, 'restore-revision', 'atl', { listId: l.listId, expectedVersion: l.version, revision: 1 })).status, 200, 'COE ATL can restore');
 });

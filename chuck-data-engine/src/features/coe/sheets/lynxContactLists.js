@@ -29,6 +29,8 @@ const positive = v => Number.isSafeInteger(Number(v)) && Number(v) > 0 ? Number(
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
 const fail = (error, status, code) => Object.assign(new Error(error), { status, code });
 const keyOf = listId => `${CONTACT_LIST_ROOT}${listId}.json`;
+const revisionKey = (listId, version) => `${CONTACT_LIST_ROOT}${listId}/revisions/${version}.json`;
+const REVISION_EVERY_MS = 10 * 60 * 1000, MAX_REVISIONS = 200;
 const chunks = (list, size) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 const marks = n => Array(n).fill('?').join(',');
 
@@ -207,6 +209,7 @@ async function change(env, actor, action, input) {
       const ids = await companyIdsOf(env, next.headers, next.rows, next.excluded);
       next.companyIds = ids.companyIds; next.companyCount = ids.domains;
       if (next.status === 'CLEANED' || next.status === 'SUBMITTED') next.status = 'DRAFT';
+      await keepRevision(env, list, next, 'edits');
       fields.push('rows');
     }
     if (p.sourceCompanyListIds !== undefined) { next.sourceCompanyListIds = await sourceLists(env, list.clientId, p.sourceCompanyListIds); fields.push('sourceCompanyListIds'); }
@@ -238,6 +241,58 @@ async function eligibility(env, actor, input) {
   return { checked: emails.length, qbo: pick(snap.qboEmails), wrongNumber: pick(snap.callUnusableEmails), bounced: pick(snap.hardBounceEmails) };
 }
 
+/** Keeps a copy of the list as it was (its own version) in private R2 and notes it on the list.
+ * Rows edits keep at most one copy per 10 minutes; submit and restore always keep one.
+ * Copies are never deleted; the index on the list keeps the latest 200. */
+async function keepRevision(env, from, next, reason, { always = false } = {}) {
+  const last = (from.revisions || []).at(-1);
+  if (last?.version === from.version) return;
+  if (!always && last && Date.now() - Date.parse(last.at) < REVISION_EVERY_MS) return;
+  const at = new Date().toISOString(), contacts = from.rows.length - from.excluded.length;
+  await env.CHUCK_COE_CV_R2.put(revisionKey(from.listId, from.version), JSON.stringify({ listId: from.listId, version: from.version, at: from.updatedAt, keptAt: at, reason, name: from.name, headers: from.headers, rows: from.rows, excluded: from.excluded }), { httpMetadata: { contentType: 'application/json' } });
+  next.revisions = [...(from.revisions || []), { version: from.version, at, savedAt: from.updatedAt, by: from.updatedBy?.name || '', reason, contacts }].slice(-MAX_REVISIONS);
+}
+async function readRevision(env, actor, id, version) {
+  const { list } = await load(env, actor, id);
+  const v = positive(version);
+  if (!v || !(list.revisions || []).some(r => r.version === v)) throw fail('Revision not found.', 404);
+  const object = await env.CHUCK_COE_CV_R2.get(revisionKey(list.listId, v));
+  if (!object) throw fail('Revision not found.', 404);
+  return { list, revision: JSON.parse(await object.text()) };
+}
+/** Restoring a revision is a new save of its rows: the current rows are kept as a revision first. */
+async function restoreRevision(env, actor, input) {
+  const { list, revision } = await readRevision(env, actor, input?.listId, input?.revision);
+  const { etag } = await load(env, actor, list.listId);
+  if (!canEditSheet(actor, list)) throw fail('Only the creator, COE ATL/TL or a Super Admin can change this contact list.', 403);
+  if (list.archived) throw fail('Restore the contact list before editing.', 409);
+  if (Number(input?.expectedVersion) !== list.version) throw fail('Someone else saved this contact list. Reload it before continuing.', 409);
+  const next = structuredClone(list), now = new Date().toISOString();
+  Object.assign(next, table({ headers: revision.headers, rows: revision.rows, excluded: revision.excluded }));
+  const ids = await companyIdsOf(env, next.headers, next.rows, next.excluded);
+  next.companyIds = ids.companyIds; next.companyCount = ids.domains;
+  if (next.status === 'CLEANED' || next.status === 'SUBMITTED') next.status = 'DRAFT';
+  await keepRevision(env, list, next, 'before restoring version ' + revision.version, { always: true });
+  next.version = list.version + 1; next.updatedAt = now; next.updatedBy = stamp(actor);
+  next.history = [...(list.history || []), { at: now, by: actor.name, action: 'RESTORED_REVISION', fields: ['rows', 'version ' + revision.version] }].slice(-300);
+  return store(env, next, etag);
+}
+
+/** Lookup: fills blanks from COE_MASTER for the emails the list already holds. Read-only,
+ * matched on the normalized email index; only the emails sent are answered. */
+async function lookupMaster(env, actor, input) {
+  const clientId = positive(input?.clientId);
+  if (!clientId || !(await visibleSheetClients(env, actor)).some(c => c.clientId === clientId)) throw fail('You are not on this client\'s COE team.', 403);
+  if (!Array.isArray(input?.emails)) throw fail('Invalid emails.', 400);
+  if (input.emails.length > MAX_ROWS) throw fail('At most ' + MAX_ROWS.toLocaleString() + ' emails per lookup.', 413);
+  const emails = [...new Set(input.emails.map(normalizeContactEmail).filter(Boolean))], rows = [];
+  for (const part of chunks(emails, 90)) {
+    const { results } = await env.CHUCK_DATA_DB.prepare(`SELECT LOWER(TRIM(email_id)) AS email, first_name, last_name, job_title, company_name, company_domain_name, contact_phone, contact_e164, company_phone, company_e164, linkedin_url, state, country FROM COE_MASTER WHERE LOWER(TRIM(email_id)) IN (${marks(part.length)})`).bind(...part).all();
+    for (const r of results || []) rows.push(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, clean(v).slice(0, MAX_CELL)])));
+  }
+  return { checked: emails.length, rows };
+}
+
 /** Submit delivery: the only step that posts to #new_sheet and imports. Refuses an out-of-date
  * clean. The submission is claimed on the list (etag-guarded) before anything is posted, so a
  * double click or a retry never posts twice; a claim left by a failed run is finished on retry. */
@@ -256,6 +311,7 @@ async function submitList(env, actor, input) {
   if (!retry) {
     claimed = { ...structuredClone(list), version: list.version + 1, updatedAt: now, updatedBy: stamp(actor), deliveryId,
       submission: { state: 'SUBMITTING', jobId: job.jobId, at: now, by: actor.name, deliveryId, campaignId: list.campaignId || null, workbookFileName: list.cleaned.summary.workbookFileName, csvFileName: list.cleaned.summary.csvFileName } };
+    await keepRevision(env, list, claimed, 'submitted', { always: true });
     await store(env, claimed, etag);
     claimEtag = (await env.CHUCK_COE_CV_R2.get(keyOf(list.listId)))?.etag;
   }
@@ -294,6 +350,9 @@ export async function serveLynxContactLists(request, env) {
     if (action === 'get' && request.method === 'GET') { const { list: l, etag } = await load(env, actor, url.searchParams.get('id')); return reply({ ok: true, list: await publicList(await refreshWorkbook(env, l, etag), actor) }); }
     if (action === 'create' && request.method === 'POST') return reply({ ok: true, list: await publicList(await createContactList(env, actor, await json(request)), actor) });
     if (action === 'eligibility' && request.method === 'POST') return reply({ ok: true, ...(await eligibility(env, actor, await json(request))) });
+    if (action === 'lookup-master' && request.method === 'POST') return reply({ ok: true, ...(await lookupMaster(env, actor, await json(request))) });
+    if (action === 'revision' && request.method === 'GET') { const { revision } = await readRevision(env, actor, url.searchParams.get('id'), url.searchParams.get('version')); return reply({ ok: true, revision }); }
+    if (action === 'restore-revision' && request.method === 'POST') return reply({ ok: true, list: await publicList(await restoreRevision(env, actor, await json(request)), actor) });
     if (action === 'submit' && request.method === 'POST') return reply({ ok: true, list: await publicList(await submitList(env, actor, await json(request)), actor) });
     if (['save', 'archive', 'restore'].includes(action) && request.method === 'POST') return reply({ ok: true, list: await publicList(await change(env, actor, action, await json(request)), actor) });
     return reply({ ok: false, error: 'Not found' }, 404);
