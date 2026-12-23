@@ -108,3 +108,53 @@ test('ambiguous names never attribute',()=>{
  assert.equal(sdrUserIdFor(index,'asha k'),null);
  assert.equal(sdrUserIdFor(index,'Asha'),3);
 });
+
+import {IDENTITY_STATE_SQL,IDENTITY_EMPLOYEE_SQL,IDENTITY_WORKSPACE_SQL,workspaceClientIndex} from '../src/features/sagi/identityStamp.js';
+
+/** The stamp as it was before the bounded read (CHUCK c9718c05): two DISTINCT scans, every UPDATE. */
+async function referenceStamp(db,since){
+ const all=sql=>db.prepare(sql).all(since);
+ const index=employeeNameIndex(db.prepare(IDENTITY_EMPLOYEE_SQL).all()),clients=workspaceClientIndex(db.prepare(IDENTITY_WORKSPACE_SQL).all());
+ let changed=0;
+ for(const {sdr_name:name} of all('SELECT DISTINCT sdr_name FROM sagi_call_logs WHERE call_date_local>=?')){
+  const id=sdrUserIdFor(index,name);
+  changed+=Number(db.prepare('UPDATE sagi_call_logs SET sdr_user_id=? WHERE sdr_name IS ? AND call_date_local>=? AND sdr_user_id IS NOT ?').run(id,name??null,since,id).changes);
+ }
+ for(const {workspace_label:label} of all('SELECT DISTINCT workspace_label FROM sagi_call_logs WHERE call_date_local>=?')){
+  const id=clients.has(label)?clients.get(label):null;
+  changed+=Number(db.prepare('UPDATE sagi_call_logs SET client_id=? WHERE workspace_label=? AND call_date_local>=? AND client_id IS NOT ?').run(id,label,since,id).changes);
+ }
+ return changed;
+}
+
+test('bounded stamp gives exactly the reference results over many randomized passes, and skips no-op updates',async()=>{
+ let seed=7;const rnd=n=>{seed=(seed*1103515245+12345)%2147483648;return seed%n};
+ const names=['Sunil Gupta','sunil  GUPTA','Harshvardhan Jadhav','Asha K','Asha','Unassigned','Logan Roliff','priya oneil rao','Nobody Known',null,'Short'];
+ const labels=['Sagi_Duramold','Sagi_Pacrim','Sagi_Electro Erosion Specialities','Sagi_New'];
+ const a=setup(),b=setup();
+ const both=sql=>{a.db.exec(sql);b.db.exec(sql)};
+ let id=100;
+ for(let pass=0;pass<40;pass++){
+  for(let k=rnd(8);k>0;k--){const n=names[rnd(names.length)],d='2026-1'+(rnd(2)?'2-'+String(1+rnd(23)).padStart(2,'0'):'1-'+String(1+rnd(28)).padStart(2,'0'));
+   const sql=`INSERT INTO sagi_call_logs (workspace_label,sagi_call_id,sdr_name,started_at_utc,call_date_local,call_hour_local,call_timezone,direction) VALUES ('${labels[rnd(labels.length)]}','${id++}',${n===null?'NULL':"'"+n.replace(/'/g,"''")+"'"},'${d}T12:00:00Z','${d}',12,'UTC','outbound')`;both(sql)}
+  const change=rnd(10);
+  if(change===0)both("UPDATE user_registry SET sagi_caller_name=CASE WHEN sagi_caller_name IS NULL THEN 'Nobody Known' ELSE NULL END WHERE user_id=5");
+  if(change===1)both("UPDATE sagi_workspace_mapping SET account=CASE WHEN account='Electro Erosion Specialties' THEN ' dura mold ' ELSE 'Electro Erosion Specialties' END WHERE workspace_label='Sagi_Duramold'");
+  if(change===2)both("INSERT INTO sagi_workspace_mapping VALUES ('Sagi_New','Dura Mold')");
+  if(change===3)both("DELETE FROM sagi_workspace_mapping WHERE workspace_label='Sagi_New'");
+  if(change===4)both("UPDATE user_registry SET display_name=CASE WHEN display_name='Sunil Gupta' THEN 'Sunil G' ELSE 'Sunil Gupta' END WHERE user_id=1");
+  if(change===5)both("UPDATE sagi_call_logs SET sdr_user_id=999 WHERE sagi_call_id='1'");
+  const want=await referenceStamp(a.db,'2026-12-01');
+  const got=await stampSagiCallIdentity(b.env);
+  assert.equal(got.rowsChanged,want,'pass '+pass+': rows changed');
+  assert.deepEqual(b.ids(),a.ids(),'pass '+pass+': stamped ids');
+ }
+ const steady=await stampSagiCallIdentity(b.env);
+ assert.deepEqual([steady.updates,steady.rowsChanged],[0,0],'nothing to change: no UPDATE runs at all');
+});
+
+test('the state read is bounded by the date index, not a full scan',()=>{
+ const {db}=setup();
+ const plan=db.prepare('EXPLAIN QUERY PLAN '+IDENTITY_STATE_SQL).all('2026-12-01').map(r=>r.detail).join(' | ');
+ assert.match(plan,/SEARCH sagi_call_logs USING INDEX idx_sagi_call_logs_day_workspace \(call_date_local>\?\)/,plan);
+});
