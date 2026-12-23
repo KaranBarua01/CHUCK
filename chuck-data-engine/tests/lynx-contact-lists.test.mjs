@@ -131,3 +131,25 @@ test('contact list visibility, edit rights and archive (never delete)', async ()
   assert.deepEqual([back.body.list.archived, creg(e, l.listId).status, back.body.list.history.map(h => h.action)], [false, 'draft', ['CREATED', 'ARCHIVED', 'RESTORED']]);
   assert.equal((await cl(e, 'list', 'other')).status, 403);
 });
+
+test('eligibility applies the Cleaner removal grid per email, for visible clients only, and writes nothing', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { hashRemovalEmail } = await import('../src/features/coe/data/removalGrid.js');
+  const sqlite = new DatabaseSync(':memory:');
+  const cols = Array.from({ length: 64 }, (_, i) => `"H${String(i).padStart(2, '0')}" TEXT`).join(',');
+  sqlite.exec(`CREATE TABLE hash_config (config_key TEXT PRIMARY KEY, config_value TEXT NOT NULL);
+    CREATE TABLE cleaner_removal_grid (category TEXT NOT NULL, shard INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 0, ${cols}, PRIMARY KEY (category, shard));`);
+  for (const [k, v] of Object.entries({ hash_algorithm: 'SHA-256-128', hash_version: '1', bucket_count: '64', bucket_rule: 'digest[0]&63', cell_capacity: '100', separator: ';', email_normalization: 'trim+lowercase' })) sqlite.prepare('INSERT INTO hash_config VALUES(?,?)').run(k, v);
+  for (const c of ['Meeting', 'NDA', 'RFQ', 'Undelivered_Only', 'Unusable_Only', 'Unusable_And_Undelivered']) sqlite.prepare('INSERT INTO cleaner_removal_grid(category,shard,version) VALUES(?,0,1)').run(c);
+  const add = async (category, email) => { const id = await hashRemovalEmail(email); const row = sqlite.prepare(`SELECT "${id.column}" AS v FROM cleaner_removal_grid WHERE category=? AND shard=0`).get(category); sqlite.prepare(`UPDATE cleaner_removal_grid SET "${id.column}"=? WHERE category=? AND shard=0`).run([row?.v, id.hash].filter(Boolean).join(';'), category); };
+  await add('Meeting', 'qbo@example.com'); await add('Unusable_Only', 'wrong@example.com'); await add('Undelivered_Only', 'bounce@example.com'); await add('Unusable_And_Undelivered', 'both@example.com');
+  const e = env(), mock = e.CHUCK_DATA_DB;
+  const real = sql => ({ args: [], bind(...a) { this.args = a; return this; }, async all() { return { results: sqlite.prepare(sql).all(...this.args) }; }, async first() { return sqlite.prepare(sql).get(...this.args) || null; } });
+  e.CHUCK_DATA_DB = { prepare: sql => /hash_config|cleaner_removal_grid/.test(sql) ? real(sql) : mock.prepare(sql), async batch(list) { return Promise.all(list.map(s => s.all())); } };
+  const r = await cl(e, 'eligibility', 'coe', { clientId: 2001, emails: [' QBO@example.com', 'wrong@example.com', 'bounce@example.com', 'both@example.com', 'good@example.com', 'not-an-email', 'good@example.com'] });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual([r.body.checked, r.body.qbo, r.body.wrongNumber.sort(), r.body.bounced.sort()], [5, ['qbo@example.com'], ['both@example.com', 'wrong@example.com'], ['both@example.com', 'bounce@example.com']]);
+  assert.equal((await cl(e, 'eligibility', 'coe', { clientId: 2002, emails: ['a@example.com'] })).status, 403);
+  assert.equal((await cl(e, 'eligibility', 'coe', { clientId: 2001, emails: 'x' })).status, 400);
+  assert.equal((await cl(e, 'eligibility', 'coe', { clientId: 2001, emails: Array.from({ length: 10001 }, (_, i) => i + '@example.com') })).status, 413);
+});

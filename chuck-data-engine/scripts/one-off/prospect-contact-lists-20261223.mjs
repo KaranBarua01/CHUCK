@@ -44,11 +44,26 @@ export function listFromSheet(sheet, registerRow, now) {
     schema: 'LYNX_CONTACT_LIST/v1', listId: null, version: 1, name: String(sheet.name || 'Company sheet ' + sheet.sheetId).slice(0, 108) + ' · contacts',
     clientId: Number(registerRow.client_id), clientName: sheet.clientName || '', campaignId: sheet.campaignId || registerRow.campaign_id || null, deliveryId: null,
     status: 'DRAFT', archived: false, headers, rows, excluded, sourceCompanyListIds: [Number(registerRow.sheet_id)],
-    companyIds: (sheet.companyIds || []).filter(i => Number.isSafeInteger(i) && i > 0), companyCount: domains.length,
+    companyIds: [], companyDomains: domains, companyCount: domains.length,
     cleanerJobId: null, cleanedWorkbookId: null, createdBy: by, createdAt: now, updatedBy: by, updatedAt: now,
     history: [{ at: now, by: 'LYNX (V2 split)', action: 'SPLIT_FROM_COMPANY_SHEET', fields: ['sheet ' + registerRow.sheet_id] }],
     splitFromSheetId: Number(registerRow.sheet_id), creditsUsed: Number.isSafeInteger(c.creditsUsed) ? c.creditsUsed : null
   };
+}
+
+/** Company IDs of the given websites, read from Prospect_Company_DB (never inserts); the same
+ * lookup the contact-list service uses on create and save. */
+export async function companyIdsForDomains(queryCleaner, domains) {
+  const ids = new Set();
+  for (let i = 0; i < domains.length; i += 90) {
+    const part = domains.slice(i, i + 90);
+    if (!part.length) continue;
+    for (const r of await queryCleaner(`SELECT company_id FROM Prospect_Company_DB WHERE domain IN (${part.map(sqlText).join(',')})`)) {
+      const n = Number(r.company_id);
+      if (Number.isSafeInteger(n) && n > 0) ids.add(n);
+    }
+  }
+  return [...ids].sort((a, b) => a - b);
 }
 
 /** queryCleaner(sql) returns rows (also for INSERT … RETURNING); batchCleaner(sqls) runs one
@@ -78,7 +93,8 @@ export async function runContactListSplit({ queryCleaner, batchCleaner, getObjec
     if (!text) { results.push({ sheetId: id, skipped: 'sheet file missing' }); continue; }
     const sheet = JSON.parse(text);
     if (!sheet.contacts?.rows?.length) { results.push({ sheetId: id, skipped: 'no contacts' }); continue; }
-    const list = listFromSheet(sheet, row, now);
+    const { companyDomains, ...list } = listFromSheet(sheet, row, now);
+    list.companyIds = await companyIdsForDomains(queryCleaner, companyDomains);
     const inserted = await queryCleaner(`INSERT INTO Prospect_Contact_research (list_name, client_id, campaign_id, delivery_id, prospected_by_user_id, status, contact_count, company_count, source_company_list_ids, company_ids, r2_key, created_at_utc, updated_at_utc) VALUES (${sqlText(list.name)}, ${sqlInt(list.clientId)}, ${sqlText(list.campaignId)}, NULL, ${sqlInt(row.prospected_by_user_id)}, 'draft', ${sqlInt(list.rows.length - list.excluded.length)}, ${sqlInt(list.companyCount)}, ${sqlText(String(id))}, ${sqlText(list.companyIds.join(','))}, '', ${sqlText(now)}, ${sqlText(now)}) RETURNING list_id`);
     list.listId = Number(inserted[0]?.list_id);
     if (!Number.isSafeInteger(list.listId) || list.listId <= 0) throw new Error('Could not register the contact list for sheet ' + id);

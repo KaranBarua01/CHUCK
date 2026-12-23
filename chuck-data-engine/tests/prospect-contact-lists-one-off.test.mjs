@@ -26,11 +26,12 @@ test('the split uses the live domain rule', () => {
 function world() {
   const db = new DatabaseSync(':memory:');
   for (const s of MIGRATION_STATEMENTS) db.exec(s);
+  for (const [id, d] of [[7, 'acme.com'], [8, 'beta.com'], [9, 'delta.com'], [10, 'nocontacts.com']]) db.prepare('INSERT INTO Prospect_Company_DB (company_id, domain, domain_hash) VALUES (?,?,?)').run(id, d, 'h' + id);
   const r2 = new Map(), reads = [], writes = [];
   const HEAD = ['First Name', 'Website', 'Email 1', 'Source'];
   const add = (id, status, contacts) => {
     db.prepare("INSERT INTO Prospect_Company_research (sheet_id, sheet_name, client_id, campaign_id, company_ids, company_count, prospected_by_user_id, status) VALUES (?,?,?,?,?,?,?,?)").run(id, 'Sheet ' + id, 2015, '2015-04-12-2026', '7,8', 2, 1005, status);
-    r2.set(`cleaner/lynx-sheets/${id}.json`, JSON.stringify({ sheetId: id, name: 'Sheet ' + id, clientName: 'Equimin', campaignId: '2015-04-12-2026', companyIds: [7, 8], createdBy: { slackMemberId: 'U0AVDCE4CNB', userId: 1005, name: 'Karan' }, contacts }));
+    r2.set(`cleaner/lynx-sheets/${id}.json`, JSON.stringify({ sheetId: id, name: 'Sheet ' + id, clientName: 'Equimin', campaignId: '2015-04-12-2026', companyIds: [7, 8, 10], createdBy: { slackMemberId: 'U0AVDCE4CNB', userId: 1005, name: 'Karan' }, contacts }));
   };
   add(41, 'contacts_found', { headers: HEAD, rows: [['Ada', 'acme.com', 'a@acme.com', 'COE Master'], ['Ben', 'https://www.beta.com', 'b@beta.com', 'Seamless API'], ['Cy', 'acme.com', 'c@acme.com', 'COE Master']], excluded: [2], creditsUsed: 7 });
   add(42, 'draft', null);
@@ -55,8 +56,11 @@ test('each non-archived sheet with contacts becomes one linked contact list; ori
   assert.ok(!w.writes.some(k => k.startsWith('cleaner/lynx-sheets/')), 'sheet files never written');
   for (const [k, v] of before) assert.equal(w.r2.get(k), v, k + ' unchanged');
   const row = { ...w.db.prepare('SELECT * FROM Prospect_Contact_research WHERE list_id=1').get() };
-  assert.deepEqual([row.list_name, row.client_id, row.campaign_id, row.prospected_by_user_id, row.status, row.contact_count, row.company_count, row.source_company_list_ids, row.company_ids, row.r2_key], ['Sheet 41 · contacts', 2015, '2015-04-12-2026', 1005, 'draft', 2, 2, '41', '7,8', 'coe/cleaner/lynx-contact-lists/1.json']);
+  assert.deepEqual([row.list_name, row.client_id, row.campaign_id, row.prospected_by_user_id, row.status, row.contact_count, row.company_count, row.source_company_list_ids, row.company_ids, row.r2_key], ['Sheet 41 · contacts', 2015, '2015-04-12-2026', 1005, 'draft', 2, 2, '41', '7,8', 'coe/cleaner/lynx-contact-lists/1.json'], 'company ids only for websites with a kept contact, not every company on the sheet');
   const list = JSON.parse(w.r2.get('cleaner/lynx-contact-lists/1.json'));
+  assert.deepEqual(list.companyIds, [7, 8]);
+  assert.equal(list.companyDomains, undefined);
+  assert.equal(w.db.prepare('SELECT company_ids FROM Prospect_Contact_research WHERE list_id=2').get().company_ids, '9');
   assert.deepEqual([list.rows.length, list.excluded, list.sourceCompanyListIds, list.createdBy.slackMemberId, list.splitFromSheetId, list.creditsUsed], [3, [2], [41], 'U0AVDCE4CNB', 41, 7], 'creator keeps edit rights');
   assert.equal(w.db.prepare('SELECT COUNT(*) n FROM Prospect_Company_research').get().n, 4);
   assert.deepEqual(logs, ['before', 'after']);

@@ -14,6 +14,8 @@
 import { resolveLynxCleanerActor } from '../cleaner/lynxSource.js';
 import { visibleSheetClients, canEditSheet } from './lynxSheets.js';
 import { normalizeDomain, RAW_HEADERS } from '../contacts/lynxContacts.js';
+import { loadRemovalGridSnapshot } from '../data/removalGrid.js';
+import { normalizeContactEmail } from '../data/contactIdentity.js';
 
 export const LYNX_CONTACT_LISTS_PREFIX = '/v1/coe/lynx-contact-lists/';
 export const CONTACT_LIST_ROOT = 'cleaner/lynx-contact-lists/';
@@ -199,6 +201,19 @@ async function change(env, actor, action, input) {
   return store(env, next, etag);
 }
 
+/** The Cleaner's own removal rules (the ones COE Reuse applies), per email, so Add Contacts
+ * can show who would be removed before anyone is added. Nothing is written. */
+async function eligibility(env, actor, input) {
+  const clientId = positive(input?.clientId);
+  if (!clientId || !(await visibleSheetClients(env, actor)).some(c => c.clientId === clientId)) throw fail('You are not on this client\'s COE team.', 403);
+  if (!Array.isArray(input?.emails)) throw fail('Invalid emails.', 400);
+  if (input.emails.length > MAX_ROWS) throw fail('At most ' + MAX_ROWS.toLocaleString() + ' emails per check.', 413);
+  const emails = [...new Set(input.emails.map(normalizeContactEmail).filter(Boolean))];
+  const snap = await loadRemovalGridSnapshot(env.CHUCK_DATA_DB, emails);
+  const pick = set => emails.filter(e => set.has(e));
+  return { checked: emails.length, qbo: pick(snap.qboEmails), wrongNumber: pick(snap.callUnusableEmails), bounced: pick(snap.hardBounceEmails) };
+}
+
 async function json(request) {
   if (!(request.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) throw fail('JSON required', 415);
   const raw = await request.text();
@@ -217,6 +232,7 @@ export async function serveLynxContactLists(request, env) {
     if (action === 'list' && request.method === 'GET') return reply({ ok: true, lists: await list(env, actor, url.searchParams) });
     if (action === 'get' && request.method === 'GET') { const { list: l } = await load(env, actor, url.searchParams.get('id')); return reply({ ok: true, list: publicList(l, actor) }); }
     if (action === 'create' && request.method === 'POST') return reply({ ok: true, list: publicList(await createContactList(env, actor, await json(request)), actor) });
+    if (action === 'eligibility' && request.method === 'POST') return reply({ ok: true, ...(await eligibility(env, actor, await json(request))) });
     if (['save', 'archive', 'restore'].includes(action) && request.method === 'POST') return reply({ ok: true, list: publicList(await change(env, actor, action, await json(request)), actor) });
     return reply({ ok: false, error: 'Not found' }, 404);
   } catch (error) {
