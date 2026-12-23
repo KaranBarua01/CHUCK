@@ -143,3 +143,63 @@ test('a RAW sheet built from Seamless API contacts is read by the existing Clean
   assert.match(String(result.callRows[0][h('Contact Phone')]), /312/);
   assert.equal(result.emailRows.length, 1, 'score 97 passes the email threshold');
 });
+
+test('confirm first: search stops at CONFIRM with real candidates; only the confirmed contacts are researched, at the exact confirmed maximum', async () => {
+  const e = env({ key: 'k'.repeat(32) }), calls = [];
+  const fetchImpl = async (url, init) => {
+    const u = new URL(url), b = init.body ? JSON.parse(init.body) : null;
+    calls.push({ path: u.pathname.replace('/api/client/v1', ''), body: b });
+    const headers = { 'X-PublicAPI-Credits': '500', 'Content-Type': 'application/json' };
+    if (u.pathname.endsWith('/search/contacts')) {
+      const data = b.companyDomain[0] === 'harborpump.example' ? Array.from({ length: 30 }, (_, i) => ({ searchResultId: 's-' + i, firstName: 'P' + i, lastName: 'L', jobTitle: 'Buyer ' + i })) : [];
+      return new Response(JSON.stringify({ data }), { headers });
+    }
+    if (u.pathname.endsWith('/contacts/research')) return new Response(JSON.stringify({ data: b.searchResultIds.map(id => ({ requestId: 'r-' + id, searchResultId: id })) }), { status: 202, headers });
+    if (u.pathname.endsWith('/contacts/research/poll')) return new Response(JSON.stringify({ data: u.searchParams.get('requestIds').split(',').map(id => ({ requestId: id, status: 'done', contact: { firstName: 'X', lastName: id, email1: id + '@harborpump.example' } })) }), { headers });
+    throw new Error('unexpected ' + url);
+  };
+  const drain = async () => { for (let i = 0; i < 10 && e.COE_CLEANER_PIPELINE.sent.length; i++) await handleLynxContactsQueueMessage(e.COE_CLEANER_PIPELINE.sent.shift().m, e, { fetchImpl, sleep: async () => {} }); };
+  const post = async (path, b) => { const r = await serveLynxContacts(req(path, { method: 'POST', body: JSON.stringify(b) }), e); return { status: r.status, body: await r.json() }; };
+  const start = await post('start', { ...body, confirmFirst: true, perCompany: null });
+  assert.equal(start.status, 200, start.body.error);
+  await drain();
+  let st = (await (await serveLynxContacts(req('status?job=' + start.body.job.jobId), e)).json()).job;
+  assert.equal(st.status, 'CONFIRM');
+  assert.equal(calls.filter(c => c.path === '/search/contacts')[0].body.limit, 50, 'no cap: everyone one search returns');
+  assert.ok(!calls.some(c => c.path === '/contacts/research'), 'nothing researched before the second confirm');
+  assert.equal(st.confirm.candidates.length, 30);
+  assert.deepEqual(st.confirm.candidates[0], { i: 0, company: 'Harbor Pump', domain: 'harborpump.example', name: 'P0 L', title: 'Buyer 0' });
+  assert.equal(st.confirm.creditsPerContact, 6);
+  assert.equal(e.COE_CLEANER_PIPELINE.sent.length, 0, 'waits without queue work');
+  const id = start.body.job.jobId;
+  assert.equal((await post('confirm', { jobId: id, candidates: [0, 2, 5], maxCredits: 12 })).body.code, 'CREDITS_CHANGED');
+  assert.equal((await post('confirm', { jobId: id, candidates: [99], maxCredits: 6 })).status, 400);
+  assert.equal((await post('confirm', { jobId: id, candidates: [], maxCredits: 0 })).status, 400);
+  const ok = await post('confirm', { jobId: id, candidates: [0, 2, 5], maxCredits: 18 });
+  assert.equal(ok.status, 200, ok.body.error);
+  assert.equal((await post('confirm', { jobId: id, candidates: [0], maxCredits: 6 })).status, 409, 'a second confirm cannot buy more');
+  await drain();
+  st = (await (await serveLynxContacts(req('status?job=' + id), e)).json()).job;
+  assert.equal(st.status, 'READY');
+  assert.deepEqual(calls.find(c => c.path === '/contacts/research').body.searchResultIds, ['s-0', 's-2', 's-5']);
+  assert.equal(st.found, 3);
+});
+
+test('confirm first: cancel researches nothing; one-step callers keep the old cap', async () => {
+  const e = env({ key: 'k'.repeat(32) }), calls = [];
+  const fetchImpl = async (url, init) => { const b = init.body ? JSON.parse(init.body) : null; calls.push({ url, body: b }); return new Response(JSON.stringify({ data: url.includes('/search/contacts') && b.companyDomain[0] === 'harborpump.example' ? [{ searchResultId: 's-1', firstName: 'A' }] : [] }), { headers: { 'Content-Type': 'application/json' } }); };
+  const post = async (path, b) => { const r = await serveLynxContacts(req(path, { method: 'POST', body: JSON.stringify(b) }), e); return { status: r.status, body: await r.json() }; };
+  const start = await post('start', { ...body, confirmFirst: true, perCompany: 3 });
+  for (let i = 0; i < 5 && e.COE_CLEANER_PIPELINE.sent.length; i++) await handleLynxContactsQueueMessage(e.COE_CLEANER_PIPELINE.sent.shift().m, e, { fetchImpl, sleep: async () => {} });
+  assert.equal(calls[0].body.limit, 6, 'a set number still limits');
+  const c = await post('cancel', { jobId: start.body.job.jobId });
+  assert.equal(c.body.job.status, 'CANCELLED');
+  assert.ok(!calls.some(x => x.url.includes('/contacts/research')));
+  assert.equal((await post('confirm', { jobId: start.body.job.jobId, candidates: [0], maxCredits: 6 })).status, 409);
+  const old = await post('start', { ...body, perCompany: 40 });
+  assert.equal(old.status, 200);
+  calls.length = 0;
+  await handleLynxContactsQueueMessage(e.COE_CLEANER_PIPELINE.sent.shift().m, e, { fetchImpl, sleep: async () => {} });
+  assert.equal(calls[0].body.limit, 50, 'one-step callers keep the old 25 cap (limit = 25 x 2)');
+  assert.equal(old.body.job.status, 'RUNNING');
+});

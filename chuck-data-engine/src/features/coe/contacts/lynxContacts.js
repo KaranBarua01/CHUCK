@@ -26,6 +26,9 @@ export const RAW_HEADERS = Object.freeze([
 const SEARCH_BATCH = 40;
 const POLL_DELAY_SECONDS = 20;
 const MAX_POLLS = 30;
+/** Full Contact research costs up to 6 credits per contact (account lock, confirmed 22 Dec). */
+export const CREDITS_PER_CONTACT = 6;
+export const NO_LIMIT_PER_COMPANY = 50;
 const JOB_ID = /^contacts-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const R2_ROOT = 'cleaner/lynx-contacts/';
 const clean = v => String(v ?? '').trim();
@@ -108,6 +111,7 @@ async function writeJob(env, job) {
 }
 function publicJob(job) {
   return {
+    ...(job.status === 'CONFIRM' ? { confirm: { creditsPerContact: CREDITS_PER_CONTACT, candidates: job.candidates.map((c, i) => ({ i, company: job.companies[c.companyIndex]?.company || '', domain: job.companies[c.companyIndex]?.domain || '', name: c.name || '', title: c.title || '' })) } } : {}),
     jobId: job.jobId, sheetId: job.sheetId || null, status: job.status, phase: job.phase, error: job.error || '',
     companies: job.companies.length, searched: job.cursor,
     candidates: job.candidates.length, skippedKnown: job.skippedKnown, researched: job.requestIds.length,
@@ -139,6 +143,12 @@ async function start(request, env, actor) {
   }
   if (!companies.length) return reply({ ok: false, error: 'No company with a valid website.' }, 400);
   if (companies.length > MAX_COMPANIES) return reply({ ok: false, error: `At most ${MAX_COMPANIES} companies per run.` }, 413);
+  // Opt-in two-step spend (LYNX Add Contacts): search, stop at CONFIRM with the real candidates,
+  // and research only what the person confirms. No perCompany means every match one search
+  // returns (up to 50). Callers that do not opt in keep the one-step behaviour.
+  const confirmFirst = input?.confirmFirst === true;
+  const perCompany = confirmFirst && (input?.perCompany === null || input?.perCompany === undefined) ? NO_LIMIT_PER_COMPANY
+    : Math.max(1, Math.min(confirmFirst ? NO_LIMIT_PER_COMPANY : 25, positive(input?.perCompany) || 5));
   const jobId = 'contacts-' + crypto.randomUUID();
   // A saved sheet never pays Seamless twice: domains already searched from it are dropped.
   let sheetId = null, alreadySearched = [];
@@ -151,9 +161,9 @@ async function start(request, env, actor) {
     if (!companies.length) return reply({ ok: true, job: null, alreadySearched });
   }
   const job = await writeJob(env, {
-    jobId, sheetId, alreadySearched, status: 'RUNNING', phase: 'SEARCH', createdAt: new Date().toISOString(),
+    jobId, sheetId, alreadySearched, confirmFirst, status: 'RUNNING', phase: 'SEARCH', createdAt: new Date().toISOString(),
     owner: { slackMemberId: actor.slackMemberId, userId: actor.userId }, clientId,
-    filters: { jobTitles: list(input.jobTitles, 20), seniorities: list(input.seniorities, 5), departments: list(input.departments, 11), perCompany: Math.max(1, Math.min(25, positive(input.perCompany) || 5)) },
+    filters: { jobTitles: list(input.jobTitles, 20), seniorities: list(input.seniorities, 5), departments: list(input.departments, 11), perCompany },
     companies, cursor: 0, candidates: [], skippedKnown: 0, requestIds: [], polls: 0, rows: [], notFound: 0,
     creditsBefore: null, creditsAfter: null, error: ''
   });
@@ -189,7 +199,7 @@ export async function handleLynxContactsQueueMessage(message, env, { fetchImpl, 
           if (kept >= job.filters.perCompany) break;
           if (known.names.has(nameKey(r.firstName, r.lastName)) || (r.liUrl && known.linkedin.has(liKey(r.liUrl)))) { job.skippedKnown++; continue; }
           if (!r.searchResultId) continue;
-          job.candidates.push({ searchResultId: String(r.searchResultId), companyIndex: job.cursor });
+          job.candidates.push({ searchResultId: String(r.searchResultId), companyIndex: job.cursor, ...(job.confirmFirst ? { name: clean([r.firstName, r.lastName].filter(Boolean).join(' ')).slice(0, 120), title: clean(r.jobTitle || r.title).slice(0, 160) } : {}) });
           kept++;
         }
         company.searched = true;
@@ -197,6 +207,7 @@ export async function handleLynxContactsQueueMessage(message, env, { fetchImpl, 
       }
       if (job.cursor < job.companies.length) { await writeJob(env, job); await next(); return { ok: true }; }
       job.phase = job.candidates.length ? 'RESEARCH' : 'DONE';
+      if (job.confirmFirst && job.candidates.length) { job.phase = 'CONFIRM'; job.status = 'CONFIRM'; await writeJob(env, job); return { ok: true }; }
     }
     if (job.phase === 'RESEARCH') {
       for (let i = job.requestIds.length; i < job.candidates.length; i += 500) {
@@ -261,6 +272,36 @@ export async function handleLynxContactsQueueMessage(message, env, { fetchImpl, 
   }
 }
 
+/** Second confirm: research only the chosen candidates, and only if the person confirmed the
+ * exact maximum (chosen × 6). Cancel releases the websites so a later run can search again. */
+async function decide(request, env, actor, action) {
+  if (!(request.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) return reply({ ok: false, error: 'JSON required' }, 415);
+  const raw = await request.text();
+  if (raw.length > 60000) return reply({ ok: false, error: 'Request too large' }, 413);
+  let input;
+  try { input = JSON.parse(raw); } catch { return reply({ ok: false, error: 'Invalid JSON' }, 400); }
+  const job = await readJob(env, clean(input?.jobId));
+  if (!job || job.owner?.slackMemberId !== actor.slackMemberId) return reply({ ok: false, error: 'Job not found' }, 404);
+  if (job.status !== 'CONFIRM') return reply({ ok: false, error: 'This search is not waiting for a confirmation.' }, 409);
+  if (action === 'cancel') {
+    job.status = 'CANCELLED'; job.phase = 'DONE'; job.candidates = [];
+    await writeJob(env, job);
+    if (job.sheetId) await releaseSeamlessDomains(env, actor, job.sheetId, job.clientId, job.companies.map(c => c.domain), job.jobId).catch(() => {});
+    return reply({ ok: true, job: publicJob(job) });
+  }
+  const picks = Array.isArray(input?.candidates) ? [...new Set(input.candidates)] : null;
+  if (!picks || !picks.length || picks.some(i => !Number.isSafeInteger(i) || i < 0 || i >= job.candidates.length)) return reply({ ok: false, error: 'Choose at least one contact to buy.' }, 400);
+  if (Number(input?.maxCredits) !== picks.length * CREDITS_PER_CONTACT) return reply({ ok: false, code: 'CREDITS_CHANGED', error: 'The credit total changed. Review it and confirm again.' }, 409);
+  const keep = new Set(picks);
+  job.candidates = job.candidates.filter((_, i) => keep.has(i));
+  job.confirmedCredits = picks.length * CREDITS_PER_CONTACT;
+  job.confirmedAt = new Date().toISOString();
+  job.status = 'RUNNING'; job.phase = 'RESEARCH';
+  await writeJob(env, job);
+  await env.COE_CLEANER_PIPELINE.send({ type: LYNX_CONTACTS_QUEUE_TYPE, jobId: job.jobId });
+  return reply({ ok: true, job: publicJob(job) });
+}
+
 export async function serveLynxContacts(request, env) {
   if (!equal(request.headers.get('x-chuck-insights-token'), env.CHUCK_QBO_INSIGHTS_TOKEN)) return reply({ ok: false, error: 'Not found' }, 404);
   if (!env.CHUCK_COE_CV_R2?.put || !env.COE_CLEANER_PIPELINE?.send || !env.CHUCK_DATA_DB?.prepare) return reply({ ok: false, error: 'Contact lookup unavailable' }, 503);
@@ -275,6 +316,7 @@ export async function serveLynxContacts(request, env) {
       if (!job || job.owner?.slackMemberId !== actor.slackMemberId) return reply({ ok: false, error: 'Job not found' }, 404);
       return reply({ ok: true, job: publicJob(job) });
     }
+    if ((action === 'confirm' || action === 'cancel') && request.method === 'POST') return await decide(request, env, actor, action);
     return reply({ ok: false, error: 'Not found' }, 404);
   } catch (e) {
     console.error('LYNX contacts request failed:', safeMessage(e));
