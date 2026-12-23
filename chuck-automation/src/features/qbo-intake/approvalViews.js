@@ -217,6 +217,18 @@ export function parseSdrUpdateModal(payload){
     recordingInvalid:Array.isArray(files)&&files.length>1,
     recordingName:String(first?.name||'').trim()};
 }
+// phase SDR: the SDR has not replied (SDR and the SDR's ATL are tagged).
+// phase ATL: the SDR replied but no decision yet (only the ATL is tagged).
+export function buildDecisionPendingReminder(row,{phase,hours,atlId,sdrLabel=''}){
+  const atl=person(atlId);
+  const lines=['*Reminder — Decision Pending ('+hours+'h)*',
+    '*'+qboIdLabel(row.response_id)+':* '+escapeSlack(row.response_id)+' · '+escapeSlack(row.company_name||'')];
+  if(phase==='SDR')lines.push((sdrLabel||person(row.sdr_member_id))+
+    ' has not replied yet. Please click *Update* on the request above and add the information asked for.',
+    '*SDR ATL:* '+atl);
+  else lines.push(atl+' the SDR has replied. Please Approve, Reject, or use Decision Pending again.');
+  return lines.join('\n');
+}
 export function buildSdrUpdateMessage(row,update,{sdrLabel='',reviewerMention=''}={}){
   const lines=['*SDR Update #'+update.update_no+'*',
     '*'+qboIdLabel(row.response_id)+':* '+escapeSlack(row.response_id),

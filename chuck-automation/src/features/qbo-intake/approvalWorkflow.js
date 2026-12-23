@@ -15,7 +15,7 @@ import {
   QBO_NOTE_MAX_WORDS,wordCount,
   buildQboCard,buildQboReviewModal,parseQboReviewModal,escapeSlack,clientInvitationLabel,
   buildDecisionPendingModal,parseDecisionPendingModal,buildDecisionPendingMessage,
-  buildSdrUpdateModal,parseSdrUpdateModal,buildSdrUpdateMessage
+  buildSdrUpdateModal,parseSdrUpdateModal,buildSdrUpdateMessage,buildDecisionPendingReminder
 } from './approvalViews.js';
 import {
   getQboIntake,getQboRating,rateQboMeeting,decideQboMeeting,
@@ -757,23 +757,6 @@ async function showInfo(env,payload,title,message){
   try{await openSlackModal(env.SLACK_BOT_TOKEN,clean(payload?.trigger_id),infoModal(title,message))}
   catch(error){logError('info modal',error)}
 }
-async function dmSdrOnce(env,row,key,text,blocks){
-  const claim=await claimDelivery(env,row,key);
-  if(!claim.claimed)return {ok:claim.done===true,reason:claim.reason||''};
-  try{
-    const dest=await openSlackDM(env.SLACK_BOT_TOKEN,row.sdr_member_id);
-    const posted=await postSlackMessage(env.SLACK_BOT_TOKEN,dest,text,
-      {blocks,clientMsgId:await uuidFor(row,key)});
-    if(!await confirmReceipt(env,row,key,claim,{ok:true,channelId:dest,ts:posted.ts}))
-      logError('DM '+key,Error('receipt-unconfirmed'));
-    return {ok:true};
-  }catch(error){
-    await completeDelivery(env,claim.id,{ok:false,leaseId:claim.leaseId,
-      uncertain:!definiteSlackRejection(error),error:clean(error?.message||error)}).catch(e=>logError('audit',e));
-    logError('DM '+key,error);
-    return {ok:false,reason:clean(error?.message||error).slice(0,110)};
-  }
-}
 const settled=results=>results.every(r=>r.status==='fulfilled'&&r.value?.ok);
 export async function postDecisionPendingRequest(env,responseId,eventId){
   const row=await getQboIntake(env,responseId);
@@ -782,22 +765,68 @@ export async function postDecisionPendingRequest(env,responseId,eventId){
   const request=requests.find(x=>x.event_id===eventId);
   if(!request)return {status:'not-found'};
   const plainSdr=await sdrDisplayName(env,row);
-  const results=await Promise.allSettled([
-    ...CARD_KEYS.map(async key=>{
-      const card=await getCard(env,row,key);
-      if(!card)return {ok:false,reason:'missing-card'};
-      const msg=buildDecisionPendingMessage(row,request,
-        key==='APPROVAL_CARD'?{sdrLabel:escapeSlack(plainSdr)}:{});
-      return sendOnce(env,row,'DP'+request.round+'_'+key,card.channelId,({clientMsgId})=>
-        postSlackMessage(env.SLACK_BOT_TOKEN,card.channelId,msg.text,
-          {blocks:msg.blocks,threadTs:card.ts,clientMsgId}),{threadTs:card.ts});
-    }),
-    (async()=>{
-      const msg=buildDecisionPendingMessage(row,request);
-      return dmSdrOnce(env,row,'DP'+request.round+'_SDR_DM',msg.text,msg.blocks);
-    })()
-  ]);
+  // Thread messages only (Karan, 23 Dec 2026): no direct messages.
+  const results=await Promise.allSettled(CARD_KEYS.map(async key=>{
+    const card=await getCard(env,row,key);
+    if(!card)return {ok:false,reason:'missing-card'};
+    const msg=buildDecisionPendingMessage(row,request,
+      key==='APPROVAL_CARD'?{sdrLabel:escapeSlack(plainSdr)}:{});
+    return sendOnce(env,row,'DP'+request.round+'_'+key,card.channelId,({clientMsgId})=>
+      postSlackMessage(env.SLACK_BOT_TOKEN,card.channelId,msg.text,
+        {blocks:msg.blocks,threadTs:card.ts,clientMsgId}),{threadTs:card.ts});
+  }));
   return {status:settled(results)?'delivered':'partial',results};
+}
+// Every 2 hours while a Decision Pending query is open (Karan, 23 Dec 2026):
+// SDR has not replied -> tag the SDR and the SDR's ATL; SDR replied but no
+// decision -> tag only the ATL. Thread messages only. Each 2-hour slot has its
+// own delivery key, so repeated cron runs never post the same reminder twice.
+export const DECISION_PENDING_REMINDER_MS=2*60*60*1000;
+export function decisionPendingReminderDue(history,nowMs){
+  const request=history.requests.at(-1);
+  if(!request)return null;
+  const replies=history.updates.filter(u=>Number(u.round)===Number(request.round));
+  const last=replies.at(-1);
+  const phase=last?'ATL':'SDR';
+  const since=Date.parse(last?last.happened_at_utc:request.happened_at_utc);
+  if(!Number.isFinite(since))return null;
+  const slot=Math.floor((nowMs-since)/DECISION_PENDING_REMINDER_MS);
+  if(slot<1)return null;
+  return {phase,slot,round:request.round,request,
+    key:'DPR'+request.round+'_'+(last?'A'+last.update_no:'S')+'_'+slot};
+}
+export async function sendDecisionPendingReminders(env,nowMs=Date.now(),{limit=50}={}){
+  if(!qboReviewEnabled(env))return {checked:0,sent:0};
+  const list=await env.CHUCK_DATA_DB.prepare(
+    "SELECT CAST(id AS TEXT) id FROM qbo_records WHERE qbo='Meeting' AND refresh_run_id='CHUCK_SLACK' "+
+    "AND approved IS NULL AND canonical_status='Decision Pending' ORDER BY updated_at LIMIT ?"
+  ).bind(limit).all();
+  let sent=0,failed=0;
+  for(const {id} of list.results||[]){
+    try{
+      const row=await getQboIntake(env,id);
+      if(!permitRow(env,row)||row.qbo_type!=='Meeting'||!row.decision_pending)continue;
+      const due=decisionPendingReminderDue(await getDecisionPendingHistory(env,id),nowMs);
+      if(!due)continue;
+      const atlId=/^U[A-Z0-9]{6,}$/.test(clean(row.atl_member_id))?row.atl_member_id:due.request.actor_member_id;
+      const plainSdr=await sdrDisplayName(env,row);
+      const hours=due.slot*2;
+      const results=await Promise.allSettled(CARD_KEYS.map(async key=>{
+        const card=await getCard(env,row,key);
+        if(!card)return {ok:false,reason:'missing-card'};
+        const text=buildDecisionPendingReminder(row,{phase:due.phase,hours,atlId,
+          ...(key==='APPROVAL_CARD'?{sdrLabel:escapeSlack(plainSdr)}:{})});
+        return sendOnce(env,row,due.key+'_'+key,card.channelId,({clientMsgId})=>
+          postSlackMessage(env.SLACK_BOT_TOKEN,card.channelId,text,{threadTs:card.ts,clientMsgId}),
+          {threadTs:card.ts});
+      }));
+      for(const r of results){
+        if(r.status==='fulfilled'&&r.value?.ok&&!r.value.already)sent++;
+        else if(!(r.status==='fulfilled'&&r.value?.already))failed++;
+      }
+    }catch(error){failed++;logError('Decision Pending reminder',error)}
+  }
+  return {checked:(list.results||[]).length,sent,failed};
 }
 async function enqueueSdrUpdateRecording(env,row,updateNo){
   const body={schema:PIPELINE_SCHEMA,type:'QBO_SDR_UPDATE_RECORDING',

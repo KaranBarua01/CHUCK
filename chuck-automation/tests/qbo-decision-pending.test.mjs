@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {QBO_COLUMNS} from '../src/data/qfr/sync/d1Sync.js';
 import {savePendingQboTwoTables} from '../src/features/qbo-intake/twoTableIntakeStore.js';
 import {getQboIntake,decideQboMeeting} from '../src/features/qbo-intake/twoTableApprovalStore.js';
-import {handleQboReviewInteraction} from '../src/features/qbo-intake/approvalWorkflow.js';
+import {handleQboReviewInteraction,sendDecisionPendingReminders} from '../src/features/qbo-intake/approvalWorkflow.js';
 import {handleRequestPipelineMessage} from '../src/infrastructure/requestPipeline.js';
 import {
   QBO_DECISION_PENDING_ACTION,QBO_DECISION_PENDING_CALLBACK,QBO_SDR_UPDATE_ACTION,
@@ -147,7 +147,8 @@ test('Decision Pending end to end: request in both threads, SDR Update with numb
 
   const requestPosts=slack.posts.filter(p=>p.text.startsWith('*Decision Pending'));
   assert.deepEqual(requestPosts.map(p=>[p.channel,p.thread_ts||null]).sort(),
-    [[APPROVAL,APPROVAL_TS],[ATL,ATL_TS],['D0SDRDM0001',null]].sort());
+    [[APPROVAL,APPROVAL_TS],[ATL,ATL_TS]].sort());
+  assert.equal(slack.dms,0,'Decision Pending never sends direct messages');
   assert.ok(requestPosts.every(p=>p.blocks.at(-1).elements[0].action_id===QBO_SDR_UPDATE_ACTION));
   assert.match(requestPosts.find(p=>p.channel===ATL).text,new RegExp('<@'+SDR+'>'));
   assert.doesNotMatch(requestPosts.find(p=>p.channel===APPROVAL).text,new RegExp('<@'+SDR+'>'));
@@ -156,7 +157,7 @@ test('Decision Pending end to end: request in both threads, SDR Update with numb
   assert.deepEqual({ATL_CARD:receipts.ATL_CARD,APPROVAL_CARD:receipts.APPROVAL_CARD},JSON.parse(cardBefore));
   // A replayed modal submit does not duplicate the request.
   await handleQboReviewInteraction(submitNote(rid,'Please add the prospect\'s timeline and budget.'),env);
-  assert.equal(slack.posts.filter(p=>p.text.startsWith('*Decision Pending')).length,3);
+  assert.equal(slack.posts.filter(p=>p.text.startsWith('*Decision Pending')).length,2);
   assert.equal(journey(sql,rid).filter(e=>e.event_type==='DECISION_PENDING').length,1);
 
   // Only the submitting SDR may Update.
@@ -249,5 +250,39 @@ test('Decision Pending can be asked again and Reject still decides from Decision
     decision:'REJECTED',reason:'Not qualified'});
   assert.equal(decided.applied,true);
   assert.deepEqual(statusOf(sql,rid),{canonical_status:'Rejected',approved:'No',approval_status:'REJECTED'});
+  sql.close();
+});
+
+test('reminders every 2 hours in the threads: SDR + SDR ATL until the SDR replies, then only the ATL, then stop on decision',async t=>{
+  const {sql,env,slack}=setup(t);
+  const rid=await createMeeting(env,sql,'remind-meeting');
+  await handleQboReviewInteraction(submitNote(rid,'Need the timeline.','V_RA'),env);
+  const reminders=()=>slack.posts.filter(p=>p.text.startsWith('*Reminder'));
+  const asked=Date.parse(journey(sql,rid).find(e=>e.event_type==='DECISION_PENDING').happened_at_utc);
+  const H=3600*1000;
+  assert.equal((await sendDecisionPendingReminders(env,asked+H)).sent,0,'nothing before 2 hours');
+  const first=await sendDecisionPendingReminders(env,asked+2*H+60000);
+  assert.equal(first.sent,2);
+  let r=reminders();
+  assert.deepEqual(r.map(p=>[p.channel,p.thread_ts]).sort(),[[APPROVAL,APPROVAL_TS],[ATL,ATL_TS]].sort());
+  const atlThread=r.find(p=>p.channel===ATL).text,approvalThread=r.find(p=>p.channel===APPROVAL).text;
+  assert.match(atlThread,new RegExp('<@'+SDR+'>'));assert.match(atlThread,new RegExp('<@'+REVIEWER+'>'));
+  assert.doesNotMatch(approvalThread,new RegExp('<@'+SDR+'>'),'approval channel names the SDR without a mention');
+  assert.match(approvalThread,new RegExp('<@'+REVIEWER+'>'));
+  assert.equal((await sendDecisionPendingReminders(env,asked+3*H)).sent,0,'same 2-hour slot is not repeated');
+  assert.equal((await sendDecisionPendingReminders(env,asked+4*H+60000)).sent,2);
+  assert.match(reminders().at(-1).text,/4h/);
+  // The SDR replies: the next reminders tag only the ATL, counted from the reply.
+  await handleQboReviewInteraction(submitUpdate(rid,SDR,'Timeline is Q1.',[],'V_RB'),env);
+  const replied=Date.parse(journey(sql,rid).find(e=>e.event_type==='SDR_UPDATE').happened_at_utc);
+  const before=reminders().length;
+  assert.equal((await sendDecisionPendingReminders(env,replied+H)).sent,0);
+  assert.equal((await sendDecisionPendingReminders(env,replied+2*H+60000)).sent,2);
+  r=reminders().slice(before);
+  assert.ok(r.every(p=>p.text.includes('<@'+REVIEWER+'>')&&!p.text.includes('<@'+SDR+'>')),'only the SDR ATL is tagged');
+  assert.equal(slack.dms,0);
+  // A decision ends all reminders.
+  await decideQboMeeting(env,{row:await getQboIntake(env,rid),actorId:REVIEWER,actorRole:'ATL',decision:'REJECTED',reason:'Not qualified'});
+  assert.deepEqual(await sendDecisionPendingReminders(env,replied+10*H),{checked:0,sent:0,failed:0});
   sql.close();
 });
