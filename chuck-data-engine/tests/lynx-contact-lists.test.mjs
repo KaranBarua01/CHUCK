@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { serveLynxSheets } from '../src/features/coe/sheets/lynxSheets.js';
+import { serveLynxContactLists } from '../src/features/coe/sheets/lynxContactLists.js';
+import { CONTACT_MIGRATION_STATEMENTS } from '../scripts/one-off/prospect-contact-lists-20261223.mjs';
+import { serveLynxContacts } from '../src/features/coe/contacts/lynxContacts.js';
+import { DatabaseSync } from 'node:sqlite';
+import { MIGRATION_STATEMENTS } from '../scripts/one-off/prospect-company-db-20261222.mjs';
+import { KEY_COLUMN_STATEMENTS, KEY_INDEX_STATEMENTS } from '../scripts/one-off/prospect-company-keys-20261222.mjs';
+
+/** Minimal D1 over node:sqlite, so the registry SQL runs for real. */
+function d1(setup = []) {
+  const db = new DatabaseSync(':memory:');
+  for (const s of setup) db.exec(s);
+  const stmt = (sql, args = []) => ({
+    sql, args, bind: (...a) => stmt(sql, a),
+    first: async () => db.prepare(sql).get(...args) ?? null,
+    all: async () => ({ results: db.prepare(sql).all(...args) }),
+    run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...args).changes) } })
+  });
+  return { db, prepare: sql => stmt(sql), batch: async list => { db.exec('BEGIN'); try { const out = list.map(x => db.prepare(x.sql).run(...x.args)); db.exec('COMMIT'); return out; } catch (e) { db.exec('ROLLBACK'); throw e; } } };
+}
+
+const TOKEN = 't'.repeat(40);
+function r2() {
+  const store = new Map(); let n = 0;
+  return {
+    store,
+    async put(key, value, o = {}) {
+      const cur = store.get(key);
+      if (o.onlyIf?.etagDoesNotMatch === '*' && cur) return null;
+      if (o.onlyIf?.etagMatches && (!cur || cur.etag !== o.onlyIf.etagMatches)) return null;
+      const etag = 'e' + (++n); store.set(key, { text: typeof value === 'string' ? value : new TextDecoder().decode(value), meta: o.customMetadata || {}, etag }); return { etag };
+    },
+    async get(key) { const x = store.get(key); return x ? { etag: x.etag, customMetadata: x.meta, text: async () => x.text } : null; },
+    async list({ prefix }) { return { objects: [...store.entries()].filter(([k]) => k.startsWith(prefix)).map(([key, x]) => ({ key, customMetadata: x.meta })), truncated: false }; }
+  };
+}
+const PEOPLE = {
+  a: { slack_member_id: 'U0COE', user_id: 1004, name: 'Coe One', role: 'COE' },
+  b: { slack_member_id: 'U0COE2', user_id: 1006, name: 'Coe Two', role: 'COE' },
+  atl: { slack_member_id: 'U0ATL', user_id: 1010, name: 'Coe ATL', role: 'COE_ATL' },
+  sdr: null
+};
+function env({ dictionary = [], ready = true } = {}) {
+  const e = {
+    CHUCK_QBO_INSIGHTS_TOKEN: TOKEN, CHUCK_CANONICAL_COE_SCOPE_ENABLED: 'true', SEAMLESS_API_KEY: 'k'.repeat(32),
+    CHUCK_COE_CV_R2: r2(), COE_CLEANER_PIPELINE: { sent: [], async send(m) { this.sent.push(m); } },
+    COE_CLEANER_DB: d1([...MIGRATION_STATEMENTS, ...Object.values(KEY_COLUMN_STATEMENTS), ...KEY_INDEX_STATEMENTS, ...(ready ? CONTACT_MIGRATION_STATEMENTS : [])]),
+    CHUCK_INTEL_DB: d1(['CREATE TABLE company_commodity_dictionary (id INTEGER PRIMARY KEY AUTOINCREMENT, website TEXT NOT NULL UNIQUE, domain_hash TEXT)', ...dictionary]),
+    CHUCK_DATA_DB: { prepare(sql) { return { args: [], bind(...a) { this.args = a; return this; },
+      async first() {
+        if (sql.includes('lynx_admin_full_grants')) return this.args[0] === 'e'.repeat(64) && this.args.includes('U0AVDCE4CNB') ? { slack_member_id: 'U0AVDCE4CNB', user_id: 1005, name: 'Karan' } : null;
+        if (sql.includes('lynx_otp_sessions') && sql.includes("p.team='COE'")) return PEOPLE[this.args[0].slice(0, 1) === 'a' ? 'a' : this.args[0].slice(0, 1) === 'b' ? 'b' : this.args[0].slice(0, 1) === 'c' ? 'atl' : 'sdr'];
+        return null;
+      },
+      async all() {
+        if (sql.includes('WHERE s.slack_member_id=?')) return { results: this.args[0] === 'U0COE2' ? [{ client_id: 2002, account: 'Other Client', name: 'Other Client' }] : [{ client_id: 2001, account: 'Example Client', name: 'Example Client' }] };
+        if (sql.includes('FROM client_registry c WHERE c.operational_active=1')) return { results: [{ client_id: 2001, account: 'Example Client', name: 'Example Client' }, { client_id: 2002, account: 'Other Client', name: 'Other Client' }] };
+        if (sql.includes('FROM COE_MASTER')) return { results: [] };
+        if (sql.includes('FROM user_registry WHERE user_id IN')) return { results: this.args.map(id => ({ user_id: id, display_name: { 1004: 'Coe One', 1006: 'Coe Two', 1010: 'Coe ATL' }[id] })) };
+        return { results: [] };
+      } }; } }
+  };
+  return e;
+}
+const who = { coe: 'a'.repeat(64), coe2: 'b'.repeat(64), atl: 'c'.repeat(64), other: 'd'.repeat(64), admin: 'e'.repeat(64) };
+const call = async (e, path, as, body) => {
+  const res = await serveLynxSheets(new Request('https://x/v1/coe/lynx-sheets/' + path, { method: body ? 'POST' : 'GET', headers: { 'x-chuck-insights-token': TOKEN, 'x-lynx-session-hash': who[as], ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }), e);
+  return { status: res.status, body: await res.json() };
+};
+
+
+const cl = async (e, path, as, b) => {
+  const res = await serveLynxContactLists(new Request('https://x/v1/coe/lynx-contact-lists/' + path, { method: b ? 'POST' : 'GET', headers: { 'x-chuck-insights-token': TOKEN, 'x-lynx-session-hash': who[as], ...(b ? { 'content-type': 'application/json' } : {}) }, ...(b ? { body: JSON.stringify(b) } : {}) }), e);
+  return { status: res.status, body: await res.json() };
+};
+const H = ['First Name', 'Website', 'Email 1', 'Source'];
+const creg = (e, id) => ({ ...e.COE_CLEANER_DB.db.prepare('SELECT * FROM Prospect_Contact_research WHERE list_id=?').get(id) });
+
+test('contact lists answer "not ready" until the table exists', async () => {
+  const e = env({ ready: false });
+  const r = await cl(e, 'list', 'coe');
+  assert.equal(r.status, 503); assert.equal(r.body.code, 'CONTACT_LISTS_NOT_READY');
+});
+
+test('create, link to company lists, save with version checks, register mirrors the list', async () => {
+  const e = env();
+  e.COE_CLEANER_DB.db.exec("INSERT INTO Prospect_Company_DB (domain, domain_hash, source) VALUES ('acme.com','h1','LYNX_SHEET'),('beta.com','h2','LYNX_SHEET')");
+  const sheet = (await call(e, 'create', 'coe', { clientId: 2001, name: 'Pumps companies' })).body.sheet;
+  const other = (await call(e, 'create', 'coe2', { clientId: 2002, name: 'Other client' })).body.sheet;
+  assert.equal((await cl(e, 'create', 'coe', { clientId: 2001, sourceCompanyListIds: [other.sheetId] })).status, 400, 'a company list of another client');
+  const made = await cl(e, 'create', 'coe', { clientId: 2001, campaignTitle: 'Industrial Pumps', sourceCompanyListIds: [sheet.sheetId], headers: H, rows: [['Ada', 'acme.com', 'a@acme.com', 'COE Master'], ['Ben', 'https://www.beta.com', 'b@beta.com', 'Seamless API']] });
+  assert.equal(made.status, 200, made.body.error);
+  const l = made.body.list;
+  assert.match(l.name, /^Example_Client_\d{4}_[A-Z][a-z]+_\d_Industrial_Pumps$/);
+  assert.deepEqual([l.listId, l.version, l.status, l.companyIds, l.companyCount, l.sourceCompanyListIds, l.canEdit, l.createdBy.slackMemberId], [1, 1, 'DRAFT', [1, 2], 2, [sheet.sheetId], true, undefined]);
+  assert.ok(e.CHUCK_COE_CV_R2.store.has('cleaner/lynx-contact-lists/1.json'));
+  let row = creg(e, 1);
+  assert.deepEqual([row.client_id, row.prospected_by_user_id, row.status, row.contact_count, row.company_count, row.source_company_list_ids, row.company_ids, row.r2_key, row.version], [2001, 1004, 'draft', 2, 2, String(sheet.sheetId), '1,2', 'coe/cleaner/lynx-contact-lists/1.json', 1]);
+  const dup = await cl(e, 'create', 'coe', { clientId: 2001, name: l.name });
+  assert.equal(dup.body.list.name, l.name + ' (2)', 'name collisions never overwrite');
+  const saved = await cl(e, 'save', 'coe', { listId: 1, expectedVersion: 1, patch: { rows: [['Ada', 'acme.com', 'a@acme.com', 'COE Master'], ['Ben', 'beta.com', 'b@beta.com', 'Seamless API'], ['Cy', 'gamma.com', 'c@g.com', 'COE Master']], excluded: [1] } });
+  assert.equal(saved.status, 200, saved.body.error);
+  assert.deepEqual([saved.body.list.version, saved.body.list.excluded, saved.body.list.companyIds, saved.body.list.companyCount], [2, [1], [1], 2]);
+  row = creg(e, 1); assert.deepEqual([row.contact_count, row.company_count, row.version], [2, 2, 2]);
+  assert.equal((await cl(e, 'save', 'coe', { listId: 1, expectedVersion: 1, patch: { name: 'x' } })).status, 409);
+  for (const bad of [{ excluded: [9] }, { rows: 'x' }, { headers: [] }, { sourceCompanyListIds: [other.sheetId] }, { sourceCompanyListIds: ['a'] }])
+    assert.equal((await cl(e, 'save', 'coe', { listId: 1, expectedVersion: 2, patch: bad })).status, 400, JSON.stringify(bad));
+  const byCompanyList = await cl(e, 'list?companyListId=' + sheet.sheetId, 'coe');
+  assert.deepEqual(byCompanyList.body.lists.map(x => x.listId), [1]);
+  assert.deepEqual((await cl(e, 'list?clientId=2001', 'coe')).body.lists.map(x => x.listId).sort(), [1, 2]);
+  assert.deepEqual((await cl(e, 'list?clientId=2002', 'coe')).body.lists, []);
+  assert.equal((await cl(e, 'list', 'coe')).body.lists[0].prospectedBy, 'Coe One');
+});
+
+test('contact list visibility, edit rights and archive (never delete)', async () => {
+  const e = env();
+  const l = (await cl(e, 'create', 'atl', { clientId: 2001, name: 'ATL list', headers: H, rows: [['Ada', 'acme.com', 'a@acme.com', 'COE Master']] })).body.list;
+  assert.equal((await cl(e, 'get?id=' + l.listId, 'coe2')).status, 404, 'another client\'s COE cannot see it');
+  const seen = await cl(e, 'get?id=' + l.listId, 'coe');
+  assert.equal(seen.body.list.canEdit, false);
+  assert.equal((await cl(e, 'save', 'coe', { listId: l.listId, expectedVersion: 1, patch: { name: 'x' } })).status, 403);
+  assert.equal((await cl(e, 'create', 'coe2', { clientId: 2001 })).status, 403);
+  const arch = await cl(e, 'archive', 'atl', { listId: l.listId, expectedVersion: 1 });
+  assert.equal(arch.body.list.archived, true); assert.equal(creg(e, l.listId).status, 'archived');
+  assert.equal((await cl(e, 'list', 'coe')).body.lists.length, 0);
+  assert.equal((await cl(e, 'list?archived=1', 'coe')).body.lists.length, 1);
+  assert.equal((await cl(e, 'save', 'atl', { listId: l.listId, expectedVersion: 2, patch: { name: 'y' } })).status, 409, 'restore first');
+  const back = await cl(e, 'restore', 'atl', { listId: l.listId, expectedVersion: 2 });
+  assert.deepEqual([back.body.list.archived, creg(e, l.listId).status, back.body.list.history.map(h => h.action)], [false, 'draft', ['CREATED', 'ARCHIVED', 'RESTORED']]);
+  assert.equal((await cl(e, 'list', 'other')).status, 403);
+});
