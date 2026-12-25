@@ -13,11 +13,21 @@ export function managementPeriods(key){
   const monthStart=key.slice(0,7)+'-01';
   const weekStart=addDays(key,-dateAt(key).getUTCDay());
   const weekEnd=addDays(weekStart,6);
-  const first=monthStart<weekStart?monthStart:weekStart;
+  // Runs covering a Saturday or Sunday CT are skipped (Karan, 26 Dec 2026), so
+  // Monday's daily section rolls up Sat + Sun + Mon. Saturday belongs to the
+  // previous Sunday-Saturday week (and possibly the previous month), so
+  // Monday also reports those periods' final totals.
+  const monday=dateAt(key).getUTCDay()===1;
+  const rollupStart=monday?addDays(key,-2):key;
+  const previousWeekStart=monday?addDays(weekStart,-7):null;
+  const previousMonthStart=monday&&rollupStart<monthStart?rollupStart.slice(0,7)+'-01':null;
+  const first=[monthStart,weekStart,rollupStart,previousWeekStart,previousMonthStart].filter(Boolean).sort()[0];
   const sameMonth=weekStart.slice(0,7)===weekEnd.slice(0,7);
   const weekLabel=(sameMonth?dateLabel(weekStart,{day:'numeric'}):dateLabel(weekStart,{day:'numeric',month:'short',...(weekStart.slice(0,4)!==weekEnd.slice(0,4)?{year:'numeric'}:{})}))+'–'+dateLabel(weekEnd,{day:'numeric',month:'short',...(weekStart.slice(0,4)!==weekEnd.slice(0,4)?{year:'numeric'}:{})});
-  return {first,monthStart,weekStart,weekEnd,weekLabel};
+  return {first,monthStart,weekStart,weekEnd,weekLabel,rollupStart,previousWeekStart,previousMonthStart};
 }
+const span=(from,to)=>from===to?dateLabel(to,{weekday:'short',day:'numeric',month:'short'}):
+  dateLabel(from,{weekday:'short',day:'numeric'})+' – '+dateLabel(to,{weekday:'short',day:'numeric',month:'short'});
 function ranking(data,type){
   const counts=new Map();
   for(const row of data){
@@ -66,19 +76,31 @@ export function formatManagementEod(data,key){
   }
   const monthly=data.filter(r=>r.booked_date>=periods.monthStart);
   const weekly=data.filter(r=>r.booked_date>=periods.weekStart);
-  const daily=data.filter(r=>r.booked_date===key);
-  const message=['*CHUCK | MANAGEMENT EOD*',dateLabel(key,{day:'numeric',month:'long',year:'numeric'})+' (CT)','',SEP,'',
-    section('📊 MONTHLY PERFORMANCE | '+dateLabel(key,{month:'long'}).toUpperCase(),monthly,false),'',SEP,'',
-    section('📈 WEEKLY PERFORMANCE | '+periods.weekLabel.toUpperCase(),weekly,false),'',SEP,'',
-    section('⚡ DAILY PERFORMANCE | '+dateLabel(key,{day:'numeric',month:'short'}).toUpperCase(),daily,true),'',SEP,'',
+  const rollup=periods.rollupStart!==key;
+  const daily=data.filter(r=>r.booked_date>=periods.rollupStart&&r.booked_date<=key);
+  const previousWeek=periods.previousWeekStart?data.filter(r=>r.booked_date>=periods.previousWeekStart&&r.booked_date<periods.weekStart):null;
+  const previousMonth=periods.previousMonthStart?data.filter(r=>r.booked_date>=periods.previousMonthStart&&r.booked_date<periods.monthStart):null;
+  const saturday=rollup?data.filter(r=>r.booked_date===periods.rollupStart).length:0;
+  const monthBlock=section('📊 MONTHLY PERFORMANCE | '+dateLabel(key,{month:'long'}).toUpperCase(),monthly,false)+
+    (previousMonth?'\n\n_Previous month final ('+dateLabel(periods.previousMonthStart,{month:'long'})+'): '+previousMonth.length+' QBOs._':'');
+  const weekBlock=section('📈 WEEKLY PERFORMANCE | '+periods.weekLabel.toUpperCase(),weekly,false)+
+    (previousWeek?'\n\n_Previous week final ('+span(periods.previousWeekStart,addDays(periods.weekStart,-1))+'): '+previousWeek.length+
+      ' QBOs, including Saturday ('+saturday+'), which is in the weekend roll-up below._':'');
+  const dailyTitle=rollup?'⚡ DAILY PERFORMANCE | WEEKEND ROLL-UP '+span(periods.rollupStart,key).toUpperCase():
+    '⚡ DAILY PERFORMANCE | '+dateLabel(key,{day:'numeric',month:'short'}).toUpperCase();
+  const message=['*CHUCK | MANAGEMENT EOD*',dateLabel(key,{day:'numeric',month:'long',year:'numeric'})+' (CT)'+
+    (rollup?'\n_Weekend reports are skipped; this report includes Saturday and Sunday._':''),'',SEP,'',
+    monthBlock,'',SEP,'',weekBlock,'',SEP,'',section(dailyTitle,daily,true),'',SEP,'',
     '_Individual QBO details in thread. Attribution uses recorded SDR evidence or current directory matches; COE uses current assignment._'
   ].join('\n');
-  const heading='*QBOs GENERATED — '+dateLabel(key,{day:'numeric',month:'long',year:'numeric'}).toUpperCase()+' (CT)*';
-  const details=daily.map((r,i)=>(i+1)+'. ['+safe(r.id)+'] *'+safe(r.qbo)+' | '+safe(r.account)+' &lt;&gt; '+safe(r.company_name)+'*\nVia: '+safe(r.source)+' | SDR: '+safe(r.sdr_name)+' | COE: '+safe(r.coe_name));
+  const heading='*QBOs GENERATED — '+(rollup?span(periods.rollupStart,key).toUpperCase()+' '+key.slice(0,4):
+    dateLabel(key,{day:'numeric',month:'long',year:'numeric'}).toUpperCase())+' (CT)*';
+  const details=daily.map((r,i)=>(i+1)+'. ['+safe(r.id)+'] *'+safe(r.qbo)+' | '+safe(r.account)+' &lt;&gt; '+safe(r.company_name)+'*\n'+
+    (rollup?'Booked: '+dateLabel(r.booked_date,{weekday:'short',day:'numeric',month:'short'})+' | ':'')+'Via: '+safe(r.source)+' | SDR: '+safe(r.sdr_name)+' | COE: '+safe(r.coe_name));
   const footer='*Total: '+daily.length+' QBOs | '+daily.filter(x=>x.qbo==='Meeting').length+' Meetings | '+daily.filter(x=>x.qbo==='NDA').length+' NDAs | '+daily.filter(x=>x.qbo==='RFQ').length+' RFQs*';
   const replies=[];
   let current=heading;
-  if(!details.length)current+='\n\nNo eligible QBOs on this CT date.';
+  if(!details.length)current+='\n\nNo eligible QBOs on '+(rollup?'these CT dates.':'this CT date.');
   // Slack recommends bounded text; keep record lines intact, no truncation.
   for(const line of details){
     if(current.length+line.length+footer.length+4>3800&&current!==heading){

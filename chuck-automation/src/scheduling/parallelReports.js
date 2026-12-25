@@ -4,7 +4,7 @@ import { postSlackMessage } from '../integrations/slack/client.js';
 import {buildManagementEod} from './managementEod.js';
 import {refreshQfrToD1} from './qfrReconciliation.js';
 import {qboD1PrimaryEnabled} from '../data/db/qbo/meetingFinder.js';
-import {loadCompactMeetingRows,formatCompactMeetingReport} from './compactMeetingReports.js';
+import {loadCompactMeetingRows,formatCompactMeetingReport,countCompactOutcomeRows} from './compactMeetingReports.js';
 import {qboNotificationTarget} from '../features/qbo-intake/notificationRouting.js';
 
 export const REPORT_CRONS = Object.freeze({
@@ -16,6 +16,14 @@ const DESTINATION = 'C0BH0D13GQK'; // private bridge / operator previews
 const MANAGEMENT_EOD_DESTINATION = 'C0AGVLF0RC2'; // #all-insidejob, approved scheduled EOD
 const TZ_CT = 'America/Chicago';
 
+// Management EOD and Ops EOD skip any run whose covered CT business day is a
+// Saturday or Sunday (Karan, 26 Dec 2026). Keyed on the CT date, never the
+// IST clock, so the rule survives US daylight-saving changes. Monday's runs
+// carry the weekend instead.
+const ctWeekday=key=>new Date(key+'T12:00:00Z').getUTCDay();
+export const isWeekendCtDate=key=>[0,6].includes(ctWeekday(key));
+const shiftCtDate=(key,days)=>{const d=new Date(key+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);};
+export const WEEKEND_SKIP_MARKER='SKIPPED_WEEKEND';
 export function pilotReportSlot(cron) { return REPORT_CRONS[String(cron || '').trim()] || ''; }
 
 function keyInZone(date, zone) {
@@ -385,6 +393,14 @@ async function runPilotReport(type,event,env,deps,previewId=''){
   ).bind(unique,type,key,new Date().toISOString()).run();
   if (!claim?.meta?.changes) return {status:'duplicate',type,date:key};
   try {
+    if((type==='qbo'||type==='outcomes')&&!previewId&&isWeekendCtDate(key)){
+      // The status CHECK allows only claim/posting/posted/failed: a skip is a
+      // completed run with no Slack receipt and an explicit marker.
+      await db.prepare("UPDATE chuck_report_pilot_runs SET status='posted',posted_at_utc=?,slack_ts=NULL,error_message=? WHERE report_key=? AND status='claim'")
+        .bind(new Date().toISOString(),WEEKEND_SKIP_MARKER+': covered CT day is '+(ctWeekday(key)===6?'Saturday':'Sunday')+'; included in the Monday CT report',unique).run();
+      console.log(JSON.stringify({event:'chuck_report_pilot',type,business_date:key,status:'skipped',reason:'weekend-ct'}));
+      return {status:'skipped-weekend',type,date:key};
+    }
     // Management EOD and OPS reports remain independently routed.
     let message;
     let detailReplies=[];
@@ -415,6 +431,16 @@ async function runPilotReport(type,event,env,deps,previewId=''){
       const data=await loadCompactMeetingRows(db,key,type,String(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID||''));
       const snapshotCaptured=(await rows(db,"SELECT report_key FROM chuck_report_pilot_runs WHERE report_key=? AND status='posted'",'meetings:'+key)).length>0;
       message=formatCompactMeetingReport(data,key,type,+date,{sodPosted:snapshotCaptured});
+      if(ctWeekday(key)===1){
+        const weekend=[];
+        for(const day of [shiftCtDate(key,-2),shiftCtDate(key,-1)]){
+          const rowsForDay=await loadCompactMeetingRows(db,day,type,String(env.CHUCK_QBO_INTAKE_TEST_CHANNEL_ID||''));
+          if(!countCompactOutcomeRows(rowsForDay,day,+date))continue;
+          const snap=(await rows(db,"SELECT report_key FROM chuck_report_pilot_runs WHERE report_key=? AND status='posted'",'meetings:'+day)).length>0;
+          weekend.push(formatCompactMeetingReport(rowsForDay,day,type,+date,{sodPosted:snap}));
+        }
+        if(weekend.length)message+='\n\n━━━━━━━━━━━━━━━━━━\n*WEEKEND MEETINGS — Saturday and Sunday CT (weekend reports are skipped)*\n\n'+weekend.join('\n\n');
+      }
     }else throw new Error('Unknown report type');
     // A durable 'posting' state protects against ambiguous Slack success/retry duplication.
     await db.prepare("UPDATE chuck_report_pilot_runs SET status='posting' WHERE report_key=? AND status='claim'").bind(unique).run();

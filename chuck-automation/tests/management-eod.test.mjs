@@ -6,7 +6,7 @@ import {runScheduledPilotReport,runManagementEodPreview} from '../src/scheduling
 import {handleRequestPipelineMessage} from '../src/infrastructure/requestPipeline.js';
 const row=(id,day,qbo='Meeting',extra={})=>({id,booked_date:day,qbo,account:'Client '+id,company_name:'Prospect '+id,source:'Call',sdr_user_id:1,sdr_name:'SDR A',coe_user_id:2,coe_name:'COE A',...extra});
 test('Sunday week and month overlap; no future dates',()=>{
-  assert.deepEqual(managementPeriods('2026-11-01'),{first:'2026-11-01',monthStart:'2026-11-01',weekStart:'2026-11-01',weekEnd:'2026-11-07',weekLabel:'1–7 Nov'});
+  assert.deepEqual(managementPeriods('2026-11-01'),{first:'2026-11-01',monthStart:'2026-11-01',weekStart:'2026-11-01',weekEnd:'2026-11-07',weekLabel:'1–7 Nov',rollupStart:'2026-11-01',previousWeekStart:null,previousMonthStart:null});
   assert.equal(managementPeriods('2026-12-01').first,'2026-11-29');
   assert.throws(()=>managementPeriods('2026-02-30'),/Invalid/);
 });

@@ -207,6 +207,9 @@ export function classifyMeetingDay(row,day,cutoff,evidence=meetingEvidence(row,c
  if(!sod)details.push('Added Today');
  return {row,status,details,sod,attempts};
 }
+export function countCompactOutcomeRows(data,day,cutoff){
+ return data.filter(approvedForEod).map(r=>classifyMeetingDay(r,day,cutoff)).filter(Boolean).length;
+}
 export function formatCompactMeetingReport(data,day,mode,cutoff,{sodPosted=false}={}){
  if(mode==='outcomes')data=data.filter(approvedForEod);
  const evidence=new Map(data.map(r=>[String(r.id),meetingEvidence(r,cutoff)]));
