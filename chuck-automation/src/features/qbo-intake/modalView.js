@@ -1,5 +1,5 @@
 // CHUCK QBO intake — two-stage, type-specific Slack modal.
-import {normalizeQboClock,calculateQboMeetingTime} from './meetingTime.js';
+import {normalizeQboClock,calculateQboMeetingTime,qboMeetingDateIssue} from './meetingTime.js';
 // This is pending intake only. QFR/Vik logging and approvals are separate workflows.
 export const QBO_INTAKE_CALLBACK = 'chuck_qbo_intake_submit_v1';
 export const QBO_PICK_CALLBACK = 'chuck_qbo_intake_pick_v2';
@@ -202,6 +202,10 @@ export function validateQboIntakeValues(values,activeAccounts){
     if(!values.call_summary)errors.call_summary='Summarize the conversation and next steps.';
     if(!/^\d{4}-\d{2}-\d{2}$/.test(values.actual_date))
       errors.actual_date='Scheduled meeting date is required.';
+    else{
+      const issue=qboMeetingDateIssue(values.actual_date,{bookedDate:values.booked_date});
+      if(issue)errors.actual_date=issue;
+    }
     try{
       const time=normalizeQboClock(values.meeting_time);
       if(!time)throw Error('Missing time');

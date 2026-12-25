@@ -18,7 +18,7 @@ const strict=env=>String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCa
 import {canonicalMeetingEnabled,canonicalMeetingColumns,hydrateCanonicalMeeting,
   canonicalMeetingSourceId,CANONICAL_OWNERSHIP_SQL} from './canonicalMeeting.js';
 import {escapeSlack} from './approvalViews.js';
-import {calculateQboMeetingTime,normalizeQboClock,QBO_TIME_ZONES,formatQboConvertedMeeting} from './meetingTime.js';
+import {calculateQboMeetingTime,normalizeQboClock,QBO_TIME_ZONES,formatQboConvertedMeeting,qboMeetingDateIssue} from './meetingTime.js';
 import {todayKeyInZone} from '../../core/dateTime.js';
 import {RS_PICK,RS_EDIT,RS_IDENTITY_APPROVE,RS_IDENTITY_REJECT,
   buildRescheduleLoadingView,buildReschedulePicker,parseReschedulePicker,
@@ -349,6 +349,9 @@ export async function handleRescheduleInteraction(payload,env,ctx){
   try{
     converted=calculateQboMeetingTime(form.date,normalizeQboClock(form.clock,form.ampm),form.zone);
   }catch(error){return err('meeting_time',txt(error?.message).slice(0,120));}
+  // A reschedule is checked only for the impossible year; legacy booked dates are not trusted here.
+  const dateIssue=qboMeetingDateIssue(form.date);
+  if(dateIssue)return err('actual_date',dateIssue);
   if(!form.prospectName||form.prospectName.length>250)return err('prospect_name','Enter a prospect name under 250 characters.');
   if(!isEmail(form.prospectEmail)||form.prospectEmail.length>254)return err('prospect_email','Enter a valid prospect email.');
   const current=await meeting(env,session.responseId);

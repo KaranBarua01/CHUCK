@@ -28,6 +28,23 @@ function clock(epoch,zone){
   const p=parts(epoch,zone),h=Number(p.hour);
   return (h%12||12)+':'+p.minute+' '+(h>=12?'PM':'AM');
 }
+// Plausibility of a NEW meeting date at entry (Slack form, Slack reschedule, LYNX
+// reschedule). Existing stored dates are never checked or corrected here.
+// Wrong-year typos (e.g. 2027 or 2028 instead of 2026) were accepted before.
+export const QBO_MAX_MEETING_DAYS_AHEAD=183;
+const QBO_EARLIEST_MEETING_DATE='2024-01-01';
+const ctDateKey=epoch=>{const p=parts(epoch,'America/Chicago');return p.year+'-'+p.month+'-'+p.day;};
+const shiftDateKey=(key,days)=>{const d=new Date(key+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10);};
+export function qboMeetingDateIssue(date,{bookedDate='',now=Date.now()}={}){
+  const day=clean(date),booked=clean(bookedDate);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return '';
+  if(day>shiftDateKey(ctDateKey(now),QBO_MAX_MEETING_DAYS_AHEAD))
+    return 'That meeting date is more than 6 months ahead. Check the year.';
+  if(day<QBO_EARLIEST_MEETING_DATE)return 'That meeting date is too far in the past. Check the year.';
+  if(/^\d{4}-\d{2}-\d{2}$/.test(booked)&&day<booked)
+    return 'The meeting date is before the QBO booked date. Check both dates.';
+  return '';
+}
 export function normalizeQboClock(raw,ampm=''){
   const text=clean(raw).toUpperCase();
   const period=clean(ampm).toUpperCase();

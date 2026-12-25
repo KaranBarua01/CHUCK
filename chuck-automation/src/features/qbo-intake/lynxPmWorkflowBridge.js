@@ -10,7 +10,7 @@ import {loadOpsMeeting,readOpsOutcomeAttempt,saveOpsMeetingOutcome} from './opsM
 import {legacyOutcomeLedgerEnabled,readLegacyOutcomeAttempt,saveLegacyMeetingOutcome} from './meetingOutcomeLedger.js';
 import {postLegacyOutcomeNotification,postOpsOutcomeReply} from './opsMeetingUpdate.js';
 import {loadTwoTableRescheduleMeeting,applyTwoTableReschedule} from './twoTableReschedule.js';
-import {calculateQboMeetingTime,normalizeQboClock} from './meetingTime.js';
+import {calculateQboMeetingTime,normalizeQboClock,qboMeetingDateIssue} from './meetingTime.js';
 import {notifyChanges,requestIdentityApproval,permission} from './reschedule.js';
 import {isLegacyQfrMeetingId,isLegacyMeetingRow,loadApprovedLegacyMeeting} from './meetingCatalog.js';
 import {integerResponseIdsEnabled,responseIdForStorage} from './integerRid.js';
@@ -166,6 +166,8 @@ export async function handleLynxPmWorkflow(request,env,ctx){
   converted=calculateQboMeetingTime(input.newDate,
    normalizeQboClock(input.newClock,input.newAmpm),input.newZone);
  }catch(e){return answer(400,{error:clean(e?.message).slice(0,150)})}
+ const dateIssue=qboMeetingDateIssue(input.newDate);
+ if(dateIssue)return answer(400,{error:dateIssue});
  const write=legacy?applyQfrMeetingReschedule:applyTwoTableReschedule;
  const result=await write(env,{response_id:input.id},input.actor,
   {converted,prospectName:name,prospectEmail:email},'lynx-pm-'+input.requestId,
