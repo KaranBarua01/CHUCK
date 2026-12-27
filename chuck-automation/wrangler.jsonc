@@ -124,7 +124,7 @@
     "CHUCK_QBO_OPS_CHANNEL_ID": "C0BHCU4DH4L",
     // Meeting outcome reminders. Nothing is sent until active_from_utc holds a UTC timestamp;
     // meetings that ended before it are never reminded. Each switch works on its own.
-    "CHUCK_OUTCOME_REMINDERS_JSON": "{\"active_from_utc\":\"\",\"individual\":false,\"daily_list\":false,\"notify_am\":false,\"dry_run\":false}",
+    "CHUCK_OUTCOME_REMINDERS_JSON": "{\"active_from_utc\":\"2026-12-28T06:00:00Z\",\"individual\":true,\"daily_list\":true,\"notify_am\":true,\"dry_run\":true}",
     // Baruch: receives meetings without an AM. Must be active in the AM/PM directory.
     "CHUCK_OUTCOME_FALLBACK_MEMBER_ID": "U0BFWF3T0H5",
     // Signed, role-verified LYNX /PM actions through the existing private binding.
