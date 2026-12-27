@@ -150,6 +150,11 @@ export async function handleRequestPipelineMessage(body, env, ctx, hooks = {}, r
       }
       return result;
     }
+    if (type === "QBO_OUTCOME_REMINDER_REFRESH") {
+      const handler=hooks.refreshOutcomeReminders ||
+        (await import("../features/qbo-intake/outcomeReminders.js")).refreshOutcomeReminders;
+      return await handler(env,String(body.responseId||""),{force:Number(runtime?.queueAttempt)>1});
+    }
     if (type === "QBO_SDR_UPDATE_RECORDING") {
       const updateNo=Number(body.updateNo);
       if(!Number.isSafeInteger(updateNo)||updateNo<1)throw new Error("Invalid QBO SDR update number.");

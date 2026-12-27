@@ -115,10 +115,15 @@ export async function getSlackUserProfile(botToken, userId) {
 // OPEN SLACK MODAL
 // ======================================================
 
-export async function openSlackModal(botToken, triggerId, view) {
+export const openSlackModal = (botToken, triggerId, view) =>
+  sendSlackModal(botToken, triggerId, view, "views.open");
+// Stacks a view on the modal the user clicked in.
+export const pushSlackModal = (botToken, triggerId, view) =>
+  sendSlackModal(botToken, triggerId, view, "views.push");
+async function sendSlackModal(botToken, triggerId, view, method) {
   if (!botToken) throw new Error("SLACK_BOT_TOKEN is missing.");
   if (!String(triggerId || "").trim()) throw new Error("Slack trigger_id is missing.");
-  const response = await fetch("https://slack.com/api/views.open", {
+  const response = await fetch("https://slack.com/api/" + method, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${botToken}`,
@@ -128,7 +133,7 @@ export async function openSlackModal(botToken, triggerId, view) {
   });
   const data = await response.json();
   if (!response.ok || !data?.ok) {
-    throw new Error(`Slack views.open failed: ${data?.error || response.statusText || "unknown_error"}`);
+    throw new Error(`Slack ${method} failed: ${data?.error || response.statusText || "unknown_error"}`);
   }
   return data;
 }
@@ -290,6 +295,7 @@ export async function postSlackMessage(
             ...(blocks
               ? { blocks }
               : {}),
+            ...(Array.isArray(options?.attachments) ? { attachments: options.attachments } : {}),
             ...(clientMsgId ? { client_msg_id: clientMsgId } : {})
           })
       }

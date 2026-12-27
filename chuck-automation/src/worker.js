@@ -73,6 +73,9 @@ export default {
       if(String(event?.cron||'')==='*/5 * * * *')ctx.waitUntil(import('./features/qbo-intake/approvalWorkflow.js')
         .then(m=>m.sendDecisionPendingReminders(env)).then(r=>{if(r.sent||r.failed)console.log(JSON.stringify({event:'qbo_decision_pending_reminders',...r}));})
         .catch(e=>console.warn('Decision Pending reminder sweep failed',String(e?.message||e).slice(0,120))));
+      if(String(event?.cron||'')==='*/5 * * * *')ctx.waitUntil(import('./features/qbo-intake/outcomeReminders.js')
+        .then(m=>m.runOutcomeReminderSweep(event,env))
+        .catch(e=>console.warn('Outcome reminder sweep failed',String(e?.message||e).slice(0,120))));
       if(String(event?.cron||'')==='*/5 * * * *')ctx.waitUntil(recoverMisDiscrepancies(env).catch(()=>console.warn('MIS discrepancy recovery failed')));
       if(String(event?.cron||'')==='*/5 * * * *'&&env.CHUCK_CAMPAIGN_SLACK_ENABLED==='true')ctx.waitUntil(scheduleCampaignSweep(env).catch(()=>console.warn('Campaign Slack recovery sweep failed')));
       ctx.waitUntil(runSdrConfirmationCron(event,env).catch(error=>

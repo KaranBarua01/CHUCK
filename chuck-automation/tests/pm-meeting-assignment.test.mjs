@@ -74,9 +74,10 @@ for(const {actor,oldOwner} of permitted)test('atomic '+(oldOwner?'reassignment':
    if(sql.includes('SELECT member_id,name FROM org_people'))return {member_id:base.assignedPmMemberId,name:'Pedro'};
    if(sql.includes('SELECT response_id,assigned_pm_member_id,actor_member_id,status FROM pm_assignment_dm_outbox'))return null;
    if(sql.includes('SELECT q.id,q.updated_at'))return row;
-   if(sql.includes('SELECT request_id,response_id,assigned_pm_member_id,status,updated_at_utc,attempts'))
+   if(sql.includes('SELECT request_id,response_id,assigned_pm_member_id,actor_member_id,status,updated_at_utc,attempts'))
     return {request_id:base.requestId,response_id:base.id,
      assigned_pm_member_id:base.assignedPmMemberId,status:'PENDING',attempts:0};
+   if(sql.includes("'$.data.source')='SLACK_NOTIFY_AM'"))return null;
    if(sql.includes('SELECT q.id,q.account'))return {...row,
     assigned_pm_member_id:base.assignedPmMemberId};
    throw Error('Unrecognized query '+sql);

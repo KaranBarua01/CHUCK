@@ -10,7 +10,7 @@ import {isChuckMeetingRid} from './rid.js';
 import {isLegacyQfrMeetingId,isAnyMeetingId,isLegacyMeetingRow,loadApprovedLegacyMeeting,listApprovedProductionMeetings} from './meetingCatalog.js';
 import {integerResponseIdsEnabled,responseIdForStorage} from './integerRid.js';
 import {applyQfrMeetingReschedule} from './qfrMeetingReschedule.js';
-import {qboCompanyRolloutEnabled,qboIsTestOrigin,qboProductionSourceAllowed,isAuthorizedSdrPerson} from './commandAccess.js';
+import {qboCompanyRolloutEnabled,qboIsTestOrigin,qboProductionSourceAllowed,qboOpsInvocationAllowed,isAuthorizedSdrPerson} from './commandAccess.js';
 import {deliverMeetingUpdate,meetingNoticeIdentity} from './meetingUpdateNotices.js';
 import {modalFailureView,modalTiming} from './meetingModalSafety.js';
 import {loadTwoTableRescheduleMeeting,applyTwoTableReschedule,decideTwoTableIdentity} from './twoTableReschedule.js';
@@ -50,6 +50,10 @@ export function reschedulePilotAllowed(env,actor,channel){
   if(!expectedUser&&!expectedChannel)return !qboCompanyRolloutEnabled(env);
   return Boolean(expectedUser&&expectedChannel&&actor===expectedUser&&channel===expectedChannel);
 }
+// The outcome form is used in the Ops channel, where /qbo-reschedule itself is not offered.
+// Only a session the outcome form created may continue there; the actor's role is still checked.
+const rescheduleOriginAllowed=(env,actor,channel,fromOpsForm)=>
+  reschedulePilotAllowed(env,actor,channel)||fromOpsForm===true&&qboOpsInvocationAllowed(env,channel);
 export function rescheduleRecordOriginAllowed(env,record,originChannel){
   if(isLegacyMeetingRow(env,record))
     return qboCompanyRolloutEnabled(env)&&!qboIsTestOrigin(env,originChannel)&&
@@ -64,7 +68,7 @@ const normalized=v=>txt(v).toLowerCase();
 const isEmail=value=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 const at=zone=>QBO_TIME_ZONES[zone]||zone;
 const validSession=(session,payload,env)=>Boolean(session&&
-  reschedulePilotAllowed(env,session.userId,session.channelId)&&
+  rescheduleOriginAllowed(env,session.userId,session.channelId,session.fromOpsForm)&&
   session.userId===txt(payload?.user?.id)&&
   Date.now()-session.createdAt<TTL*1000&&
   (!session.teamId||!payload?.team?.id||session.teamId===payload.team.id));
@@ -231,10 +235,10 @@ async function selection(env,actor,pick,originChannel){
 }
 // Invoked from a verified SDR follow-up modal; reuse the exact authorized
 // Meeting editor rather than asking for a second Response ID/search.
-export async function prepareSdrFollowupReschedule(env,{actor,channel,team,meetingId}){
+export async function prepareSdrFollowupReschedule(env,{actor,channel,team,meetingId,fromOpsForm=false}){
  if((typeof CHUCK_QBO_CANONICAL_BUILD==='undefined' && String(env?.CHUCK_QBO_STRICT_TWO_TABLES_ENABLED||'').toLowerCase()!=='true'))return (await import('./reschedule.compat.js')).prepareSdrFollowupReschedule(env,{actor,channel,team,meetingId});
  if(!enabled(env))return {ok:false,message:'Meeting rescheduling is currently disabled.'};
- if(!reschedulePilotAllowed(env,actor,channel))
+ if(!rescheduleOriginAllowed(env,actor,channel,fromOpsForm))
   return {ok:false,message:'This Slack location is not authorized for Meeting rescheduling.'};
  if(!isAnyMeetingId(meetingId))
   return {ok:false,message:'Unsupported Meeting Response ID.'};
@@ -243,7 +247,7 @@ export async function prepareSdrFollowupReschedule(env,{actor,channel,team,meeti
  const token=crypto.randomUUID();
  const session={userId:actor,channelId:channel,teamId:team||'',
    createdAt:Date.now(),stage:'edit',date:todayKeyInZone('America/Chicago'),
-   responseId:meetingId,directSdrFlow:true};
+   responseId:meetingId,directSdrFlow:true,...(fromOpsForm?{fromOpsForm:true}:{})};
  if(!await writeRuntimeValue(env,key(token),session,TTL))
   return {ok:false,message:'Could not open rescheduling session.'};
  return {ok:true,view:buildRescheduleEditor(token,selected.row)};

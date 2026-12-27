@@ -36,12 +36,14 @@ function keyInZone(date, zone) {
 export function reportDateCt(date) { return keyInZone(date,TZ_CT); }
 // Cloudflare crons are UTC; only one of the two UTC candidates is 17:00 CT.
 // Gate before claiming the business-date journal so the other cannot block delivery.
+// The Ops EOD business time. The pre-EOD outcome reminder derives its own time from this.
+export const OPS_EOD_TIME_CT='17:00';
 export function isOpsEodTime(scheduledTime) {
   if(scheduledTime===null||scheduledTime===undefined||scheduledTime==='')return false;
   const date=new Date(Number(scheduledTime));
   if(!Number.isFinite(date.getTime()))return false;
   const parts=new Intl.DateTimeFormat('en-US',{timeZone:TZ_CT,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(date);
-  return parts.find(x=>x.type==='hour')?.value==='17'&&parts.find(x=>x.type==='minute')?.value==='00';
+  return parts.find(x=>x.type==='hour')?.value+':'+parts.find(x=>x.type==='minute')?.value===OPS_EOD_TIME_CT;
 }
 function longDate(key) {
   return new Date(key + 'T12:00:00Z').toLocaleDateString('en-US', {
@@ -445,7 +447,13 @@ async function runPilotReport(type,event,env,deps,previewId=''){
     // A durable 'posting' state protects against ambiguous Slack success/retry duplication.
     await db.prepare("UPDATE chuck_report_pilot_runs SET status='posting' WHERE report_key=? AND status='claim'").bind(unique).run();
     const post=deps.post || postSlackMessage;
-    const slack=await post(env.SLACK_BOT_TOKEN,destination,message);
+    // The outcome summary sits under the unchanged report and can never hold it back.
+    const pending=type==='outcomes'?await import('../features/qbo-intake/outcomeReminders.js')
+      .then(m=>m.eodPendingAttachment(env,key,+date)).catch(()=>null):null;
+    const slack=pending?await post(env.SLACK_BOT_TOKEN,destination,message,{attachments:[pending]}).catch(error=>{
+      if(!/^invalid_(blocks|attachments)/.test(String(error?.slackError||'')))throw error;
+      return post(env.SLACK_BOT_TOKEN,destination,message);
+    }):await post(env.SLACK_BOT_TOKEN,destination,message);
     if(type==='qbo'){
       const parentTs=String(slack?.ts||'');
       if(!parentTs)throw new Error('Management EOD parent receipt missing');

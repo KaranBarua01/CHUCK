@@ -32,6 +32,7 @@ import { handleCoeDataImmediateInteraction } from "./features/coe/data/interacti
 import { openQboIntakeSlashCommand, handleQboIntakeImmediateInteraction } from "./features/qbo-intake/interactions.js";
 import {openCoeClientVerificationCommand,handleCoeClientVerificationInteraction} from "./features/coe/clientVerification.js";
 import { handleQboReviewInteraction } from "./features/qbo-intake/approvalWorkflow.js";
+import { handleOutcomeReminderInteraction } from "./features/qbo-intake/outcomeReminderInteractions.js";
 import {openRescheduleSlashCommand,handleRescheduleInteraction,isRescheduleSlashCommand} from "./features/qbo-intake/reschedule.js";
 import {isOpsMeetingUpdateCommand,openOpsMeetingUpdateCommand,
   handleOpsMeetingUpdateInteraction} from "./features/qbo-intake/opsMeetingUpdate.js";
@@ -417,6 +418,8 @@ export async function handleRequest(request, env, ctx) {
 
     const sdrConfirmation = await handleSdrConfirmationInteraction(payload,env,ctx);
     if(sdrConfirmation.handled)return jsonResponse(sdrConfirmation.responseBody||{});
+    const outcomeReminder = await handleOutcomeReminderInteraction(payload, env, ctx);
+    if (outcomeReminder.handled) return jsonResponse(outcomeReminder.responseBody || {});
     const opsMeetingImmediate = await handleOpsMeetingUpdateInteraction(payload, env, ctx);
     if (opsMeetingImmediate.handled) {
       return jsonResponse(opsMeetingImmediate.responseBody || {});

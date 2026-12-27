@@ -69,7 +69,7 @@ function defer(ctx,promise,label){
     console.warn('Ops meeting update '+label+' failed',clean(error?.message||error).slice(0,150)));
   if(ctx?.waitUntil)ctx.waitUntil(work);
 }
-async function updateSlackView(env,viewId,view){
+export async function updateSlackView(env,viewId,view){
   const response=await fetch('https://slack.com/api/views.update',{
     method:'POST',headers:{Authorization:'Bearer '+env.SLACK_BOT_TOKEN,
       'Content-Type':'application/json'},
@@ -202,6 +202,29 @@ async function outcomeConfirmation(env,user,channel,id,verdict){
     await postSlackEphemeral(env.SLACK_BOT_TOKEN,channel,user,
       'Meeting outcome saved for '+id+' — '+verdict+'. Response ID unchanged.');
 }
+// The one outcome form, for a meeting already loaded and authorized. Null if the session
+// could not be stored.
+async function outcomeFormFor(env,token,state,row){
+  const legacy=isLegacyMeetingRow(env,row);
+  if(legacy&&!legacyOutcomeLedgerEnabled(env))return buildOpsLegacyInfoView(token,row);
+  const [attempt,cancelJourney]=await Promise.all([
+    legacy?readLegacyOutcomeAttempt(env,row):readOpsOutcomeAttempt(env,row),
+    cancellationEnabled(env)&&row.activity_version==null?loadTwoTableJourney(env,row.response_id).catch(()=>null):Promise.resolve(null)
+  ]);
+  const next={...state,stage:'outcome',responseId:row.response_id,cancelVersion:row.activity_version??cancelJourney?.version,
+    intakeVersion:row.updated_at,trackerVersion:row.tracker_updated_at,
+    attemptKey:attempt.attemptKey,priorEventId:attempt.prior?.event_id||''};
+  if(!await writeRuntimeValue(env,stateKey(token),next,TTL))return null;
+  return buildOpsMeetingOutcomeView(token,row,attempt.prior,attempt.history||[]);
+}
+/** Entry point for reminder buttons: the same form, session and submit handler as
+ * /ops-meeting-update, with the meeting already chosen. */
+export async function openOutcomeFormForMeeting(env,token,{actor,channel,teamId,responseId}){
+  const row=await loadOpsMeeting(env,responseId,channel).catch(()=>null);
+  if(!row)return null;
+  return outcomeFormFor(env,token,{userId:actor,channelId:channel,teamId,createdAt:Date.now(),
+    date:ctMeetingDate(row)},row);
+}
 export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
   const kind=payload?.type,callback=payload?.view?.callback_id;
   const isPicker=kind==='view_submission'&&callback===OPS_PICK_CALLBACK;
@@ -237,20 +260,10 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
     const row=await loadOpsMeeting(env,id,state.channelId).catch(()=>null);
     if(!row||(!chosen.manualId&&ctMeetingDate(row)!==state.date))
       return errors(chosenField,'The meeting is unavailable or its scheduled day changed.');
-    const legacy=isLegacyMeetingRow(env,row);
-    if(legacy&&!legacyOutcomeLedgerEnabled(env))
-      return viewUpdate(buildOpsLegacyInfoView(token,row));
-    const [attempt,cancelJourney]=await Promise.all([
-      legacy?readLegacyOutcomeAttempt(env,row):readOpsOutcomeAttempt(env,row),
-      cancellationEnabled(env)&&row.activity_version==null?loadTwoTableJourney(env,row.response_id).catch(()=>null):Promise.resolve(null)
-    ]);
-    const next={...state,stage:'outcome',responseId:row.response_id,cancelVersion:row.activity_version??cancelJourney?.version,
-      intakeVersion:row.updated_at,trackerVersion:row.tracker_updated_at,
-      attemptKey:attempt.attemptKey};
-    if(!await writeRuntimeValue(env,stateKey(token),next,TTL))
-      return errors('lookup_date','Could not open the selected meeting.');
+    const view=await outcomeFormFor(env,token,state,row);
+    if(!view)return errors('lookup_date','Could not open the selected meeting.');
     modalTiming('ops','details_ready',started);
-    return viewUpdate(buildOpsMeetingOutcomeView(token,row,attempt.prior,attempt.history||[]));
+    return viewUpdate(view);
   }
   if(state.stage!=='outcome'||(integerResponseIdsEnabled(env)?!isAnyMeetingId(state.responseId):(!isChuckMeetingRid(state.responseId)&&
       !(isLegacyQfrMeetingId(state.responseId)&&legacyOutcomeLedgerEnabled(env)))))
@@ -259,7 +272,7 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
   // Reschedule hands off to the existing /qbo-reschedule editor for this meeting: same PM/APM
   // permission, eligibility (no rescheduling a Show with both attendees), validation and writes.
   if(form.reschedule){
-    const opened=await prepareSdrFollowupReschedule(env,{actor,channel:state.channelId,
+    const opened=await prepareSdrFollowupReschedule(env,{actor,channel:state.channelId,fromOpsForm:true,
       team:clean(payload?.team?.id||payload?.user?.team_id),meetingId:state.responseId}).catch(()=>({ok:false,message:'Rescheduling is unavailable. Use /qbo-reschedule.'}));
     if(!opened.ok)return errors('meeting_disposition',opened.message||'This meeting cannot be rescheduled.');
     return viewUpdate(opened.view);
@@ -275,6 +288,14 @@ export async function handleOpsMeetingUpdateInteraction(payload,env,ctx){
   if(closedMeetingDisposition(row))return errors('prospect_showed','Meeting is '+closedMeetingDisposition(row)+'. No PM attendance update is required.');
   const legacy=isLegacyMeetingRow(env,row);
   if(legacy&&!legacyOutcomeLedgerEnabled(env))return errors('prospect_showed','Legacy outcome updates are disabled.');
+  // A QFR outcome does not touch qbo_records, so the version check above cannot see one
+  // saved by someone else while this form was open.
+  if(state.priorEventId!==undefined&&!form.cancelled){
+    const latest=await (legacy?readLegacyOutcomeAttempt(env,row):readOpsOutcomeAttempt(env,row));
+    if(latest.attemptKey!==state.attemptKey)return errors('prospect_showed','This meeting has been rescheduled. Reopen /ops-meeting-update.');
+    if((latest.prior?.event_id||'')!==state.priorEventId)
+      return errors('prospect_showed','This meeting outcome has already been updated.');
+  }
   const save=legacy?saveLegacyMeetingOutcome:saveOpsMeetingOutcome;
   const result=await (form.cancelled?cancelMeeting(env,{id:row.response_id,actor,source:'SLACK_PM',requestId:'slack-'+clean(payload?.view?.id),expectedVersion:state.cancelVersion,expectedUpdatedAt:state.intakeVersion}):save(env,{row,actor,
     viewId:clean(payload?.view?.id),attemptKey:state.attemptKey,form,originChannel:state.channelId})).catch(error=>{

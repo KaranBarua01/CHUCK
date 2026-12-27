@@ -5,9 +5,10 @@
  */
 import {openSlackDM,postSlackMessage} from '../../integrations/slack/client.js';
 import {integerResponseIdsEnabled,responseIdForStorage} from './integerRid.js';
+import {findOwnSlackMessages} from './meetingUpdateNotices.js';
 
 // All active PMs can initially assign; only these active PMs may replace an owner.
-const PM_REASSIGNERS=new Set(['U0BFWF3T0H5','U0B07Q1JREX']);
+export const PM_REASSIGNERS=new Set(['U0BFWF3T0H5','U0B07Q1JREX']);
 const clean=value=>String(value??'').trim();
 const MEMBER=/^[UW][A-Z0-9]{8,16}$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -36,9 +37,9 @@ const success=(data)=>({status:200,body:{ok:true,...data}});
 const dbOf=env=>env.CHUCK_DATA_DB;
 const time=()=>new Date().toISOString();
 
-async function deliverPending(env,requestId){
+export async function deliverPending(env,requestId){
  const db=dbOf(env);
- const job=await db.prepare('SELECT request_id,response_id,assigned_pm_member_id,status,updated_at_utc,attempts FROM pm_assignment_dm_outbox WHERE request_id=? LIMIT 1')
+ const job=await db.prepare('SELECT request_id,response_id,assigned_pm_member_id,actor_member_id,status,updated_at_utc,attempts,last_error,created_at_utc FROM pm_assignment_dm_outbox WHERE request_id=? LIMIT 1')
   .bind(requestId).first();
  if(!job)return {status:'UNKNOWN'};
  if(job.status==='SENT')return {status:'SENT'};
@@ -54,6 +55,10 @@ async function deliverPending(env,requestId){
   "FROM qbo_records q JOIN qbo_activity a ON a.response_id=q.id AND a.qbo_type='Meeting' "+
   "WHERE q.id=? AND q.qbo='Meeting' AND q.record_type='Meeting' LIMIT 1")
   .bind(job.response_id).first();
+ // Assignments made with Notify AM carry the outcome button; others keep the original DM.
+ const fromReminder=await db.prepare("SELECT 1 yes FROM qbo_activity a,json_each(a.journey_events_json) e WHERE a.response_id=? "+
+  "AND json_extract(e.value,'$.data.event_id')=? AND json_extract(e.value,'$.data.source')='SLACK_NOTIFY_AM' LIMIT 1")
+  .bind(job.response_id,'pm-assign:'+requestId).first();
  // If reassigned again, the earlier notification is obsolete. Mark it
  // completed without sending misleading ownership information.
  if(!row||clean(row.assigned_pm_member_id)!==clean(job.assigned_pm_member_id)){
@@ -63,7 +68,16 @@ async function deliverPending(env,requestId){
  }
  try{
   const channel=await openSlackDM(env.SLACK_BOT_TOKEN,job.assigned_pm_member_id);
-  const posted=await postSlackMessage(env.SLACK_BOT_TOKEN,channel,formatPmAssignmentDm({
+  let posted;
+  if(fromReminder){
+   const {assignmentDm}=await import('./outcomeReminderInteractions.js');
+   const dm=await assignmentDm(env,job);
+   // An earlier attempt with an unknown result is looked up before anything is sent again.
+   const earlier=Number(job.attempts||0)>0?await findOwnSlackMessages(env,{destination:channel,first_attempt_at:job.created_at_utc,at:now},
+    m=>Array.isArray(m.blocks)&&m.blocks.some(b=>b.block_id===dm.blocks[0].block_id)):[];
+   if(!earlier)throw Error('Earlier notification could not be verified');
+   posted=earlier[0]||await postSlackMessage(env.SLACK_BOT_TOKEN,channel,dm.text,{blocks:dm.blocks,clientMsgId:requestId});
+  }else posted=await postSlackMessage(env.SLACK_BOT_TOKEN,channel,formatPmAssignmentDm({
    id:row.id,account:row.account,company:row.company_name,prospect:row.prospect_name
   }),{clientMsgId:requestId});
   await db.prepare("UPDATE pm_assignment_dm_outbox SET status='SENT',slack_channel_id=?,slack_message_ts=?,last_error=NULL,updated_at_utc=?,sent_at_utc=? WHERE request_id=? AND status='SENDING'")
@@ -75,7 +89,11 @@ async function deliverPending(env,requestId){
   return {status:'FAILED'};
  }
 }
-export async function assignPmMeeting(env,input){
+const refreshReminders=(env,id)=>import('./outcomeReminders.js').then(m=>m.requestOutcomeReminderRefresh(env,id))
+ .catch(error=>console.warn('Outcome reminder refresh not queued',String(id),clean(error?.message).slice(0,100)));
+/** `source` marks assignments made from a Slack reminder. With `deliver:false` the caller
+ * sends the queued DM itself, after acknowledging Slack; the cron still covers a crash. */
+export async function assignPmMeeting(env,input,{source='',deliver=true}={}){
  if(integerResponseIdsEnabled(env))input={...input,id:responseIdForStorage(env,input?.id)};
  if(!validatePmAssignment(input))return fail(400,'Invalid PM assignment request.');
  const db=dbOf(env);
@@ -92,7 +110,7 @@ export async function assignPmMeeting(env,input){
  if(prior){
   if(clean(prior.response_id)!==clean(input.id)||prior.assigned_pm_member_id!==input.assignedPmMemberId||prior.actor_member_id!==input.actor)
    return fail(409,'Request ID already belongs to a different assignment.');
-  const notification=await deliverPending(env,input.requestId);
+  const notification=deliver?await deliverPending(env,input.requestId):{status:'QUEUED'};
   return success({saved:true,already:true,assignedPmMemberId:input.assignedPmMemberId,
    assignedPmName:assignee.name,notification:notification.status});
  }
@@ -114,8 +132,8 @@ export async function assignPmMeeting(env,input){
   return fail(403,'Only Baruch and Pedro can reassign an existing meeting PM.');
  if(Number(row.version)!==input.expectedVersion||clean(row.updated_at)!==input.expectedUpdatedAt)
   return fail(409,'Meeting changed. Refresh before assigning a PM.');
- const now=time(),event={origin:'LYNX_PM',data:{event_id:'pm-assign:'+input.requestId,
-  event_type:'PM_ASSIGNED',happened_at_utc:now,actor_member_id:input.actor,
+ const now=time(),event={origin:source?'CHUCK_RUNTIME':'LYNX_PM',data:{event_id:'pm-assign:'+input.requestId,
+  event_type:'PM_ASSIGNED',happened_at_utc:now,actor_member_id:input.actor,...(source?{source}:{}),
   response_id:input.id,old:{assigned_pm_member_id:clean(row.assigned_pm_member_id)||null},
   new:{assigned_pm_member_id:input.assignedPmMemberId}}};
  const update=db.prepare("UPDATE qbo_activity SET assigned_pm_member_id=?,version=version+1,updated_at_utc=?,"+
@@ -136,7 +154,8 @@ export async function assignPmMeeting(env,input){
  const results=await db.batch([update,outbox]);
  if(Number(results[0]?.meta?.changes)!==1)return fail(409,'Assignment changed concurrently. Refresh and retry.');
  if(Number(results[1]?.meta?.changes)!==1)return fail(503,'Assignment notification record not created; check the saved record.');
- const notification=await deliverPending(env,input.requestId);
+ await refreshReminders(env,input.id);
+ const notification=deliver?await deliverPending(env,input.requestId):{status:'QUEUED'};
  return success({saved:true,already:false,assignedPmMemberId:input.assignedPmMemberId,
   assignedPmName:assignee.name,notification:notification.status});
 }

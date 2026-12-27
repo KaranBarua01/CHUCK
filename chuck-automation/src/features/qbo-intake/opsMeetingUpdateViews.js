@@ -28,6 +28,8 @@ export function buildOpsMeetingLoadingView(token){
     title:pt('Ops meeting update'),close:pt('Close'),
     blocks:[section('Loading scheduled meetings for today in Central Time...')]};
 }
+export const buildOpsOutcomeLoadingView=token=>({type:'modal',callback_id:OPS_OUTCOME_CALLBACK,private_metadata:token,
+  title:pt('Meeting outcome'),close:pt('Close'),blocks:[section('Loading this meeting...')]});
 export function buildOpsMeetingPicker(token,date,meetings=[],message=''){
   const list=meetings.filter(r=>String(r.response_id??'').trim()&&String(r.response_id).length<=150).slice(0,95),tooMany=meetings.length>95;
   const blocks=[

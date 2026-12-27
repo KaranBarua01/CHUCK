@@ -17,7 +17,8 @@ const strict=env=>typeof CHUCK_QBO_CANONICAL_BUILD!=='undefined'||env?.CHUCK_QBO
 const kinds=new Set(['RESCHEDULED','OPS_MEETING_OUTCOME','OPS_QFR_OUTCOME','MEETING_CANCELLED','MEETING_DECLINED','RESCHEDULE_IDENTITY_APPROVED']);
 const safeActor=v=>/^[UW][A-Z0-9]{8,}$/.test(clean(v))?'<@'+v+'>':'Recorded actor unavailable';
 const affected=r=>Number(r?.meta?.changes??r?.changes??0);
-const definite=e=>e?.status===429||['ratelimited','rate_limited','invalid_arguments','invalid_auth','missing_scope','not_in_channel','channel_not_found','is_archived','msg_too_long','no_text','restricted_action','account_inactive'].includes(e?.slackError);
+/** Slack refused the call outright, so nothing was posted and a retry is safe. */
+export const definite=e=>e?.status===429||['ratelimited','rate_limited','invalid_arguments','invalid_auth','missing_scope','not_in_channel','channel_not_found','is_archived','msg_too_long','no_text','restricted_action','account_inactive'].includes(e?.slackError);
 const eventTime=e=>clean(e.recorded_at_utc||e.happened_at_utc);
 const limitText=(v,n=250)=>escapeSlack(clean(v).slice(0,n)||'Not recorded');
 const formatSlot=s=>[s?.date,s?.time,s?.timezone].map(clean).filter(Boolean).join(' ')||'Not recorded';
@@ -99,8 +100,16 @@ async function slackRead(env,method,query={}){
   return j;
 }
 async function findReceipt(env,prior,reference){
+  if(!validChannel(prior.destination))return null;
+  const found=await findOwnSlackMessages(env,prior,m=>
+    clean(m.text).split('\n').includes('*Update reference:* '+reference));
+  return found?.length===1?found[0]:null;
+}
+/** Own messages matching `match` around a claimed send. Null means the history could not be
+ * read completely, so absence is unproven; [] proves the message was not posted. */
+export async function findOwnSlackMessages(env,prior,match){
   const at=Date.parse(prior.first_attempt_at||prior.at),end=Date.parse(prior.at);
-  if(!validChannel(prior.destination)||!Number.isFinite(at)||!Number.isFinite(end)||end-at>86400000)return null;
+  if(!Number.isFinite(at)||!Number.isFinite(end)||end-at>86400000)return null;
   const auth=await slackRead(env,'auth.test');
   if(!auth.user_id&&!auth.bot_id)return null;
   const query={channel:prior.destination,oldest:String(Math.max(0,at/1000-60)),
@@ -111,16 +120,23 @@ async function findReceipt(env,prior,reference){
     if(!Array.isArray(j.messages))return null;
     for(const m of j.messages){
       if(validTs(m.ts)&&(!m.thread_ts||m.thread_ts===m.ts)&&
-        ((auth.user_id&&m.user===auth.user_id)||(auth.bot_id&&m.bot_id===auth.bot_id))&&
-        clean(m.text).split('\n').includes('*Update reference:* '+reference))found.set(m.ts,m);
+        ((auth.user_id&&m.user===auth.user_id)||(auth.bot_id&&m.bot_id===auth.bot_id))&&match(m))found.set(m.ts,m);
     }
     cursor=clean(j.response_metadata?.next_cursor);
-    if(!cursor&&!j.has_more)return found.size===1?[...found.values()][0]:null;
+    if(!cursor&&!j.has_more)return [...found.values()];
     if(!cursor)return null;
   }
   return null;
 }
-export async function deliverMeetingUpdate(env,id,eventId,{now=Date.now(),recovered=false}={}){
+export async function deliverMeetingUpdate(env,id,eventId,options={}){
+  try{return await deliverNotice(env,id,eventId,options);}
+  finally{
+    // Reminders about this meeting follow the committed change, whatever the notice did.
+    await import('./outcomeReminders.js').then(m=>m.requestOutcomeReminderRefresh(env,id))
+      .catch(error=>console.warn('Outcome reminder refresh not queued',String(id),clean(error?.message).slice(0,100)));
+  }
+}
+async function deliverNotice(env,id,eventId,{now=Date.now(),recovered=false}={}){
   if(!strict(env)||!clean(id)||!clean(eventId))return {status:'disabled'};
   const identity=await meetingNoticeIdentity(id,eventId);
   const {key,reference,clientMsgId}=identity;
