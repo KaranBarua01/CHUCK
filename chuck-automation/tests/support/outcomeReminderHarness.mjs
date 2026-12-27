@@ -31,7 +31,7 @@ function checkBlocks(blocks,limit){
     if(b.type==='actions')assert.equal(new Set(b.elements.map(e=>e.action_id)).size,b.elements.length,'action IDs unique in a block');
   }
 }
-export function harness(t,{now=ct('2026-12-28','9:00 AM'),flags={}}={}){
+export function harness(t,{now=ct('2026-12-28','9:00 AM'),flags={},reminders={}}={}){
   const sql=new DatabaseSync(':memory:');
   for(const statement of read('../fixtures/meeting-outcome-reminders-live-schema.sql').split('--;;'))sql.exec(statement.replace(/;\s*$/,''));
   for(const name of ['capture','account_correction','stable'])sql.exec('DROP TRIGGER trg_qbo_client_identity_'+name);
@@ -121,8 +121,7 @@ export function harness(t,{now=ct('2026-12-28','9:00 AM'),flags={}}={}){
   const queue=[];
   const env={...productionVars,CHUCK_DATA_DB:db,CONVERSATION_STATE,SLACK_BOT_TOKEN:'test-token',SLACK_SIGNING_SECRET:'test-signing-secret',
     CHUCK_INTEGER_RESPONSE_IDS_ENABLED:'true',CHUCK_REQUEST_PIPELINE:{send:async m=>{queue.push(m);}},
-    CHUCK_OUTCOME_REMINDERS_ACTIVE_FROM_UTC:'2026-12-20T00:00:00Z',CHUCK_OUTCOME_REMINDERS_INDIVIDUAL_ENABLED:'true',
-    CHUCK_OUTCOME_REMINDERS_CONSOLIDATED_ENABLED:'true',CHUCK_OUTCOME_NOTIFY_AM_ENABLED:'true',...flags};
+    CHUCK_OUTCOME_REMINDERS_JSON:JSON.stringify({active_from_utc:'2026-12-20T00:00:00Z',individual:true,daily_list:true,notify_am:true,dry_run:false,...reminders}),...flags};
   const background=[],ctx={waitUntil:p=>background.push(p)};
   t.mock.timers.enable({apis:['Date'],now});
 

@@ -378,7 +378,7 @@ test('46b. the EOD still posts when reminders fail, are off, or Slack rejects th
   await h.tick(at('4:30 PM'));assert.equal(h.posts().length,0);
   h.slack.fail=(m,b)=>m==='chat.postMessage'&&b.attachments?{error:'invalid_attachments'}:null;
   assert.equal((await eod(h)).status,'posted');assert.equal(only(h.posts()).attachments,undefined);
-  const off=harness(t.mock.reset()||t,{flags:{CHUCK_OUTCOME_REMINDERS_CONSOLIDATED_ENABLED:'false'}});busyDay(off);
+  const off=harness(t.mock.reset()||t,{reminders:{daily_list:false}});busyDay(off);
   assert.equal((await eod(off)).status,'posted');assert.equal(only(off.posts()).attachments,undefined);
 });
 
@@ -531,7 +531,7 @@ test('57c. if the refresh event is lost, the next five-minute run repairs the me
   assert.equal(textOf(message),updated(261228001,'Acro','Faith Technologies'));
 });
 test('58. the historical backlog is never reminded or listed',async t=>{
-  const h=harness(t,{flags:{CHUCK_OUTCOME_REMINDERS_ACTIVE_FROM_UTC:new Date(at('8:00 AM')).toISOString()}});
+  const h=harness(t,{reminders:{active_from_utc:new Date(at('8:00 AM')).toISOString()}});
   for(let i=1;i<=30;i++)h.meeting(1000+i,{date:'2026-12-'+String(i%23+1).padStart(2,'0'),company:'Old '+i});
   h.meeting(2000,{date:'2026-12-25',time:'3:00 PM',company:'Last Friday'});h.meeting(2001,{date:'2026-12-27',time:'3:00 PM',company:'Yesterday'});
   h.meeting(261228001,{am:P.ARION,time:'10:00 AM'});
@@ -547,14 +547,14 @@ test('59. the times follow Chicago through both clock changes and other time zon
     assert.equal(preEodDate(Date.parse(`${date}T${utc}:00Z`)-5*MIN),'');assert.equal(preEodDate(Date.parse(`${date}T${utc}:00Z`)+30*MIN),'');
   }
   for(const day of ['2026-11-01','2027-03-14'])for(const hour of ['21:30','22:30'])assert.equal(preEodDate(Date.parse(`${day}T${hour}:00Z`)),'','weekend');
-  const h=harness(t,{now:ct('2027-03-15','8:00 AM'),flags:{CHUCK_OUTCOME_REMINDERS_ACTIVE_FROM_UTC:'2027-03-01T00:00:00Z'}});
+  const h=harness(t,{now:ct('2027-03-15','8:00 AM'),reminders:{active_from_utc:'2027-03-01T00:00:00Z'}});
   h.meeting(270315001,{date:'2027-03-15',time:'9:00 AM',zone:'America/New_York',am:P.ARION});
   await h.tick(Date.parse('2027-03-15T13:59:00Z'));assert.equal(h.posts().length,0);
   await h.tick(Date.parse('2027-03-15T14:00:00Z'));assert.equal(h.posts().length,1);
 });
 test('60. with the feature off nothing is read, sent or stored, and outcomes and the EOD work as before',async t=>{
-  for(const flags of [{CHUCK_OUTCOME_REMINDERS_ACTIVE_FROM_UTC:''},{CHUCK_OUTCOME_REMINDERS_INDIVIDUAL_ENABLED:'false',CHUCK_OUTCOME_REMINDERS_CONSOLIDATED_ENABLED:'false'}]){
-    const h=harness(t,{flags});busyDay(h);
+  for(const off of [{reminders:{active_from_utc:''}},{reminders:{individual:false,daily_list:false}},{flags:{CHUCK_OUTCOME_REMINDERS_JSON:''}},{flags:{CHUCK_OUTCOME_REMINDERS_JSON:'{broken'}},{flags:{CHUCK_OUTCOME_REMINDERS_JSON:'null'}}]){
+    const h=harness(t,off);busyDay(h);
     h.beforeQuery=()=>{throw Error('no query expected');};
     assert.equal((await h.cron(at('8:00 AM'),at('4:55 PM'))).status,'disabled');h.beforeQuery=null;
     assert.equal(h.posts().length,0);
@@ -566,23 +566,23 @@ test('60. with the feature off nothing is read, sent or stored, and outcomes and
     t.mock.reset();
   }
 });
-test('60b. each switch works alone, dry run sends nothing, and production defaults are all off',async t=>{
+test('60b. each switch works alone, dry run sends nothing, and everything is off without the setting',async t=>{
   const {outcomeReminderSettings}=await import('../src/features/qbo-intake/outcomeReminderRules.js');
   const prod=harness(t).env;
-  assert.deepEqual(outcomeReminderSettings(Object.fromEntries(Object.entries(prod).filter(([k])=>!/^CHUCK_OUTCOME_(REMINDERS|NOTIFY)/.test(k)))),
+  assert.deepEqual(outcomeReminderSettings(Object.fromEntries(Object.entries(prod).filter(([k])=>k!=='CHUCK_OUTCOME_REMINDERS_JSON'))),
     {active:false,activeFrom:null,individual:false,consolidated:false,notifyAm:false,dryRun:false,fallbackMemberId:P.BARUCH});
-  for(const [flags,individual,lists] of [[{CHUCK_OUTCOME_REMINDERS_INDIVIDUAL_ENABLED:'false'},0,1],[{CHUCK_OUTCOME_REMINDERS_CONSOLIDATED_ENABLED:'false'},4,0],[{CHUCK_OUTCOME_REMINDERS_DRY_RUN:'true'},0,0]]){
-    t.mock.reset();const h=harness(t,{flags});busyDay(h);await h.cron(at('8:00 AM'),at('5:00 PM'));
-    assert.deepEqual([h.reminders().length,h.lists().length],[individual,lists],JSON.stringify(flags));
-    if(flags.CHUCK_OUTCOME_REMINDERS_DRY_RUN)assert.deepEqual(h.receipts(261228001),[]);
+  for(const [reminders,individual,lists] of [[{individual:false},0,1],[{daily_list:false},4,0],[{dry_run:true},0,0]]){
+    t.mock.reset();const h=harness(t,{reminders});busyDay(h);await h.cron(at('8:00 AM'),at('5:00 PM'));
+    assert.deepEqual([h.reminders().length,h.lists().length],[individual,lists],JSON.stringify(reminders));
+    if(reminders.dry_run)assert.deepEqual(h.receipts(261228001),[]);
   }
-  t.mock.reset();const h=harness(t,{flags:{CHUCK_OUTCOME_NOTIFY_AM_ENABLED:'false'}});h.meeting(261228001);await h.tick(at('3:00 PM'));
+  t.mock.reset();const h=harness(t,{reminders:{notify_am:false}});h.meeting(261228001);await h.tick(at('3:00 PM'));
   assert.deepEqual(labels(only(h.reminders())),['Update Outcome']);
 });
 
 // ---------------------------------------------------------------- Real-world fixtures
 test('F1. 261201004 Palmer DCS × ISC: No Show, then the recorded replacement is reminded at its real time',async t=>{
-  const h=harness(t,{now:at('9:00 AM','2026-12-16'),flags:{CHUCK_OUTCOME_REMINDERS_ACTIVE_FROM_UTC:'2026-12-01T00:00:00Z'}});
+  const h=harness(t,{now:at('9:00 AM','2026-12-16'),reminders:{active_from_utc:'2026-12-01T00:00:00Z'}});
   // Live row: 2:00 PM Chicago, but the stored CT time says 02:00. The later one is used, so never early.
   h.meeting(261201004,{account:'Palmer DCS',company:'ISC Manufacturing',date:'2026-12-16',ctTime:'2026-12-16T02:00:00',am:P.ARION,noShow:1,verdict:'No Show',status:'No Show'});
   await h.cron(at('9:00 AM','2026-12-16'),at('4:30 PM','2026-12-16'));assert.equal(h.posts().length,0,'the No Show stands');
@@ -595,14 +595,14 @@ test('F1. 261201004 Palmer DCS × ISC: No Show, then the recorded replacement is
   await h.tick(at('3:00 PM','2026-12-18'));assert.match(textOf(only(h.reminders())),new RegExp(P.ARION+'>, please update \\*Palmer DCS\\*'));
 });
 test('F2. 261208013 Acro × Faith: the recorded date is used and never changed by the reminder',async t=>{
-  const h=harness(t,{now:at('9:00 AM','2026-12-15'),flags:{CHUCK_OUTCOME_REMINDERS_ACTIVE_FROM_UTC:'2026-12-01T00:00:00Z'}});
+  const h=harness(t,{now:at('9:00 AM','2026-12-15'),reminders:{active_from_utc:'2026-12-01T00:00:00Z'}});
   h.meeting(261208013,{date:'2026-12-15',am:P.ARION});const before={...h.record(261208013),workflow_delivery_json:''};
   await h.cron(at('2:00 PM','2026-12-15'),at('3:00 PM','2026-12-15'));
   assert.equal(h.reminders().length,1);
   assert.deepEqual({...h.record(261208013),workflow_delivery_json:''},before);assert.deepEqual(h.events(261208013),[]);
 });
 test('F3. 1003 Orion × Triumph (QFR, marked Rescheduled, no new date): reminded and flagged',async t=>{
-  const h=harness(t,{now:at('9:00 AM','2026-12-01'),flags:{CHUCK_OUTCOME_REMINDERS_ACTIVE_FROM_UTC:'2026-12-01T00:00:00Z'}});
+  const h=harness(t,{now:at('9:00 AM','2026-12-01'),reminders:{active_from_utc:'2026-12-01T00:00:00Z'}});
   h.meeting(1003,{account:'Orion',company:'Triumph Group',date:'2026-12-01',time:'11:00 AM',zone:'America/New_York',native:false,verdict:'Rescheduled',status:'Needs Verdict Update',am:P.PEDRO});
   const r=await h.cron(at('10:00 AM','2026-12-01'),at('11:00 AM','2026-12-01'));
   const message=only(h.reminders());assert.match(textOf(message),new RegExp(P.PEDRO+'>, please update \\*Orion\\*'));
@@ -611,7 +611,7 @@ test('F3. 1003 Orion × Triumph (QFR, marked Rescheduled, no new date): reminded
   assert.equal(h.activity(1003).pm_prospect_showed,1);assert.match(textOf(message),/Updated/);
 });
 test('F4. 261125016 Mamco × Magma Space: Baruch, Notify AM, DM and outcome end to end',async t=>{
-  const h=harness(t,{now:at('9:00 AM','2026-12-08'),flags:{CHUCK_OUTCOME_REMINDERS_ACTIVE_FROM_UTC:'2026-12-01T00:00:00Z'}});
+  const h=harness(t,{now:at('9:00 AM','2026-12-08'),reminders:{active_from_utc:'2026-12-01T00:00:00Z'}});
   h.client('Mamco',{apm:P.BENSON});h.meeting(261125016,{account:'Mamco',company:'Magma Space',date:'2026-12-08',time:'2:00 PM',zone:'America/New_York'});
   await h.cron(at('1:00 PM','2026-12-08'),at('2:00 PM','2026-12-08'));
   const message=only(h.reminders());assert.match(textOf(message),new RegExp('<@'+P.BARUCH+'>, no AM assigned for \\*Mamco\\*'));

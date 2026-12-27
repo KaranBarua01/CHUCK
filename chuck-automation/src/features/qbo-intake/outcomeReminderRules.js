@@ -11,16 +11,19 @@ export const OUTCOME_GRACE_MS=30*60*1000;
 export const SLACK_MEMBER=/^[UW][A-Z0-9]{8,16}$/;
 const COMPLETED=new Set(['show','no show','showed','no showed','attended','completed']);
 
-const flag=v=>clean(v).toLowerCase()==='true';
-/** Independent switches. Nothing is sent without a valid activation timestamp. */
+/** Independent switches, in one setting because this Worker is close to Cloudflare's limit of
+ * 128 text settings. Nothing is sent without valid JSON and a valid activation timestamp. */
 export function outcomeReminderSettings(env){
-  const activeFrom=Date.parse(clean(env?.CHUCK_OUTCOME_REMINDERS_ACTIVE_FROM_UTC));
+  let set={};
+  try{set=JSON.parse(clean(env?.CHUCK_OUTCOME_REMINDERS_JSON)||'{}')||{};}
+  catch{console.error('CHUCK_OUTCOME_REMINDERS_JSON is not valid JSON; outcome reminders are off');}
+  const activeFrom=Date.parse(clean(set.active_from_utc));
   const active=Number.isFinite(activeFrom);
   return {active,activeFrom:active?activeFrom:null,
-    individual:active&&flag(env?.CHUCK_OUTCOME_REMINDERS_INDIVIDUAL_ENABLED),
-    consolidated:active&&flag(env?.CHUCK_OUTCOME_REMINDERS_CONSOLIDATED_ENABLED),
-    notifyAm:active&&flag(env?.CHUCK_OUTCOME_NOTIFY_AM_ENABLED),
-    dryRun:flag(env?.CHUCK_OUTCOME_REMINDERS_DRY_RUN),
+    individual:active&&set.individual===true,
+    consolidated:active&&set.daily_list===true,
+    notifyAm:active&&set.notify_am===true,
+    dryRun:set.dry_run===true,
     fallbackMemberId:clean(env?.CHUCK_OUTCOME_FALLBACK_MEMBER_ID)};
 }
 
